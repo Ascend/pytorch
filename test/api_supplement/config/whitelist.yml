@@ -1,0 +1,60 @@
+# ==============================================================================
+# whitelist.yml — test/api_supplement 白名单（高优 API 批次）
+# ==============================================================================
+# 规范: test/api_supplement/README.md 第 6.2 节 "whitelist" 范围
+#
+# 语义:
+#   - 仅当执行范围为 whitelist 时按本文件选例（支持按批次单独触发）;
+#   - 执行范围 full 时不读取本文件, 全量用例已包含白名单用例, 不会重复执行;
+#   - 黑名单优先级高于白名单: 命中 blacklist.yml 的文件/用例一律排除;
+#   - 名单必须精确匹配: 条目匹配不到任何用例时执行脚本直接报错退出。
+#
+# 批次分组策略:
+#   按目录、API、看护维度或历史耗时稳定分组, 批次名即统计与报告的聚合维度;
+#   用例方法名中的标准维度字段（backward/memory/deterministic/boundary/small）
+#   可用于筛选与统计, 例如 dimensions 只挑选对应维度的用例方法。
+#
+# 字段说明:
+#   批次级:
+#     description  批次说明（必填）
+#     owner        批次负责人（必填）
+#   条目级（path 与 nodeid 二选一, 必填其一）:
+#     path         用例文件路径 / 目录前缀 / glob, 相对仓库根目录,
+#                  以 test/ 开头（可省略, 脚本自动补齐）
+#     nodeid       pytest 用例全名, 允许类级/方法级前缀,
+#                  如 test/api_supplement/torch/get_device/test_torch_get_device.py::Testget_device
+#     reason       纳入白名单的原因（必填, 名单调整必须记录原因）
+#     owner        条目负责人（必填）
+#     dimensions   可选, 只执行方法名含指定维度字段的用例,
+#                  取值 backward/memory/deterministic/boundary/small
+#     duration_s   可选, 该条目历史耗时（秒）, 供批次耗时评估
+#
+# 调整流程:
+#   1. 在本文件增删条目并写明 reason/owner;
+#   2. 本地自检: python3 .gitcode/scripts/run_supplement_api_tests.py --scope whitelist --dry-run
+#   3. 在 PR 描述中附批次清单与调整原因。
+#
+# 示例（按需取消注释）:
+#   batches:
+#     core_api:
+#       description: 高频核心 API, 每日必跑
+#       owner: <负责人>
+#       entries:
+#         - path: test/api_supplement/torch/get_device/test_torch_get_device.py
+#           reason: 首轮接入, 作为补充流水线连通性看护用例
+#           owner: <负责人>
+#           duration_s: 15
+#     memory_dimension:
+#       description: 内存类看护维度批量执行
+#       owner: <负责人>
+#       entries:
+#         - path: test/api_supplement/torch/optim
+#           dimensions:
+#             - memory
+#             - deterministic
+#           reason: 内存/确定性维度统一轮转看护
+#           owner: <负责人>
+# ==============================================================================
+version: 1
+
+batches: {}

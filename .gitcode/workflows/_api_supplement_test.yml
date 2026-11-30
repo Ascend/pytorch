@@ -1,0 +1,166 @@
+name: api_supplement_test
+
+# test/api_supplement 补充 API 用例的分层执行任务（可复用 workflow）
+#
+# 调用方: .gitcode/workflows/api-supplement-pipeline.yml（独立的补充 API Nightly 流水线）
+# 规范: test/api_supplement/README.md 第 6 节
+#   - 只有本任务设置 RUN_SUPPLEMENT_API_TESTS=1, 常规 CI/Nightly 分片不会实际执行这些用例
+#   - 名单维护在 test/api_supplement/config/{whitelist,blacklist}.yml
+#   - 执行范围:
+#       full       全部非黑名单用例（白名单用例包含在内, 不重复执行）
+#       whitelist  仅白名单批次, 支持按批次单独触发
+#       blacklist  仅黑名单用例（慢用例/特殊用例的看护任务; 流水线暂未接入, 后续优化）
+#   - 黑名单优先级高于白名单; 用例按目录/API 稳定分批, 逐批隔离执行,
+#     单批失败/超时不影响其他批次的统计与产物
+
+on:
+  workflow_call:
+    inputs:
+      # 执行范围: full | whitelist | blacklist
+      SUPPLEMENT_SCOPE:
+        required: false
+        type: string
+        default: "full"
+      # blacklist 范围的执行方式过滤: auto(=slow+dedicated) | all | slow | special | dedicated
+      SUPPLEMENT_EXECUTION:
+        required: false
+        type: string
+        default: "auto"
+      # 仅执行指定白名单批次（空 = 该范围下全部批次）
+      SUPPLEMENT_BATCH:
+        required: false
+        type: string
+        default: ""
+      # 报告目录名, 同时作为 artifact 名
+      REPORT_NAME:
+        required: false
+        type: string
+        default: "supplement-report"
+      # 单批次执行超时（秒）
+      BATCH_TIMEOUT:
+        required: false
+        type: string
+        default: "3600"
+      # 单批次最大文件数（分批粒度）
+      MAX_FILES_PER_BATCH:
+        required: false
+        type: string
+        default: "40"
+      PYTORCH_BRANCH:
+        required: false
+        type: string
+      NIGHTLY_DATE:
+        description: Nightly date YYYYMMDD, overrides torch date parsed from requirements.txt
+        required: false
+        type: string
+        default: ""
+      CONTAINER_OPTIONS:
+        required: false
+        type: string
+      NPU_LABEL:
+        required: false
+        type: string
+        default: "npu=1"
+
+jobs:
+  supplement:
+    name: supplement
+    select: selected_by_default
+    runs-on: [ self-hosted, nightly, "${{ inputs.NPU_LABEL }}" ]
+    timeout-minutes: 360
+    container:
+      image: swr.cn-north-4.myhuaweicloud.com/frameworkptadapter/pytorch_2.15.0_aarch64_test:cann-9.2.0-20261112
+      options: ${{ inputs.CONTAINER_OPTIONS }}
+    steps:
+      - name: checkout
+        uses: checkout
+
+      # 选例与名单校验只依赖 Python stdlib + PyYAML。无批次时跳过下面的环境准备
+      # (避免为空调度白装一次 torch), 但仍产出 NO TESTS 报告并上传。
+      # 名单非法（字段缺失/不精确匹配）在此失败。
+      - name: Plan supplement batches
+        id: plan
+        env:
+          SUPPLEMENT_SCOPE: ${{ inputs.SUPPLEMENT_SCOPE }}
+          SUPPLEMENT_EXECUTION: ${{ inputs.SUPPLEMENT_EXECUTION }}
+          SUPPLEMENT_BATCH: ${{ inputs.SUPPLEMENT_BATCH }}
+          MAX_FILES_PER_BATCH: ${{ inputs.MAX_FILES_PER_BATCH }}
+        run: |
+          set -euo pipefail
+          python3.11 .gitcode/scripts/run_supplement_api_tests.py \
+            --scope "${SUPPLEMENT_SCOPE}" \
+            --execution "${SUPPLEMENT_EXECUTION}" \
+            --batch "${SUPPLEMENT_BATCH}" \
+            --max-files-per-batch "${MAX_FILES_PER_BATCH}" \
+            --plan-output supplement_plan.json \
+            --dry-run
+          HAS_CASES=$(python3.11 -c "import json;print('true' if json.load(open('supplement_plan.json')).get('total_files', 0) else 'false')")
+          echo "has_cases=${HAS_CASES}" >> $ATOMGIT_OUTPUT
+          echo "=== Supplement plan: scope=${SUPPLEMENT_SCOPE} has_cases=${HAS_CASES} ==="
+
+      - name: Download torch-npu-wheel
+        if: ${{ steps.plan.outputs.has_cases == 'true' }}
+        uses: download-artifact
+        with:
+          name: torch-npu-wheel
+          path: ./
+
+      - name: Install PyTorch
+        if: ${{ steps.plan.outputs.has_cases == 'true' }}
+        run: |
+          NIGHTLY_DATE_ARG=""
+          if [ -n "${{ inputs.NIGHTLY_DATE }}" ]; then
+            NIGHTLY_DATE_ARG="--nightly-date ${{ inputs.NIGHTLY_DATE }}"
+          fi
+          python3.11 .gitcode/scripts/install_pytorch_from_requirements.py \
+            --arch aarch64 \
+            --python-tag cp311 \
+            --python-exe python3.11 \
+            ${NIGHTLY_DATE_ARG}
+
+      - name: Install requirements
+        if: ${{ steps.plan.outputs.has_cases == 'true' }}
+        run: |
+          python3.11 -m pip install -r requirements.txt
+
+      - name: Setup NPU test environment
+        if: ${{ steps.plan.outputs.has_cases == 'true' }}
+        run: |
+          bash .gitcode/scripts/setup_npu_test_env.sh --wheel-artifact-dir ./
+
+      # 无批次时不依赖 torch: 执行脚本只写 NO TESTS 报告, 不调用 pytest
+      - name: Execute supplement tests
+        env:
+          # 统一触发标记: 仅本任务设置, 用例不做该变量时在类级被 skip
+          RUN_SUPPLEMENT_API_TESTS: "1"
+          SUPPLEMENT_SCOPE: ${{ inputs.SUPPLEMENT_SCOPE }}
+          SUPPLEMENT_EXECUTION: ${{ inputs.SUPPLEMENT_EXECUTION }}
+          SUPPLEMENT_BATCH: ${{ inputs.SUPPLEMENT_BATCH }}
+          REPORT_NAME: ${{ inputs.REPORT_NAME }}
+          BATCH_TIMEOUT: ${{ inputs.BATCH_TIMEOUT }}
+          MAX_FILES_PER_BATCH: ${{ inputs.MAX_FILES_PER_BATCH }}
+        run: |
+          # CANN set_env.sh 可能引用未定义变量: set -u 下会直接退出 shell 且 || true 兜不住,
+          # 报错又被 2>/dev/null 吞掉, 因此先 source 再开启严格模式
+          source /usr/local/Ascend/cann/set_env.sh 2>/dev/null || true
+          source /usr/local/Ascend/nnal/atb/set_env.sh 2>/dev/null || true
+          set -euo pipefail
+
+          python3.11 .gitcode/scripts/run_supplement_api_tests.py \
+            --scope "${SUPPLEMENT_SCOPE}" \
+            --execution "${SUPPLEMENT_EXECUTION}" \
+            --batch "${SUPPLEMENT_BATCH}" \
+            --report-dir "${REPORT_NAME}" \
+            --batch-timeout "${BATCH_TIMEOUT}" \
+            --max-files-per-batch "${MAX_FILES_PER_BATCH}" \
+            --strict-skip-reason \
+            --verbose
+
+      - name: Upload supplement report
+        if: ${{ always() }}
+        uses: upload-artifact
+        with:
+          name: ${{ inputs.REPORT_NAME }}
+          path: ${{ inputs.REPORT_NAME }}/
+          retention-days: 14
+          overwrite: true

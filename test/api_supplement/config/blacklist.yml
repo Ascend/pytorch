@@ -1,0 +1,47 @@
+# ==============================================================================
+# blacklist.yml — test/api_supplement 黑名单（慢用例 / 特殊用例）
+# ==============================================================================
+# 规范: test/api_supplement/README.md 第 6.2 节 "blacklist" 范围
+#
+# 语义:
+#   - 执行范围 full 与 whitelist 一律排除命中条目, 黑名单优先级最高;
+#   - 执行范围 blacklist 只执行命中条目; 流水线暂未接入该范围（黑名单暂不执行,
+#     后续优化）, 目前仅可在本地执行;
+#   - 名单必须精确匹配: 条目匹配不到任何用例时执行脚本直接报错退出;
+#   - execution 决定由哪类任务执行, 执行范围 blacklist 时按 --execution 过滤
+#     （默认 auto = slow + dedicated; special 需在满足环境的专用任务执行）:
+#       slow      慢用例, 由慢用例任务执行, 必须提供历史耗时 duration_s
+#       special   依赖特殊环境的用例, 只在满足 env 要求的专用任务执行
+#       dedicated 需要独占机器/特殊卡型的用例
+#
+# 字段说明（条目级, 全部必填项缺失即报错）:
+#     path         用例文件路径 / 目录前缀 / glob, 相对仓库根目录,
+#                  以 test/ 开头（可省略, 脚本自动补齐）
+#     nodeid       pytest 用例全名, 允许类级/方法级前缀（二选一）
+#     reason       加入黑名单的原因（必填）
+#     owner        负责人（必填）
+#     execution    slow / special / dedicated（必填）
+#     duration_s   历史耗时（秒）; execution=slow 时必填
+#     env          可选（special 必填）, 执行所需环境说明, 如 "需 8 卡 A3 机器"
+#
+# 调整流程:
+#   1. 在本文件增删条目并写明 reason/owner/execution;
+#   2. 本地自检: python3 .gitcode/scripts/run_supplement_api_tests.py --scope blacklist --dry-run
+#   3. 在 PR 描述中附调整原因、执行方式与历史耗时。
+#
+# 示例（按需取消注释）:
+#   entries:
+#     - path: test/api_supplement/torch/optim/test_torch_optim_slow_case.py
+#       reason: 单文件执行超过 1200s, 移出默认全量
+#       owner: <负责人>
+#       execution: slow
+#       duration_s: 2400
+#     - nodeid: test/api_supplement/torch/Tensor/test_torch_Tensor_foo.py::TestFoo
+#       reason: 依赖 8 卡 HCCL 环境
+#       owner: <负责人>
+#       execution: special
+#       env: 需 8 卡 A3 机器
+# ==============================================================================
+version: 1
+
+entries: []

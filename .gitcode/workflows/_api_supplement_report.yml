@@ -1,0 +1,66 @@
+name: api_supplement_report
+
+# test/api_supplement 补充 API Nightly 流水线的报告汇总任务
+#
+# 调用方: .gitcode/workflows/api-supplement-pipeline.yml
+# 输入: test_api_supplement 上传的产物 test-api-supplement (含 supplement_summary.json)
+# 产物: api-supplement-test-summary.md / .json 与 api-supplement-test-report.html
+
+on:
+  workflow_call:
+    inputs:
+      PYTORCH_BRANCH:
+        description: PyTorch source branch
+        required: false
+        type: string
+      CONTAINER_OPTIONS:
+        description: Container options
+        required: false
+        type: string
+
+# 由 api-supplement-pipeline.yml 的 post 阶段调用: 前序阶段(含测试任务)失败时也会执行
+jobs:
+  report:
+    name: report
+    # 报告汇总只用 Python 标准库, 不需要 NPU; 调度到与编译任务相同的 ARM CPU 池, 不占用 NPU 机器
+    runs-on: [ self-hosted, op_plugin, arm, cpu=32 ]
+    container:
+      image: swr.cn-north-4.myhuaweicloud.com/frameworkptadapter/pytorch_2.15.0_aarch64_test:cann-9.2.0-20261112
+      options: ${{ inputs.CONTAINER_OPTIONS }}
+    steps:
+      - name: checkout
+        uses: checkout
+
+      # 任务未执行或上传失败时目录缺失, 由报告脚本标记为未产出报告
+      - name: Download supplement API report
+        uses: download-artifact
+        continue-on-error: true
+        with:
+          name: test-api-supplement
+          path: supplement-reports/test-api-supplement
+
+      - name: Generate Markdown and HTML reports
+        run: |
+          python3.11 .gitcode/scripts/generate_api_supplement_report.py \
+            --reports-root supplement-reports \
+            --expect-task test-api-supplement \
+            --output-markdown api-supplement-test-summary.md \
+            --output-json api-supplement-test-summary.json \
+            --output-html api-supplement-test-report.html \
+            --pytorch-version "${{ inputs.PYTORCH_BRANCH }}" \
+            --docker-image "swr.cn-north-4.myhuaweicloud.com/frameworkptadapter/pytorch_2.15.0_aarch64_test:cann-9.2.0-20261112" \
+            --runner "self-hosted"
+
+          echo "=== API Supplement Test Report Summary ==="
+          cat api-supplement-test-summary.md
+
+      - name: Upload reports as artifact
+        uses: upload-artifact
+        with:
+          name: api-supplement-report
+          path: |
+            api-supplement-test-summary.md
+            api-supplement-test-summary.json
+            api-supplement-test-report.html
+          retention-days: 14
+          overwrite: true

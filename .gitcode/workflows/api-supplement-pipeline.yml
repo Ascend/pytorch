@@ -1,0 +1,164 @@
+# TorchNPU 补充 API 用例（test/api_supplement）验证流水线
+# 流程: build → test(1 job) → report
+#
+# 独立于常规 nightly (nightly-pipeline-torch-npu.yml): 两条流水线各自的触发入口、
+# 编译、执行与报告互不影响。常规 Nightly 分片已在 case_paths_ci.yml 中
+# 排除 api_supplement, 这批用例只在本流水线执行。
+#
+# 阶段说明:
+#   1. stage_build   解析输入 + 编译 PyTorch/torch_npu, 产出 wheel 供测试阶段使用
+#   2. stage_test    执行测试, 共 1 个 job:
+#                       - 补充 API 用例 (test_api_supplement, 默认 full)
+#   3. post.report   汇总补充用例报告 (终态执行, 测试任务失败也汇总)
+#
+# 黑名单用例暂不执行: 当前只在 full/whitelist 范围内排除并在报告中列出,
+# 慢用例任务/专用任务的执行方式后续优化。
+#
+# 名单维护在 test/api_supplement/config/, 规范见 test/api_supplement/README.md 第 6 节。
+name: Torch NPU API Supplement Nightly
+
+on:
+  # 定时触发不带 dispatch 输入: 范围按默认 full 执行, 日期回退到 requirements.txt
+  schedule:
+    - cron: "0 5 * * *"    # 北京时间 05:00
+  workflow_dispatch:
+    inputs:
+      nightly_date:
+        description: 'Nightly date YYYYMMDD, overrides the torch date parsed from requirements.txt'
+        required: false
+        type: string
+        default: ''
+      supplement_scope:
+        description: 'test/api_supplement 执行范围: full(默认) | whitelist'
+        required: false
+        type: string
+        default: 'full'
+      supplement_batch:
+        description: '仅执行指定白名单批次（supplement_scope=whitelist 时生效, 空=全部）'
+        required: false
+        type: string
+        default: ''
+
+env:
+  PYTORCH_BRANCH: "release/2.16"
+  PYTHON_VERSION: "3.11"
+  MAX_JOBS: "32"
+  # ── 补充 API 用例运行参数 ──
+  # 单批次执行超时(秒)
+  SUPPLEMENT_BATCH_TIMEOUT: "3600"
+  SUPPLEMENT_MAX_FILES_PER_BATCH: "40"
+  # ── 镜像 ──
+  DOCKER_BASE_IMAGE: "swr.cn-north-4.myhuaweicloud.com/frameworkptadapter/pytorch_2.15.0_aarch64_test:cann-9.2.0-20261112"
+  # ── 容器选项 ──
+  CONTAINER_OPTS_BUILD: "--user root"
+  CONTAINER_OPTS_NPU: "--user root --volume /usr/local/Ascend:/usr/local/Ascend --volume /usr/local/sbin/npu-smi:/usr/local/sbin/npu-smi --device /dev/davinci0 --device /dev/davinci1 --device /dev/davinci2 --device /dev/davinci3 --device /dev/davinci4 --device /dev/davinci5 --device /dev/davinci6 --device /dev/davinci7 --device /dev/davinci_manager --device /dev/hisi_hdc --device /dev/devmm_svm"
+  CONTAINER_OPTS_LIGHT: "--user root"
+  # ── 调度标签 ──
+  NPU_LABEL_TEST: "npu=1"
+  # 报告任务固定调度到 ARM CPU 池 (见 _api_supplement_report.yml), 不占用 NPU 机器
+
+stages:
+  # Stage 1: 编译
+  stage_build:
+    name: stage_build
+    select: selected_by_default
+    jobs:
+      # with: 层不解析 inputs 上下文(即使 dispatch 触发也以字面量透传),
+      # run 层可正常求值。此 job 在 run 层解析并校验输入, 经 outputs 中转给下游。
+      resolve:
+        name: resolve-inputs
+        runs-on: [ self-hosted, x86, cpu=2 ]
+        outputs:
+          nightly_date: ${{ steps.resolve.outputs.nightly_date }}
+          supplement_scope: ${{ steps.resolve_supplement.outputs.supplement_scope }}
+          supplement_batch: ${{ steps.resolve_supplement.outputs.supplement_batch }}
+        steps:
+          - name: Resolve nightly date
+            id: resolve
+            env:
+              # 经 env 传入, 避免 dispatch 原始输入被直接拼进 shell 脚本(命令注入)
+              NIGHTLY_DATE_INPUT: ${{ inputs.nightly_date }}
+            run: |
+              set -euo pipefail
+              RAW="${NIGHTLY_DATE_INPUT:-}"
+              if [ -z "${RAW}" ]; then
+                echo "nightly_date=" >> "$ATOMGIT_OUTPUT"
+                echo "No nightly_date provided, fallback to requirements.txt date"
+                exit 0
+              fi
+              if ! echo "${RAW}" | grep -Eq '^[0-9]{8}$'; then
+                echo "ERROR: invalid nightly_date '${RAW}', expect YYYYMMDD" >&2
+                exit 1
+              fi
+              if ! date -d "${RAW}" +%Y%m%d >/dev/null 2>&1; then
+                echo "ERROR: nightly_date '${RAW}' is not a valid calendar date" >&2
+                exit 1
+              fi
+              echo "nightly_date=${RAW}" >> "$ATOMGIT_OUTPUT"
+              echo "Resolved nightly_date: '${RAW}'"
+
+          - name: Resolve supplement API scope
+            id: resolve_supplement
+            env:
+              SUPPLEMENT_SCOPE_INPUT: ${{ inputs.supplement_scope }}
+              SUPPLEMENT_BATCH_INPUT: ${{ inputs.supplement_batch }}
+            run: |
+              set -euo pipefail
+              SCOPE="${SUPPLEMENT_SCOPE_INPUT:-full}"
+              BATCH="${SUPPLEMENT_BATCH_INPUT:-}"
+              case "${SCOPE}" in
+                full|whitelist) ;;
+                *) echo "ERROR: invalid supplement_scope '${SCOPE}', expect full|whitelist" >&2; exit 1 ;;
+              esac
+              echo "supplement_scope=${SCOPE}" >> "$ATOMGIT_OUTPUT"
+              echo "supplement_batch=${BATCH}" >> "$ATOMGIT_OUTPUT"
+              echo "Resolved supplement scope: '${SCOPE}', batch: '${BATCH}'"
+
+      build:
+        name: build
+        needs: resolve
+        uses: .gitcode/workflows/_nightly_build.yml
+        with:
+          PYTHON_VERSION: ${{ env.PYTHON_VERSION }}
+          NIGHTLY_DATE: ${{ jobs.resolve.outputs.nightly_date }}
+          PYTORCH_BRANCH: ${{ env.PYTORCH_BRANCH }}
+          MAX_JOBS: ${{ env.MAX_JOBS }}
+          DOCKER_IMAGE: ${{ env.DOCKER_BASE_IMAGE }}
+          CONTAINER_OPTIONS: ${{ env.CONTAINER_OPTS_BUILD }}
+
+  # Stage 2: 测试 (1 job)
+  # 范围为空时只产出 NO TESTS 报告, 不安装 torch; 不建议取消勾选,
+  # 任务未执行时报告会按 NO REPORT 记为 FAILED
+  stage_test:
+    name: stage_test
+    select: selected_by_default
+    jobs:
+      # 默认 full: 全部非黑名单用例（白名单用例含在内, 不重复执行）;
+      # dispatch 时 supplement_scope 可改为 whitelist 并用 supplement_batch 单独触发某批次。
+      test_api_supplement:
+        name: test-api-supplement
+        select: selected_by_default
+        uses: .gitcode/workflows/_api_supplement_test.yml
+        with:
+          SUPPLEMENT_SCOPE: ${{ jobs.resolve.outputs.supplement_scope }}
+          SUPPLEMENT_BATCH: ${{ jobs.resolve.outputs.supplement_batch }}
+          REPORT_NAME: test-api-supplement
+          BATCH_TIMEOUT: ${{ env.SUPPLEMENT_BATCH_TIMEOUT }}
+          MAX_FILES_PER_BATCH: ${{ env.SUPPLEMENT_MAX_FILES_PER_BATCH }}
+          PYTORCH_BRANCH: ${{ env.PYTORCH_BRANCH }}
+          NIGHTLY_DATE: ${{ jobs.resolve.outputs.nightly_date }}
+          CONTAINER_OPTIONS: ${{ env.CONTAINER_OPTS_NPU }}
+          NPU_LABEL: ${{ env.NPU_LABEL_TEST }}
+
+# post 阶段: 终态执行, 前序阶段失败也会调度。
+# 阶段间串行, 任一阶段失败后后续 stage 的任务停在 INIT 不再执行; stage 上的 select: always
+# 只决定触发时是否勾选, 不保证失败后仍执行, 因此报告任务放在 post 而不是 stage。
+post:
+  jobs:
+    report:
+      name: report
+      if: ${{ always() }}
+      uses: .gitcode/workflows/_api_supplement_report.yml
+      with:
+        PYTORCH_BRANCH: ${{ env.PYTORCH_BRANCH }}
+        CONTAINER_OPTIONS: ${{ env.CONTAINER_OPTS_LIGHT }}

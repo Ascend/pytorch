@@ -414,7 +414,8 @@ def markdown_to_html(markdown_text: str, title: str = "PyTorch NPU Full Test Sum
             close_table()
             html_parts.append(f"<h2>{html_lib.escape(line[3:])}</h2>")
         elif line.strip().startswith("|"):
-            cells = [c.strip() for c in line.strip().strip("|").split("|")]
+            # 单元格内的竖线已由 sanitize_markdown_cell 转义为 \|, 不能当作分隔符
+            cells = [c.strip() for c in re.split(r"(?<!\\)\|", line.strip().strip("|"))]
             # 跳过分隔行 (| --- | --- |)
             if all(set(c) <= set("-: ") and c for c in cells):
                 i += 1
