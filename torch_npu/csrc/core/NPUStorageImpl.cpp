@@ -31,10 +31,15 @@ c10::intrusive_ptr<c10::StorageImpl> make_npu_storage_impl(
   if (data_ptr == nullptr) {
     if (size == 0 && allocator != nullptr) {
       data_ptr = allocator->allocate(size);
-    } else if (size > 0) {
-      TORCH_CHECK(allocator != nullptr, "When data_ptr is null and size > 0, allocator must be provided.");
+    } else if (size > 0 && allocator != nullptr) {
       data_ptr = allocator->allocate(size);
       TORCH_CHECK(data_ptr, "Get data_ptr failed", PTA_ERROR(ErrCode::PARAM));
+    } else if (size > 0) {
+      TORCH_CHECK(!resizable, "Unbacked npu storage must not be resizable", PTA_ERROR(ErrCode::PARAM));
+      TORCH_CHECK(
+          data_ptr.device().is_privateuseone(),
+          "Unbacked npu storage must carry an npu device",
+          PTA_ERROR(ErrCode::PARAM));
     }
   }
 
