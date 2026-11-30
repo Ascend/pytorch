@@ -366,3 +366,45 @@
 <!-- end id2005 -->
 
 </div>
+
+### <code><i>class</i></code> torch.distributed.fsdp.UnshardHandle
+
+<div style="margin-left: 2em">
+
+**原生文档**：[torch.distributed.fsdp.UnshardHandle](https://pytorch.org/docs/2.14/distributed.fsdp.fully_shard.html#torch.distributed.fsdp.UnshardHandle)
+
+**产品支持情况**：
+
+<!-- npu="910b" id2006 -->
+- <term>Atlas A2训练系列产品</term>：支持
+<!-- end id2006 -->
+<!-- npu="A3" id2007 -->
+- <term>Atlas A3训练系列产品</term>：支持
+<!-- end id2007 -->
+<!-- npu="950" id2008 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id2008 -->
+
+<a class="method_anchor" id="torch_distributed_fsdp_UnshardHandle_wait"></a>
+
+> <font size="3">wait()</font>
+
+<div style="margin-left: 2em">
+
+**原生文档**：[torch.distributed.fsdp.UnshardHandle.wait](https://pytorch.org/docs/2.14/distributed.fsdp.fully_shard.html#torch.distributed.fsdp.UnshardHandle.wait)
+
+**产品支持情况**：
+
+<!-- npu="910b" id2009 -->
+- <term>Atlas A2训练系列产品</term>：支持
+<!-- end id2009 -->
+<!-- npu="A3" id2010 -->
+- <term>Atlas A3训练系列产品</term>：支持
+<!-- end id2010 -->
+<!-- npu="950" id2011 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id2011 -->
+
+</div>
+
+</div>

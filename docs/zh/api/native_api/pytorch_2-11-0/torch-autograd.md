@@ -829,6 +829,28 @@
 
 </div>
 
+<a class="method_anchor" id="torch_autograd_function_NestedIOFunction_mark_non_differentiable"></a>
+
+> <font size="3">mark_non_differentiable()</font>
+
+<div style="margin-left: 2em">
+
+**原生文档**：[torch.autograd.function.NestedIOFunction.mark_non_differentiable](https://pytorch.org/docs/2.11/generated/torch.autograd.function.NestedIOFunction.html#torch.autograd.function.NestedIOFunction.mark_non_differentiable)
+
+**产品支持情况**：
+
+<!-- npu="910b" id510 -->
+- <term>Atlas A2训练系列产品</term>：支持
+<!-- end id510 -->
+<!-- npu="A3" id511 -->
+- <term>Atlas A3训练系列产品</term>：支持
+<!-- end id511 -->
+<!-- npu="950" id512 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id512 -->
+
+</div>
+
 <a class="method_anchor" id="torch_autograd_function_NestedIOFunction_save_for_backward"></a>
 
 > <font size="3">save_for_backward()</font>
@@ -1740,6 +1762,26 @@ with torch.autograd.profiler.profile(use_device="npu", use_kineto=False) as prof
 <!-- npu="950" id268 -->
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id268 -->
+
+</div>
+
+### torch.autograd.graph.get_gradient_edge
+
+<div style="margin-left: 2em">
+
+**原生文档**：[torch.autograd.graph.get_gradient_edge](https://pytorch.org/docs/2.11/autograd.html#torch.autograd.graph.get_gradient_edge)
+
+**产品支持情况**：
+
+<!-- npu="910b" id513 -->
+- <term>Atlas A2训练系列产品</term>：支持
+<!-- end id513 -->
+<!-- npu="A3" id514 -->
+- <term>Atlas A3训练系列产品</term>：支持
+<!-- end id514 -->
+<!-- npu="950" id515 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id515 -->
 
 </div>
 
