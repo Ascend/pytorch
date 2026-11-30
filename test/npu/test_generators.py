@@ -17,9 +17,10 @@
 """
 Add NPU coverage for torch.Generator APIs:
 1. PyTorch community lacks sufficient and direct NPU validations for
-   torch.Generator.initial_seed, so this file is added.
+   torch.Generator.initial_seed and torch.Generator.get_state, so this
+   file is added.
 2. This file validates torch.Generator.initial_seed() / seed() /
-   manual_seed() on NPU (extendable).
+   manual_seed() / get_state() on NPU (extendable).
 """
 
 import torch
@@ -39,6 +40,19 @@ def get_npu_type(type_name):
 
 
 class TestGenerators(TestCase):
+    def test_generator_get_state(self):
+        generator = torch.Generator(device=device)
+        generator.manual_seed(1234)
+        state = generator.get_state()
+        expected = torch.rand(8, device=device, generator=generator)
+        generator.set_state(state)
+        actual = torch.rand(8, device=device, generator=generator)
+
+        self.assertEqual(state.device.type, "cpu")
+        self.assertEqual(state.dtype, torch.uint8)
+        self.assertGreater(state.numel(), 0)
+        self.assertEqual(actual, expected)
+
     def test_generator(self):
         g_npu = torch.Generator(device=device)
         print(g_npu.device)
