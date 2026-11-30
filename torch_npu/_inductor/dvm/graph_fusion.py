@@ -131,20 +131,14 @@ def split_partition_with_union_find(
     within the partition: if u is an input of v and both are in partition,
     they belong to the same component.
     """
-    nodes = list(partition_nodes.keys())
-    node_set = set(nodes)
-
     uf = UnionFind()
-    for n in nodes:
-        uf.find(n)
-
-    for v in nodes:
+    for v in partition_nodes:
         for u in v.all_input_nodes:
-            if u in node_set:
+            if u in partition_nodes:
                 uf.union(u, v)
 
     groups: dict[Node, dict[Node, None]] = defaultdict(dict)
-    for n in nodes:
+    for n in partition_nodes:
         root = uf.find(n)
         groups[root][n] = None
 
@@ -152,7 +146,7 @@ def split_partition_with_union_find(
 
 
 class _FusedMeta:
-    def __init__(self, name: str, gm: GraphModule, input_nodes: list[Node]):
+    def __init__(self, name: str, gm: GraphModule):
         self.name = name
         self.gm = gm
 
@@ -297,7 +291,7 @@ class GraphFusionPartitioner(CapabilityBasedPartitioner):
             if not self._should_fuse(sub_gm, orig_outputs, orig_inputs):
                 continue
 
-            _fused_metas[fused_id] = _FusedMeta(fused_name, sub_gm, orig_inputs)
+            _fused_metas[fused_id] = _FusedMeta(fused_name, sub_gm)
 
             output_len = len(orig_outputs)
             custom = self._get_or_create_custom_op(orig_inputs, output_len)
@@ -359,16 +353,14 @@ def _dvm_generate_fallback_kernel(self, fallback_kernel):
     Patch point: PythonWrapperCodegen.generate_fallback_kernel
     If it's our custom op, pop meta and emit dvm kernel code.
     """
-    args = [*fallback_kernel.codegen_args(), *fallback_kernel.codegen_kwargs()]
-
     if not fallback_kernel.op_overload._name.startswith("dvm::fused_graph_"):
         DvmGraphFusionPatch._orig_generate_fallback_kernel(self, fallback_kernel)
         return
 
-    fused_id = int(args[-1])
+    args_list = [*fallback_kernel.codegen_args(), *fallback_kernel.codegen_kwargs()]
+    fused_id = int(args_list.pop())
     meta = _fused_metas.pop(fused_id)
 
-    args_list = list(args[:-1])
     if not is_fx_dynamic(meta.gm):
         patch_gm_placeholder_strides_from_codegen_args(meta.gm, args_list)
     cg, code = meta.codegen()
@@ -376,7 +368,6 @@ def _dvm_generate_fallback_kernel(self, fallback_kernel):
 
     buf_name = fallback_kernel.get_name()
 
-    args_list = list(args[:-1])
     # cont/trans handling based on codegen interpreter
     for i, skip_cont in enumerate(cg.cont_flag_input):
         if not skip_cont:
