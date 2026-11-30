@@ -8,7 +8,15 @@ name: AI Failure Analysis
 #
 # 流程：廉价门禁（fetch_test_failures.py，无模型调用）→ 通过才安装
 # Trae CLI（CDN stable + sha256 校验）→ PAT 登录 + 模型冒烟 → agent 按
-# skill 夜间模式分析 → 报告上传 guiyang OBS → Summary 打印匿名下载链接。
+# skill 夜间模式分析（两阶段：先交卷再深挖）→ 报告上传 guiyang OBS →
+# Summary 打印匿名下载链接。
+#
+# 两阶段执行（run 46342173994 实证单阶段 35 分钟被深挖路线吃光、强杀后
+# 降级壳报告通过 [ -s ] 非空校验照常上传，失败被伪装成 success）：
+#   阶段 1（15 分钟交卷检查点）：只做聚类+初步归类，强制落盘覆盖全量
+#   非 infra 用例的 v1 报告（结构完整、允许浅），产出无效即显红退出
+#   阶段 2（剩余预算）：基于 v1 深挖 top 用例，每完成一个签名增量合并
+#   回报告文件；超时/产出无效时回退上传 v1 快照
 #
 # 门禁退出码（job 级/基础设施失败一律不启动 AI 流程）：
 #   0 分析 / 3 无失败用例 / 4 报告制品缺失 / 5 失败全部为基础设施签名
@@ -189,47 +197,95 @@ jobs:
           # agent 内层超时留出登录/上传/Summary 的余量
           EXEC_TIMEOUT=$(( TIMEOUT_MINUTES - 10 ))
           if [ "$EXEC_TIMEOUT" -lt 10 ]; then EXEC_TIMEOUT=10; fi
-          # 渲染 prompt 模板（sed 而非 envsubst：不依赖 gettext，占位符固定五个）
+          # 两阶段预算（先交卷再深挖）：第一阶段固定 15 分钟交卷检查点，只做
+          # 聚类+初步归类并强制落盘 v1 报告；第二阶段拿剩余预算深挖，每完成
+          # 一个签名立即增量合并回报告文件。极端小预算时保第二阶段 >=10 分钟。
+          PHASE1_TIMEOUT=15
+          if [ $(( EXEC_TIMEOUT - PHASE1_TIMEOUT )) -lt 10 ]; then
+            PHASE1_TIMEOUT=$(( EXEC_TIMEOUT - 10 ))
+          fi
+          if [ "$PHASE1_TIMEOUT" -lt 5 ]; then PHASE1_TIMEOUT=5; fi
+          PHASE2_TIMEOUT=$(( EXEC_TIMEOUT - PHASE1_TIMEOUT ))
+          echo "budget: exec=${EXEC_TIMEOUT}m phase1=${PHASE1_TIMEOUT}m phase2=${PHASE2_TIMEOUT}m model=${MODEL}"
+          # 报告有效性校验：体量 + 契约节标题。[ -s ] 非空检查挡不住"只有
+          # 降级标题的壳报告"（run 46342173994 实证 76 字节壳照常上传 OBS）。
+          report_valid() {
+            local f="$1"
+            [ -s "$f" ] || return 1
+            [ "$(wc -c < "$f")" -ge 800 ] || return 1
+            grep -q "失败概览" "$f" || return 1
+            grep -q "用例根因分析" "$f" || return 1
+            return 0
+          }
+          # 渲染 prompt 模板（sed 而非 envsubst：不依赖 gettext，占位符固定）
+          sed -e "s|\${RUN_URL}|${RUN_URL}|g" \
+              -e "s|\${WORKDIR}|${WORKDIR}|g" \
+              -e "s|\${REPORT_PATH}|${REPORT_PATH}|g" \
+              -e "s|\${PHASE1_BUDGET}|${PHASE1_TIMEOUT} 分钟|g" \
+              .github/ai-analysis/nightly_prompt_phase1.md > prompt-phase1.md
           sed -e "s|\${RUN_URL}|${RUN_URL}|g" \
               -e "s|\${WORKDIR}|${WORKDIR}|g" \
               -e "s|\${REPORT_PATH}|${REPORT_PATH}|g" \
               -e "s|\${MAX_CASES}|${MAX_CASES}|g" \
-              -e "s|\${TIME_BUDGET}|${EXEC_TIMEOUT} 分钟|g" \
-              .github/ai-analysis/nightly_prompt.md > prompt.md
-          set +e
-          T0=$(date +%s)
-          ( timeout -k 20 "${EXEC_TIMEOUT}m" traecli exec \
-              --json --color never --skip-git-repo-check \
-              -C "$PWD" -y -m "$MODEL" \
-              -o agent-final-message.md \
-              "$(cat prompt.md)" > trae-events.jsonl 2>&1 ) &
-          TPID=$!
-          while kill -0 "$TPID" 2>/dev/null; do
-            sleep 60
-            echo "[progress] elapsed=$(( $(date +%s) - T0 ))s events=$(wc -l < trae-events.jsonl 2>/dev/null || echo 0)"
-          done
-          wait "$TPID"
-          AGENT_CODE=$?
-          set -e
-          echo "agent_code=${AGENT_CODE}" >> "$GITHUB_OUTPUT"
-          echo "traecli exit code: ${AGENT_CODE}"
-          if [ "${AGENT_CODE}" -ne 0 ]; then
-            echo "::warning::traecli exited with code ${AGENT_CODE}; report may be incomplete"
-            echo "--- 失败现场：事件尾部 ---"
-            tail -n 25 trae-events.jsonl || true
-          fi
-          if [ ! -s ai-analysis-report.md ]; then
-            echo "report file missing/empty, wrapping agent final message as fallback"
-            {
-              echo "# AI 失败用例分析报告（降级产出：agent 未写报告文件）"
-              echo
-              cat agent-final-message.md 2>/dev/null || true
-            } > ai-analysis-report.md
-          fi
-          [ -s ai-analysis-report.md ] || {
-            echo "::error::no report produced (agent code ${AGENT_CODE}, see trae-events.jsonl artifact)"
-            exit 1
+              -e "s|\${PHASE2_BUDGET}|${PHASE2_TIMEOUT} 分钟|g" \
+              .github/ai-analysis/nightly_prompt_phase2.md > prompt-phase2.md
+          # 单阶段执行封装：$1=标签 $2=超时分钟 $3=prompt 文件 $4=events 文件
+          run_phase() {
+            local label="$1" tmin="$2" prompt_file="$3" events_file="$4"
+            set +e
+            local t0=$(date +%s)
+            ( timeout -k 20 "${tmin}m" traecli exec \
+                --json --color never --skip-git-repo-check \
+                -C "$PWD" -y -m "$MODEL" \
+                -o "agent-final-message-${label}.md" \
+                "$(cat "${prompt_file}")" > "${events_file}" 2>&1 ) &
+            local tpid=$!
+            while kill -0 "$tpid" 2>/dev/null; do
+              sleep 60
+              echo "[progress:${label}] elapsed=$(( $(date +%s) - t0 ))s events=$(wc -l < "${events_file}" 2>/dev/null || echo 0)"
+            done
+            wait "$tpid"
+            local code=$?
+            set -e
+            return "$code"
           }
+          # ---- 第一阶段：聚类 + 初步归类，15 分钟交卷检查点 ----
+          P1_CODE=0
+          run_phase phase1 "$PHASE1_TIMEOUT" prompt-phase1.md trae-events-phase1.jsonl || P1_CODE=$?
+          echo "phase1_code=${P1_CODE}" >> "$GITHUB_OUTPUT"
+          echo "phase1 exit code: ${P1_CODE}"
+          if ! report_valid "${REPORT_PATH}"; then
+            echo "::error::phase1 未产出有效报告（exit ${P1_CODE}，校验：非空+>=800B+必需节标题），无报告可上传；见 trae-events-phase1.jsonl 制品"
+            echo "--- phase1 失败现场：事件尾部 ---"
+            tail -n 25 trae-events-phase1.jsonl || true
+            exit 1
+          fi
+          # v1 交卷成功：留存快照，phase2 半途被杀或产出无效时回退
+          cp "${REPORT_PATH}" ai-analysis-report-v1.md
+          echo "phase1 delivered v1 report ($(wc -c < "${REPORT_PATH}") bytes)"
+          if [ "${P1_CODE}" -ne 0 ]; then
+            echo "::warning::phase1 超时/异常（exit ${P1_CODE}）但已产出有效 v1 报告，跳过深挖直接上传"
+            echo "phase2_code=skipped" >> "$GITHUB_OUTPUT"
+            echo "agent_code=${P1_CODE}" >> "$GITHUB_OUTPUT"
+          else
+            # ---- 第二阶段：基于 v1 深挖，增量合并回报告文件 ----
+            P2_CODE=0
+            run_phase phase2 "$PHASE2_TIMEOUT" prompt-phase2.md trae-events-phase2.jsonl || P2_CODE=$?
+            echo "phase2_code=${P2_CODE}" >> "$GITHUB_OUTPUT"
+            echo "agent_code=${P2_CODE}" >> "$GITHUB_OUTPUT"
+            echo "phase2 exit code: ${P2_CODE}"
+            if ! report_valid "${REPORT_PATH}"; then
+              echo "::warning::phase2 产出无效报告（exit ${P2_CODE}），回退上传 phase1 v1 报告"
+              cp ai-analysis-report-v1.md "${REPORT_PATH}"
+            else
+              echo "phase2 delivered final report ($(wc -c < "${REPORT_PATH}") bytes)"
+            fi
+            if [ "${P2_CODE}" -ne 0 ]; then
+              echo "::warning::phase2 超时/异常（exit ${P2_CODE}），最终报告可能缺少部分深度结论（v1 覆盖兜底）"
+              echo "--- phase2 失败现场：事件尾部 ---"
+              tail -n 25 trae-events-phase2.jsonl || true
+            fi
+          fi
 
       - name: Install obsutil
         if: steps.gate.outputs.status == 'analyze'
@@ -327,9 +383,13 @@ jobs:
           name: ai-failure-analysis
           path: |
             ai-analysis-report.md
-            agent-final-message.md
-            prompt.md
-            trae-events.jsonl
+            ai-analysis-report-v1.md
+            agent-final-message-phase1.md
+            agent-final-message-phase2.md
+            prompt-phase1.md
+            prompt-phase2.md
+            trae-events-phase1.jsonl
+            trae-events-phase2.jsonl
             failure-data/gate.json
             failure-data/failures.json
           if-no-files-found: ignore
