@@ -2539,6 +2539,7 @@
 
 - 属性`mode`为constant时，`input`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool
 - 属性`mode`非constant时，`input`仅支持fp16，fp32，fp64
+- <term>Atlas A2训练系列产品</term>和<term>Atlas A3训练系列产品</term>：当 `mode="replicate"` 时，`pad` 中的各项必须为非负数。
 - 在输入`input`为六维以上时可能会出现性能下降
 
 </div>
