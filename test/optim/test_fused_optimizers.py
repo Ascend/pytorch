@@ -309,6 +309,109 @@ class TestFusedOptim(TestCase):
                     self.assertRtolEqual(p.grad, p_clone.grad, prec=1e-3)
             self.assertRtolEqual(grad_norm.float(), grad_norm_fused, prec=1e-3)
 
+    def test_fused_lamb_global_grad_norm(self):
+        for dtype in (torch.float32, torch.float16):
+            model = torch.nn.Sequential(
+                torch.nn.Linear(4, 4),
+                torch.nn.Linear(4, 2),
+            ).npu().to(dtype)
+            opt = NpuFusedLamb(
+                [{"params": model[0].parameters()}, {"params": model[1].parameters()}],
+                lr=0.01,
+                use_global_grad_norm=True,
+            )
+
+            # The second iteration also covers the already-initialized masks path.
+            for _ in range(2):
+                opt.zero_grad()
+                input_tensor = torch.randn(3, 4, device="npu", dtype=dtype)
+                loss = model(input_tensor).sum()
+                loss.backward()
+
+                expected_norm = torch.sqrt(sum(
+                    p.grad.float().pow(2).sum() for p in model.parameters() if p.grad is not None
+                ))
+                opt.step()
+
+                self.assertRtolEqual(opt.global_grad_norm.float(), expected_norm, prec=1e-3)
+
+    def test_fused_lamb_global_grad_norm_fp16_large_grad(self):
+        model = torch.nn.Linear(4, 2).npu().half()
+        opt = NpuFusedLamb(model.parameters(), lr=0.01, use_global_grad_norm=True)
+
+        input_tensor = torch.randn(3, 4, device="npu", dtype=torch.float16)
+        loss = model(input_tensor).sum()
+        loss.backward()
+        for param in model.parameters():
+            param.grad.fill_(1e4)
+
+        expected_norm = torch.sqrt(sum(
+            param.grad.float().pow(2).sum() for param in model.parameters() if param.grad is not None
+        ))
+        params_before = [param.detach().clone() for param in model.parameters()]
+        opt.step()
+
+        self.assertRtolEqual(opt.global_grad_norm.float(), expected_norm, prec=1e-3)
+        for param_before, param in zip(params_before, model.parameters()):
+            self.assertFalse(torch.equal(param_before, param))
+
+    def test_fused_lamb_global_grad_norm_no_grad_first_step(self):
+        model = torch.nn.Linear(4, 2).npu()
+        opt = NpuFusedLamb(model.parameters(), lr=0.01, use_global_grad_norm=True)
+
+        # The first step has no gradient and must not initialize the combined
+        # states or middle variables, otherwise the next step raises KeyError.
+        opt.step()
+
+        input_tensor = torch.randn(3, 4, device="npu")
+        loss = model(input_tensor).sum()
+        loss.backward()
+        expected_norm = torch.sqrt(sum(
+            p.grad.float().pow(2).sum() for p in model.parameters() if p.grad is not None
+        ))
+        opt.step()
+
+        self.assertRtolEqual(opt.global_grad_norm.float(), expected_norm, prec=1e-3)
+
+    def test_fused_lamb_global_grad_norm_closure_first_step(self):
+        model = torch.nn.Linear(4, 2).npu()
+        opt = NpuFusedLamb(model.parameters(), lr=0.01, use_global_grad_norm=True)
+        input_tensor = torch.randn(3, 4, device="npu")
+
+        def closure():
+            opt.zero_grad()
+            loss = model(input_tensor).sum()
+            loss.backward()
+            return loss
+
+        params_before = [param.detach().clone() for param in model.parameters()]
+        loss = opt.step(closure)
+
+        expected_norm = torch.sqrt(sum(
+            p.grad.float().pow(2).sum() for p in model.parameters() if p.grad is not None
+        ))
+        self.assertIsNotNone(loss)
+        self.assertRtolEqual(opt.global_grad_norm.float(), expected_norm, prec=1e-3)
+        for param_before, param in zip(params_before, model.parameters()):
+            self.assertFalse(torch.equal(param_before, param))
+
+    def test_fused_lamb_global_grad_norm_frozen_param(self):
+        model = torch.nn.Linear(4, 2).npu()
+        opt = NpuFusedLamb(model.parameters(), lr=0.01, use_global_grad_norm=True)
+
+        input_tensor = torch.randn(3, 4, device="npu")
+        model(input_tensor).sum().backward()
+        # Freezing after backward keeps the grad in the combined buffer; the
+        # mask must still cover that param to stay aligned with the buffer.
+        model.weight.requires_grad_(False)
+
+        expected_norm = torch.sqrt(sum(
+            p.grad.float().pow(2).sum() for p in model.parameters() if p.grad is not None
+        ))
+        opt.step()
+
+        self.assertRtolEqual(opt.global_grad_norm.float(), expected_norm, prec=1e-3)
+
 
 if __name__ == "__main__":
     run_tests()

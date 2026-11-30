@@ -173,12 +173,16 @@ class NpuFusedLamb(NpuFusedOptimizerBase):
             self.is_states_combined = True
 
     def _get_global_grad_norm(self):
+        if not self.is_grads_masks_combined:
+            # The masks exclude the padding introduced when combining tensors.
+            self._maybe_init_combined_grads_masks()
         global_norm = 0
-        combined_grads = self.get_optimizer_combined_grads()
-        combined_grad_masks = self.get_optimizer_combined_grad_masks()
+        combined_grads = self.get_combined_grads()
+        combined_grad_masks = self._get_combined_grad_masks()
         for combined_grad, combined_grad_mask in zip(combined_grads, combined_grad_masks):
             if combined_grad is not None:
-                global_norm += combined_grad.pow(2).mul_(combined_grad_mask).sum()
+                # Accumulate in float32 so fp16 gradients cannot overflow to inf.
+                global_norm += combined_grad.float().pow(2).mul_(combined_grad_mask).sum()
         global_norm.sqrt_()
         return global_norm
 
@@ -251,21 +255,27 @@ class NpuFusedLamb(NpuFusedOptimizerBase):
 
     @torch.no_grad()
     def step(self, closure=None):
+        loss = None
+        if closure is not None:
+            with torch.enable_grad():
+                loss = closure()
+
         if not self.is_params_grads_combined:
             self._maybe_init_combined_params_and_grads()
+        if not self.is_params_grads_combined:
+            # No parameter has a gradient yet. Do not initialize states or
+            # middle variables, otherwise the first step with gradients would
+            # fail in _group_step().
+            return loss
 
         if not self.is_states_combined:
             self._maybe_init_combined_states()
 
         self._combine_middle_vars_by_group()
 
-        loss = None
-        if closure is not None:
-            with torch.enable_grad():
-                loss = closure()
-
         if self.use_global_grad_norm:
             self.global_grad_norm = self._get_global_grad_norm()
+
         for i, _ in enumerate(self.param_groups):
             self._group_step(i)
 

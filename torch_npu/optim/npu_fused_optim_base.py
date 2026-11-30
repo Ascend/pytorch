@@ -186,10 +186,12 @@ class NpuFusedOptimizerBase(Optimizer):
 
         list_of_grads_masks = []
         for param in list_of_params:
-            if param.requires_grad:
-                grad_size = param.grad.size()
-                grad_format = torch_npu.get_npu_format(param)
-                list_of_grads_masks.append(torch_npu.npu_format_cast(torch.ones(grad_size).npu(), grad_format))
+            # Build a mask for every param in the combined list. Filtering by
+            # requires_grad here can drop params whose grad is still in the
+            # combined buffer, making the mask shorter than the buffer.
+            grad_size = param.grad.size()
+            grad_format = torch_npu.get_npu_format(param)
+            list_of_grads_masks.append(torch_npu.npu_format_cast(torch.ones(grad_size).npu(), grad_format))
         grad_mask_combined = npu_combine_tensors(list_of_grads_masks)
 
         return grad_mask_combined
