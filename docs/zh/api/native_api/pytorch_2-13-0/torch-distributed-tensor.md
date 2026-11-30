@@ -394,6 +394,50 @@
 <!-- end id52 -->
 
 </div>
+<a class="method_anchor" id="torch_distributed_tensor_debug_CommDebugMode_get_comm_counts"></a>
+
+> <font size="3">get_comm_counts()</font>
+
+<div style="margin-left: 2em">
+
+**原生文档**：[torch.distributed.tensor.debug.CommDebugMode.get_comm_counts](https://pytorch.org/docs/2.13/distributed.tensor.html#torch.distributed.tensor.debug.CommDebugMode.get_comm_counts)
+
+**产品支持情况**：
+
+<!-- npu="910b" id55 -->
+- <term>Atlas A2训练系列产品</term>：支持
+<!-- end id55 -->
+<!-- npu="A3" id56 -->
+- <term>Atlas A3训练系列产品</term>：支持
+<!-- end id56 -->
+<!-- npu="950" id57 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id57 -->
+
+</div>
+
+<a class="method_anchor" id="torch_distributed_tensor_debug_CommDebugMode_get_total_counts"></a>
+
+> <font size="3">get_total_counts()</font>
+
+<div style="margin-left: 2em">
+
+**原生文档**：[torch.distributed.tensor.debug.CommDebugMode.get_total_counts](https://pytorch.org/docs/2.13/distributed.tensor.html#torch.distributed.tensor.debug.CommDebugMode.get_total_counts)
+
+**产品支持情况**：
+
+<!-- npu="910b" id58 -->
+- <term>Atlas A2训练系列产品</term>：支持
+<!-- end id58 -->
+<!-- npu="A3" id59 -->
+- <term>Atlas A3训练系列产品</term>：支持
+<!-- end id59 -->
+<!-- npu="950" id60 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id60 -->
+
+</div>
+
 </div>
 
 ## Experimental Features
