@@ -32,11 +32,19 @@ from .mm_common import (
     L1_BYTES,
     L0B_BYTES,
     L0C_BYTES,
+    L0C_DOUBLE_BUFFERED_BYTES,
+    UB_BYTES,
     ACCUM_BYTES,
     get_num_cube_cores,
     dtype_to_bytes,
     round_up_to_16,
     round_down_to_16,
+    L0C_BUFFERING_KEY,
+    L0C_DOUBLE_BUFFERED,
+    L0C_SINGLE_BUFFERED,
+    UB_BUFFERING_KEY,
+    UB_DOUBLE_BUFFERED,
+    UB_SINGLE_BUFFERED,
 )
 # Note: addmm_epilogue is imported above and used to build the epilogue_fn
 # that fuses `beta * bias + alpha * acc` into the template's store_output.
@@ -45,7 +53,7 @@ from torch._inductor.select_algorithm import realize_inputs
 from torch._inductor.lowering import expand
 
 from ..codegen.catlass.gemm_template import CATLASS1xGemmTemplate
-from ..select_algorithm import NPUTritonTemplate
+from ..select_algorithm import NPUTritonTemplate, NPUTemplateCompileOption
 from ..utils import use_catlass_template, use_triton_template
 from torch_npu.npu import matmul
 from .optimize_tiling import get_optimized_tiling
@@ -169,12 +177,38 @@ def npu_mm_grid(M: int, N: int, meta: Dict[str, Any], *, cdiv):
     return (num_blocks, 1, 1)
 
 
+# L0C and UB buffering are per-choice compile options, not template variants:
+# the value is passed to each generate() call alongside the tiling, so a single
+# template serves every buffering combination.
+#
+# Both keys have to be declared in the template's compile_options.  A key the
+# template does not declare is emitted as a tl.constexpr define instead and
+# never reaches bishengir-compile, which is what declaring them here buys.
+#
+# --multibuffer-mode cannot be combined with num_stages (the Ascend backend
+# rejects the pair), so the UB copy count is expressed through the limiter that
+# predates it: UB_SINGLE_BUFFERED leaves the vector core a single UB slot, UB_DOUBLE_BUFFERED
+# keeps the default double buffer.
+def _l0c_buffering(l0c_double_buffered: bool) -> str:
+    """Map the tile's L0C double-buffer decision to the limiter value."""
+    return L0C_DOUBLE_BUFFERED if l0c_double_buffered else L0C_SINGLE_BUFFERED
+
+
+def _ub_buffering(ub_buffers: int) -> str:
+    """Map a UB copy count to the bishengir multi-buffer limiter value."""
+    return UB_SINGLE_BUFFERED if ub_buffers == 1 else UB_DOUBLE_BUFFERED
+
+
 npu_triton_mm_template = NPUTritonTemplate(
     name="npu_triton_mm",
     grid=npu_mm_grid,
     source=_MM_TEMPLATE,
     debug=False,
     prologue_loads_all_inputs=True,
+    compile_options=NPUTemplateCompileOption({
+        L0C_BUFFERING_KEY: L0C_DOUBLE_BUFFERED,
+        UB_BUFFERING_KEY: UB_DOUBLE_BUFFERED,
+    }),
 )
 
 
@@ -316,6 +350,10 @@ npu_persistent_mm_template = NPUTritonTemplate(
     source=_PERSISTENT_MM_TEMPLATE,
     debug=False,
     prologue_loads_all_inputs=True,
+    compile_options=NPUTemplateCompileOption({
+        L0C_BUFFERING_KEY: L0C_DOUBLE_BUFFERED,
+        UB_BUFFERING_KEY: UB_DOUBLE_BUFFERED,
+    }),
 )
 
 
@@ -954,6 +992,33 @@ def _gen_block_k_candidates(k, max_count=3):
     return sorted(cands, reverse=True)[:max_count]
 
 
+# ---------------------------------------------------------------------------
+# On-chip buffer budgets
+# ---------------------------------------------------------------------------
+def _l0c_double_buffered(block_m: int, block_n: int) -> bool:
+    """Whether a tile's fp32 accumulator leaves room for a second L0C buffer.
+
+    Deciding this from the tile geometry replaces tuning both L0C variants for
+    every config: an accumulator that does not fit in half of L0C can never be
+    double buffered, so the UB_DOUBLE_BUFFERED variant of that tile is dead weight.
+    """
+    return block_m * block_n * ACCUM_BYTES <= L0C_DOUBLE_BUFFERED_BYTES
+
+
+def _ub_variants(block_m: int, block_n: int):
+    """UB copy counts worth generating for a tile.
+
+    The single-buffered variant exists only so the scheduler can fuse a
+    pointwise epilogue, and that fusion has to materialise the whole fp32
+    accumulator in UB.  A tile whose accumulator does not fit UB at all
+    (256x256 needs 256 KiB of the 248 KiB available) can never be fused, so
+    the variant would only add a config that is bound to fail at compile time.
+    """
+    if block_m * block_n * ACCUM_BYTES >= UB_BYTES // 2:
+        return (1,)
+    return (1, 2)
+
+
 def _gen_tile_combos(m, n, k, max_block_dim, dtype=None, is_a_trans=False, is_b_trans=False, has_bias=False):
     """Generate a focused set of (BLOCK_M, BLOCK_N, BLOCK_K, buffer_num, l0c_db) tile combos.
 
@@ -1079,18 +1144,28 @@ def _get_npu_mm_configs(
         # GROUP_M removed: the non-persistent template relies on NPU
         # autoblockify for block-to-core scheduling, so GPU-style L2
         # super-grouping provides no benefit and only adds overhead.
-        configs.append({
-            "BLOCK_M": block_m,
-            "BLOCK_N": block_n,
-            "BLOCK_K": block_k,
-            "num_stages": 4,
-            "num_warps": 4,
-            "ALLOW_HF32": matmul.allow_hf32,
-            "ACC_TYPE": "tl.float32",
-            "MASKED_M": masked_m,
-            "MASKED_N": masked_n,
-            "MASKED_K": masked_k,
-        })
+        # L0C buffering is a property of the tile, not something to tune: only
+        # an accumulator that fits in half of L0C can be double buffered.
+        l0c_double_buffered = _l0c_double_buffered(block_m, block_n)
+        # UB buffering stays a tuning axis: the single-buffered variant is what
+        # lets the scheduler fuse a pointwise epilogue when the double-buffered
+        # kernel overflows UB at compile time.  Tiles too large for UB cannot
+        # fuse at all, so they only get the default variant.
+        for ub_buffers in _ub_variants(block_m, block_n):
+            configs.append({
+                "BLOCK_M": block_m,
+                "BLOCK_N": block_n,
+                "BLOCK_K": block_k,
+                "num_stages": 2,
+                "num_warps": 4,
+                "ALLOW_HF32": matmul.allow_hf32,
+                "ACC_TYPE": "tl.float32",
+                "MASKED_M": masked_m,
+                "MASKED_N": masked_n,
+                "MASKED_K": masked_k,
+                "L0C_DOUBLE_BUFFER": l0c_double_buffered,
+                "UB_BUFFERS": ub_buffers,
+            })
 
     return configs
 
@@ -1129,6 +1204,12 @@ def add_npu_triton_mm_choices(
         # Extract kernel launch params (not passed as constexpr defines)
         num_stages = cfg.pop("num_stages")
         num_warps = cfg.pop("num_warps")
+        l0c_double_buffered = cfg.pop("L0C_DOUBLE_BUFFER")
+        ub_buffers = cfg.pop("UB_BUFFERS")
+        buffering = {
+            L0C_BUFFERING_KEY: _l0c_buffering(l0c_double_buffered),
+            UB_BUFFERING_KEY: _ub_buffering(ub_buffers),
+        }
 
         try:
             choice = npu_triton_mm_template.generate(
@@ -1136,6 +1217,7 @@ def add_npu_triton_mm_choices(
                 layout=layout,
                 num_stages=num_stages,
                 num_warps=num_warps,
+                **buffering,
                 **cfg,
             )
             if choice is not None:
@@ -1157,7 +1239,7 @@ def _gen_group_m_options(num_blocks_m: int) -> List[int]:
     assignment free of runtime % runtime (which hangs the NPU backend).
     The list always includes 1 (trivial divisor).
     """
-    return [g for g in [8, 4, 2, 1] if num_blocks_m % g == 0]
+    return [g for g in [4, 2, 1] if num_blocks_m % g == 0]
 
 
 def _get_npu_persistent_mm_configs(
@@ -1252,27 +1334,32 @@ def _get_npu_persistent_mm_configs(
         # Compute tiles per program (compile-time constant for loop bound)
         num_tiles_per_program = (num_blocks + actual_num_cores - 1) // actual_num_cores
 
+        # L0C buffering follows from the tile geometry (see _l0c_double_buffered).
+        l0c_double_buffered = _l0c_double_buffered(block_m, block_n)
         for group_m in group_m_options:
             width = group_m * num_blocks_n
-            configs.append({
-                "BLOCK_M": block_m,
-                "BLOCK_N": block_n,
-                "BLOCK_K": block_k,
-                "GROUP_M": group_m,
-                "NUM_BLOCKS_M": num_blocks_m,
-                "NUM_BLOCKS_N": num_blocks_n,
-                "NUM_BLOCKS": num_blocks,
-                "WIDTH": width,
-                "NUM_SMS": actual_num_cores,
-                "NUM_TILES_PER_PROGRAM": num_tiles_per_program,
-                "num_stages": 4,
-                "num_warps": 4,
-                "ALLOW_HF32": matmul.allow_hf32,
-                "ACC_TYPE": "tl.float32",
-                "MASKED_M": masked_m,
-                "MASKED_N": masked_n,
-                "MASKED_K": masked_k,
-            })
+            for ub_buffers in _ub_variants(block_m, block_n):
+                configs.append({
+                    "BLOCK_M": block_m,
+                    "BLOCK_N": block_n,
+                    "BLOCK_K": block_k,
+                    "GROUP_M": group_m,
+                    "NUM_BLOCKS_M": num_blocks_m,
+                    "NUM_BLOCKS_N": num_blocks_n,
+                    "NUM_BLOCKS": num_blocks,
+                    "WIDTH": width,
+                    "NUM_SMS": actual_num_cores,
+                    "NUM_TILES_PER_PROGRAM": num_tiles_per_program,
+                    "num_stages": 2,
+                    "num_warps": 4,
+                    "ALLOW_HF32": matmul.allow_hf32,
+                    "ACC_TYPE": "tl.float32",
+                    "MASKED_M": masked_m,
+                    "MASKED_N": masked_n,
+                    "MASKED_K": masked_k,
+                    "L0C_DOUBLE_BUFFER": l0c_double_buffered,
+                    "UB_BUFFERS": ub_buffers,
+                })
 
     return configs
 
@@ -1309,6 +1396,12 @@ def add_npu_persistent_mm_choices(
     for cfg in configs:
         num_stages = cfg.pop("num_stages")
         num_warps = cfg.pop("num_warps")
+        l0c_double_buffered = cfg.pop("L0C_DOUBLE_BUFFER")
+        ub_buffers = cfg.pop("UB_BUFFERS")
+        buffering = {
+            L0C_BUFFERING_KEY: _l0c_buffering(l0c_double_buffered),
+            UB_BUFFERING_KEY: _ub_buffering(ub_buffers),
+        }
 
         try:
             choice = npu_persistent_mm_template.generate(
@@ -1316,6 +1409,7 @@ def add_npu_persistent_mm_choices(
                 layout=layout,
                 num_stages=num_stages,
                 num_warps=num_warps,
+                **buffering,
                 **cfg,
             )
             if choice is not None:
@@ -1371,6 +1465,12 @@ def add_npu_persistent_addmm_choices(
     for cfg in configs:
         num_stages = cfg.pop("num_stages")
         num_warps = cfg.pop("num_warps")
+        l0c_double_buffered = cfg.pop("L0C_DOUBLE_BUFFER")
+        ub_buffers = cfg.pop("UB_BUFFERS")
+        buffering = {
+            L0C_BUFFERING_KEY: _l0c_buffering(l0c_double_buffered),
+            UB_BUFFERING_KEY: _ub_buffering(ub_buffers),
+        }
         try:
             choice = npu_persistent_mm_template.generate(
                 input_nodes=input_nodes,
@@ -1379,6 +1479,7 @@ def add_npu_persistent_addmm_choices(
                 num_warps=num_warps,
                 prefix_args=1,
                 epilogue_fn=epilogue_fn,
+                **buffering,
                 **cfg,
             )
             if choice is not None:
@@ -1859,7 +1960,7 @@ def _get_npu_resident_a_mm_configs(
                 "BLOCK_N": block_n,
                 "BLOCK_K": block_k,
                 "NUM_PROGS": num_cube_cores,
-                "num_stages": 4,
+                "num_stages": 2,
                 "num_warps": 4,
                 "ALLOW_HF32": matmul.allow_hf32,
                 "ACC_TYPE": "tl.float32",
@@ -1913,7 +2014,7 @@ def _get_npu_resident_a_mm_configs(
                         "BLOCK_N": opt_block_n,
                         "BLOCK_K": block_k,
                         "NUM_PROGS": opt_num_progs,
-                        "num_stages": 4,
+                        "num_stages": 2,
                         "num_warps": 4,
                         "ALLOW_HF32": matmul.allow_hf32,
                         "ACC_TYPE": "tl.float32",
@@ -2078,6 +2179,12 @@ def add_npu_triton_addmm_choices(
         # Extract kernel launch params (not passed as constexpr defines)
         num_stages = cfg.pop("num_stages")
         num_warps = cfg.pop("num_warps")
+        l0c_double_buffered = cfg.pop("L0C_DOUBLE_BUFFER")
+        ub_buffers = cfg.pop("UB_BUFFERS")
+        buffering = {
+            L0C_BUFFERING_KEY: _l0c_buffering(l0c_double_buffered),
+            UB_BUFFERING_KEY: _ub_buffering(ub_buffers),
+        }
 
         try:
             choice = npu_triton_mm_template.generate(
@@ -2087,6 +2194,7 @@ def add_npu_triton_addmm_choices(
                 num_warps=num_warps,
                 prefix_args=1,
                 epilogue_fn=epilogue_fn,
+                **buffering,
                 **cfg,
             )
             if choice is not None:
