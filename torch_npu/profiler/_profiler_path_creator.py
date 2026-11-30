@@ -52,6 +52,9 @@ class ProfPathCreator:
             return
         self.delete_prof_dir()
 
+    def get_worker_name(self):
+        return self._worker_name or socket.gethostname()
+
     def get_prof_dir_path(self, *, unique=False):
         if not self._dir_path:
             dir_path = os.getenv(Constant.ASCEND_WORK_PATH, default=None)
@@ -67,7 +70,7 @@ class ProfPathCreator:
         if os.path.exists(dir_path):
             PathManager.check_directory_path_writeable(dir_path)
         worker_name = "{}_{}".format(
-            self._worker_name or socket.gethostname(),
+            self.get_worker_name(),
             str(os.getpid())
         )
         if unique:

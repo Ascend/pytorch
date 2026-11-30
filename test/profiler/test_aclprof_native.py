@@ -78,7 +78,8 @@ class TestAclprofNative(TestCase):
             state = prof.experimental_config.__getstate__()
             payload = json.loads(_custom_profiler_config(prof.experimental_config))
             self.assertEqual(payload["backend"], "aclprof")
-            self.assertEqual(payload["output_path"], handler.prof_path)
+            self.assertEqual(payload["output_path"], os.path.realpath(directory))
+            self.assertEqual(payload["handler_id"], handler.prof_path)
             self.assertEqual(prof.activities, {torch.profiler.ProfilerActivity.PrivateUse1})
             self.assertEqual([v for v in state if not isinstance(v, str)],
                              [v for v in before if not isinstance(v, str)])
@@ -90,11 +91,25 @@ class TestAclprofNative(TestCase):
     def test_unsupported_framework_collection_fails_before_native_prepare(self):
         with tempfile.TemporaryDirectory() as directory:
             handler = tensorboard_trace_handler(directory, analyse_flag=False)
-            for option in ("with_stack", "with_modules", "with_flops"):
+            for option in ("with_modules", "with_flops"):
                 with self.assertRaisesRegex(ValueError, "native capture"):
                     torch.profiler.profile(experimental_config=_NPUExperimentalConfig(),
                                            on_trace_ready=handler, **{option: True})
                 self.assertIsNone(handler._profile_ref)
+
+    def test_aclprof_binds_framework_flags_without_kineto_cpu(self):
+        cpu, npu = torch.profiler.ProfilerActivity.CPU, torch.profiler.ProfilerActivity.PrivateUse1
+        for activities in (None, [npu], [cpu, npu]):
+            for with_stack, record_gc in ((False, True), (True, True), (False, False)):
+                config = _NPUExperimentalConfig(backend="aclprof", record_python_gc_info=record_gc)
+                prof = torch.profiler.profile(
+                    activities=activities, experimental_config=config, with_stack=with_stack, profile_memory=True
+                )
+                self.assertEqual(prof.activities, {npu})
+                payload = json.loads(_custom_profiler_config(prof.experimental_config))
+                self.assertEqual(payload["with_stack"], with_stack)
+                self.assertEqual(payload.get("record_python_gc_info", False), record_gc)
+                self.assertTrue(payload["profile_memory"])
 
     def test_automatic_analysis_binds_without_starting_capture(self):
         with (
@@ -133,9 +148,10 @@ class TestAclprofNative(TestCase):
             prof.events = Mock(side_effect=AssertionError("events must not be materialized"))
             written = {}
             for window, rank in ((1, None), (2, "3")):
-                path = Path(handler.prof_path) / f"window-{window}"
+                path = Path(directory).resolve() / f"worker_1_{window}_ascend_pt"
                 host = path / "PROF_1_2_test" / "host"
                 host.mkdir(parents=True)
+                (path / "FRAMEWORK").mkdir()
                 (host / "start_info").write_text('{"collectionTimeBegin":"10","clockMonotonicRaw":1}')
                 env = {} if rank is None else {"RANK": rank}
                 completed.return_value = (str(path), (True, 100, window, 1000 * window))
@@ -146,12 +162,12 @@ class TestAclprofNative(TestCase):
                 config = json.loads(written[info])["config"]
                 self.assertEqual(config["common_config"]["schedule"], {})
                 experimental = config["experimental_config"]
-                self.assertEqual((experimental["_mstx"], experimental["_msprof_tx"]), (True, False))
+                self.assertEqual((experimental["_mstx"], experimental["_msprof_tx"]), (True, True))
                 reader = ProfilerConfig()
                 reader.reset_is_load()
                 reader.load_info(str(path))
                 self.assertEqual((reader.activities, reader.export_type, reader.rank_id),
-                                 (["ProfilerActivity.NPU"], ["db"], rank if rank is not None else -1))
+                                 (["ProfilerActivity.CPU", "ProfilerActivity.NPU"], ["db"], rank if rank else -1))
                 self.assertEqual(reader.get_timestamp_from_syscnt(window), 1000 * window)
                 reader.reset_is_load()
             self.assertEqual({info: info.read_bytes() for info in written}, written)
@@ -163,7 +179,7 @@ class TestAclprofNative(TestCase):
             with tempfile.TemporaryDirectory() as directory, ExitStack() as stack:
                 handler = tensorboard_trace_handler(directory, analyse_flag=False, use_gzip=True)
                 prof = torch.profiler.profile(experimental_config=_NPUExperimentalConfig(), on_trace_ready=handler)
-                path = Path(handler.prof_path) / "window"
+                path = Path(directory).resolve() / "worker_1_1_ascend_pt"
                 raw = path / "PROF_1_2_test"
                 raw.mkdir(parents=True)
                 if not complete:
@@ -201,11 +217,12 @@ class TestAclprofNative(TestCase):
 
             def prepare(*args, **kwargs):
                 calls.append("prepare")
-                path = Path(handler.prof_path) / f"window-{len(paths)}"
+                path = Path(directory).resolve() / f"worker_1_{len(paths)}_ascend_pt"
                 path.mkdir(parents=True)
                 paths.append(path)
 
             self._stub_capture(stack, prof, prepare, lambda *a: calls.append("start"), lambda: calls.append("stop"))
+            torch.npu.synchronize.side_effect = lambda: calls.append("drain")
             start_info = (False, 100, 0, 1)
             output = stack.enter_context(patch.object(
                 torch_npu._C._profiler, "_get_completed_aclprof_window",
@@ -215,11 +232,53 @@ class TestAclprofNative(TestCase):
                 self.assertEqual(calls, [])
                 for _ in range(6):
                     prof.step()
-            self.assertEqual(calls, ["prepare", "start", "stop"] * 2)
+            self.assertEqual(calls, ["prepare", "start", "drain", "stop"] * 2)
             self.assertEqual(output.call_count, 2)
             self.assertNotEqual(output.call_args_list[0].args[1], output.call_args_list[1].args[1])
             self.assertEqual(list(paths[0].iterdir()), [])
             self.assertTrue(any(paths[1].glob("profiler_info*.json")))
+
+    def test_active_stop_and_unlimited_schedule(self):
+        action = torch.profiler.ProfilerAction
+
+        def custom(step):
+            return action.RECORD if step == 0 else action.RECORD_AND_SAVE
+
+        unlimited = torch.profiler.schedule(wait=1, warmup=1, active=2, repeat=0)
+        for schedule, steps, explicit, expected in (
+            (custom, 0, True, 1), (custom, 0, False, 1), (unlimited, 8, False, 2), (unlimited, 0, False, 0)
+        ):
+            with (
+                self.subTest(steps=steps, explicit=explicit),
+                tempfile.TemporaryDirectory() as directory,
+                ExitStack() as stack,
+            ):
+                handler = tensorboard_trace_handler(directory)
+                prof = torch.profiler.profile(
+                    experimental_config=_NPUExperimentalConfig(), on_trace_ready=handler, schedule=schedule
+                )
+                paths = []
+
+                def stop():
+                    path = Path(directory) / f"worker_1_{len(paths)}_ascend_pt"
+                    path.mkdir()
+                    paths.append(path)
+
+                self._stub_capture(stack, prof, Mock(), Mock(), stop)
+                stack.enter_context(patch.object(
+                    torch_npu._C._profiler, "_get_completed_aclprof_window",
+                    side_effect=lambda *_: (str(paths[-1]), (False, 100, 0, 1)),
+                ))
+                analysis = stack.enter_context(patch("torch_npu.profiler.profiler.NpuProfiler.analyse"))
+                if explicit:
+                    prof.start()
+                    prof.stop()
+                else:
+                    with prof:
+                        for _ in range(steps):
+                            prof.step()
+                self.assertEqual(len(paths), expected)
+                self.assertEqual([Path(call.args[0]) for call in analysis.call_args_list], paths)
 
     def test_standard_warmup_exit_drains_without_handler(self):
         action = torch.profiler.ProfilerAction

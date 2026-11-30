@@ -14,6 +14,7 @@
 # limitations under the License.
 
 import functools
+import os
 import weakref
 
 import torch
@@ -30,15 +31,20 @@ def _custom_profile_init(self, **kwargs):
     if getattr(cfg, "_npu_config", False) and (npu_handler or cfg._backend == "aclprof"):
         if npu_handler and handler._profile_ref is not None:
             raise ValueError("An NPU trace handler belongs to one profiler session")
-        if any(kwargs.get(key, False) for key in ("with_stack", "with_modules", "with_flops")):
-            raise ValueError("ACLprof native capture does not collect Python stacks, modules or FLOPs")
+        if any(kwargs.get(key, False) for key in ("with_modules", "with_flops")):
+            raise ValueError("ACLprof native capture does not collect modules or FLOPs")
         overrides = {
             "backend": "aclprof",
             "profile_memory": kwargs.get("profile_memory", False),
             "record_shapes": kwargs.get("record_shapes", False),
+            "with_stack": kwargs.get("with_stack", False),
         }
         if npu_handler:
-            overrides["output_path"] = handler.prof_path
+            overrides.update(
+                output_path=os.path.dirname(handler.prof_path),
+                handler_id=handler.prof_path,
+                worker_name=handler._worker_name,
+            )
         kwargs["experimental_config"] = cfg.to_custom_profiler_config(overrides)
         kwargs["activities"] = [torch.profiler.ProfilerActivity.PrivateUse1]
     original_profile_init(self, **kwargs)

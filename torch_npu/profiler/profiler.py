@@ -239,12 +239,13 @@ def tensorboard_trace_handler(
         payload = json.loads(_custom_profiler_config(prof_inst.experimental_config))
         common = {key: getattr(prof_inst, key) for key in
                   ("record_shapes", "profile_memory", "with_stack", "with_modules", "with_flops")}
-        common.update(activities=[Constant.NPU_ACTIVITIES], schedule={})
+        common.update(activities=[Constant.CPU_ACTIVITIES, Constant.NPU_ACTIVITIES], schedule={})
         experimental = {f"_{key}": value for key, value in payload.items()
-                        if key not in ("backend", "output_path", "profile_memory", "record_shapes", "record_op_args")}
+                        if key not in ("backend", "output_path", "handler_id", "worker_name", "profile_memory",
+                                       "record_shapes", "record_op_args", "with_stack")}
         experimental.update(_profiler_level=payload.get("profiler_level", Constant.LEVEL0),
                             _export_type=payload.get("export_type", [Constant.Text]), _data_simplification=True,
-                            _msprof_tx=payload.get("msprof_tx", False), record_op_args=payload["record_op_args"])
+                            _msprof_tx=payload.get("mstx", False), record_op_args=payload["record_op_args"])
         start_keys = (Constant.SyscntEable, Constant.SysCntFreq, Constant.StartCnt, Constant.StartMonotonic)
         config = {Constant.COMMON_CONFIG: common, Constant.EXPERIMENTAL_CONFIG: experimental}
         _ProfInterface._write_profiler_info(path, config, dict(zip(start_keys, start_info)))
@@ -283,6 +284,7 @@ def tensorboard_trace_handler(
             archive_profile(prof_path, futures)
 
     handler_fn.prof_path = ProfPathCreator().get_prof_dir_path(unique=True)
+    handler_fn._worker_name = ProfPathCreator().get_worker_name()
     handler_fn.analyse_flag = analyse_flag
     handler_fn._npu_handler = True
     handler_fn._profile_ref = None

@@ -18,6 +18,8 @@
 #include "libkineto.h"
 #include <filesystem>
 #include <nlohmann/json.hpp>
+#include "torch_npu/csrc/profiler/profiler_api.h"
+#include "torch_npu/csrc/profiler/profiler_callbacks.h"
 #include "torch_npu/csrc/profiler/profiler_mgr.h"
 #include <c10/util/Exception.h>
 
@@ -36,20 +38,45 @@ void AclprofActivityProfiler::reportFailure(const char* stage, const char* reaso
   }
 }
 
-void AclprofActivityProfiler::cleanup() noexcept {
-  try {
-    ProfilerMgr::GetInstance()->FinishAclprof(this, &ownsNative_);
-  } catch (const std::exception& error) {
-    reportFailure("cleanup", error.what());
-  } catch (...) {
-    reportFailure("cleanup", "unknown error");
+void AclprofActivityProfiler::finish(bool complete) noexcept {
+  using python_tracer::Command;
+  auto* mgr = ProfilerMgr::GetInstance();
+  auto attempt = [&](const char* stage, auto action) {
+    try {
+      action();
+    } catch (const std::exception& error) {
+      reportFailure(stage, error.what());
+    } catch (...) {
+      reportFailure(stage, "unknown error");
+    }
+  };
+  if (opCallback_ != 0) {
+    attempt("remove operator callback", [&] {
+      TORCH_CHECK(callbackThread_ == std::this_thread::get_id(), "ACLprof operator callback belongs to another thread");
+      at::removeCallback(opCallback_);
+      opCallback_ = 0;
+    });
   }
+  if (ownsPython_) {
+    attempt("stop Python tracer", [] { python_tracer::call(Command::kStop); });
+    attempt("clear Python tracer", [] { python_tracer::call(Command::kClear); });
+    ownsPython_ = false;
+  }
+  if (ownsGc_) {
+    attempt("stop GC callback", [] {
+      TORCH_CHECK(python_tracer::call(Command::kStopGC), "ACLprof GC callback is unavailable");
+    });
+    ownsGc_ = false;
+  }
+  attempt("finish CANN capture", [&] {
+    mgr->FinishAclprof(this, &ownsNative_, complete && status_ != libkineto::TraceStatus::ERROR);
+  });
 }
 
 AclprofActivityProfiler::~AclprofActivityProfiler() {
   // Failed CANN teardown has no general retry guarantee. Leave it to explicit cleanup.
   if (ownsNative_ && status_ != libkineto::TraceStatus::ERROR) {
-    cleanup();
+    finish();
   }
 }
 
@@ -61,6 +88,10 @@ void AclprofActivityProfiler::configure(const libkineto::Config& config) {
   trace.metrics = json.value("aic_metrics", std::string("ACL_AICORE_NONE"));
   trace.npu_memory = json.value("profile_memory", false);
   trace.record_shapes = json.value("record_shapes", false);
+  profileMemory_ = trace.npu_memory;
+  recordShapes_ = trace.record_shapes;
+  withStack_ = json.value("with_stack", false);
+  recordGc_ = json.value("record_python_gc_info", false);
   trace.l2_cache = json.value("l2_cache", false);
   trace.msprof_tx = json.value("mstx", false);
   TORCH_CHECK(!json.value("record_op_args", false), "ACLprof native capture does not collect operator arguments");
@@ -76,27 +107,44 @@ void AclprofActivityProfiler::configure(const libkineto::Config& config) {
       path = std::filesystem::current_path().string();
       TORCH_WARN("ACLprof output_path is missing; writing native capture to the current directory");
     }
-    ProfilerMgr::GetInstance()->PrepareAclprof(this, path, config.requestTraceID(), trace, &ownsNative_);
+    ProfilerMgr::GetInstance()->PrepareAclprof(
+        this,
+        path,
+        json.value("worker_name", std::string{}),
+        json.value("handler_id", std::string{}),
+        config.requestTraceID(),
+        trace,
+        &ownsNative_);
   } catch (const std::exception& error) {
     reportFailure("prepare", error.what());
     if (ownsNative_) {
-      cleanup();
+      finish();
     }
   }
 }
 
 void AclprofActivityProfiler::start() {
+  using python_tracer::Command;
   if (status_ == libkineto::TraceStatus::ERROR) {
     return;
   }
   try {
     TORCH_CHECK(ownsNative_, "ACLprof session is not prepared");
-    ProfilerMgr::GetInstance()->StartAclprof(this);
+    const auto frameworkPath = ProfilerMgr::GetInstance()->StartAclprof(this, profileMemory_);
+    callbackThread_ = std::this_thread::get_id();
+    opCallback_ = registerFrameworkOpCallback(recordShapes_);
+    if (recordGc_) {
+      ownsGc_ = python_tracer::call(Command::kStartGC, frameworkPath);
+      TORCH_CHECK(ownsGc_, "ACLprof GC callback is unavailable");
+    }
+    if (withStack_) {
+      ownsPython_ = python_tracer::call(Command::kStartAll);
+    }
     status_ = libkineto::TraceStatus::RECORDING;
   } catch (const std::exception& error) {
     reportFailure("start", error.what());
     if (ownsNative_) {
-      cleanup();
+      finish();
     }
   }
 }
@@ -105,13 +153,11 @@ void AclprofActivityProfiler::stop() {
   if (status_ == libkineto::TraceStatus::ERROR) {
     return;
   }
-  try {
-    if (ownsNative_) {
-      ProfilerMgr::GetInstance()->FinishAclprof(this, &ownsNative_, status_ == libkineto::TraceStatus::RECORDING);
-    }
+  if (ownsNative_) {
+    finish(status_ == libkineto::TraceStatus::RECORDING);
+  }
+  if (status_ != libkineto::TraceStatus::ERROR) {
     status_ = libkineto::TraceStatus::PROCESSING;
-  } catch (const std::exception& error) {
-    reportFailure("stop", error.what());
   }
 }
 

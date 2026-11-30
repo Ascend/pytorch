@@ -37,7 +37,11 @@ class ProfGCDetector:
     START_PHASE = "start"
     STOP_PHASE = "stop"
 
-    def __init__(self, threshold: float) -> None:
+    ACLPROF_BATCH_SIZE = 256
+
+    def __init__(self, threshold: float, *, framework_dir=None) -> None:
+        self.framework_dir = framework_dir
+        self.owner_pid = os.getpid() if framework_dir else None
         self.threshold = threshold * Constant.NS_TO_MS
         self.time_info = {}
         self.save_info = []
@@ -48,27 +52,32 @@ class ProfGCDetector:
             gc.callbacks.append(self.gc_callback)
 
     def stop(self):
+        if self.gc_callback in gc.callbacks:
+            gc.callbacks.remove(self.gc_callback)
         self.time_info.clear()
         self.save()
         self.save_info = []
-        if self.gc_callback in gc.callbacks:
-            gc.callbacks.remove(self.gc_callback)
 
     def save(self):
-        if not self.save_info:
+        if not self.save_info or (self.owner_pid is not None and os.getpid() != self.owner_pid):
             return
+        records = self.save_info
+        if self.framework_dir is not None:
+            self.save_info = []
         byte_arr = bytearray()
-        for item in self.save_info:
+        for item in records:
             byte_arr.extend(struct.pack(Constant.GC_RECORD_FORMAT, *item))
-        framework_dir = ProfilerPathManager.get_fwk_path(ProfPathCreator().get_prof_dir())
+        framework_dir = self.framework_dir or ProfilerPathManager.get_fwk_path(ProfPathCreator().get_prof_dir())
         output_path = os.path.join(framework_dir, self.SAVE_FILE)
         try:
-            FileManager.create_bin_file_by_path(output_path, bytes(byte_arr))
+            FileManager.create_bin_file_by_path(output_path, bytes(byte_arr), append=self.framework_dir is not None)
         except Exception:
             print_error_msg(f"Can't create file: {output_path}" + prof_error(ErrCode.SYSCALL))
 
     def gc_callback(self, phase, info):
         pid = os.getpid()
+        if self.owner_pid is not None and pid != self.owner_pid:
+            return
         time_ns = _get_monotonic()
         if phase == self.START_PHASE:
             self.time_info[pid] = (time_ns, self.get_cur_ts())
@@ -78,5 +87,23 @@ class ProfGCDetector:
             elif time_ns - self.time_info[pid][0] >= self.threshold:
                 gc_info = (pid, self.time_info[pid][1], self.get_cur_ts())
                 self.save_info.append(gc_info)
+                if self.framework_dir is not None and len(self.save_info) >= self.ACLPROF_BATCH_SIZE:
+                    self.save()
         else:
             print_warn_msg("Invalid GC detect phase.")
+
+
+_aclprof_gc_detector = None
+
+
+def _start_aclprof_gc(framework_dir):
+    global _aclprof_gc_detector
+    _aclprof_gc_detector = ProfGCDetector(0, framework_dir=framework_dir)
+    _aclprof_gc_detector.start()
+
+
+def _stop_aclprof_gc():
+    global _aclprof_gc_detector
+    detector, _aclprof_gc_detector = _aclprof_gc_detector, None
+    if detector is not None:
+        detector.stop()

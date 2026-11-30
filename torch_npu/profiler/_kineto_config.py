@@ -70,6 +70,8 @@ class _NPUExperimentalConfig(ExperimentalConfig):
                  mstx_domain_include=None, mstx_domain_exclude=None,
                  sys_io=False, sys_interconnection=False, **kwargs):
         config = {"backend": backend}
+        if kwargs.get("record_python_gc_info", False):
+            config["record_python_gc_info"] = True
         if profiler_level is not None:
             if not isinstance(profiler_level, str) or profiler_level not in supported_profiler_level():
                 raise ValueError("profiler_level must be a supported ProfilerLevel value")

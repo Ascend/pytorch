@@ -3,9 +3,13 @@ import tarfile
 import tempfile
 import unittest
 from concurrent.futures import Future
+from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
+import torch
+import torch_npu
+from torch_npu.profiler._kineto_config import _NPUExperimentalConfig
 from torch_npu.profiler.profiler import tensorboard_trace_handler
 
 
@@ -102,6 +106,84 @@ class TestTensorboardTraceHandler(unittest.TestCase):
                     )(self.prof_inst)
                     self.assertTrue(os.path.isdir(self.prof_path))
                     self.assertFalse(os.path.exists(f"{self.prof_path}.tar.gz"))
+
+    def _bind_native(self, **options):
+        handler = tensorboard_trace_handler(self.temp_dir.name, use_gzip=True, **options)
+        prof = torch.profiler.profile(experimental_config=_NPUExperimentalConfig(), on_trace_ready=handler)
+        return handler, prof
+
+    def test_native_two_paths_with_sync_or_deferred_analysis(self):
+        for async_mode in (False, True):
+            with self.subTest(async_mode=async_mode):
+                handler, prof = self._bind_native(async_mode=async_mode)
+                pending = {}
+
+                def analyse(path, **options):
+                    self.assertEqual(options, {"async_mode": async_mode})
+                    self.assertTrue(list(Path(path).glob("profiler_info*.json")))
+                    output = Path(path) / "ASCEND_PROFILER_OUTPUT"
+                    output.mkdir()
+                    (output / "trace_view.json").write_text("[]", encoding="utf-8")
+                    future = pending[path] = Future()
+                    if not async_mode:
+                        future.set_result(True)
+                    return [future]
+
+                with (
+                    mock.patch.object(torch_npu._C._profiler, "_get_completed_aclprof_window") as completed,
+                    mock.patch("torch_npu.profiler.profiler.NpuProfiler.analyse", side_effect=analyse),
+                ):
+                    for index in range(2):
+                        window = Path(self.temp_dir.name) / f"worker_1_{async_mode:d}{index}_ascend_pt"
+                        (window / "FRAMEWORK").mkdir(parents=True)
+                        (window / "FRAMEWORK" / "raw.bin").write_bytes(b"framework")
+                        completed.return_value = (str(window), (False, 100, 0, 1))
+                        handler(prof)
+                self.assertEqual(len(pending), 2)
+                for path, future in reversed(pending.items()):
+                    if async_mode:
+                        self.assertTrue(os.path.isdir(path))
+                        future.set_result(True)
+                    with tarfile.open(f"{path}.tar.gz", "r:gz") as archive:
+                        self.assertIn(f"{Path(path).name}/FRAMEWORK/raw.bin", archive.getnames())
+                        self.assertIn(f"{Path(path).name}/ASCEND_PROFILER_OUTPUT/trace_view.json", archive.getnames())
+                    self.assertFalse(os.path.exists(path))
+
+    def test_native_gzip_preserves_failed_windows_and_archives_raw(self):
+        path = Path(self.prof_path)
+        with (
+            mock.patch.object(torch_npu._C._profiler, "_get_completed_aclprof_window",
+                              return_value=(str(path), (False, 100, 0, 1))),
+            mock.patch("torch_npu.profiler.profiler.NpuProfiler.analyse") as analyse,
+        ):
+            for async_mode in (False, True):
+                for result in ("missing", "false", "cancelled", "exception", "compression"):
+                    with self.subTest(async_mode=async_mode, result=result):
+                        future = Future()
+                        if result == "cancelled":
+                            future.cancel()
+                        elif result == "exception":
+                            future.set_exception(RuntimeError("analysis failed"))
+                        else:
+                            future.set_result(result != "false")
+                        analyse.return_value = [] if result == "missing" else [future]
+                        handler, prof = self._bind_native(async_mode=async_mode)
+                        with mock.patch("torch_npu.profiler.profiler.FileManager.compress_to_tar_gz",
+                                        side_effect=RuntimeError("compression failed")) as pack:
+                            handler(prof)
+                        self.assertEqual(pack.call_count, int(result == "compression"))
+                        self.assertTrue(path.is_dir())
+                        self.assertFalse(Path(f"{path}.tar.gz").exists())
+            analyse.reset_mock()
+            (path / "ASCEND_PROFILER_OUTPUT" / "trace_view.json").unlink()
+            (path / "ASCEND_PROFILER_OUTPUT").rmdir()
+            handler, prof = self._bind_native(analyse_flag=False)
+            handler(prof)
+            analyse.assert_not_called()
+            with tarfile.open(f"{path}.tar.gz", "r:gz") as archive:
+                self.assertIn(f"{path.name}/FRAMEWORK/raw.bin", archive.getnames())
+                self.assertNotIn(f"{path.name}/ASCEND_PROFILER_OUTPUT", archive.getnames())
+            self.assertFalse(path.exists())
 
 
 if __name__ == "__main__":
