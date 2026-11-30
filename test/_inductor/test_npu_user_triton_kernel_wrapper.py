@@ -1,20 +1,32 @@
 """Host-only contracts for user-defined triton kernels on the NPU backend.
 
-Nothing here imports torch_npu, allocates a device tensor or runs Inductor: every
-regression pinned below is visible in the source itself.
+Nothing here imports torch_npu, allocates a device tensor or runs Inductor: the
+matching C extension may be unavailable, and every one of these regressions is
+visible in the source itself.
 
-A user-defined triton kernel reaches Inductor as the triton_kernel_wrapper_*
-higher-order ops, whose upstream lowering builds ir.UserDefinedTritonKernel and
-therefore the launch (and the kernel's side effects). The triton_experimental
-fallback sweep used to replace the mutation variant with a generic aten
-fallback, which dropped the launch silently: wrong results, no error. The fix
-lives in two places that must stay in sync, and both are pinned here.
+1. User-defined kernels go through torch's user_autotune, whose KernelMetadata
+   carries none of the NPU compile-time fields, so those reads must be guarded --
+   on the producer (triton_heuristics) AND on the consumer (cpp_wrapper_npu),
+   because codegen also reads them for templates and grouped variants.
+2. Grid arguments and the launched block count follow different rules: the grid
+   argument stays the real grid, the block count is clamped to the vector-core
+   count.  Clamping both leaves a user kernel believing it only has
+   num_vector_core blocks and silently skips the rest of the tensor.
+3. A user-defined triton kernel reaches Inductor as the triton_kernel_wrapper_*
+   higher-order ops, whose upstream lowering builds ir.UserDefinedTritonKernel
+   and therefore the launch (and the kernel's side effects). The
+   triton_experimental fallback sweep used to replace the mutation variant with a
+   generic aten fallback, which dropped the launch silently: wrong results, no
+   error. The fix lives in two places that must stay in sync, and both are pinned
+   here.
 """
 
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+HEURISTICS = ROOT / "torch_npu/_inductor/runtime/triton_heuristics.py"
+WRAPPER = ROOT / "torch_npu/_inductor/codegen/cpp_wrapper_npu.py"
 SWEEP = ROOT / "torch_npu/_inductor/triton_experimental/lowering.py"
 FALLBACK_NAMES = ROOT / "torch_npu/_inductor/triton_experimental/lowering_fallback_list.py"
 
@@ -25,6 +37,61 @@ HOPS = (
 
 
 class TestUserTritonKernelContracts(unittest.TestCase):
+    def test_user_kernel_metadata_reads_are_guarded(self):
+        # Compare against whitespace-stripped text: the repo line length limit
+        # wraps some of these calls across lines.
+        compact = "".join(HEURISTICS.read_text(encoding="utf-8").split()).replace(",)", ")")
+        for bare in (
+            '"is_pure_simt": input_launcher.bin.metadata.is_pure_simt,',
+            '"mix_mode": metadata.mix_mode,',
+            '"parallel_mode": metadata.parallel_mode,',
+            '"is_pure_simt": metadata.is_pure_simt,',
+            'params["parallel_mode"]',
+            'params["is_pure_simt"]',
+        ):
+            self.assertNotIn("".join(bare.split()), compact)
+        for guarded in (
+            '_metadata_value(metadata,"is_pure_simt",_metadata_value(metadata,"force_simt_only",False))',
+            '_metadata_value(input_launcher.bin.metadata,"mix_mode","")',
+            '_metadata_value(input_launcher.bin.metadata,"parallel_mode","")',
+            'params.get("parallel_mode","")',
+            'params.get("is_pure_simt",False)',
+        ):
+            self.assertIn(guarded, compact)
+
+    def test_metadata_contract_covers_consumers(self):
+        # The producer side alone is not enough: codegen pulls these keys out of
+        # params, and kernels whose params come from upstream (templates, grouped
+        # variants) may not carry the NPU compile-time fields at all.
+        flat = "".join(WRAPPER.read_text(encoding="utf-8").split())
+        for bare in (
+            'params["mix_mode"]',
+            'params["is_pure_simt"]',
+            'params["parallel_mode"]',
+        ):
+            self.assertNotIn(bare, flat)
+        for guarded in (
+            'params.get("mix_mode","")',
+            'params.get("is_pure_simt",False)',
+            'params.get("parallel_mode","")',
+        ):
+            self.assertIn(guarded, flat)
+
+    def test_grid_argument_is_the_real_grid(self):
+        flat = " ".join(WRAPPER.read_text(encoding="utf-8").split())
+        self.assertIn(
+            "static_cast<int32_t>(grid_0), static_cast<int32_t>(grid_1), "
+            "static_cast<int32_t>(grid_2)",
+            flat,
+        )
+        self.assertNotIn("std::min(static_cast<uint32_t>(grid_0)", flat)
+
+    def test_block_count_is_clamped_to_vector_cores(self):
+        flat = " ".join(WRAPPER.read_text(encoding="utf-8").split())
+        self.assertIn("uint32_t block_num = grid_0 * grid_1 * grid_2", flat)
+        self.assertIn("block_num = std::min(block_num, (uint32_t)", flat)
+        self.assertNotIn('get("grid_type") != "FixedGrid"', flat)
+
     def test_sweep_keeps_the_hop_out_of_the_fallback(self):
         # The guard must run before make_fallback(op): after it, the upstream
         # lowering has already been clobbered and the launch is gone.

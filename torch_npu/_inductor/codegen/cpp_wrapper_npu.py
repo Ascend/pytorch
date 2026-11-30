@@ -447,7 +447,7 @@ class DeferredNpuTritonCallWrapper(DeferredTritonCallWrapper):
                     *embed_kernel_args,
                     cpp_string_literal(params["mangled_name"]),
                     # add mix_mode into kernel load param
-                    cpp_string_literal(params["mix_mode"]),
+                    cpp_string_literal(params.get("mix_mode", "")),
                     str(params["shared_mem"]),
                 ]
             else:
@@ -455,7 +455,7 @@ class DeferredNpuTritonCallWrapper(DeferredTritonCallWrapper):
                     cpp_string_literal(params[get_cpp_wrapper_cubin_path_name()]),
                     cpp_string_literal(params["mangled_name"]),
                     # add mix_mode into kernel load param
-                    cpp_string_literal(params["mix_mode"]),
+                    cpp_string_literal(params.get("mix_mode", "")),
                     str(params["shared_mem"]),
                     "cubin_dir_",
                 ]
@@ -494,9 +494,9 @@ class DeferredNpuTritonCallWrapper(DeferredTritonCallWrapper):
         ]
         arg_types = [arg_type_lookup[name] for name in call_args]
         arg_signatures = [triton_meta["signature"][name] for name in call_args]
-        is_pure_simt = npu_config.is_ascend950 and params["is_pure_simt"]
+        is_pure_simt = npu_config.is_ascend950 and params.get("is_pure_simt", False)
         enable_simt = npu_config.is_ascend950 and (
-            "simt" in params["parallel_mode"] or params["is_pure_simt"]
+            "simt" in params.get("parallel_mode", "") or params.get("is_pure_simt", False)
         )
         enable_auto_blockify = not params.get(
             "has_auto_blockify_blacklist_op", False
@@ -1195,7 +1195,7 @@ static inline void load_{kernel_name}() {{
 
     def generate_launch_preparation(self, kernel_var_name, params, enable_simt, enable_auto_blockify):
         if enable_simt:
-            shared_mem_dynamic_size = params["shared_mem_dynamic_size"]
+            shared_mem_dynamic_size = params.get("shared_mem_dynamic_size", 0)
             cpp_kernel_launch = f"""
             aclrtLaunchKernelAttr attrInfo = {{}};
             attrInfo.id = ACL_RT_LAUNCH_KERNEL_ATTR_DYN_UBUF_SIZE;

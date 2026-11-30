@@ -1351,8 +1351,10 @@ class NPUCachingAutotuner(CachingAutotuner):
                     else {}
                 )
             ),
-            "mix_mode": input_launcher.bin.metadata.mix_mode,
-            "parallel_mode": input_launcher.bin.metadata.parallel_mode,
+            "mix_mode": _metadata_value(input_launcher.bin.metadata, "mix_mode", ""),
+            "parallel_mode": _metadata_value(
+                input_launcher.bin.metadata, "parallel_mode", ""
+            ),
             "is_pure_simt": bool(
                 _metadata_value(
                     input_launcher.bin.metadata,
@@ -1360,10 +1362,8 @@ class NPUCachingAutotuner(CachingAutotuner):
                     _metadata_value(input_launcher.bin.metadata, "force_simt_only", False),
                 )
             ),
-            "has_auto_blockify_blacklist_op": getattr(
-                input_launcher.bin.metadata,
-                "has_auto_blockify_blacklist_op",
-                False,
+            "has_auto_blockify_blacklist_op": _metadata_value(
+                input_launcher.bin.metadata, "has_auto_blockify_blacklist_op", False
             ),
             "lock_num": _get_sync_block_lock_num(input_launcher.bin.metadata),
             "sync_block_lock_layout": _get_sync_block_lock_layout(
@@ -1377,15 +1377,19 @@ class NPUCachingAutotuner(CachingAutotuner):
                 )
             ),
             "lock_init_val": int(
-                getattr(input_launcher.bin.metadata, "lock_init_val", 0) or 0
+                _metadata_value(input_launcher.bin.metadata, "lock_init_val", 0) or 0
             ),
             "workspace_size": int(
-                getattr(input_launcher.bin.metadata, "workspace_size", 0) or 0
+                _metadata_value(input_launcher.bin.metadata, "workspace_size", 0) or 0
             ),
         }
-        enable_simt = ("simt" in params["parallel_mode"]) or params["is_pure_simt"]
+        enable_simt = ("simt" in params.get("parallel_mode", "")) or params.get(
+            "is_pure_simt", False
+        )
         if npu_config.is_ascend950 and enable_simt:
-            params["shared_mem_dynamic_size"] = input_launcher.bin.metadata.shared_mem_dynamic_size
+            params["shared_mem_dynamic_size"] = _metadata_value(
+                input_launcher.bin.metadata, "shared_mem_dynamic_size", 0
+            )
 
         from torch._inductor.codecache import CudaKernelParamCache
 
@@ -2582,25 +2586,30 @@ class NPUSymbolicGroupedAutotuner(NPUCachingAutotuner):
                 if hasattr(launcher.bin, "shared")
                 else metadata.shared
             ),
-            "mix_mode": metadata.mix_mode,
-            "parallel_mode": metadata.parallel_mode,
-            "is_pure_simt": metadata.is_pure_simt,
-            "shared_mem_dynamic_size": getattr(
-                metadata, "shared_mem_dynamic_size", 0
+            "mix_mode": _metadata_value(metadata, "mix_mode", ""),
+            "parallel_mode": _metadata_value(metadata, "parallel_mode", ""),
+            # Triton-Ascend <= 3.2 exposes force_simt_only instead of is_pure_simt
+            # (see static_launcher/adapter.py); mirror save_npu_kernel so a missing
+            # field degrades to the same fallback instead of silently reading False.
+            "is_pure_simt": bool(
+                _metadata_value(
+                    metadata,
+                    "is_pure_simt",
+                    _metadata_value(metadata, "force_simt_only", False),
+                )
             ),
-            "has_auto_blockify_blacklist_op": getattr(
-                metadata, "has_auto_blockify_blacklist_op", False
-            ),
+            "shared_mem_dynamic_size": _metadata_value(metadata, "shared_mem_dynamic_size", 0),
+            "has_auto_blockify_blacklist_op": _metadata_value(metadata, "has_auto_blockify_blacklist_op", False),
             "lock_num": _get_sync_block_lock_num(metadata),
             "sync_block_lock_layout": _get_sync_block_lock_layout(metadata),
             "auto_tile_and_bind_subblock": bool(
                 _metadata_value(metadata, "auto_tile_and_bind_subblock", False)
             ),
             "lock_init_val": int(
-                getattr(metadata, "lock_init_val", 0) or 0
+                _metadata_value(metadata, "lock_init_val", 0) or 0
             ),
             "workspace_size": int(
-                getattr(metadata, "workspace_size", 0) or 0
+                _metadata_value(metadata, "workspace_size", 0) or 0
             ),
             "cubin_path": binary_path,
         }
