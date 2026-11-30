@@ -850,7 +850,7 @@
 - `self` only supports fp16, fp32
 
 <!-- npu="950" id1386 -->
-- On <term>Ascend 950DT products</term>, when using the default high-performance implementation, the computation results of `fp32` or `complex64` inputs may differ in precision from the GPU implementation, <term>Atlas A2 training products</term>, and <term>Atlas A3 training products</term>. You can set `cube_math_type` to `4` to switch to high-precision mode to align the precision, but performance will degrade.
+- On <term>Ascend 950DT products</term>, when using the default high-performance implementation, the computation results of `fp32` inputs may differ in precision from the GPU implementation, <term>Atlas A2 training products</term>, and <term>Atlas A3 training products</term>. You can set `cube_math_type` to `4` to switch to high-precision mode to align the precision, but performance will degrade.
 <!-- end id1386 -->
 
 </div>
@@ -1929,7 +1929,7 @@
 - `self` only supports fp16, fp32
 
 <!-- npu="950" id1389 -->
-- On <term>Ascend 950DT products</term>, when using the default high-performance implementation, the computation results of `fp32` or `complex64` inputs may differ in precision from the GPU implementation, <term>Atlas A2 training products</term>, and <term>Atlas A3 training products</term>. You can set `cube_math_type` to `4` to switch to high-precision mode to align the precision, but performance will degrade.
+- On <term>Ascend 950DT products</term>, when using the default high-performance implementation, the computation results of `fp32` inputs may differ in precision from the GPU implementation, <term>Atlas A2 training products</term>, and <term>Atlas A3 training products</term>. You can set `cube_math_type` to `4` to switch to high-precision mode to align the precision, but performance will degrade.
 <!-- end id1389 -->
 
 </div>
@@ -6355,7 +6355,7 @@
 - `self` only supports fp16, fp32
 
 <!-- npu="950" id1398 -->
-- On <term>Ascend 950DT products</term>, when using the default high-performance implementation, the computation results of `fp32` or `complex64` inputs may differ in precision from the GPU implementation, <term>Atlas A2 training products</term>, and <term>Atlas A3 training products</term>. You can set `cube_math_type` to `4` to switch to high-precision mode to align the precision, but performance will degrade.
+- On <term>Ascend 950DT products</term>, when using the default high-performance implementation, the computation results of `fp32` inputs may differ in precision from the GPU implementation, <term>Atlas A2 training products</term>, and <term>Atlas A3 training products</term>. You can set `cube_math_type` to `4` to switch to high-precision mode to align the precision, but performance will degrade.
 <!-- end id1398 -->
 
 </div>

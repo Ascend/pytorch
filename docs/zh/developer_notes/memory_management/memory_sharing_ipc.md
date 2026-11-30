@@ -94,7 +94,7 @@ IPC（Inter-Process Communication），表示进程间通信，进程间可以�
 
     运行结果如下：
 
-    ```text
+    ```output
     发送方发送 tensor = tensor([3.1400, 3.1400, 3.1400, 3.1400, 3.1400], device='npu:0')
     接收方收到 tensor = tensor([3.1400, 3.1400, 3.1400, 3.1400, 3.1400], device='npu:1')
     ```
