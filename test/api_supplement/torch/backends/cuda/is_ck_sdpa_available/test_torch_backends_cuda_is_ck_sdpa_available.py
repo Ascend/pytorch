@@ -1,0 +1,108 @@
+# -*- coding: utf-8 -*-
+"""
+测试目的：验证 torch.backends.cuda.is_ck_sdpa_available 接口功能正确性
+API 名称：torch.backends.cuda.is_ck_sdpa_available
+API 签名：is_ck_sdpa_available() -> bool
+          （torch/backends/cuda/__init__.py:502，委托 torch._C._is_ck_sdpa_available）
+
+覆盖维度表：
+| 覆盖维度     | 说明                                        | 覆盖情况                                    |
+|--------------|---------------------------------------------|---------------------------------------------|
+| 空/非空      | 无入参，无空值语义                          | 不适用                                      |
+| 枚举选项     | 返回值仅 True/False 两态                    | 不适用（取值依赖构建，见未覆盖项）          |
+| 参数类型     | 无参形态，返回 bool                         | 已覆盖（returns_bool）                      |
+| 传参与不传参 | 无参形态，仅默认调用                        | 已覆盖（各用例）                            |
+| 等价类/边界  | 非 ROCm 构建契约返回 False vs ROCm 构建两态 | 已覆盖（false_when_build_is_not_rocm）      |
+| 正常传参     | 无参查询返回稳定结果                        | 已覆盖（repeat_calls_consistent）           |
+| 异常传参     | 无异常路径（无入参不触发参数校验）          | 不适用                                      |
+| 混合设备类型 | CK SDPA 仅在 ROCm 构建可用，缺失时按契约断言/跳过 | 已覆盖（false_when_build_is_not_rocm、能力守卫）|
+
+未覆盖项及原因：
+- 未覆盖：ROCm 构建上的返回值取值判定（True/False 取决于 USE_ROCM_CK_SDPA
+  构建选项与设备能力）。非 ROCm 构建的 False 契约已在
+  false_when_build_is_not_rocm 中按 C++ 绑定（#else return false）证伪。
+"""
+import os
+import unittest
+
+import torch
+
+SKIP_REASON = "Supplement API tests run only in full regression (set RUN_SUPPLEMENT_API_TESTS=1)"
+RUN_FLAG = os.environ.get("RUN_SUPPLEMENT_API_TESTS") == "1"
+
+# 仅在补充测试真正运行（RUN_FLAG）时才探测设备：默认 CI 收集会被类级
+# skipUnless 跳过，此时不做 torch_npu 导入与 NPU/CUDA 设备初始化，避免
+# 不必要的探测开销；被跳过时 DEVICE_NAME 仅为占位值 'cpu'。
+DEVICE_NAME = 'cpu'
+if RUN_FLAG:
+    DEVICE_NAME = None
+    try:
+        import torch_npu  # noqa: F401
+        if torch.npu.is_available():
+            DEVICE_NAME = 'npu'
+    except (ImportError, AttributeError):
+        pass
+    if DEVICE_NAME is None:
+        DEVICE_NAME = 'cuda' if torch.cuda.is_available() else 'cpu'
+
+# ORDER CONSTRAINT: import torch_npu.testing.testcase BEFORE
+# torch_npu.contrib.transfer_to_npu (patching first breaks the import).
+try:
+    from torch_npu.testing.testcase import TestCase, run_tests
+except (ImportError, TypeError):
+    # No torch_npu (e.g. a plain CUDA/CPU box). Fall back to the stdlib
+    # TestCase. This file does not compare floating point tensors, so the
+    # fallback is safe here.
+    import sys
+    from unittest import TestCase
+
+    def run_tests():
+        unittest.main(argv=sys.argv)
+
+# transfer_to_npu rebinds torch.cuda.* and torch.Event to the NPU
+# implementations, so the test body uses generic entry points unmodified
+# on NPU and CUDA. Keep AFTER the testcase import above.
+if DEVICE_NAME == 'npu':
+    import torch_npu.contrib.transfer_to_npu  # noqa: F401
+
+
+@unittest.skipUnless(RUN_FLAG, SKIP_REASON)
+class TestIsCkSdpaAvailable(TestCase):
+    """Test cases for torch.backends.cuda.is_ck_sdpa_available."""
+
+    def setUp(self):
+        super().setUp()
+        self.device_name = DEVICE_NAME
+        self.device = torch.device(self.device_name)
+
+    def _require_ck_sdpa_binding(self):
+        """Guard: the CK SDPA availability probe ships only with matching builds."""
+        if not hasattr(torch._C, "_is_ck_sdpa_available"):
+            self.skipTest("torch.backends.cuda.is_ck_sdpa_available requires the CK SDPA "
+                          "availability C binding; not available on this backend")
+
+    def test_returns_bool(self):
+        """is_ck_sdpa_available() returns a bool without any argument."""
+        self._require_ck_sdpa_binding()
+        self.assertIsInstance(torch.backends.cuda.is_ck_sdpa_available(), bool)
+
+    def test_repeat_calls_consistent(self):
+        """The build-time probe returns the same verdict on repeated calls."""
+        self._require_ck_sdpa_binding()
+        first = torch.backends.cuda.is_ck_sdpa_available()
+        second = torch.backends.cuda.is_ck_sdpa_available()
+        self.assertIs(first, second)
+
+    def test_false_when_build_is_not_rocm(self):
+        """C++ binding contract: a non-ROCm build must report False."""
+        self._require_ck_sdpa_binding()
+        if torch.version.hip is None:
+            # The binding is compiled as "#ifdef USE_ROCM ... #else return false".
+            self.assertIs(torch.backends.cuda.is_ck_sdpa_available(), False)
+        else:
+            # ROCm build: the verdict depends on USE_ROCM_CK_SDPA and hardware.
+            self.assertIsInstance(torch.backends.cuda.is_ck_sdpa_available(), bool)
+
+
+if __name__ == "__main__":
+    run_tests()
