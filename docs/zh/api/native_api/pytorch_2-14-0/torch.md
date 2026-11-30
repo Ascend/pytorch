@@ -590,7 +590,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id69 -->
 
-**限制与说明**： `input`仅支持fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`ndarray`仅支持fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool
 
 </div>
 
@@ -676,7 +676,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id84 -->
 
-**限制与说明**： `input`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`dtype`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool
 
 </div>
 
@@ -1153,7 +1153,7 @@
 - `tensors`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool，complex64
 
 <!-- npu="950" id142 -->
-- <term>Ascend 950DT系列产品</term>：不支持complex64
+- 在<term>Ascend 950DT系列产品</term>上，不支持complex64
 <!-- end id142 -->
 
 </div>
@@ -1178,7 +1178,7 @@
 
 **限制与说明**：
 
-- `tensors`仅支持bf16，fp16，fp32，int64，bool，complex64
+- 该接口是`torch.cat`的别名，参数及限制与其一致。
 
 <!-- npu="950" id146 -->
 - 在<term>Ascend 950DT系列产品</term>上，不支持`complex`数据类型。
@@ -1597,7 +1597,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id190 -->
 
-**限制与说明**： `input`仅支持fp32，int64，complex128
+**限制与说明**：该接口是`torch.movedim`的别名，参数及限制与其一致。
 
 </div>
 
@@ -2123,8 +2123,8 @@
 
 - `input`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool，complex64，complex128
 - 若入参`dims`的长度小于`input`.shape的长度，则会在`dims`前自动补全1，使其长度与`input`.shape对齐。补全后的`dims`，需要满足如下限制：
-  - 当需要对第一根轴进行重复时，最多允许同时对4个维度进行重复操作（即`dims`中大于1的元素个数 ≤ 4），例如：不支持`torch.tile(input, [2, 3, 4, 5, 6])` ，支持`torch.tile(input, [2, 3, 1, 5, 6])`
-  - 当不需要对第一根轴进行重复时，最多允许同时对3个维度进行重复操作（即`dims`中大于1的元素个数 ≤ 3），例如：不支持`torch.tile(input, [1, 3, 4, 5, 6])` ，支持`torch.tile(input, [1, 3, 1, 5, 6])`
+  - 当需要对第一根轴进行重复时，最多允许同时对4个维度进行重复操作（即`dims`中大于1的元素个数 ≤ 4），例如：不支持`torch.tile(input, [2, 3, 4, 5, 6])`，支持`torch.tile(input, [2, 3, 1, 5, 6])`
+  - 当不需要对第一根轴进行重复时，最多允许同时对3个维度进行重复操作（即`dims`中大于1的元素个数 ≤ 3），例如：不支持`torch.tile(input, [1, 3, 4, 5, 6])`，支持`torch.tile(input, [1, 3, 1, 5, 6])`
   - 若执行反向计算，输入`Tensor`的维度数与入参`dims`中大于1的元素个数之和不得超过8
 
 </div>
@@ -3247,7 +3247,7 @@
 </div>
 <!-- end id1171 -->
 
-### <code><i>class</i></code> torch.is_grad_enabled
+### torch.is_grad_enabled
 
 <div style="margin-left: 2em">
 
@@ -4697,7 +4697,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id563 -->
 
-**限制与说明**： 不支持double数据类型
+**限制与说明**：不支持fp64数据类型
 
 </div>
 
@@ -4719,7 +4719,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id566 -->
 
-**限制与说明**： 不支持double数据类型
+**限制与说明**：不支持fp64数据类型
 
 </div>
 
@@ -6584,7 +6584,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id792 -->
 
-**限制与说明**： `input`仅支持bf16，fp16，fp32，fp64，uint8，uint16，int8，int16，int32，int64，bool
+**限制与说明**：该接口是`torch.le`的别名，参数及限制与其一致。
 
 </div>
 
@@ -10052,7 +10052,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1025 -->
 
-**限制与说明**： `input`仅支持fp32
+**限制与说明**：`tensor1`和`tensor2`为张量时，数据类型仅支持fp32
 
 </div>
 
@@ -10199,7 +10199,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1049 -->
 
-**限制与说明**： 此接口可调用，但不控制 NPU 矩阵乘精度；NPU 使用 torch_npu.npu.matmul.allow_hf32 配置。
+**限制与说明**： 此接口可调用，但不控制NPU矩阵乘精度；NPU使用torch_npu.npu.matmul.allow_hf32配置。
 
 </div>
 

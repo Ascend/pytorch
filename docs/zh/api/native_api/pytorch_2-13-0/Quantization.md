@@ -101,7 +101,7 @@
 </div>
 <!-- end id374 -->
 
-### <code><i>class</i></code> torch.ao.quantization.fuse\_modules.fuse\_modules
+### torch.ao.quantization.fuse\_modules.fuse\_modules
 
 <div style="margin-left: 2em">
 
@@ -181,7 +181,7 @@
 
 </div>
 
-### <code><i>class</i></code> torch.ao.quantization.add\_quant\_dequant
+### torch.ao.quantization.add\_quant\_dequant
 
 <div style="margin-left: 2em">
 
@@ -201,7 +201,7 @@
 
 </div>
 
-### <code><i>class</i></code> torch.ao.quantization.swap\_module
+### torch.ao.quantization.swap\_module
 
 <div style="margin-left: 2em">
 
@@ -221,7 +221,7 @@
 
 </div>
 
-### <code><i>class</i></code> torch.ao.quantization.propagate\_qconfig\_
+### torch.ao.quantization.propagate\_qconfig\_
 
 <div style="margin-left: 2em">
 
@@ -241,7 +241,7 @@
 
 </div>
 
-### <code><i>class</i></code> torch.ao.quantization.default\_eval\_fn
+### torch.ao.quantization.default\_eval\_fn
 
 <div style="margin-left: 2em">
 
@@ -264,7 +264,7 @@
 ## torch.ao.quantization.quantize_fx
 
 <!-- npu="910b,A3" id446 -->
-### <code><i>class</i></code> torch.ao.quantization.quantize\_fx.fuse\_fx
+### torch.ao.quantization.quantize\_fx.fuse\_fx
 
 <div style="margin-left: 2em">
 
@@ -1019,7 +1019,7 @@
 
 <a class="method_anchor" id="torch_ao_quantization_backend_config_ObservationType_INPUT_OUTPUT_NOT_OBSERVED"></a>
 
-> <font size="3">INPUT_OUTPUT_NOT_OBSERVED()</font>
+> <font size="3">INPUT_OUTPUT_NOT_OBSERVED</font>
 
 <div style="margin-left: 2em">
 
@@ -1041,7 +1041,7 @@
 
 <a class="method_anchor" id="torch_ao_quantization_backend_config_ObservationType_OUTPUT_SHARE_OBSERVER_WITH_INPUT"></a>
 
-> <font size="3">OUTPUT_SHARE_OBSERVER_WITH_INPUT()</font>
+> <font size="3">OUTPUT_SHARE_OBSERVER_WITH_INPUT</font>
 
 <div style="margin-left: 2em">
 
@@ -1063,7 +1063,7 @@
 
 <a class="method_anchor" id="torch_ao_quantization_backend_config_ObservationType_OUTPUT_USE_DIFFERENT_OBSERVER_AS_INPUT"></a>
 
-> <font size="3">OUTPUT_USE_DIFFERENT_OBSERVER_AS_INPUT()</font>
+> <font size="3">OUTPUT_USE_DIFFERENT_OBSERVER_AS_INPUT</font>
 
 <div style="margin-left: 2em">
 
@@ -3657,6 +3657,8 @@
 ### <code><i>class</i></code> torch.ao.nn.quantized.Conv2d
 
 <div style="margin-left: 2em">
+
+**原生文档**：[torch.ao.nn.quantized.Conv2d](https://docs.pytorch.org/docs/2.13/generated/torch.ao.nn.quantized.Conv2d.html#torch.ao.nn.quantized.Conv2d)
 
 <a class="method_anchor" id="torch_ao_nn_quantized_Conv2d_from_float"></a>
 

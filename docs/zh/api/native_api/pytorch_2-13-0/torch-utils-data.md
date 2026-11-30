@@ -448,7 +448,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id36 -->
 
-**限制与说明**： `indices`仅支持fp32
+**限制与说明**：`indices`为待采样的整数索引序列。
 
 </div>
 

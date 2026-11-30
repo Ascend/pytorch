@@ -1466,7 +1466,7 @@
 **限制与说明**：
 
 <!-- npu="A3,910b" id105 -->
-- <term>Atlas A2训练系列产品</term>/<term>Atlas A3训练系列产品</term>：`self`仅支持bf16，fp16，fp32，fp64
+- <term>Atlas A2训练系列产品</term>/<term>Atlas A3训练系列产品</term>：`self`支持bf16、fp16、fp32、fp64和int64
 <!-- end id105 -->
 - int64类型不支持三个`tensor`同时广播
 
@@ -9422,7 +9422,7 @@
 
 <a class="method_anchor" id="torch_Tensor_requires_grad"></a>
 
-> <font size="3">requires_grad()</font>
+> <font size="3">requires_grad</font>
 
 <div style="margin-left: 2em">
 
@@ -9592,7 +9592,7 @@
 
 <a class="method_anchor" id="torch_Tensor_retains_grad"></a>
 
-> <font size="3">retains_grad()</font>
+> <font size="3">retains_grad</font>
 
 <div style="margin-left: 2em">
 
@@ -10458,7 +10458,7 @@
 
 <a class="method_anchor" id="torch_Tensor_shape"></a>
 
-> <font size="3">shape()</font>
+> <font size="3">shape</font>
 
 <div style="margin-left: 2em">
 

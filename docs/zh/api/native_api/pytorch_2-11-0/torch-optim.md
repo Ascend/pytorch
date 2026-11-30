@@ -1338,7 +1338,7 @@
 - <term>Atlas A3训练系列产品</term>：支持
 <!-- end id724 -->
 <!-- npu="950" id725 -->
-- <term>Ascend 950DT系列产品</term>：支持
+- <term>Ascend 950DT系列产品</term>：支持创建优化器，`step()`方法不支持。
 <!-- end id725 -->
 
 <a class="method_anchor" id="torch_optim_SparseAdam_add_param_group"></a>
@@ -3743,7 +3743,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id477 -->
 
-**限制与说明**：`params`仅支持fp16，fp32
+**限制与说明**：用于更新的参数数据类型与SGD类说明一致。
 
 </div>
 

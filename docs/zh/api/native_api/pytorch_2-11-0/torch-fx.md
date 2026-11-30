@@ -136,7 +136,7 @@
 
 <a class="method_anchor" id="torch_fx_GraphModule_code"></a>
 
-> <font size="3">code()</font>
+> <font size="3">code</font>
 
 <div style="margin-left: 2em">
 
@@ -206,7 +206,7 @@
 
 <a class="method_anchor" id="torch_fx_GraphModule_graph"></a>
 
-> <font size="3">graph()</font>
+> <font size="3">graph</font>
 
 <div style="margin-left: 2em">
 
@@ -629,7 +629,7 @@
 
 <a class="method_anchor" id="torch_fx_Graph_nodes"></a>
 
-> <font size="3">nodes()</font>
+> <font size="3">nodes</font>
 
 <div style="margin-left: 2em">
 
@@ -880,7 +880,7 @@
 
 <a class="method_anchor" id="torch_fx_Node_all_input_nodes"></a>
 
-> <font size="3">all_input_nodes()</font>
+> <font size="3">all_input_nodes</font>
 
 <div style="margin-left: 2em">
 
@@ -926,7 +926,7 @@
 
 <a class="method_anchor" id="torch_fx_Node_args"></a>
 
-> <font size="3">args()</font>
+> <font size="3">args</font>
 
 <div style="margin-left: 2em">
 
@@ -1019,7 +1019,7 @@
 
 <a class="method_anchor" id="torch_fx_Node_kwargs"></a>
 
-> <font size="3">kwargs()</font>
+> <font size="3">kwargs</font>
 
 <div style="margin-left: 2em">
 
@@ -1041,7 +1041,7 @@
 
 <a class="method_anchor" id="torch_fx_Node_next"></a>
 
-> <font size="3">next()</font>
+> <font size="3">next</font>
 
 <div style="margin-left: 2em">
 
@@ -1107,7 +1107,7 @@
 
 <a class="method_anchor" id="torch_fx_Node_prev"></a>
 
-> <font size="3">prev()</font>
+> <font size="3">prev</font>
 
 <div style="margin-left: 2em">
 
@@ -1175,7 +1175,7 @@
 
 <a class="method_anchor" id="torch_fx_Node_stack_trace"></a>
 
-> <font size="3">stack_trace()</font>
+> <font size="3">stack_trace</font>
 
 <div style="margin-left: 2em">
 

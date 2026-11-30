@@ -128,7 +128,7 @@
 
 <a class="method_anchor" id="torch_monitor_Stat_count"></a>
 
-> <font size="3">count()</font>
+> <font size="3">count</font>
 
 <div style="margin-left: 2em">
 
@@ -256,7 +256,7 @@
 
 <a class="method_anchor" id="torch_monitor_Event_data"></a>
 
-> <font size="3">data()</font>
+> <font size="3">data</font>
 
 <div style="margin-left: 2em">
 
@@ -278,7 +278,7 @@
 
 <a class="method_anchor" id="torch_monitor_Event_name"></a>
 
-> <font size="3">name()</font>
+> <font size="3">name</font>
 
 <div style="margin-left: 2em">
 
@@ -300,7 +300,7 @@
 
 <a class="method_anchor" id="torch_monitor_Event_timestamp"></a>
 
-> <font size="3">timestamp()</font>
+> <font size="3">timestamp</font>
 
 <div style="margin-left: 2em">
 

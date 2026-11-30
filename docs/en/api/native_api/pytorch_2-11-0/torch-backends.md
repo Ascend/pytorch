@@ -668,8 +668,6 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id91 -->
 
-**Constraints & Notes**: `input` only supports fp32
-
 </div>
 
 ### torch.backends.opt_einsum.enabled

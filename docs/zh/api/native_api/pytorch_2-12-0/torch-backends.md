@@ -104,7 +104,7 @@
 
 **原生文档**：[torch.backends.cuda.cufft_plan_cache](https://pytorch.org/docs/2.12/backends.html#torch.backends.cuda.cufft_plan_cache)
 
-**NPU 形式名称**：torch.npu.backends.fft_plan_cache
+**NPU形式名称**：torch.npu.backends.fft_plan_cache
 
 **产品支持情况**：
 
@@ -127,7 +127,7 @@
 
 **原生文档**：[torch.backends.cuda.cufft_plan_cache.size](https://pytorch.org/docs/2.12/backends.html#torch.backends.cuda.cufft_plan_cache.size)
 
-**NPU 形式名称**：torch.npu.backends.fft_plan_cache.size
+**NPU形式名称**：torch.npu.backends.fft_plan_cache.size
 
 **产品支持情况**：
 <!-- end id100 -->
@@ -150,7 +150,7 @@
 
 **原生文档**：[torch.backends.cuda.cufft_plan_cache.max_size](https://pytorch.org/docs/2.12/backends.html#torch.backends.cuda.cufft_plan_cache.max_size)
 
-**NPU 形式名称**：torch.npu.backends.fft_plan_cache.max_size
+**NPU形式名称**：torch.npu.backends.fft_plan_cache.max_size
 
 **产品支持情况**：
 <!-- end id102 -->
@@ -163,7 +163,7 @@
 <!-- end id17 -->
 
 <!-- npu="910b,A3" id103 -->
-**限制与说明**： 输入范围为1-99
+**限制与说明**：`cufft_plan_cache.max_size`表示缓存计划数上限，取值为1至99的整数
 
 </div>
 <!-- end id103 -->
@@ -175,7 +175,7 @@
 
 **原生文档**：[torch.backends.cuda.cufft_plan_cache.clear](https://pytorch.org/docs/2.12/backends.html#torch.backends.cuda.cufft_plan_cache.clear)
 
-**NPU 形式名称**：torch.npu.backends.fft_plan_cache.clear
+**NPU形式名称**：torch.npu.backends.fft_plan_cache.clear
 
 **产品支持情况**：
 <!-- end id104 -->
@@ -370,8 +370,6 @@
 <!-- npu="950" id48 -->
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id48 -->
-
-**限制与说明**： `input`仅支持fp32
 
 </div>
 

@@ -9876,7 +9876,11 @@
 
 **限制与说明**：
 
-- `self`仅支持fp32
+- `self`支持fp32。
+
+<!-- npu="910b" id1630 -->
+- <term>Atlas A2训练系列产品</term>：`self`还支持bf16。
+<!-- end id1630 -->
 
 <!-- npu="950,A3,910b" id1078 -->
 - 在<term>Ascend 950DT系列产品</term>上，输入包含重复索引时，计算结果与GPU实现及<term>Atlas A2训练系列产品</term>/<term>Atlas A3训练系列产品</term>可能存在精度差异。

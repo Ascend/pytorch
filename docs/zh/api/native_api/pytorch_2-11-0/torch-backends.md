@@ -94,7 +94,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id9 -->
 
-**限制与说明**：`input`仅支持fp32；此API虽然可以在NPU上调用，但实际功能不生效，如需实现类似功能，可使用[torch_npu.npu.matmul.allow_hf32](https://gitcode.com/Ascend/op-plugin/blob/master/docs/zh/custom_APIs/torch_npu-npu/torch_npu-npu-matmul-allow_hf32.md)。
+**限制与说明**：此API虽然可以在NPU上调用，但实际功能不生效，如需实现类似功能，可使用[torch_npu.npu.matmul.allow_hf32](https://gitcode.com/Ascend/op-plugin/blob/master/docs/zh/custom_APIs/torch_npu-npu/torch_npu-npu-matmul-allow_hf32.md)。
 
 </div>
 
@@ -104,7 +104,7 @@
 
 **原生文档**：[torch.backends.cuda.cufft_plan_cache](https://pytorch.org/docs/2.11/backends.html#torch.backends.cuda.cufft_plan_cache)
 
-**NPU 形式名称**：torch.npu.backends.fft_plan_cache
+**NPU形式名称**：torch.npu.backends.fft_plan_cache
 
 **产品支持情况**：
 
@@ -127,7 +127,7 @@
 
 **原生文档**：[torch.backends.cuda.cufft_plan_cache.size](https://pytorch.org/docs/2.11/backends.html#torch.backends.cuda.cufft_plan_cache.size)
 
-**NPU 形式名称**：torch.npu.backends.fft_plan_cache.size
+**NPU形式名称**：torch.npu.backends.fft_plan_cache.size
 
 **产品支持情况**：
 <!-- end id100 -->
@@ -150,7 +150,7 @@
 
 **原生文档**：[torch.backends.cuda.cufft_plan_cache.max_size](https://pytorch.org/docs/2.11/backends.html#torch.backends.cuda.cufft_plan_cache.max_size)
 
-**NPU 形式名称**：torch.npu.backends.fft_plan_cache.max_size
+**NPU形式名称**：torch.npu.backends.fft_plan_cache.max_size
 
 **产品支持情况**：
 <!-- end id102 -->
@@ -175,7 +175,7 @@
 
 **原生文档**：[torch.backends.cuda.cufft_plan_cache.clear](https://pytorch.org/docs/2.11/backends.html#torch.backends.cuda.cufft_plan_cache.clear)
 
-**NPU 形式名称**：torch.npu.backends.fft_plan_cache.clear
+**NPU形式名称**：torch.npu.backends.fft_plan_cache.clear
 
 **产品支持情况**：
 <!-- end id104 -->
@@ -370,8 +370,6 @@
 <!-- npu="950" id48 -->
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id48 -->
-
-**限制与说明**：`input`仅支持fp32
 
 </div>
 

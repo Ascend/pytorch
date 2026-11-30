@@ -30,7 +30,7 @@
 
 **原生文档**：[torch.profiler.schedule](https://docs.pytorch.org/docs/2.13/profiler.html#torch.profiler.profiler.schedule)
 
-**NPU 形式名称**：torch_npu.profiler.schedule
+**NPU形式名称**：torch_npu.profiler.schedule
 
 **产品支持情况**：
 <!-- end id60 -->
@@ -53,7 +53,7 @@
 
 **原生文档**：[torch.profiler.tensorboard_trace_handler](https://docs.pytorch.org/docs/2.13/profiler.html#torch.profiler.profiler.tensorboard_trace_handler)
 
-**NPU 形式名称**：torch_npu.profiler.tensorboard_trace_handler
+**NPU形式名称**：torch_npu.profiler.tensorboard_trace_handler
 
 **产品支持情况**：
 <!-- end id62 -->
@@ -76,7 +76,7 @@
 
 **原生文档**：[torch.profiler.profile](https://pytorch.org/docs/2.13/profiler.html#torch.profiler.profile)
 
-**NPU 形式名称**：torch_npu.profiler.profile
+**NPU形式名称**：torch_npu.profiler.profile
 
 **产品支持情况**：
 <!-- end id52 -->
@@ -99,7 +99,7 @@
 
 **原生文档**：[torch.profiler.profile.add_metadata](https://docs.pytorch.org/docs/2.13/profiler.html#torch.profiler.profile.add_metadata)
 
-**NPU 形式名称**：torch_npu.profiler._KinetoProfile.add_metadata
+**NPU形式名称**：torch_npu.profiler._KinetoProfile.add_metadata
 
 **产品支持情况**：
 <!-- end id42 -->
@@ -122,7 +122,7 @@
 
 **原生文档**：[torch.profiler.profile.add_metadata_json](https://docs.pytorch.org/docs/2.13/profiler.html#torch.profiler.profile.add_metadata_json)
 
-**NPU 形式名称**：torch_npu.profiler._KinetoProfile.add_metadata_json
+**NPU形式名称**：torch_npu.profiler.profile.add_metadata_json
 
 **产品支持情况**：
 <!-- end id44 -->
@@ -145,7 +145,7 @@
 
 **原生文档**：[torch.profiler.profile.export_chrome_trace](https://docs.pytorch.org/docs/2.13/profiler.html#torch.profiler.profile.export_chrome_trace)
 
-**NPU 形式名称**：torch_npu.profiler._KinetoProfile.export_chrome_trace
+**NPU形式名称**：torch_npu.profiler.profile.export_chrome_trace
 
 **产品支持情况**：
 <!-- end id46 -->
@@ -168,7 +168,7 @@
 
 **原生文档**：[torch.profiler.profile.export_memory_timeline](https://docs.pytorch.org/docs/2.13/profiler.html#torch.profiler.profile.export_memory_timeline)
 
-**NPU 形式名称**：torch_npu.profiler._KinetoProfile.export_memory_timeline
+**NPU形式名称**：torch_npu.profiler.profile.export_memory_timeline
 
 **产品支持情况**：
 <!-- end id48 -->
@@ -191,7 +191,7 @@
 
 **原生文档**：[torch.profiler.profile.export_stacks](https://docs.pytorch.org/docs/2.13/profiler.html#torch.profiler.profile.export_stacks)
 
-**NPU 形式名称**：torch_npu.profiler._KinetoProfile.export_stacks
+**NPU形式名称**：torch_npu.profiler.profile.export_stacks
 
 **产品支持情况**：
 <!-- end id50 -->
@@ -216,7 +216,7 @@
 <!-- npu="910b,A3" id59 -->
 **原生文档**：[torch.profiler.ProfilerActivity](https://pytorch.org/docs/2.13/profiler.html#torch.profiler.ProfilerActivity)
 
-**NPU 形式名称**：torch_npu.profiler.ProfilerActivity
+**NPU形式名称**：torch_npu.profiler.ProfilerActivity
 
 **产品支持情况**：
 <!-- end id59 -->
@@ -237,7 +237,7 @@
 
 **原生文档**：[torch.profiler.profile.step](https://pytorch.org/docs/2.13/profiler.html#torch.profiler.profile.step)
 
-**NPU 形式名称**：torch_npu.profiler.profile.step
+**NPU形式名称**：torch_npu.profiler.profile.step
 
 **产品支持情况**：
 <!-- end id54 -->
@@ -260,7 +260,7 @@
 
 **原生文档**：[torch.profiler.ProfilerAction](https://pytorch.org/docs/2.13/profiler.html#torch.profiler.ProfilerAction)
 
-**NPU 形式名称**：torch_npu.profiler.ProfilerAction
+**NPU形式名称**：torch_npu.profiler.ProfilerAction
 
 **产品支持情况**：
 <!-- end id56 -->

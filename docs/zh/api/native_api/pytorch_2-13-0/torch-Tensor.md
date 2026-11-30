@@ -10498,8 +10498,6 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1143 -->
 
-**限制与说明**： `self`仅支持fp32
-
 </div>
 
 <a class="method_anchor" id="torch_Tensor_slogdet"></a>
@@ -10973,10 +10971,10 @@
 **产品支持情况**：
 
 <!-- npu="910b" id1199 -->
-- <term>Atlas A2训练系列产品</term>：不支持
+- <term>Atlas A2训练系列产品</term>：支持
 <!-- end id1199 -->
 <!-- npu="A3" id1200 -->
-- <term>Atlas A3训练系列产品</term>：不支持
+- <term>Atlas A3训练系列产品</term>：支持
 <!-- end id1200 -->
 <!-- npu="950" id1201 -->
 - <term>Ascend 950DT系列产品</term>：不支持
@@ -10984,7 +10982,7 @@
 
 **限制与说明**：
 
-- <term>Atlas A2训练系列产品</term>、<term>Atlas A3训练系列产品</term>：该接口可读取张量实际的存储步长；相关算子处理部分非连续输入时，输出步长传播与原生PyTorch的一致性暂不支持
+- <term>Atlas A2训练系列产品</term>、<term>Atlas A3训练系列产品</term>：该接口可读取张量视图的逻辑步长；相关算子处理部分非连续输入时，输出步长传播与原生PyTorch的一致性暂不支持。
 
 </div>
 
@@ -11224,8 +11222,6 @@
 <!-- npu="950" id1231 -->
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1231 -->
-
-**限制与说明**： 仅CPU支持
 
 </div>
 

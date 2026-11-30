@@ -184,7 +184,7 @@
 
 </div>
 
-### torch.distributed.tensor.placement_types._StridedShard
+### <code><i>class</i></code> torch.distributed.tensor.placement_types._StridedShard
 
 <div style="margin-left: 2em">
 

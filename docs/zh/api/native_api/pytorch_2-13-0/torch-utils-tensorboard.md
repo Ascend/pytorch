@@ -279,7 +279,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id36 -->
 
-**限制与说明**：`input`仅支持bf16，fp16，fp32
+**限制与说明**：`input_to_model`仅支持bf16、fp16、fp32
 
 </div>
 
