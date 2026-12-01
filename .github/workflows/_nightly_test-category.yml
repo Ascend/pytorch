@@ -215,21 +215,46 @@ jobs:
       # NPU runner, no GHA artifacts): the build job (or the PR CI fetch job,
       # which shares the same content-addressed key) published
       # pytorch-source-<upstream_short>.tar.gz there.
+      #
+      # Download integrity: obsutil -vlength only compares the local file
+      # size with the object size (VerifyMd5 is off), and above the 50MB
+      # threshold the download is a 5-parallel segment transfer — a flaky
+      # pod network path can deliver byte-corrupted content of the exact
+      # right length, obsutil reports "Download successfully", and the
+      # damage only surfaces one step later as "gzip: stdin: not in gzip
+      # format" / "invalid compressed data" (run 46545051916: 3 of 10
+      # shard pods hit this on the same, verified-good OBS object, corrupt
+      # offsets differing per pod). gzip -t after every transfer closes
+      # that gap: the gzip trailer carries a CRC32 over the whole stream,
+      # so both head and mid-stream corruption are caught (~10s for the
+      # 775MB source tarball). A verified corruption must restart from
+      # byte 0 — the checkpoint/.obs.temp resume state is dropped so the
+      # retry cannot re-attach to the corrupt prefix; plain transfer
+      # failures keep the resume state (obsutil resumes the next attempt
+      # itself). 3 attempts because an observed ~30% per-download
+      # corruption rate would still fail ~9% of shards with only 2.
       - name: Download PyTorch source from OBS
         run: |
           obsutil config -i=${{ secrets.ACCESSKEY }} -k=${{ secrets.SECRETACCESSKEY }} -e=obs.ap-southeast-1.myhuaweicloud.com
 
           TARBALL="${{ steps.sha.outputs.source_tarball }}"
-          for attempt in 1 2; do
+          for attempt in 1 2 3; do
             echo "=== Download attempt ${attempt} ==="
             if obsutil cp "obs://pytorch-ci-cache/7day-cache/${TARBALL}" "./${TARBALL}" -vlength; then
-              echo "Download succeeded on attempt ${attempt}"
-              exit 0
+              if gzip -t "./${TARBALL}"; then
+                echo "Download verified (size + gzip CRC) on attempt ${attempt}"
+                exit 0
+              fi
+              echo "::warning::attempt ${attempt}: transfer reported success but gzip -t failed (silent content corruption); restarting a full download"
+              rm -f "./${TARBALL}" "./${TARBALL}.obs.temp"
+              rm -rf "${HOME}/.obsutil_checkpoint/down"
+              sleep 10
+              continue
             fi
             echo "Download attempt ${attempt} failed"
             sleep 10
           done
-          echo "Download failed after 2 attempts"
+          echo "Download failed after 3 attempts"
           exit 1
 
       - name: Extract PyTorch source
@@ -244,8 +269,12 @@ jobs:
       # automatically; a failed attempt leaves a checkpoint record in
       # ~/.obsutil_checkpoint/down, so the retry resumes the transfer
       # instead of restarting from byte 0. -vlength verifies the local
-      # file size against the object. Do NOT delete the .obs.temp partial
-      # file between attempts — it is the resume state.
+      # file size against the object. On a plain transfer failure the
+      # .obs.temp partial file IS the resume state — keep it. The only
+      # path that drops it is the gzip -t corruption check below (see the
+      # source step above for the run 46545051916 incident): resuming
+      # onto a corrupt prefix is pointless, so that retry restarts from
+      # byte 0.
       - name: Download pytorch wheels from OBS
         run: |
           # Wheels cache bucket/endpoint are caller-selectable; the
@@ -261,18 +290,29 @@ jobs:
           fi
 
           TARBALL="${{ steps.sha.outputs.pytorch_wheels_tarball }}"
-          for attempt in 1 2; do
+          for attempt in 1 2 3; do
             echo "=== Download attempt ${attempt} ==="
             if obsutil cp "obs://${WHEELS_BUCKET}/${TARBALL}" "./${TARBALL}" -vlength; then
-              echo "Download succeeded on attempt ${attempt}"
-              exit 0
+              if gzip -t "./${TARBALL}"; then
+                echo "Download verified (size + gzip CRC) on attempt ${attempt}"
+                exit 0
+              fi
+              echo "::warning::attempt ${attempt}: transfer reported success but gzip -t failed (silent content corruption); restarting a full download"
+              rm -f "./${TARBALL}" "./${TARBALL}.obs.temp"
+              rm -rf "${HOME}/.obsutil_checkpoint/down"
+              sleep 10
+              continue
             fi
             echo "Download attempt ${attempt} failed"
             sleep 10
           done
-          echo "Download failed after 2 attempts"
+          echo "Download failed after 3 attempts"
           exit 1
 
+      # Same caller-selectable wheels bucket/endpoint as the pytorch
+      # wheels download above; credentials follow the endpoint. Same
+      # gzip -t corruption check as the pytorch wheels step (silent
+      # segment-transfer corruption, run 46545051916).
       - name: Download torch_npu wheels from OBS
         if: steps.sha.outputs.torchnpu_wheels_tarball != ''
         run: |
@@ -287,16 +327,23 @@ jobs:
           fi
 
           TARBALL="${{ steps.sha.outputs.torchnpu_wheels_tarball }}"
-          for attempt in 1 2; do
+          for attempt in 1 2 3; do
             echo "=== Download attempt ${attempt} ==="
             if obsutil cp "obs://${WHEELS_BUCKET}/${TARBALL}" "./${TARBALL}" -vlength; then
-              echo "Download succeeded on attempt ${attempt}"
-              exit 0
+              if gzip -t "./${TARBALL}"; then
+                echo "Download verified (size + gzip CRC) on attempt ${attempt}"
+                exit 0
+              fi
+              echo "::warning::attempt ${attempt}: transfer reported success but gzip -t failed (silent content corruption); restarting a full download"
+              rm -f "./${TARBALL}" "./${TARBALL}.obs.temp"
+              rm -rf "${HOME}/.obsutil_checkpoint/down"
+              sleep 10
+              continue
             fi
             echo "Download attempt ${attempt} failed"
             sleep 10
           done
-          echo "Download failed after 2 attempts" >&2
+          echo "Download failed after 3 attempts" >&2
           exit 1
 
       - name: Extract and install wheels
