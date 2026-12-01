@@ -130,3 +130,37 @@ class NpuInterface(DeviceInterface):
             "name": device_properties.name,
             "cann": torch.version.cann,
         }
+
+    @classmethod
+    def get_repro_system_info(cls):
+        """Best-effort system-info comment block for Dynamo repro generation.
+
+        Consumed (duck-typed) by ``torch/_dynamo/debug_utils.py``:
+        ``device_system_info_comment()`` calls this hook on the registered
+        device interface before falling back to the generic collector.
+        Contract: comment-style lines (each starting with ``#``), "" when the
+        devices cannot be queried.
+        """
+        from collections import Counter
+
+        import torch_npu
+
+        info = "# NPU Info: \n"
+        cann_version = getattr(torch.version, "cann", None)
+        if cann_version is not None:
+            info += f"# CANN version: {cann_version} \n"
+        info += f"# torch_npu version: {getattr(torch_npu, '__version__', 'unknown')} \n\n"
+        info += "# NPU Hardware Info: \n"
+        devices = Counter()
+        for i in range(device_count()):
+            try:
+                props = get_device_properties_npu(i)
+            except (AssertionError, RuntimeError):
+                return ""
+            devices[(props.name, props.multi_processor_count, props.total_memory)] += 1
+        for (name, core_count, total_memory), count in devices.items():
+            info += (
+                f"# {name} (AI Core: {core_count}, "
+                f"HBM: {int(total_memory >> 30)} GB) : {count} \n"
+            )
+        return info + "\n"
