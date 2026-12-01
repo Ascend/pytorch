@@ -45,6 +45,7 @@ class NPULaunchMetadata:
     workspace_size: int
     lock_num: int
     device_print_enabled: bool
+    auto_blockify_enabled: bool = False
 
     @property
     def trailing_pointer_count(self) -> int:
@@ -95,6 +96,10 @@ class NPULaunchMetadata:
             raise RuntimeError(
                 "NPU static launcher only supports num_ctas=1 and "
                 "cluster_dims=(1, 1, 1)"
+            )
+        if not isinstance(self.auto_blockify_enabled, bool):
+            raise RuntimeError(
+                "NPU static launcher auto_blockify_enabled must be a bool"
             )
 
 

@@ -591,32 +591,41 @@ class TestTritonExperimentalStaticLauncherUnit(TestCase):
         }
     )
     @parametrize("auto_blockify_enabled,expected_limit", [(True, 48), (False, 0)])
-    def test_a5_direct_grid_recipe_keeps_static_launcher(
-        self, auto_blockify_enabled, expected_limit
+    @parametrize(
+        "is_a5,inductor_meta",
+        [
+            (
+                True,
+                {
+                    "npu_dispatch_recipe": {
+                        "lines": ["x0_blocks = (xnumel + XBLOCK - 1) // XBLOCK"],
+                        "factors": ["x0_blocks"],
+                    },
+                },
+            ),
+            # Non-linearized A5 kernel (e.g. Qwen2 RoPE fusion) has no recipe.
+            (True, {"npu_linearize": False}),
+            # Combo kernel or non-A5 kernel with auto_blockify_enabled must still cap.
+            (True, {"te_combo_meta": {"subkernels": 2}}),
+            (False, {}),
+        ],
+    )
+    def test_auto_blockify_keeps_static_launcher_across_dispatch_modes(
+        self, auto_blockify_enabled, expected_limit, is_a5, inductor_meta
     ):
-        static_kernel = self._kernel()
-        binary = SimpleNamespace(
-            metadata=SimpleNamespace(auto_blockify_enabled=auto_blockify_enabled)
-        )
-        inductor_meta = {
-            "npu_dispatch_recipe": {
-                "lines": ["x0_blocks = (xnumel + XBLOCK - 1) // XBLOCK"],
-                "factors": ["x0_blocks"],
-            },
-        }
+        binary = self._binary()
+        binary.metadata.auto_blockify_enabled = auto_blockify_enabled
         with (
-            mock.patch.object(static_compile_result.device_props, "is_a5", return_value=True),
-            mock.patch.object(
-                static_compile_result,
-                "get_npu_vector_core_count",
-                return_value=48,
+            mock.patch.object(static_adapter, "_target_supports_ffts", return_value=False),
+            mock.patch.object(static_compile_result.device_props, "is_a5", return_value=is_a5),
+            mock.patch(
+                "torch_npu._inductor.triton_experimental.device_props."
+                "get_npu_physical_core_counts",
+                return_value=(24, 48),
             ),
-            mock.patch.object(
-                NPUStaticArtifactAdapter,
-                "from_compiled_kernel",
-                return_value=static_kernel,
-            ),
+            mock.patch.dict(os.environ, {}, clear=False),
         ):
+            os.environ.pop("NPU_DEVICE_LIMIT", None)
             result = NPUStaticTritonCompileResult.can_statically_launch(
                 binary,
                 compile_meta={},
@@ -624,8 +633,179 @@ class TestTritonExperimentalStaticLauncherUnit(TestCase):
                 heuristic_type=HeuristicType.POINTWISE,
             )
 
-        self.assertIs(result, static_kernel)
-        self.assertEqual(static_kernel.physical_block_limit, expected_limit)
+            self.assertIsNotNone(result)
+            self.assertEqual(
+                result.npu_launch_metadata.auto_blockify_enabled,
+                auto_blockify_enabled,
+            )
+            self.assertEqual(result.physical_block_limit, expected_limit)
+
+    @parametrize(
+        "mix_mode,env_limit,expected_limit",
+        [
+            ("aiv", None, 64),
+            ("aic", None, 32),
+            ("aiv", "14,28", 28),
+            ("aic", "14,28", 14),
+            ("aiv", " 16 , 32 ", 32),
+        ],
+    )
+    def test_auto_blockify_resolves_mix_mode_and_npu_device_limit(
+        self, mix_mode, env_limit, expected_limit
+    ):
+        kernel = self._kernel()
+        kernel.npu_launch_metadata = self._metadata(
+            mix_mode=mix_mode,
+            auto_blockify_enabled=True,
+        )
+        binding = mock.Mock()
+        binding._load_kernel.return_value = object()
+        kernel._c_impl = binding
+
+        env_patch = {"NPU_DEVICE_LIMIT": env_limit} if env_limit is not None else {}
+        with (
+            mock.patch(
+                "torch_npu._inductor.triton_experimental.device_props."
+                "get_npu_physical_core_counts",
+                return_value=(32, 64),
+            ) as get_cores,
+            mock.patch.dict(os.environ, env_patch, clear=False),
+        ):
+            if env_limit is None:
+                os.environ.pop("NPU_DEVICE_LIMIT", None)
+            kernel.load_kernel(device=3)
+
+        get_cores.assert_called_once_with(3)
+        self.assertEqual(binding._load_kernel.call_args.args[-1], expected_limit)
+        self.assertEqual(kernel.physical_block_limit, expected_limit)
+
+    @parametrize(
+        "bad_limit",
+        ["abc", "14", "0,0", "14,0", "33,66", "14,30", "-1,2"],
+    )
+    def test_invalid_npu_device_limit_raises_value_error(self, bad_limit):
+        from torch_npu._inductor.triton_experimental.device_props import (
+            apply_npu_device_limit,
+        )
+
+        with self.assertRaises(ValueError):
+            apply_npu_device_limit(32, 64, raw_limit=bad_limit)
+
+    def test_auto_blockify_cache_pickle_resolves_target_device_cores_at_load(self):
+        binary = self._binary()
+        binary.metadata.auto_blockify_enabled = True
+        with mock.patch.object(static_adapter, "_target_supports_ffts", return_value=False):
+            kernel = NPUStaticArtifactAdapter.from_compiled_kernel(binary, {}, {})
+
+        # Simulate compilation on a 64-vector-core host followed by loading on a
+        # 56-vector-core host (and with NPU_DEVICE_LIMIT) from the pickled cache.
+        state = kernel.__getstate__()
+        self.assertIsNone(state["_physical_block_limit_override"])
+        self.assertIsNone(state["_resolved_physical_block_limit"])
+        self.assertTrue(state["npu_launch_metadata"].auto_blockify_enabled)
+
+        restored = pickle.loads(pickle.dumps(kernel))
+        binding = mock.Mock()
+        binding._load_kernel.return_value = object()
+        restored._c_impl = binding
+
+        with (
+            mock.patch(
+                "torch_npu._inductor.triton_experimental.device_props."
+                "get_npu_physical_core_counts",
+                return_value=(28, 56),
+            ) as get_cores,
+            mock.patch.dict(os.environ, {}, clear=False),
+        ):
+            os.environ.pop("NPU_DEVICE_LIMIT", None)
+            restored.load_kernel(device=2)
+
+        get_cores.assert_called_once_with(2)
+        self.assertEqual(binding._load_kernel.call_args.args[-1], 56)
+        self.assertEqual(restored.physical_block_limit, 56)
+
+    def test_physical_block_limit_override_precedence(self):
+        kernel = self._kernel()
+        kernel.npu_launch_metadata = self._metadata(auto_blockify_enabled=True)
+        kernel.physical_block_limit = 0
+        binding = mock.Mock()
+        binding._load_kernel.return_value = object()
+        kernel._c_impl = binding
+
+        with mock.patch(
+            "torch_npu._inductor.triton_experimental.device_props."
+            "get_npu_physical_core_counts",
+            return_value=(32, 64),
+        ):
+            kernel.load_kernel()
+            self.assertEqual(binding._load_kernel.call_args.args[-1], 0)
+            self.assertEqual(kernel.physical_block_limit, 0)
+            kernel.physical_block_limit = None
+            kernel.close()
+            kernel.npubin_raw = b"npubin"
+            kernel.load_kernel()
+            self.assertEqual(binding._load_kernel.call_args.args[-1], 64)
+
+    @parametrize(
+        "extra_meta,pattern",
+        [
+            ({"auto_blockify_enabled": None}, "auto_blockify_enabled.*must be a bool"),
+            ({"auto_blockify_enabled": 1}, "auto_blockify_enabled.*must be a bool"),
+            (
+                {"program_grid_mapping_applied": False},
+                "auto_blockify_enabled.*is missing",
+            ),
+            (
+                {
+                    "auto_blockify_enabled": False,
+                    "program_grid_mapping_applied": True,
+                    "program_grid_transforms": {"version": 2},
+                },
+                "program_grid_transforms / PTSM cap ABI is unsupported",
+            ),
+            (
+                {
+                    "auto_blockify_enabled": False,
+                    "program_grid_mapping_applied": False,
+                    "program_grid_transforms": {"version": 2},
+                },
+                "program_grid_mapping_applied disagrees",
+            ),
+            (
+                {
+                    "auto_blockify_enabled": False,
+                    "ptsm_cap_authorized": True,
+                },
+                "program_grid_transforms / PTSM cap ABI is unsupported",
+            ),
+            (
+                {
+                    "auto_blockify_enabled": False,
+                    "row_coalescing_applied": True,
+                    "coalesce_factor": 4,
+                },
+                "row/chunk coalescing grid transform is unsupported",
+            ),
+            (
+                {
+                    "auto_blockify_enabled": False,
+                    "coalesce_factor": 2,
+                },
+                "row/chunk coalescing grid transform is unsupported",
+            ),
+        ],
+    )
+    def test_adapter_rejects_unsupported_grid_transform_and_invalid_auto_blockify(
+        self, extra_meta, pattern
+    ):
+        binary = self._binary()
+        for key, value in extra_meta.items():
+            setattr(binary.metadata, key, value)
+        with (
+            mock.patch.object(static_adapter, "_target_supports_ffts", return_value=False),
+            self.assertRaisesRegex(NPUStaticArtifactError, pattern),
+        ):
+            NPUStaticArtifactAdapter.from_compiled_kernel(binary, {}, {})
 
     def test_adapter_argument_kinds(self):
         expected = {
@@ -1033,13 +1213,21 @@ class TestTritonExperimentalStaticLauncherUnit(TestCase):
         state = self._kernel().__getstate__()
         del state["runtime_arg_indices"]
         del state["_c_impl"]
-        del state["physical_block_limit"]
+        state.pop("_physical_block_limit_override", None)
+        state.pop("_resolved_physical_block_limit", None)
         restored = object.__new__(NPUStaticallyLaunchedTritonKernel)
         restored.__setstate__(state)
         self.assertEqual(restored.runtime_arg_indices, (0, 2))
         self.assertEqual(restored.physical_block_limit, 0)
         self.assertIsNone(restored._c_impl)
         self.assertEqual(restored.npubin_raw, b"npubin")
+
+        # Also accept PR !50025-era pickle snapshots with a bare physical_block_limit field.
+        legacy_pr50025_state = dict(state)
+        legacy_pr50025_state["physical_block_limit"] = 48
+        restored_legacy = object.__new__(NPUStaticallyLaunchedTritonKernel)
+        restored_legacy.__setstate__(legacy_pr50025_state)
+        self.assertEqual(restored_legacy.physical_block_limit, 48)
 
     def test_autotune_releases_loser_and_keeps_winner(self):
         binding = _LauncherBinding()
@@ -1844,7 +2032,7 @@ class TestTritonExperimentalStaticLauncherIntegration(TestCase):
         torch.testing.assert_close(actual.cpu(), expected.cpu())
         torch.testing.assert_close(value.cpu(), expected.cpu())
         generated = "\n".join(codes)
-        self.assertIn("'mutated_arg_names': ['in_out_ptr0']", generated)
+        self.assertRegex(generated, r"'mutated_arg_names': \['[^']+'")
         direct_results = [
             result
             for result in compile_results

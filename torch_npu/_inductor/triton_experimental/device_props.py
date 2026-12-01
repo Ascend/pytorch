@@ -11,8 +11,13 @@ point, hardware probes are not tunable configuration.
 """
 
 import functools as _functools
+import os
+import re
 
 import torch_npu
+
+
+_NPU_DEVICE_LIMIT_RE = re.compile(r"^\d+ *, *\d+$")
 
 
 def _soc_version_no_init():
@@ -79,3 +84,88 @@ def is_a5() -> bool:
         return soc is not None and soc >= 250
     except Exception:
         return False
+
+
+def get_npu_physical_core_counts(device: int | None = None) -> tuple[int, int]:
+    """Return hardware ``(cube_core_num, vector_core_num)`` for ``device``."""
+    try:
+        import torch
+
+        target_device = torch.npu.current_device() if device is None else int(device)
+        prop = torch.npu.get_device_properties(target_device)
+        cube = getattr(prop, "cube_core_num", None)
+        vector = getattr(prop, "vector_core_num", None)
+        if cube and vector:
+            return int(cube), int(vector)
+        if cube:
+            num_aic = int(cube)
+            try:
+                soc = _soc_version_no_init()
+            except Exception:
+                soc = None
+            if soc is not None and (220 <= soc < 240 or soc >= 250):
+                return num_aic, num_aic * 2
+            mpc = getattr(prop, "multi_processor_count", None)
+            return num_aic, int(mpc) if mpc else num_aic
+        if vector:
+            num_aiv = int(vector)
+            return max(1, num_aiv // 2), num_aiv
+        mpc = getattr(prop, "multi_processor_count", None)
+        if mpc:
+            num_cores = int(mpc)
+            return max(1, num_cores // 2), num_cores
+    except Exception:
+        pass
+    num_aiv = get_npu_vector_core_count()
+    return max(1, num_aiv // 2), num_aiv
+
+
+def apply_npu_device_limit(
+    num_aic: int,
+    num_aiv: int,
+    raw_limit: str | None = None,
+) -> tuple[int, int]:
+    """Apply Triton-Ascend's ``NPU_DEVICE_LIMIT`` validation and core capping rules."""
+    limit_str = os.getenv("NPU_DEVICE_LIMIT") if raw_limit is None else raw_limit
+    if limit_str is None:
+        return num_aic, num_aiv
+
+    if not _NPU_DEVICE_LIMIT_RE.match(limit_str.strip()):
+        raise ValueError(
+            f"[ERROR]NPU_DEVICE_LIMIT={limit_str}, which has invalid format: "
+            "It should be like '14,28' (cube_core_num,vector_core_num) "
+            "and it must be a positive number."
+        )
+
+    parts = [part.strip() for part in limit_str.split(",")]
+    num_aic_env = int(parts[0])
+    num_aiv_env = int(parts[1])
+
+    if num_aic_env <= 0 or num_aiv_env <= 0:
+        raise ValueError(
+            f"[ERROR]NPU_DEVICE_LIMIT={limit_str}, which has non-positive value, "
+            "both cube_core_num and vector_core_num must be positive."
+        )
+    if num_aic_env > num_aic or num_aiv_env > num_aiv:
+        raise ValueError(
+            f"[ERROR]NPU_DEVICE_LIMIT={limit_str}, both cube_core_num and vector_core_num "
+            f"must be less than or equal to device properties ({num_aic},{num_aiv})."
+        )
+    if num_aic_env * num_aiv != num_aiv_env * num_aic:
+        env_ratio = round(num_aiv_env / num_aic_env, 1)
+        hw_ratio = round(num_aiv / num_aic, 1)
+        raise ValueError(
+            f"[ERROR]NPU_DEVICE_LIMIT={limit_str}; expected ratio is consistent, actual, "
+            f"the ratio of vector_core_num/cube_core_num({num_aiv_env}/{num_aic_env}={env_ratio}) "
+            f"does not equal device properties vector_core_num/cube_core_num({num_aiv}/{num_aic}={hw_ratio}) ratio."
+        )
+    return num_aic_env, num_aiv_env
+
+
+def resolve_npu_physical_block_limit(mix_mode: str, device: int | None = None) -> int:
+    """Resolve runtime physical launch block limit matching Triton-Ascend driver rules."""
+    normalized = str(mix_mode).lower()
+    if normalized not in ("aiv", "aic"):
+        raise RuntimeError(f"Unsupported NPU static launcher mix mode: {mix_mode}")
+    num_aic, num_aiv = apply_npu_device_limit(*get_npu_physical_core_counts(device))
+    return num_aiv if normalized == "aiv" else num_aic

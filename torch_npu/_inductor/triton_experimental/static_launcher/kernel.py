@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from ..device_props import resolve_npu_physical_block_limit
 from .metadata import NPULaunchMetadata
 
 
@@ -42,7 +43,7 @@ class NPUStaticallyLaunchedTritonKernel:
         full_constexprs: tuple[int, ...],
         arg_kinds: tuple[str, ...],
         launch_metadata: NPULaunchMetadata,
-        physical_block_limit: int = 0,
+        physical_block_limit: int | None = None,
         device: int,
         num_warps: int,
         shared: int,
@@ -77,11 +78,10 @@ class NPUStaticallyLaunchedTritonKernel:
         self.full_constexprs = full_constexprs
         self.arg_kinds = arg_kinds
         self.npu_launch_metadata = launch_metadata
-        if not 0 <= physical_block_limit <= 0xFFFFFFFF:
-            raise RuntimeError(
-                "NPU static launcher physical block limit must fit uint32"
-            )
-        self.physical_block_limit = physical_block_limit
+        self._physical_block_limit_override: int | None = None
+        self._resolved_physical_block_limit: int | None = None
+        if physical_block_limit is not None:
+            self.physical_block_limit = physical_block_limit
         # The existing NPU launcher generator expects binary.metadata, while
         # binary.launch_metadata is reserved for Triton's callable hook API.
         self.metadata = launch_metadata
@@ -113,6 +113,39 @@ class NPUStaticallyLaunchedTritonKernel:
         self.npubin_path = str(path)
         return self.npubin_path
 
+    @staticmethod
+    def _validate_physical_block_limit(value: int) -> int:
+        if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= 0xFFFFFFFF:
+            raise RuntimeError(
+                "NPU static launcher physical block limit must fit uint32"
+            )
+        return value
+
+    def _resolve_physical_block_limit(self, device: int | None = None) -> int:
+        if self._physical_block_limit_override is not None:
+            return self._physical_block_limit_override
+        metadata = self.npu_launch_metadata
+        if getattr(metadata, "auto_blockify_enabled", False):
+            return self._validate_physical_block_limit(
+                resolve_npu_physical_block_limit(metadata.mix_mode, device)
+            )
+        return 0
+
+    @property
+    def physical_block_limit(self) -> int:
+        if self._physical_block_limit_override is not None:
+            return self._physical_block_limit_override
+        if self._resolved_physical_block_limit is not None:
+            return self._resolved_physical_block_limit
+        return self._resolve_physical_block_limit(self.device)
+
+    @physical_block_limit.setter
+    def physical_block_limit(self, value: int | None) -> None:
+        if value is None:
+            self._physical_block_limit_override = None
+            return
+        self._physical_block_limit_override = self._validate_physical_block_limit(value)
+
     def load_kernel(self, device: int | None = None) -> None:
         if self.loaded_kernel is not None:
             return
@@ -123,6 +156,7 @@ class NPUStaticallyLaunchedTritonKernel:
             self.npubin_raw = Path(self.npubin_path).read_bytes()
         target_device = self.device if device is None else int(device)
         metadata = self.npu_launch_metadata
+        effective_block_limit = self._resolve_physical_block_limit(target_device)
         loaded_kernel = self._C_impl()._load_kernel(
             self.npubin_raw,
             self.name,
@@ -134,8 +168,9 @@ class NPUStaticallyLaunchedTritonKernel:
             metadata.is_pure_simt,
             metadata.target_support_ffts,
             metadata.trailing_pointer_count,
-            self.physical_block_limit,
+            effective_block_limit,
         )
+        self._resolved_physical_block_limit = effective_block_limit
         self.loaded_kernel = loaded_kernel
         # Expose an opaque owning object, not a second raw handle lifetime.
         self.function = loaded_kernel
@@ -153,6 +188,7 @@ class NPUStaticallyLaunchedTritonKernel:
             return
         self.loaded_kernel = None
         self.function = None
+        self._resolved_physical_block_limit = None
         self._C_impl()._unload_kernel(loaded_kernel)
 
     def __del__(self) -> None:
@@ -166,12 +202,28 @@ class NPUStaticallyLaunchedTritonKernel:
         state["function"] = None
         state["npubin_path"] = None
         state["_c_impl"] = None
+        state["_resolved_physical_block_limit"] = None
         return state
 
     def __setstate__(self, state: dict[str, Any]) -> None:
+        legacy_limit = state.pop("physical_block_limit", None)
         self.__dict__.update(state)
-        if not hasattr(self, "physical_block_limit"):
-            self.physical_block_limit = 0
+        if not hasattr(self, "_physical_block_limit_override"):
+            if (
+                legacy_limit is not None
+                and legacy_limit != 0
+                and not getattr(
+                    getattr(self, "npu_launch_metadata", None),
+                    "auto_blockify_enabled",
+                    False,
+                )
+            ):
+                self._physical_block_limit_override = self._validate_physical_block_limit(
+                    legacy_limit
+                )
+            else:
+                self._physical_block_limit_override = None
+        self._resolved_physical_block_limit = None
         # Older snapshots used name for both the symbol and the artifact stem.
         if not hasattr(self, "npubin_filename"):
             self.npubin_filename = f"{self.name}.npubin"

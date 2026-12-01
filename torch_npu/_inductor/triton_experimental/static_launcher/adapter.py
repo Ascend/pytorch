@@ -125,6 +125,84 @@ def _target_supports_ffts(arch: str) -> bool:
         ) from exc
 
 
+def _optional_bool_metadata(metadata: Any, name: str) -> bool | None:
+    value = _metadata_value(metadata, name, _MISSING)
+    if value is _MISSING:
+        return None
+    if not isinstance(value, bool):
+        raise NPUStaticArtifactError(
+            f"Compiled kernel metadata field {name!r} must be a bool, got {value!r}"
+        )
+    return value
+
+
+def _validate_launch_grid_contract(
+    metadata: Any,
+    host_args_layout: NPUHostArgsLayout,
+) -> bool:
+    """Validate Triton-Ascend grid-transform / auto-blockify launch contract.
+
+    Returns normalized ``auto_blockify_enabled`` and rejects host-side grid
+    transform ABIs (``program_grid_transforms`` / ``ptsm_cap_authorized`` /
+    row or chunk coalescing) that alter packed arguments or pre-launch grids
+    beyond what the static C++ launcher currently implements.
+    """
+    mapping_applied = _optional_bool_metadata(metadata, "program_grid_mapping_applied")
+    row_coalescing_applied = _optional_bool_metadata(metadata, "row_coalescing_applied")
+    ptsm_cap_authorized = _optional_bool_metadata(metadata, "ptsm_cap_authorized")
+    auto_blockify_enabled = _optional_bool_metadata(metadata, "auto_blockify_enabled")
+    raw_transforms = _metadata_value(metadata, "program_grid_transforms", _MISSING)
+    has_transforms = raw_transforms is not _MISSING and raw_transforms is not None
+
+    modern_grid_contract = any(
+        val is not None
+        for val in (mapping_applied, row_coalescing_applied, ptsm_cap_authorized)
+    ) or raw_transforms is not _MISSING
+
+    if modern_grid_contract and auto_blockify_enabled is None:
+        raise NPUStaticArtifactError(
+            "Compiled kernel metadata field 'auto_blockify_enabled' is missing"
+        )
+
+    if mapping_applied is not None:
+        if mapping_applied and not has_transforms:
+            raise NPUStaticArtifactError(
+                "program_grid_mapping_applied is True without program_grid_transforms"
+            )
+        if not mapping_applied and has_transforms:
+            raise NPUStaticArtifactError(
+                "program_grid_mapping_applied disagrees with program_grid_transforms"
+            )
+
+    if mapping_applied or has_transforms or ptsm_cap_authorized:
+        raise NPUStaticArtifactError(
+            "program_grid_transforms / PTSM cap ABI is unsupported by NPU static launcher"
+        )
+
+    raw_coalesce_factor = _metadata_value(metadata, "coalesce_factor", _MISSING)
+    if raw_coalesce_factor is not _MISSING and raw_coalesce_factor is not None:
+        if isinstance(raw_coalesce_factor, bool) or not isinstance(
+            raw_coalesce_factor, int
+        ):
+            raise NPUStaticArtifactError(
+                "Compiled kernel metadata field 'coalesce_factor' must be an int"
+            )
+        coalesce_factor = raw_coalesce_factor
+    else:
+        coalesce_factor = 1
+
+    if row_coalescing_applied or coalesce_factor > 1:
+        raise NPUStaticArtifactError(
+            "row/chunk coalescing grid transform is unsupported by NPU static launcher"
+        )
+
+    if auto_blockify_enabled is None:
+        # Legacy Triton-Ascend 3.2 (or minimal test fixtures without the modern
+        # grid-contract fields) has no auto_blockify_enabled metadata.
+        return False
+    return auto_blockify_enabled
+
+
 class NPUStaticArtifactAdapter:
     @staticmethod
     def from_compiled_kernel(
@@ -234,6 +312,9 @@ class NPUStaticArtifactAdapter:
                 raise NPUStaticArtifactError(
                     f"{scratch_size_field} is required but unsupported"
                 )
+        auto_blockify_enabled = _validate_launch_grid_contract(
+            metadata, host_args_layout
+        )
         launch_metadata = NPULaunchMetadata(
             schema_version=NPU_STATIC_LAUNCH_SCHEMA_VERSION,
             host_args_layout=host_args_layout,
@@ -257,6 +338,7 @@ class NPUStaticArtifactAdapter:
                 "TRITON_DEVICE_PRINT", "false"
             ).lower()
             in ("true", "1"),
+            auto_blockify_enabled=auto_blockify_enabled,
         )
         launch_metadata.validate()
 
