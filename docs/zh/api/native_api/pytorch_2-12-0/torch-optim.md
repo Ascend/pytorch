@@ -1073,7 +1073,7 @@
   optimizer = torch.optim.AdamW(model.parameters(), lr=1e-3, foreach=False)
   ```
 
-- 优化器在启动`fused`的情况下（`fused=True`），暂不支持`grad_scale`和`found_inf`参数。对标`_single_tensor_adamw`实现，fp32与cpu/cuda一致，fp16和bf16采用升精度实现，与cpu/cuda不一致
+- 优化器在启动`fused`的情况下（`fused=True`），暂不支持`grad_scale`和`found_inf`参数。对标`_single_tensor_adamw`实现，fp32与CPU/CUDA一致，fp16和bf16采用升精度实现，与CPU/CUDA不一致
 
 <a class="method_anchor" id="torch_optim_AdamW_add_param_group"></a>
 
