@@ -11,7 +11,7 @@
     输出如下Python版本。
 
     ```text
-    Python 3.13.0
+    Python 3.14.0
     ```
 
 - 查看已安装的PyTorch框架和TorchNPU安装包版本。
@@ -23,8 +23,8 @@
     输出如下PyTorch框架和TorchNPU安装包版本。
 
     ```text
-    torch     2.13.0+cpu
-    torch_npu      2.13.0
+    torch     2.15.0+cpu
+    torch_npu      2.15.0rc1
     ```
 
     > [!NOTE]
