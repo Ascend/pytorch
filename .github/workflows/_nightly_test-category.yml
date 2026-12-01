@@ -215,21 +215,29 @@ jobs:
       # NPU runner, no GHA artifacts): the build job (or the PR CI fetch job,
       # which shares the same content-addressed key) published
       # pytorch-source-<upstream_short>.tar.gz there.
+      # gzip -t after the transfer: obsutil only verifies the file length,
+      # a corrupted segment download still reports success.
       - name: Download PyTorch source from OBS
         run: |
           obsutil config -i=${{ secrets.ACCESSKEY }} -k=${{ secrets.SECRETACCESSKEY }} -e=obs.ap-southeast-1.myhuaweicloud.com
 
           TARBALL="${{ steps.sha.outputs.source_tarball }}"
-          for attempt in 1 2; do
+          for attempt in 1 2 3; do
             echo "=== Download attempt ${attempt} ==="
             if obsutil cp "obs://pytorch-ci-cache/7day-cache/${TARBALL}" "./${TARBALL}" -vlength; then
-              echo "Download succeeded on attempt ${attempt}"
-              exit 0
+              if gzip -t "./${TARBALL}"; then
+                echo "Download succeeded on attempt ${attempt}"
+                exit 0
+              fi
+              echo "::warning::attempt ${attempt}: gzip -t failed after a successful transfer, re-downloading from scratch"
+              rm -f "./${TARBALL}" "./${TARBALL}.obs.temp"
+              sleep 10
+              continue
             fi
             echo "Download attempt ${attempt} failed"
             sleep 10
           done
-          echo "Download failed after 2 attempts"
+          echo "Download failed after 3 attempts"
           exit 1
 
       - name: Extract PyTorch source
@@ -244,8 +252,9 @@ jobs:
       # automatically; a failed attempt leaves a checkpoint record in
       # ~/.obsutil_checkpoint/down, so the retry resumes the transfer
       # instead of restarting from byte 0. -vlength verifies the local
-      # file size against the object. Do NOT delete the .obs.temp partial
-      # file between attempts — it is the resume state.
+      # file size against the object, gzip -t the content; on a gzip -t
+      # failure only the tarball and its .obs.temp partial are removed
+      # (the checkpoint dir is left alone), so the retry starts over.
       - name: Download pytorch wheels from OBS
         run: |
           # Wheels cache bucket/endpoint are caller-selectable; the
@@ -261,16 +270,22 @@ jobs:
           fi
 
           TARBALL="${{ steps.sha.outputs.pytorch_wheels_tarball }}"
-          for attempt in 1 2; do
+          for attempt in 1 2 3; do
             echo "=== Download attempt ${attempt} ==="
             if obsutil cp "obs://${WHEELS_BUCKET}/${TARBALL}" "./${TARBALL}" -vlength; then
-              echo "Download succeeded on attempt ${attempt}"
-              exit 0
+              if gzip -t "./${TARBALL}"; then
+                echo "Download succeeded on attempt ${attempt}"
+                exit 0
+              fi
+              echo "::warning::attempt ${attempt}: gzip -t failed after a successful transfer, re-downloading from scratch"
+              rm -f "./${TARBALL}" "./${TARBALL}.obs.temp"
+              sleep 10
+              continue
             fi
             echo "Download attempt ${attempt} failed"
             sleep 10
           done
-          echo "Download failed after 2 attempts"
+          echo "Download failed after 3 attempts"
           exit 1
 
       - name: Download torch_npu wheels from OBS
@@ -287,16 +302,22 @@ jobs:
           fi
 
           TARBALL="${{ steps.sha.outputs.torchnpu_wheels_tarball }}"
-          for attempt in 1 2; do
+          for attempt in 1 2 3; do
             echo "=== Download attempt ${attempt} ==="
             if obsutil cp "obs://${WHEELS_BUCKET}/${TARBALL}" "./${TARBALL}" -vlength; then
-              echo "Download succeeded on attempt ${attempt}"
-              exit 0
+              if gzip -t "./${TARBALL}"; then
+                echo "Download succeeded on attempt ${attempt}"
+                exit 0
+              fi
+              echo "::warning::attempt ${attempt}: gzip -t failed after a successful transfer, re-downloading from scratch"
+              rm -f "./${TARBALL}" "./${TARBALL}.obs.temp"
+              sleep 10
+              continue
             fi
             echo "Download attempt ${attempt} failed"
             sleep 10
           done
-          echo "Download failed after 2 attempts" >&2
+          echo "Download failed after 3 attempts" >&2
           exit 1
 
       - name: Extract and install wheels
