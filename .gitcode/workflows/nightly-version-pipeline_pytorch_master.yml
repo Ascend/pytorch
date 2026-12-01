@@ -1,0 +1,131 @@
+name: Nightly-CI-Version-pipeline_pytorch_master
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '30 3 * * *'
+
+env:
+  SWR_REGISTRY: "swr.cn-north-4.myhuaweicloud.com"
+  SWR_ORG: "atlas-ci"
+  NIGHTLY_IMAGE_NAME: "torch-npu-nightly"
+  NIGHTLY_IMAGE: "${{ env.SWR_REGISTRY }}/${{ env.SWR_ORG }}/${{ env.NIGHTLY_IMAGE_NAME }}"
+  DOCKERFILE_URL: "https://gitcode.com/AscendTest/pytest-infra/blob/main/resources/dockerfile/Dockerfile.pta"
+  BUILD_CONTEXT: "resources/dockerfile"
+
+  OIDC_ACCOUNT_ID: "0d336831568090260fd5c01450729240"
+  OIDC_PROVIDER_NAME: "pta_swr_nightly"
+  OIDC_AUDIENCE: "pta_swr_nightly"
+  OIDC_AGENCY_NAME: "pta_swr_nightly"
+
+  TEST_TASK_CONFIG_API: "resources/pytest_pta_api.ini"
+  TEST_TASK_CONFIG_FRAME: "resources/pytest_pta_frame.ini"
+
+stages:
+  stage_prepare:
+    name: 生成镜像 tag
+    select: selected_by_default
+    jobs:
+      Prepare_image_tag:
+        name: Prepare_image_tag
+        runs-on: [self-hosted, buildkitTest]
+        outputs:
+          image_tag: ${{ steps.timestamp.outputs.image_tag }}
+        steps:
+          - name: generate timestamp
+            id: timestamp
+            run: |
+              set -eu
+              image_tag="$(TZ=Asia/Shanghai date +%Y%m%d%H%M%S)"
+              printf 'image_tag=%s\n' "$image_tag" >> "$(printenv ATOMGIT_OUTPUT)"
+              printf 'image tag: %s\n' "$image_tag"
+
+  stage_0:
+    name: 镜像构建
+    select: selected_by_default
+    jobs:
+      Build_nightly_image:
+        name: Build_nightly_image
+        permissions:
+          repository: read
+          id-token: write
+        uses: pipelineascode/buildkit-dev/.gitcode/workflows/reusable-build-image.yml@v1.0.1
+        with:
+          dockerfile_url: ${{ env.DOCKERFILE_URL }}
+          harbor_registry: ${{ env.SWR_REGISTRY }}
+          harbor_image: "${{ env.SWR_ORG }}/${{ env.NIGHTLY_IMAGE_NAME }}"
+          harbor_tag: ${{ jobs.Prepare_image_tag.outputs.image_tag }}
+          oidc_account_id: ${{ env.OIDC_ACCOUNT_ID }}
+          region: "cn-north-4"
+          provider_name: ${{ env.OIDC_PROVIDER_NAME }}
+          audience: ${{ env.OIDC_AUDIENCE }}
+          agency_name: ${{ env.OIDC_AGENCY_NAME }}
+          duration_seconds: "3600"
+          runner_label: "buildkitTest"
+          target_platforms: "linux/arm64"
+          build_context: ${{ env.BUILD_CONTEXT }}
+
+  stage_publish:
+    name: 更新 latest 镜像 tag
+    select: selected_by_default
+    jobs:
+      Publish_latest:
+        name: Publish_latest
+        permissions:
+          repository: read
+          id-token: write
+        runs-on: [self-hosted, buildkitTest]
+        env:
+          DOCKER_CONFIG: /home/user/.docker
+          PATH: /root/.cache/buildkit/bin/amd64:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+          SOURCE_IMAGE: "${{ env.NIGHTLY_IMAGE }}:${{ jobs.Prepare_image_tag.outputs.image_tag }}"
+          LATEST_IMAGE: "${{ env.NIGHTLY_IMAGE }}:latest"
+        steps:
+          - name: swr login via oidc
+            uses: pipelineascode/buildkit-dev/.gitcode/actions/swr-login@v1.0.1
+            with:
+              account_id: ${{ env.OIDC_ACCOUNT_ID }}
+              registry: ${{ env.SWR_REGISTRY }}
+              region: "cn-north-4"
+              provider_name: ${{ env.OIDC_PROVIDER_NAME }}
+              audience: ${{ env.OIDC_AUDIENCE }}
+              agency_name: ${{ env.OIDC_AGENCY_NAME }}
+              duration_seconds: "3600"
+
+          - name: tag built image as latest
+            run: |
+              set -eu
+              source_image="$(printenv SOURCE_IMAGE)"
+              latest_image="$(printenv LATEST_IMAGE)"
+              docker buildx imagetools create --tag "$latest_image" "$source_image"
+              docker buildx imagetools inspect "$source_image"
+              docker buildx imagetools inspect "$latest_image"
+
+  stage_1:
+    name: 冒烟测试
+    select: selected_by_default
+    fail_fast: false
+    jobs:
+      nightly_smoke_api:
+        name: pytest_pta-API-A2
+        permissions:
+          repository: read
+          id-token: write
+        uses: .gitcode/workflows/nightly_smoke.yml
+        with:
+          testcase_config_file: ${{ env.TEST_TASK_CONFIG_API }}
+          image_label: "${{ env.NIGHTLY_IMAGE }}:${{ jobs.Prepare_image_tag.outputs.image_tag }}"
+          artifact_name_prefix: "API-"
+          archive_log_dir: "/tmp/pytest-orch/workspace/nightly-artifacts-api"
+
+      nightly_smoke_frame:
+        name: pytest_pta-fra-A2
+        permissions:
+          repository: read
+          id-token: write
+        uses: .gitcode/workflows/nightly_smoke.yml
+        with:
+          testcase_config_file: ${{ env.TEST_TASK_CONFIG_FRAME }}
+          image_label: "${{ env.NIGHTLY_IMAGE }}:${{ jobs.Prepare_image_tag.outputs.image_tag }}"
+          artifact_name_prefix: "FRAME-"
+          archive_log_dir: "/tmp/pytest-orch/workspace/nightly-artifacts-frame"
