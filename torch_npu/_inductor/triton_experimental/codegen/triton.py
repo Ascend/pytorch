@@ -196,12 +196,12 @@ def _npu_ast_replace_name(node, old: str, new: str):
 
 
 def _is_flat_rloop_header(stripped: str, prefix: str) -> bool:
-    """True if `stripped` is an upstream flat reduction-loop header for `prefix`
-    (``for <prefix>offset in [tl.]range(0, ...``; accept both range forms). The
-    ``(0,`` start avoids catching r-split-rewritten ``range(<lo>, <hi>, ...``."""
+    """True if `stripped` is a flat reduction-loop header for `prefix`
+    (upstream ``range(0,`` / ``tl.range(0,`` or native rsplit ``range(<prefix>_lo,``)."""
     return (
         stripped.startswith(f"for {prefix}offset in range(0,")
         or stripped.startswith(f"for {prefix}offset in tl.range(0,")
+        or stripped.startswith(f"for {prefix}offset in range({prefix}_lo,")
     )
 
 
@@ -988,9 +988,18 @@ def _npu_apply_promoted_rtree_lines(
                 # Only symbolic-length nodes get loops; static nodes emit as
                 # fully-resident aranges at the innermost level.
                 inner_indent = indent
+                _rsplit_axis = (
+                    getattr(kernel, "npu_rsplit_axis", None)
+                    if getattr(kernel, "npu_rsplit_partial", False)
+                    else None
+                )
                 for (nm, slot, tile, numel) in loop_nodes:
+                    if nm == _rsplit_axis:
+                        _lo, _hi = f"{nm}_lo", f"{nm}_hi"
+                    else:
+                        _lo, _hi = "0", str(numel)
                     new_lines.append(
-                        f"{inner_indent}for {nm}inner in range(0, {numel}, {nm}_blk):"
+                        f"{inner_indent}for {nm}inner in range({_lo}, {_hi}, {nm}_blk):"
                     )
                     inner_indent += "    "
                 # Per-tile dynamic index + mask at the innermost level.
@@ -999,7 +1008,8 @@ def _npu_apply_promoted_rtree_lines(
                     new_lines.append(
                         f"{inner_indent}{nm} = {nm}inner + tl.arange(0, {nm}_blk){bcast}"
                     )
-                    new_lines.append(f"{inner_indent}{nm}mask = {nm} < {numel}")
+                    _mask_hi = f"{nm}_hi" if nm == _rsplit_axis else str(numel)
+                    new_lines.append(f"{inner_indent}{nm}mask = {nm} < {_mask_hi}")
                 # Static (fully-resident) node aranges — same innermost level so
                 # the combined mask + reshape below see every node in scope.
                 new_lines.extend(f"{inner_indent}{al}" for al in arange_lines)
@@ -2633,6 +2643,7 @@ class NPUTritonKernel(TritonKernel):
             ncfg.elide_reduction_where
             and self.inside_reduction
             and not getattr(self, "persistent_reduction", False)
+            and not getattr(self, "npu_rsplit_partial", False)
             and isinstance(value, NPUTritonCSEVariable)
         ):
             ident = self._reduction_identity_pad(reduction_type, src_dtype)
@@ -2684,6 +2695,11 @@ class NPUTritonKernel(TritonKernel):
         if isinstance(result, NPUTritonCSEVariable):
             result._npu_pad = _PAD_FIN
 
+    def _has_constant_mask(self, tree: IterationRangesRoot) -> bool:
+        if getattr(self, "npu_rsplit_partial", False) and tree.is_reduction:
+            return False
+        return super()._has_constant_mask(tree)
+
     def filter_masks(self, mask_vars):
         super().filter_masks(mask_vars)
         # When reduction() proved the accumulator guard dead, discard range-tree masks so
@@ -2691,6 +2707,11 @@ class NPUTritonKernel(TritonKernel):
         # go: reduction because value is the identity on pad lanes, x/y/z because the acc on
         # invalid output rows is never stored (row independence). A semantic _load_mask is
         # appended AFTER filter_masks, so masked-region reductions keep their guard.
+        # Mutually exclusive with the rsplit split by construction: reduction()
+        # below only sets _npu_elide_reduction_masks when npu_rsplit_partial is
+        # False, so a split reduction never reaches this discard. Keep the two
+        # apart -- dropping the r mask on a split kernel would let the trailing
+        # partial tile accumulate the next core's lanes.
         if getattr(self, "_npu_elide_reduction_masks", False):
             for tree in self.range_trees:
                 mask_vars.discard(f"{tree.prefix}mask")
@@ -3133,6 +3154,8 @@ class NPUTritonKernel(TritonKernel):
         # (ws_inner_name, ws_offset_expr, x_total_numel_str, out_dtype).
         self.npu_rsplit_ws = None
         self.npu_rsplit_axis = None
+        self._npu_rsplit_target_out = None
+        self._npu_allow_rsplit = False
 
         # extract_slice select-lane rewrite: result_var name -> lane stride k,
         # populated structurally at load() time (sympy index), consumed at
@@ -4407,11 +4430,15 @@ class NPUTritonKernel(TritonKernel):
                  override_mask=None, block_ptr=False,
                  tma_compatibility_checker=None, mask_constant_index=False,
                  **kwargs):
+        effective_block_ptr = block_ptr
+        if getattr(self, "npu_rsplit_partial", False):
+            effective_block_ptr = False
+            tma_compatibility_checker = None
         # Forward unknown kwargs verbatim: upstream keeps adding keyword-only
         # parameters here (2.15 added allow_reduction_invariant_indexing).
         result = super().indexing(
             index, copy_shape=copy_shape, dense_indexing=dense_indexing,
-            override_mask=override_mask, block_ptr=block_ptr,
+            override_mask=override_mask, block_ptr=effective_block_ptr,
             tma_compatibility_checker=tma_compatibility_checker,
             mask_constant_index=mask_constant_index,
             **kwargs,
@@ -4785,50 +4812,169 @@ class NPUTritonKernel(TritonKernel):
                 return tree.prefix
         return "r0_"
 
+    def _npu_rsplit_axis_numel(self) -> str:
+        """Code string for the length of the axis the rsplit window slices.
+
+        Static sub-node lengths emit as literals; symbolic sub-node lengths emit
+        as their runtime ``<axis>numel`` kernel arg (emitted in codegen_kernel /
+        add_numel_to_call_args because reduction tree prefixes are ``r0_`` !=
+        ``'r'``). Never hardcodes an unguarded optimization_hint.
+        """
+        axis = getattr(self, "npu_rsplit_axis", None)
+        if not axis:
+            return f"{self._npu_rsplit_rprefix()}numel"
+        for tree in self.range_trees:
+            if not tree.is_reduction:
+                continue
+            for node in tree.nodes.values():
+                if node.name != axis:
+                    continue
+                if isinstance(node.length, (int, sympy.Integer)):
+                    return str(int(node.length))
+                return f"{axis}numel"
+        return f"{self._npu_rsplit_rprefix()}numel"
+
     def _npu_rsplit_split_tokens(self):
         axis = getattr(self, "npu_rsplit_axis", None)
         rprefix = self._npu_rsplit_rprefix()
         if axis:
-            numel = f"{axis}numel"
-            # Sub-node axis (e.g. promoted "r0_0"): the kernel argument carries
-            # the tree-level numel ("r0_numel"); "<subnode>numel" is undefined
-            # in the generated kernel (NameError at the rsplit bound).
-            if axis != rprefix and axis.startswith(rprefix):
-                numel = f"{rprefix}numel"
-            return axis, numel, f"{axis}inner", axis
+            return axis, self._npu_rsplit_axis_numel(), f"{axis}inner", axis
         return rprefix, f"{rprefix}numel", f"{rprefix}offset", f"{rprefix}index"
 
     def _npu_rsplit_x_total_numel(self) -> str:
-        """Code string for the total x (output) element count: the product of
-        all free non-reduction node lengths. Used as the per-core workspace row
-        stride. Static lengths fold to ints; dynamic ones use <node>numel."""
+        """Code string for the total x (output) element count used as the
+        per-core workspace row stride. Derived from non-reduction tree numels
+        so it is invariant before and after _apply_linearize."""
         parts = []
         for tree in self.range_trees:
             if tree.is_reduction or tree.is_loop:
                 continue
-            tree_node_mapping = getattr(tree, "tree_node_mapping", {})
-            for node in tree.nodes.values():
-                if node.name in tree_node_mapping:
-                    continue
-                if isinstance(node.length, (int, sympy.Integer)):
-                    parts.append(str(int(node.length)))
-                else:
-                    parts.append(f"{node.name}numel")
+            if isinstance(tree.numel, (int, sympy.Integer)):
+                val = int(tree.numel)
+                if val != 1:
+                    parts.append(str(val))
+            else:
+                parts.append(f"{tree.prefix}numel")
         if not parts:
             return "1"
         return " * ".join(parts)
 
     def _npu_rsplit_out_dtype(self):
-        """Output dtype of the (single) reduction — the workspace element dtype.
-        The partial sums are kept in this dtype (matches what the original store
-        writes). Falls back to float32."""
+        """Output dtype of the rsplit target output — the workspace element dtype.
+        Falls back to the single reduction node's dtype or float32."""
         try:
+            target = getattr(self, "_npu_rsplit_target_out", None)
+            if target is not None:
+                return V.graph.get_dtype(target)
             feats = self.features
             rnode = feats.reduction_nodes()[0]
             name = rnode.node.get_name()
             return V.graph.get_dtype(name)
         except Exception:
             return torch.float32
+
+    def _npu_ensure_rsplit_workspace(self):
+        """Idempotently allocate the per-core partial workspace arg."""
+        if self.npu_rsplit_ws is not None:
+            return self.npu_rsplit_ws
+        from torch._inductor.codegen.common import WorkspaceArg, WorkspaceZeroMode
+
+        total_cores = device_props.get_npu_vector_core_count()
+        out_dtype = self._npu_rsplit_out_dtype()
+        x_total = self._npu_rsplit_x_total_numel()
+        x_numel_expr = sympy.Integer(1)
+        for tree in self.range_trees:
+            if tree.is_reduction or tree.is_loop:
+                continue
+            x_numel_expr = x_numel_expr * tree.numel
+        count = total_cores * x_numel_expr
+        ws_arg = WorkspaceArg(
+            count=count,
+            zero_mode=WorkspaceZeroMode.UNINITIALIZED,
+            device=V.graph.get_current_device_or_throw(),
+            outer_name=WorkspaceArg.unique_name(),
+            inner_name="ws_ptr",
+            dtype=out_dtype,
+        )
+        self.args.workspace_args.append(ws_arg)
+        self.npu_rsplit_ws = (ws_arg.inner_name, 0, x_total, out_dtype)
+        return self.npu_rsplit_ws
+
+    def iteration_ranges_codegen_header(
+        self,
+        entry: IterationRangesRoot,
+        code: IndentedBuffer,
+    ) -> None:
+        if (
+            getattr(self, "npu_rsplit_partial", False)
+            and entry.is_reduction
+            and entry.is_loop
+            and not getattr(self, "_npu_rtree_promoted", {}).get(entry.prefix)
+        ):
+            x = entry.prefix
+            code.writeline(f"{entry.name} = {x}offset + {x}base")
+            code.writeline(f"{entry.mask_name()} = {entry.name} < {x}_hi")
+            return
+        super().iteration_ranges_codegen_header(entry, code)
+
+    def _npu_emit_rsplit_store_line(self, name, index, value, indexing):
+        from torch._inductor.codegen.common import DeferredLine
+
+        ws_name, _, x_total, _ = self._npu_ensure_rsplit_workspace()
+        indexing_str = indexing.index_str
+        if (
+            is_sympy_integer_like(index)
+            and value.shape is not None
+            and not all(str(x) == "1" for x in value.shape)
+        ):
+            value_shape = ", ".join(map(str, value.shape))
+            indexing_str += f".broadcast_to({value_shape})"
+        return DeferredLine(
+            name,
+            f"tl.store({ws_name} + (rsplit_id * ({x_total})) + ({indexing_str}), {value}, {indexing.mask_str})",
+        )
+
+    def store_reduction(self, name: str, index: sympy.Expr, value: CSEVariable):
+        if (
+            getattr(self, "npu_rsplit_partial", False)
+            and name == getattr(self, "_npu_rsplit_target_out", None)
+        ):
+            assert self.inside_reduction
+            self.inside_reduction = False
+            # block_ptr=True is filtered back to False inside indexing() while
+            # npu_rsplit_partial is set, so this matches the store() override
+            # below. The index is consumed as a plain tl.store pointer
+            # expression, never as a block pointer.
+            indexing = self.indexing(index, block_ptr=True)
+            self.inside_reduction = True
+            var = self.args.output(name)
+            self._handle_pdl_before_access(self.post_loop_store, var)
+            self.post_loop_store.writeline(
+                self._npu_emit_rsplit_store_line(name, index, value, indexing)
+            )
+            return
+        super().store_reduction(name, index, value)
+
+    def store(self, name: str, index: sympy.Expr, value: CSEVariable, mode=None):
+        if (
+            mode is None
+            and getattr(self, "npu_rsplit_partial", False)
+            and name == getattr(self, "_npu_rsplit_target_out", None)
+        ):
+            var = self.args.output(name)
+            indexing = self.indexing(
+                index,
+                dense_indexing=True,
+                block_ptr=False,
+            )
+            self._handle_pdl_before_access(self.stores, name, consider_reads=True)
+            self.stores.writeline(
+                self._npu_emit_rsplit_store_line(name, index, value, indexing)
+            )
+            if not self.inside_reduction:
+                self.outside_loop_vars.add(value)
+            return
+        super().store(name, index, value, mode=mode)
 
     def _npu_build_grid_recipe(self):
         """Build the host-side recipe the A5 launcher uses to reproduce the
@@ -4973,7 +5119,7 @@ class NPUTritonKernel(TritonKernel):
         # 3. dispatch shape
         if self.npu_rsplit_partial:
             total_blocks_var = emit_total_blocks()
-            base, numel, _loop_var, _index_var = self._npu_rsplit_split_tokens()
+            base, _numel, _loop_var, _index_var = self._npu_rsplit_split_tokens()
             if device_props.is_a5():
                 code.writeline("group_size = 1")
                 code.writeline("group_base = group_id")
@@ -4989,12 +5135,19 @@ class NPUTritonKernel(TritonKernel):
                 code.writeline(f"group_size = {total_blocks_var}")
                 code.writeline("rsplit_nsplit = total_thread")
                 code.writeline("rsplit_id = group_id")
+            # Slice along the length of the axis actually being split, NOT the
+            # whole reduction tree's numel. When the split axis is a promoted
+            # sub-node, its loop only covers that node's own length: sizing the
+            # window by the tree numel makes p = ceil(tree_numel / nsplit) far
+            # larger than most nodes, so only the first core or two get any
+            # work and the rest add zeros.
+            axis_numel = self._npu_rsplit_axis_numel()
             code.writeline(
-                f"{base}_per_core = ({numel} + rsplit_nsplit - 1) // rsplit_nsplit"
+                f"{base}_per_core = ({axis_numel} + rsplit_nsplit - 1) // rsplit_nsplit"
             )
             code.writeline(f"{base}_lo = rsplit_id * {base}_per_core")
             code.writeline(
-                f"{base}_hi = tl.minimum({base}_lo + {base}_per_core, {numel})"
+                f"{base}_hi = tl.minimum({base}_lo + {base}_per_core, {axis_numel})"
             )
         elif all_blocks_names and device_props.is_a5():
             # A5 (910_95): runtime schedules programs across cores, so launch one per tile,
@@ -5049,27 +5202,7 @@ class NPUTritonKernel(TritonKernel):
         # so ws_ptr is already typed — NPU rejects the bitwidth-changing cast a uint8
         # workspace needs. zero_fill=False: every element is fully written, not accumulated.
         if self.npu_rsplit_partial and self.npu_rsplit_ws is None:
-            from torch._inductor.codegen.common import WorkspaceArg, WorkspaceZeroMode
-            total_cores = device_props.get_npu_vector_core_count()
-            out_dtype = self._npu_rsplit_out_dtype()
-            x_total = self._npu_rsplit_x_total_numel()
-            # count is in ELEMENTS (WorkspaceArg.count + dtype define the layout).
-            x_numel_expr = sympy.Integer(1)
-            for tree in self.range_trees:
-                if tree.is_reduction or tree.is_loop:
-                    continue
-                x_numel_expr = x_numel_expr * tree.numel
-            count = total_cores * x_numel_expr
-            ws_arg = WorkspaceArg(
-                count=count,
-                zero_mode=WorkspaceZeroMode.UNINITIALIZED,
-                device=V.graph.get_current_device_or_throw(),
-                outer_name=WorkspaceArg.unique_name(),
-                inner_name="ws_ptr",
-                dtype=out_dtype,
-            )
-            self.args.workspace_args.append(ws_arg)
-            self.npu_rsplit_ws = (ws_arg.inner_name, 0, x_total, out_dtype)
+            self._npu_ensure_rsplit_workspace()
 
         code = IndentedBuffer()
 
@@ -5361,8 +5494,6 @@ class NPUTritonKernel(TritonKernel):
             code.splice(self.codegen_kernel_benchmark(num_gb))
 
         src = code.getvalue()
-        if self.npu_rsplit_partial and self.npu_rsplit_ws is not None:
-            src = self._npu_rewrite_rsplit_partial_body(src)
         # Strip degenerate broadcast_to that creates a block [1] from a scalar.
         # When xnumel=1, upstream emits "tmpN = tl.broadcast_to(tmpM, [1])" for
         # constant-index loads, but the store pointer is scalar — causing
@@ -5390,65 +5521,38 @@ class NPUTritonKernel(TritonKernel):
 
         return src
 
-    def _npu_rewrite_rsplit_partial_body(self, src: str) -> str:
-        """Rewrite the assembled partial-kernel source for the r-axis split,
-        line by line with plain string ops (matching the linearize body-rewrite
-        style; no regex):
+    def _codegen_npu_rsplit_flat_body(self):
+        """Emit the flat reduction loop directly with [<prefix>_lo, <prefix>_hi)
+        bounds and per-core masked header, avoiding post-hoc source rewriting."""
+        loop_trees = [tree for tree in self.range_trees if tree.is_loop]
+        for level, tree in enumerate(loop_trees):
+            with self.body.indent(offset=level):
+                prefix = tree.prefix
+                self.body.writeline(
+                    f"for {prefix}offset in range({prefix}_lo, {prefix}_hi, {prefix.upper()}BLOCK):"
+                )
+            with self.body.indent(offset=level + 1):
+                self.iteration_ranges_codegen_header(tree, self.body)
 
-          1. r-loop bound:  `for r0_offset in range(0, r0_numel, ...` -> `range(r0_lo, r0_hi, ...`
-          2. r ragged mask: `... = r0_index < r0_numel`               -> `< r0_hi`
-          3. output store:  `tl.store(out_ptr0 + (EXPR), V, M)`
-                            -> `tl.store(ws_rs + (rsplit_id * (x_total) + (EXPR)), V, M)`
-             where `ws_rs = (ws_ptr + off).to(tl.pointer_type(<dt>))` is injected
-             once just before the first redirected store.
-        """
-        ws_name, ws_offset, x_total, out_dtype = self.npu_rsplit_ws
-        base, numel, loop_var, index_var = self._npu_rsplit_split_tokens()
+        with self.body.indent(offset=len(loop_trees)):
+            self.codegen_reduction_indices(self.body)
+            self.body.splice(self.indexing_code)
+            self.body.splice(self.loads)
+            self.body.splice(self.compute)
+            self.body.splice(self.stores)
 
-        # output for the rsplit path.
-        binding = _npu_rsplit_out_binding(self)
-        if binding is None:
-            log.debug("[NPU] rsplit partial: no output buffer found, skip rewrite")
-            return src
-        out_ptr = binding[1]
+        for tree in reversed(loop_trees):
+            self.cse.invalidate(self.outside_loop_vars)
+            tree.cache_clear()
 
-        # Upstream emits the reduction loop start as ``... in tl.range(0, Nnumel,``
-        # in 2.13 (older versions used the builtin ``range``). Match both forms;
-        # the rewritten loop walks only this core's [lo, hi) slice with a plain
-        # Python ``range`` over scalar bounds.
-        loop_opens = (
-            f"for {loop_var} in range(0, {numel},",
-            f"for {loop_var} in tl.range(0, {numel},",
-        )
-        loop_open_new = f"for {loop_var} in range({base}_lo, {base}_hi,"
-        mask_tok = f"{index_var} < {numel}"
-        mask_tok_new = f"{index_var} < {base}_hi"
-        store_tok = f"tl.store({out_ptr} + ("
-
-        # ws_ptr is already typed (allocated with out_dtype), so no pointer cast
-        # writes its [x_total] partial into its own workspace row at offset
-        store_tok_new = f"tl.store({ws_name} + (rsplit_id * ({x_total})) + ("
-
-        new_lines = []
-        for line in src.split("\n"):
-            stripped = line.lstrip()
-            # 1) r-loop bound
-            for loop_open in loop_opens:
-                if loop_open in line:
-                    line = line.replace(loop_open, loop_open_new, 1)
-                    break
-            # 2) ragged-tail mask
-            if mask_tok in line:
-                line = line.replace(mask_tok, mask_tok_new)
-            # 3) output store -> workspace
-            if store_tok in stripped:
-                line = line.replace(store_tok, store_tok_new, 1)
-            new_lines.append(line)
-        src = "\n".join(new_lines)
-
-        log.debug("[NPU] rsplit partial rewrite: out_ptr=%s ws=%s off=%s x_total=%s axis=%s",
-                  out_ptr, ws_name, ws_offset, x_total, base)
-        return src
+        self.body.splice(self.post_loop_combine)
+        self.body.splice(self.post_loop_store)
+        self.indexing_code.clear()
+        self.loads.clear()
+        self.compute.clear()
+        self.stores.clear()
+        self.post_loop_combine.clear()
+        self.post_loop_store.clear()
 
 
     def codegen_body(self):
@@ -5459,9 +5563,7 @@ class NPUTritonKernel(TritonKernel):
         """
         r_info = getattr(self, 'linearize_info', None)
         if r_info is None:
-            records_pass = self.inside_reduction and any(
-                tree.is_loop for tree in self.range_trees
-            ) and bool(
+            has_pending = bool(
                 self.indexing_code
                 or self.loads
                 or self.compute
@@ -5469,7 +5571,19 @@ class NPUTritonKernel(TritonKernel):
                 or self.post_loop_combine
                 or self.post_loop_store
             )
-            super().codegen_body()
+            records_pass = self.inside_reduction and any(
+                tree.is_loop for tree in self.range_trees
+            ) and has_pending
+            if (
+                has_pending
+                and getattr(self, "npu_rsplit_partial", False)
+                and self.inside_reduction
+                and not getattr(self, "_npu_rtree_promoted", {})
+                and any(tree.is_loop for tree in self.range_trees)
+            ):
+                self._codegen_npu_rsplit_flat_body()
+            else:
+                super().codegen_body()
             if records_pass:
                 self._record_reduction_loop_pass()
             self._apply_redundant_range_tree_address_substitutions()
@@ -5490,7 +5604,6 @@ class NPUTritonKernel(TritonKernel):
                 self._npu_rtree_rewrite_done = True
             self._maybe_rewrite_select_lane_load()
             self.body._lines = _npu_rewrite_bool_vector_comparisons(self.body._lines)
-            self._npu_repair_rsplit_blockptr()
 
             return
 
@@ -5609,7 +5722,6 @@ class NPUTritonKernel(TritonKernel):
                     f"{[p.scope_id for p in reduction_passes[pass_index:]]}"
                 )
             self.body._lines = _npu_rewrite_bool_vector_comparisons(self.body._lines)
-            self._npu_repair_rsplit_blockptr()
             return
 
         tree = r_info['tree']
@@ -5692,66 +5804,6 @@ class NPUTritonKernel(TritonKernel):
         self.post_loop_store.clear()
         self._apply_redundant_range_tree_address_substitutions()
         self.body._lines = _npu_rewrite_bool_vector_comparisons(self.body._lines)
-        self._npu_repair_rsplit_blockptr()
-
-    def _npu_repair_rsplit_blockptr(self):
-        """Repair the rsplit-partial block pointer: offset it to this core's
-        slice start and mask the out-of-slice lanes.
-
-        A block-pointer load carries no mask, so a cross-core split must zero
-        the out-of-bounds lanes itself. Called after codegen_body materializes
-        the flat r0 loop (during _apply_linearize that loop does not exist
-        yet). Idempotent. The zero literal tracks the reduction dtype: a
-        float literal promotes integer partial sums to fp32 in tl.where and
-        silently drops bits past 2^24.
-        """
-        if not getattr(self, "_npu_rsplit_blockptr_repair", False):
-            return
-        self._npu_rsplit_blockptr_repair = False
-        lines = self.body._lines
-        texts = [
-            ln if isinstance(ln, str) else getattr(ln, "line", "") for ln in lines
-        ]
-        bp_idx = [
-            i for i, t in enumerate(texts)
-            if "tl.make_block_ptr(" in t and t.rstrip().endswith("offsets=[0])")
-        ]
-        if len(bp_idx) != 1:
-            log.warning(
-                "rsplit block-ptr repair skipped: %d block-pointer "
-                "definitions (form not covered)",
-                len(bp_idx),
-            )
-            return
-        isint = getattr(self, "_npu_rsplit_blockptr_repair_isint", False)
-        zero = "0" if isint else "0.0"
-        masked = 0
-        ln = lines[bp_idx[0]]
-        new_text = texts[bp_idx[0]].replace("offsets=[0])", "offsets=[r0__lo])")
-        if isinstance(ln, str):
-            lines[bp_idx[0]] = new_text
-        else:
-            ln.line = new_text
-        for i in range(len(texts) - 1, -1, -1):
-            text = texts[i]
-            if (
-                isinstance(text, str)
-                and "tl.load(block_ptr" in text
-                and text.rstrip().endswith("[:, None]")
-            ):
-                var = text.split("=", 1)[0].strip()
-                indent = text[: len(text) - len(text.lstrip())]
-                mask_expr = "(r0_offset + tl.arange(0, R0_BLOCK) < r0__hi)[:, None]"
-                masked += 1
-                lines.insert(
-                    i + 1,
-                    f"{indent}{var} = tl.where({mask_expr}, {var}, {zero})",
-                )
-        if masked == 0:
-            log.warning(
-                "rsplit block-ptr repair: no [:, None] block-pointer load "
-                "matched; tail lanes stay unmasked"
-            )
 
     def _apply_redundant_range_tree_address_substitutions(self):
         """Rewrite redundant range-tree addresses to their contiguous basis.
@@ -6290,25 +6342,64 @@ def _npu_rsplit_pick_split_axis(kernel, require_dynamic: bool):
     return best
 
 
-def _npu_rsplit_outer_applicable(kernel) -> bool:
+def _npu_rsplit_live_output_name(kernel, node_schedule):
+    """Return the unique live output buffer name written by node_schedule, or None.
+
+    Used between Pass 1 (finalize_indexing / decide_inplace_update) and Pass 2
+    (node.codegen), before kernel.args.output_buffers is populated.
+    """
+    sched_nodes = [
+        n for n in node_schedule
+        if n is not DisableReduction and n is not EnableReduction
+    ]
+    node_set = set(sched_nodes)
+    live = []
+    seen = set()
+    for node in sched_nodes:
+        for buf in node.get_outputs():
+            name = buf.get_name()
+            if name in seen or name in V.graph.removed_buffers:
+                continue
+            buf_node = getattr(buf, "node", None)
+            has_mutation = bool(
+                buf.get_mutations()
+                or (buf_node is not None and buf_node.get_mutation_names())
+            )
+            is_live = (
+                not buf.can_free()
+                or has_mutation
+                or any(getattr(u, "node", None) not in node_set for u in buf.users)
+            )
+            if is_live:
+                seen.add(name)
+                live.append(name)
+    if len(live) != 1:
+        return None
+    return live[0]
+
+
+def _npu_rsplit_outer_applicable(kernel, *, require_output_binding: bool = True) -> bool:
     """True iff the partial+combine r-axis cross-core split should fire for this
     kernel. Conditions (all required):
-      1. We're inside an INNER or OUTER reduction.  INNER is needed for a scalar
-         reduction with no free X axis: the normal group dispatch has only one
-         program, so all vector cores would otherwise be idle.
-      2. Exactly one reduction in the schedule, not a welford (multi-output sum
-         is fine; welford has tuple semantics that the simple workspace+combine
-         path doesn't model).
-      3. A unique reduction output/store binding can be identified safely.
-      4. The free (non-reduction) x-axis size hint product is < total cores —
-         i.e. the upstream x-axis core split CAN'T fill all 40 cores.
-      5. The reduction numel hint is large enough that paying for the second
-         kernel launch is worthwhile.
-      6. ``ncfg.rsplit_outer`` is enabled (the default).
+      1. Single looped reduction tree (non-persistent, non-cooperative,
+         non-mix-order) with INNER or OUTER reduction hint.
+      2. Exactly one sum reduction in the schedule (no welford); any fused
+         epilogue must be homogeneous (neg / scalar mul / scalar div).
+      3. A unique live output buffer can be identified safely.
+      4. The non-reduction x-axis size hint product is small enough that
+         x-axis splitting under-fills cores, while r >= 2048 and r >= x.
+      5. ``ncfg.rsplit_outer`` is enabled (the default).
     """
     if not ncfg.rsplit_outer:
         return False
-    if not getattr(kernel, "inside_reduction", False):
+    if (
+        getattr(kernel, "persistent_reduction", False)
+        or getattr(kernel, "cooperative_reduction", False)
+        or getattr(kernel, "mix_order_reduction", False)
+    ):
+        return False
+    loop_r_trees = [t for t in kernel.range_trees if t.is_reduction and t.is_loop]
+    if len(loop_r_trees) != 1:
         return False
     feats = getattr(kernel, "features", None)
     if feats is None:
@@ -6319,7 +6410,7 @@ def _npu_rsplit_outer_applicable(kernel) -> bool:
 
         if reduction_hint not in (ReductionHint.INNER, ReductionHint.OUTER):
             return False
-        if reduction_hint == ReductionHint.INNER and len(_sched_nodes) != 1:
+        if len(_sched_nodes) != 1:
             if not _npu_rsplit_epilogue_is_homogeneous(feats):
                 return False
     except Exception:
@@ -6336,27 +6427,24 @@ def _npu_rsplit_outer_applicable(kernel) -> bool:
     except Exception:
         return False
 
-    if _npu_rsplit_out_binding(kernel) is None:
+    if require_output_binding and _npu_rsplit_out_binding(kernel) is None:
         return False
 
     total_cores = device_props.get_npu_vector_core_count()
-    # x (output) size hint: product of all non-reduction free node lengths.
+    # x (output) size hint: product of all non-reduction tree numels (invariant
+    # before and after _apply_linearize / tree_node_mapping).
     x_hint_product = 1
     for tree in kernel.range_trees:
         if tree.is_reduction or tree.is_loop:
             continue
-        tree_node_mapping = getattr(tree, "tree_node_mapping", {})
-        for node in tree.nodes.values():
-            if node.name in tree_node_mapping:
-                continue
-            try:
-                length_hint = V.graph.sizevars.optimization_hint(node.length)
-            except Exception:
-                length_hint = -1
-            if not isinstance(length_hint, int) or length_hint <= 0:
-                # Can't reason about it — bail out conservatively.
-                return False
-            x_hint_product *= length_hint
+        try:
+            length_hint = V.graph.sizevars.optimization_hint(tree.numel)
+        except Exception:
+            length_hint = -1
+        if not isinstance(length_hint, int) or length_hint <= 0:
+            # Can't reason about it — bail out conservatively.
+            return False
+        x_hint_product *= length_hint
 
     try:
         rnumel_hint = V.graph.sizevars.optimization_hint(feats.reduction_numel)
@@ -6724,21 +6812,21 @@ class NPUTritonScheduling(TritonScheduling):
             # codegen_node_schedule_with_kernel (covers the benchmarking entry);
             # multi-kernel batches keep the skip via the len(kernels) == 1 gate.
             kernel._npu_multi_kernel = len(kernels) > 1
+            kernel._npu_allow_rsplit = len(kernels) == 1
         for kernel in kernels:
             self.codegen_node_schedule_with_kernel(node_schedule, kernel)
 
         if kernels and kernels[0]._npu_linearize:
             self._apply_linearize(kernels[0] if len(kernels) == 1 else None, node_schedule)
 
-        # r-axis cross-core split for OUTER reductions: when the x-axis core
-        # split can't fill all 40 cores, flag the (single) kernel as the
-        # "partial" stage. codegen_kernel then emits the program_id-as-r-chunk
-        # form + per-core workspace store, and we generate a second "combine"
-        # kernel below that sums the per-core partials into the real output.
-        rsplit_kernel = None
-        if len(kernels) == 1 and _npu_rsplit_outer_applicable(kernels[0]):
-            kernels[0].npu_rsplit_partial = True
-            rsplit_kernel = kernels[0]
+        # r-axis cross-core split was decided before Pass 2 codegen so masks,
+        # loops, and workspace stores were emitted natively without source
+        # rewriting. Pair it with the combine kernel below.
+        rsplit_kernel = (
+            kernels[0]
+            if len(kernels) == 1 and getattr(kernels[0], "npu_rsplit_partial", False)
+            else None
+        )
 
         MultiKernel.merge_workspaces_inplace(kernels)
         for kernel in kernels:
@@ -7904,17 +7992,6 @@ def {combine_name}(in_ptr0, out_ptr0, xnumel, r0_numel, XBLOCK : tl.constexpr, R
         if getattr(kernel, "_linearize_applied", False):
             return
 
-        kernel._npu_rsplit_candidate = False
-        if _npu_rsplit_outer_applicable(kernel):
-            try:
-                if kernel.features.get_reduction_hint() == ReductionHint.INNER:
-                    if _npu_rsplit_pick_split_axis(kernel, require_dynamic=False):
-                        kernel._npu_rsplit_candidate = True
-                    else:
-                        kernel.npu_rsplit_partial = True
-            except Exception:
-                pass
-
         def indexer(index_var, var_range):
             strides = [sympy.Integer(1)]
             for dim in reversed(var_range[1:]):
@@ -8205,7 +8282,6 @@ def {combine_name}(in_ptr0, out_ptr0, xnumel, r0_numel, XBLOCK : tl.constexpr, R
         if (
             kernel._npu_rtree_real_block
             and kernel.inside_reduction
-            and not getattr(kernel, "npu_rsplit_partial", False)
         ):
             sv = V.graph.sizevars
 
@@ -8400,7 +8476,23 @@ def {combine_name}(in_ptr0, out_ptr0, xnumel, r0_numel, XBLOCK : tl.constexpr, R
                     kernel._npu_rtree_tile[n.name] = tiles[n.name]
                     kernel._npu_rtree_node_dynamic[n.name] = node_is_dyn[n.name]
 
-        if getattr(kernel, "_npu_rsplit_candidate", False):
+        # Enforce the promoted-rtree + rsplit invariant uniformly for INNER and
+        # OUTER reductions: if a reduction tree is both promoted and rsplit, it
+        # MUST have a dynamic looped sub-axis to slice. If none qualifies (e.g.
+        # static fully-resident promoted r-tree), drop promotion for that tree
+        # so it cleanly takes the flat rsplit path.
+        #
+        # Only the two prefix-keyed dicts are popped. _npu_rtree_tile and
+        # _npu_rtree_node_dynamic keep their entries -- they are keyed by node
+        # name, not prefix -- and that is safe because every consumer gates on
+        # promoted first: _npu_apply_promoted_rtree_lines does
+        # `ordered = kernel._npu_rtree_promoted.get(tree.prefix); if not ordered:
+        # continue` before touching tiles, and codegen_body's flat path checks
+        # _npu_rtree_promoted before choosing the promoted branch. The one
+        # reader that looks at node_dynamic without gating
+        # (_npu_rsplit_pick_split_axis) runs above, before this pop.
+        # Leftover entries are therefore dead data, not stale state.
+        if getattr(kernel, "npu_rsplit_partial", False):
             rprefix = next(
                 (t.prefix for t in kernel.range_trees if t.is_reduction), None
             )
@@ -8408,9 +8500,10 @@ def {combine_name}(in_ptr0, out_ptr0, xnumel, r0_numel, XBLOCK : tl.constexpr, R
                 pick = _npu_rsplit_pick_split_axis(kernel, require_dynamic=True)
                 if pick is not None:
                     kernel.npu_rsplit_axis = pick[0]
-                    kernel.npu_rsplit_partial = True
-            else:
-                kernel.npu_rsplit_partial = True
+                else:
+                    kernel._npu_rtree_promoted.pop(rprefix, None)
+                    kernel._npu_rtree_dynamic.pop(rprefix, None)
+                    kernel.npu_rsplit_axis = None
 
         # Compute old_dense_size BEFORE tensor_dim mutation (matches codegen_body output).
         orig_ndim = sum(int(tree.tensor_dim is not None) for tree in kernel.range_trees)
@@ -9047,22 +9140,6 @@ def {combine_name}(in_ptr0, out_ptr0, xnumel, r0_numel, XBLOCK : tl.constexpr, R
                 if 'tl.program_id(0)' in _get():
                     _set(_get().replace('tl.program_id(0)', '(group_base + i)'))
 
-        # rsplit-partial + block-pointer repair: the flat r0 loop does not exist
-        # yet; stash the condition until codegen_body materializes it.
-        if (
-            getattr(kernel, "npu_rsplit_partial", False)
-            and needs_fixup
-            and not _promoted_any
-            and orig_ndim == 2
-            and r_tree_slot == 0
-        ):
-            kernel._npu_rsplit_blockptr_repair = True
-            try:
-                dtype = kernel.features.reduction_nodes()[0].node.data.dtype
-                kernel._npu_rsplit_blockptr_repair_isint = not dtype.is_floating_point
-            except Exception:
-                kernel._npu_rsplit_blockptr_repair_isint = False
-
         # NOTE: broadcast_to stripping was previously done here for reduction
         # kernels, but it incorrectly removed broadcasts needed for correctness
         # (e.g. broadcasting mean [x0,1] to [x0,R0_BLOCK] for variance calc).
@@ -9139,6 +9216,20 @@ def {combine_name}(in_ptr0, out_ptr0, xnumel, r0_numel, XBLOCK : tl.constexpr, R
                     )
 
             kernel.finalize_indexing(all_indexing.keys())
+
+            # Decide cross-core rsplit BEFORE Pass 2 codegen so loads, masks,
+            # reduction guards, loop bounds, and workspace stores are emitted
+            # natively without post-hoc source rewriting.
+            if (
+                getattr(kernel, "_npu_allow_rsplit", False)
+                and not getattr(kernel, "npu_rsplit_partial", False)
+                and _npu_rsplit_outer_applicable(kernel, require_output_binding=False)
+            ):
+                target_out = _npu_rsplit_live_output_name(kernel, node_schedule)
+                if target_out is not None:
+                    kernel.npu_rsplit_partial = True
+                    kernel._npu_rsplit_target_out = target_out
+                    kernel._npu_ensure_rsplit_workspace()
 
             # Second pass: actual codegen
             for node in node_schedule:
