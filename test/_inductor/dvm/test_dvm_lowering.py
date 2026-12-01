@@ -11,6 +11,15 @@ from torch._inductor import config
 
 class TestDvmLowering(unittest.TestCase):
     @mock.patch.dict(os.environ, TORCHINDUCTOR_NPU_BACKEND="dvm")
+    def test_reduce_max_min_bf16(self):
+        def fn(x):
+            return x.amax(dim=1), x.amin(dim=1)
+
+        x = torch.randn(32, 128, device="npu", dtype=torch.bfloat16)
+        actual = torch.compile(fn, fullgraph=True)(x)
+        torch.testing.assert_close(actual, fn(x), rtol=0, atol=0)
+
+    @mock.patch.dict(os.environ, TORCHINDUCTOR_NPU_BACKEND="dvm")
     def test_sym_size_with_int_metadata(self):
         """A static aten.sym_size.int query in a dynamic graph can have int metadata."""
         torch._dynamo.reset()

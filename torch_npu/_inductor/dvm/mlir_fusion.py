@@ -671,31 +671,31 @@ def _patch_lowering():
         )
 
     def _make_reduction(reduction_type, override_return_dtype=None):
-        if reduction_type != "sum":
+        if reduction_type not in ("sum", "max", "min"):
             return original_make_reduction(reduction_type, override_return_dtype)
 
-        reduce_sum = original_make_reduction(
-            reduction_type, override_return_dtype=torch.float32
-        )
+        reduce = original_make_reduction(reduction_type)
 
-        def reduce_sum_in_float32(x, axis=None, keepdims=False, *, dtype=None):
+        def reduce_values(x, axis=None, keepdims=False, *, dtype=None):
+            out_dtype = override_return_dtype or dtype or x.get_dtype()
+            if reduction_type == "sum" or x.get_dtype() == torch.bfloat16:
+                x = to_dtype(x, torch.float32)
             if isinstance(axis, int):
                 axis = [axis]
             elif axis is not None:
                 axis = list(axis)
-            out_dtype = override_return_dtype
-            if out_dtype is None:
-                out_dtype = x.get_dtype() if dtype is None else dtype
+            return to_dtype(reduce(x, axis, keepdims), out_dtype)
 
-            result = reduce_sum(x, axis, keepdims, dtype=torch.float32)
-            if out_dtype != torch.float32:
-                result = to_dtype(result, out_dtype)
-            return result
-
-        return reduce_sum_in_float32
+        return reduce_values
 
     npu_lowering._make_reduction_inner = _make_reduction_inner
     npu_lowering.make_reduction = _make_reduction
+    npu_lowering.reduce_amax = npu_lowering.register_lowering(
+        [aten.amax, aten.amax.default]
+    )(_make_reduction("max"))
+    npu_lowering.reduce_amin = npu_lowering.register_lowering(
+        [aten.amin, aten.amin.default]
+    )(_make_reduction("min"))
 
 
 def register_dvm_codegen_backend():
