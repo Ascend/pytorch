@@ -41258,8 +41258,6 @@
   "test/test_multiprocessing.py::TestMultiprocessingDevicePRIVATEUSE1::test_parameter_sharing_npu",
   "test/test_multiprocessing.py::TestMultiprocessingDevicePRIVATEUSE1::test_variable_sharing_npu",
   "test/test_multiprocessing.py::TestMultiprocessingDevicePRIVATEUSE1::test_wrong_device_fork_npu",
-  "test/test_opaque_obj_v2.py::TestOpaqueGeneratorDeviceNPU::test_make_fx_randn_with_generator_npu",
-  "test/test_opaque_obj_v2.py::TestOpaqueObjectDevicePRIVATEUSE1::test_benchmark_harness_no_pickle_for_opaque_inputs_npu",
   "test/test_precompile.py::TestPrecompileNumericsPRIVATEUSE1::test_backend_eager_batchnorm_npu",
   "test/test_precompile.py::TestPrecompileNumericsPRIVATEUSE1::test_backend_eager_inf_constant_npu",
   "test/test_precompile.py::TestPrecompileNumericsPRIVATEUSE1::test_backend_eager_module_npu",
