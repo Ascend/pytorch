@@ -112,7 +112,7 @@ categories:
     workers: 1
     execution: serial
     # runner: linux-aarch64-a3-800i-2-cn12-001
-    runner: linux-aarch64-a3-800i-pytorch-karc-fed-2
+    runner: linux-aarch64-a3-800i-pytorch-fed-2
     paths:
       - test/distributed
 

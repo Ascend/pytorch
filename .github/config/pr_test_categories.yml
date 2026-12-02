@@ -35,16 +35,16 @@ exclude:
   - test/test_bundled_images.py
 
 # Runner pool (PR-gate + manual): core/tensor/graph/others shards all
-# run on karc-fed-8; distributed stays on karc-fed-2, the same machine
-# the nightly distributed shards use (time-shifted — nightly runs at
-# 01:00 Beijing, the PR gate is event-driven). Collection also lands on
-# karc-fed-2 via the caller's runner_label.
+# run on fed-8; distributed and collection run on fed-2 — the same fed
+# pool the nightly A3 family uses. Its distributed shards also sit on
+# fed-2, time-shifted: nightly runs at 01:00 Beijing, the PR gate is
+# event-driven.
 
 categories:
   core:
     workers: 32
     execution: concurrent
-    runner: linux-aarch64-a3-800i-pytorch-karc-fed-8
+    runner: linux-aarch64-a3-800i-pytorch-fed-8
     paths:
       - test/nn
       - test/optim
@@ -74,7 +74,7 @@ categories:
   tensor:
     workers: 32
     execution: concurrent
-    runner: linux-aarch64-a3-800i-pytorch-karc-fed-8
+    runner: linux-aarch64-a3-800i-pytorch-fed-8
     paths:
       - test/torch_np
       - test/complex_tensor
@@ -116,14 +116,14 @@ categories:
   distributed:
     workers: 1
     execution: serial
-    runner: linux-aarch64-a3-800i-pytorch-karc-fed-2
+    runner: linux-aarch64-a3-800i-pytorch-fed-2
     paths:
       - test/distributed
 
   graph:
     workers: 32
     execution: concurrent
-    runner: linux-aarch64-a3-800i-pytorch-karc-fed-8
+    runner: linux-aarch64-a3-800i-pytorch-fed-8
     paths:
       - test/fx
       - test/dynamo
@@ -179,4 +179,4 @@ categories:
   others:
     workers: 32
     execution: concurrent
-    runner: linux-aarch64-a3-800i-pytorch-karc-fed-8
+    runner: linux-aarch64-a3-800i-pytorch-fed-8

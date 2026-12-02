@@ -53,7 +53,9 @@ jobs:
       hw_classification: ''
       full_scan: true
       device_env: ${{ github.event.inputs.device_env || 'cpu' }}
-      runner_label: 'linux-aarch64-a3-800i-2-cn12-001'
+      # A3 collect on the fed pool (fed-2); shard runner labels come
+      # from nightly_test_categories.yml (fed-8 / fed-2).
+      runner_label: 'linux-aarch64-a3-800i-pytorch-fed-2'
       # Same dedicated Guiyang wheels bucket as the build job above.
       wheels_obs_endpoint: 'obs.cn-southwest-2.myhuaweicloud.com'
       wheels_obs_bucket: 'pytorch-torchnpu/7day-cache'

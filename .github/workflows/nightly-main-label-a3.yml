@@ -58,7 +58,9 @@ jobs:
       # 'triton_experimental' switches torch_npu's inductor codegen to
       # the triton-ascend experimental backend.
       inductor_npu_backend: 'triton_experimental'
-      runner_label: 'linux-aarch64-a3-800i-2-cn12-001'
+      # A3 collect on the fed pool (fed-2); shard runner labels come
+      # from nightly_test_categories.yml (fed-8 / fed-2).
+      runner_label: 'linux-aarch64-a3-800i-pytorch-fed-2'
       # Same dedicated Guiyang wheels bucket as the build job above;
       # collect/shard jobs download the wheels the build uploaded there.
       wheels_obs_endpoint: 'obs.cn-southwest-2.myhuaweicloud.com'
