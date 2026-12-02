@@ -350,7 +350,7 @@ def _load_triton_backend():
     _fasta_autotune_method = os.getenv("AUTOTUNE_METHOD", "Expert")
     if _fasta_autotune:
         if os.environ.get("ENABLE_PRINT_UB_BITS", "0") == "0":
-            log.warnings(
+            log.warning(
                 "Please set ENABLE_PRINT_UB_BITS to 1. Fasta autotune need to know real ub usage."
             )
             os.environ["ENABLE_PRINT_UB_BITS"] = "1"
@@ -359,10 +359,11 @@ def _load_triton_backend():
             _fasta_autotune_method == "SampleStack"
             and torch._inductor.config.compile_threads != 1
         ):
-            log.warnings(
+            log.warning(
                 "fasta SampleStack method is not temporarily compatible with multi-process compile, "
                 "fasta_autotune set TORCHINDUCTOR_COMPILE_THREADS "
-                f"from {torch._inductor.config.compile_threads} to 1."
+                "from %s to 1.",
+                torch._inductor.config.compile_threads,
             )
             os.environ["TORCHINDUCTOR_COMPILE_THREADS"] = "1"
             torch._inductor.config.compile_threads = 1
