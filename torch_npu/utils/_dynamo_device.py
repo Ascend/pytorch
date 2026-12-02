@@ -7,12 +7,21 @@ from ..npu.streams import Event, Stream
 from ..npu import current_device, set_device, device_count, stream, current_stream, \
     set_stream, synchronize
 from ..npu import get_device_properties as get_device_properties_npu
+from ..npu.utils import device as npu_device_context
 
 
 class NpuInterface(DeviceInterface):
-    device = torch.device
+    # ``device`` is the current-device guard (switches the active NPU on
+    # entry, restores on exit), the npu counterpart of torch.cuda.device.
+    # compile-time consumers (e.g. the Inductor compile_fx device context)
+    # enter it around graph passes when ``exposes_device_guard`` is True.
+    device = npu_device_context
     Event = Event
     Stream = Stream
+
+    @classmethod
+    def exposes_device_guard(cls) -> bool:
+        return True
 
     class Worker:
         @staticmethod
