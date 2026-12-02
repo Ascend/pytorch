@@ -635,6 +635,10 @@ def _register_npu_inductor_fallbacks():
 
         m2.realize()
 
+        # Reusing this buffer can disable full-static Welford optimizations.
+        if is_ascend950:
+            V.graph.never_reuse_buffers.add(m2.get_name())
+
         dtype = x.get_dtype()
         size = x.get_size()
         axis = _validate_reduction_axis(x, axis)

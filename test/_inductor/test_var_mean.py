@@ -4,13 +4,49 @@ from torch._inductor import config
 from torch._inductor.utils import run_and_get_code
 from torch.testing._internal.common_utils import run_tests, parametrize, instantiate_parametrized_tests
 from testutils import TestUtils
-import torch_npu
 import torch_npu._inductor.config as npu_config
 
 
 class TestVarMean(TestUtils):
     def op_calc(self, input_element, dim):
         return torch.var_mean(input_element, dim)
+
+    def test_layer_norm_decomposition(self):
+        if not npu_config.is_ascend950:
+            self.skipTest("LayerNorm materialization policy is specific to Ascend950")
+
+        from torch._inductor.decomposition import fast_random_decomps
+        from torch_npu._inductor.decomposition import _register_triton_decompositions
+
+        previous = npu_config.enable_welford
+        npu_config.enable_welford = True
+        # Registration does not invalidate the table snapshot itself, so drop any
+        # table this process materialized before the Welford policy was enabled.
+        fast_random_decomps.cache_clear()
+        _register_triton_decompositions()
+        torch._dynamo.reset()
+        try:
+            aten = torch.ops.aten
+
+            def layer_norm(x):
+                return aten.native_layer_norm.default(x, [1536], None, None, 1e-6)
+
+            x = self._generate_tensor((2, 80, 1536), "float16")
+            expected = layer_norm(x)
+            actual, codes = run_and_get_code(
+                torch.compile(layer_norm, backend="inductor", fullgraph=True), x
+            )
+
+            self.assertEqual(expected[0], actual[0], atol=1e-1, rtol=1e-1)
+            self.assertEqual(actual[1].dtype, x.dtype)
+            self.assertEqual(actual[2].dtype, x.dtype)
+            code = "\n".join(codes)
+            self.assertIn("var_mean", code)
+            self.assertIn("'mutated_arg_names':", code)
+        finally:
+            npu_config.enable_welford = previous
+            _register_triton_decompositions()
+            torch._dynamo.reset()
 
     # case：The shape must not be too large
     @parametrize('shape', [(8, 64, 128)])
