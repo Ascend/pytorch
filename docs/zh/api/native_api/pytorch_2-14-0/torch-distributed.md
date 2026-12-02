@@ -344,18 +344,13 @@
 
 </div>
 
-<!-- npu="910b,A3" id282 -->
-<!-- npu="910b,A3" id242 -->
 ### <code><i>class</i></code> torch.distributed.Backend
-<!-- end id242 -->
 
 <div style="margin-left: 2em">
 
-<!-- npu="910b,A3" id243 -->
 **原生文档**：[torch.distributed.Backend](https://pytorch.org/docs/2.14/distributed.html#torch.distributed.Backend)
 
 **产品支持情况**：
-<!-- end id243 -->
 
 <!-- npu="910b" id34 -->
 - <term>Atlas A2训练系列产品</term>：支持
@@ -363,8 +358,10 @@
 <!-- npu="A3" id35 -->
 - <term>Atlas A3训练系列产品</term>：支持
 <!-- end id35 -->
+<!-- npu="950" id352 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id352 -->
 
-<!-- npu="910b,A3" id244 -->
 <a class="method_anchor" id="torch_distributed_Backend_register_backend"></a>
 
 > <font size="3">register_backend()</font>
@@ -374,7 +371,6 @@
 **原生文档**：[torch.distributed.Backend.register_backend](https://pytorch.org/docs/2.14/distributed.html#torch.distributed.Backend.register_backend)
 
 **产品支持情况**：
-<!-- end id244 -->
 
 <!-- npu="910b" id37 -->
 - <term>Atlas A2训练系列产品</term>：支持
@@ -382,13 +378,13 @@
 <!-- npu="A3" id38 -->
 - <term>Atlas A3训练系列产品</term>：支持
 <!-- end id38 -->
+<!-- npu="950" id353 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id353 -->
 
-<!-- npu="910b,A3" id245 -->
 </div>
-<!-- end id245 -->
 
 </div>
-<!-- end id282 -->
 
 <!-- npu="950" id341 -->
 ### torch.distributed.get\_debug\_level
