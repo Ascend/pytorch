@@ -185,6 +185,18 @@
 
     loss可能随batch波动，不要求逐次下降。若出现`nan`或`inf`，应检查数据、学习率及混合精度配置。
 
+    FP16 AMP训练初期，日志出现`Gradient overflow. Skipping step`、`Loss scaler reducing loss scale to ...`或`Loss scaler increasing loss scale to ...`属于动态损失缩放的正常行为：`GradScaler`检测到非有限梯度时跳过本次参数更新并调低缩放系数，稳定后逐步调回，loss因此可能波动或暂时停滞。若溢出频繁、收敛缓慢，可先调低初始学习率（例如`0.1`改为`0.01`），或在训练循环中加入梯度裁剪——注意裁剪前必须先调用`scaler.unscale_(optimizer)`还原梯度原始尺度，再依次执行`scaler.step(optimizer)`与`scaler.update()`：
+
+    ```python
+    scaler.scale(loss).backward()
+    scaler.unscale_(optimizer)    # 先还原梯度原始尺度再裁剪
+    torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
+    scaler.step(optimizer)
+    scaler.update()
+    ```
+
+    经上述调整后仍持续出现非有限值时，若所用硬件支持关闭AMP（参见步骤3中的硬件适用说明），可关闭AMP验证模型与数据链路。
+
     本次训练正常结束、输出保存完成提示，并在当前工作目录生成或更新`checkpoint.pth.tar`，说明本例的迁移训练流程已跑通。该文件包含模型参数、优化器状态和训练轮数等信息；请结合本次运行的日志和文件修改时间判断，避免将旧文件误认为本次结果。模型识别效果还需通过独立测试集评估，本例未包含评估步骤。
 
     ![训练生成的检查点文件](../figures/illustration.png)
