@@ -59,6 +59,8 @@ import logging
 import sys
 import threading
 
+from torch_npu._compat.version import CURRENT_VERSION
+
 from .context import is_dvm_request
 from .format import Manifest
 from .validation import has_dvm_records
@@ -81,7 +83,9 @@ def _cache_entry(package):
     # Ownership comes from the artifacts recorded for this compilation, not from
     # the ambient backend choice or the entry's own device label, which is
     # exactly what is still undecided here.
-    if _owns_package_entry(entry):
+    # made native CompilePackage scan the whole graph for its device type.
+    # CAN REMOVE the whole branch when MIN_SUPPORTED_VERSION >= (2, 15)
+    if CURRENT_VERSION < (2, 15) and _owns_package_entry(entry):
         from torch_npu._inductor.dvm.persistence import label_dvm_package_entry
 
         label_dvm_package_entry(entry, package)

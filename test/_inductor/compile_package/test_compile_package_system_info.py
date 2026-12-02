@@ -6,7 +6,7 @@ environment, so these checks are the whole safety net for cross-chip and
 cross-CANN reuse. On Ascend native collects no chip and no CANN and never takes
 its device branch, which is why
 ``torch_npu.dynamo._package_compat.system_info`` exists and why
-``CompilePackage.cache_entry`` relabels an owned package ``npu``.
+``CompilePackage.cache_entry`` relabels an owned package ``npu`` before 2.15.
 
 The negative cases are pinned on purpose: without the ``npu`` label native skips
 its device branch entirely, so a package from another chip is accepted.
@@ -37,6 +37,25 @@ NPU = "npu"
 def _variant(info, **changes):
     """``SystemInfo`` is frozen; build another host's environment from it."""
     return dataclasses.replace(info, **changes)
+
+
+def _graph_naming_npu():
+    """An FX graph whose only device evidence is npu.
+
+    Built by hand so the case does not need a capture: what it models is a graph
+    that names npu, which is what a DVM compilation produces.
+    """
+    import torch.fx as fx
+
+    graph = fx.Graph()
+    # Keep this unused node first: the pre-2.15 scan stops at its first
+    # non-Tensor leaf and reports cpu before reaching the npu node below.
+    graph.call_function(torch.tensor, args=([1.0, 2.0],))
+    value = graph.call_function(
+        torch.ops.aten.empty.memory_format, args=([2],), kwargs={"device": NPU}
+    )
+    graph.output(value)
+    return graph
 
 
 class _SystemInfoStateMixin:
@@ -216,14 +235,38 @@ class PackageLabelTests(_SystemInfoStateMixin, TestCase):
         return package
 
     def test_owned_package_is_labelled_npu(self):
-        # Native derives the label from the first graph node and stops at the
-        # first non-tensor value, so this correction is what lets the NPU
-        # environment check run at all.
-        self.assertEqual(self._package(True).cache_entry().device_type, NPU)
+        # The frame names npu, so the package ends up labelled npu whether the
+        # label came from native scanning the graph (2.15+) or from the adapter
+        # correcting a first-leaf answer (<= 2.14). The assertion is about the
+        # result, which is what check_compatibility reads.
+        package = self._package(True)
+        package.update_device_type(_graph_naming_npu())
+        self.assertEqual(package.cache_entry().device_type, NPU)
+
+    @unittest.skipIf(CURRENT_VERSION >= (2, 15), "native scans the whole graph")
+    def test_a_dvm_package_without_device_evidence_is_corrected(self):
+        # COMPAT(< 2.15): a graph that names no device reads as cpu natively, so
+        # the adapter is what lets the NPU environment check run at all.
+        package = self._package(True)
+        package.update_device_type(None)
+        self.assertEqual(package.cache_entry().device_type, NPU)
+
+    @unittest.skipUnless(CURRENT_VERSION >= (2, 15), "the correction still applies")
+    def test_a_dvm_package_without_device_evidence_stays_cpu(self):
+        # From 2.15 the adapter no longer rewrites the label, so this package
+        # keeps the cpu native derives from a graph that names no device. Pinned
+        # so the deliberate change is a decision on record rather than a silent
+        # regression: a DVM package cannot reach this state through a capture,
+        # because the private markers are only attached to a graph that names npu.
+        package = self._package(True)
+        package.update_device_type(None)
+        self.assertEqual(package.cache_entry().device_type, "cpu")
 
     @unittest.skipIf(not RUN_NPU, "requires npu")
     def test_owned_package_records_the_full_environment(self):
-        entry = self._package(True).cache_entry()
+        package = self._package(True)
+        package.update_device_type(_graph_naming_npu())
+        entry = package.cache_entry()
         self.assertEqual(entry.system_info.gpu_name, system_info.chip_name())
         self.assertEqual(entry.system_info.toolkit_version, system_info.cann_version())
 
@@ -250,7 +293,6 @@ class PackageLabelTests(_SystemInfoStateMixin, TestCase):
         # it was produced with, or the very host that saved it would reject it.
         package = self._package(False)
         # What tracing on NPU produces: the package records its device type.
-        # COMPAT(< 2.15): upstream pytorch#196814 (first in torch 2.15)
         # replaced CompilePackage._device_type (str) with _device_types
         # (frozenset) folded through _collapse_device_types in cache_entry();
         # 2.13/2.14 keep the single native string.
