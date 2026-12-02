@@ -688,6 +688,7 @@ class BdistWheelBuild(bdist_wheel):
             "libge_common_base.so", "libom2_generator.so", "libom2_executor.so",
             "libplatform.so", "liblowering.so", "libge_runner_v2.so",
             "libunified_dlog.so", "libc_sec.so",
+            "liberror_manager.so", "libprofapi.so", "libmmpa.so", "libascend_dump.so",
         ]
         other_dependencies = ["libtorch_npu.so", "libnpu_profiler.so", "libgomp.so.1", "libatb.so"]
 
