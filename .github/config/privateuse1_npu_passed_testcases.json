@@ -4804,7 +4804,6 @@
   "test/dynamo/test_after_aot.py::TestWrapCompilerDebugSyncPRIVATEUSE1::test_inductor_fails_syncs_on_accelerator_tensor_npu",
   "test/dynamo/test_after_aot.py::TestWrapCompilerDebugSyncPRIVATEUSE1::test_repro_run_syncs_on_accelerator_tensor_npu",
   "test/dynamo/test_after_aot.py::TestWrapCompilerDebugSyncPRIVATEUSE1::test_synchronize_called_for_accelerator_tensor_npu",
-  "test/dynamo/test_aot_autograd.py::AotAutogradFallbackTestsDevicePRIVATEUSE1::test_partitioner_filters_symbool_saved_for_bw_npu",
   "test/dynamo/test_backends.py::TestOptimizationsPRIVATEUSE1::test_aot_eager_decomp_partition_npu",
   "test/dynamo/test_backends.py::TestOptimizationsPRIVATEUSE1::test_aot_eager_npu",
   "test/dynamo/test_backends.py::TestOptimizationsPRIVATEUSE1::test_aot_ts_npu",
