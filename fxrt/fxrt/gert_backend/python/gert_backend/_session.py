@@ -1,9 +1,6 @@
 """Convert-once session used by the torch.compile backend.
 
 ``compile_executor`` exports an IR graph and compiles/loads it into a GE session once.
-``CompiledModel.execute`` synchronizes torch's current NPU stream, then runs GE synchronously. GE allocates
-each output at the InferShape'd size and ownership of that buffer moves to the
-returned tensor.
 """
 
 from __future__ import annotations
@@ -100,10 +97,7 @@ def _adopt_ge_outputs(views, device: torch.device) -> List[torch.Tensor]:
 
 
 def _current_stream_handle(device_id: int = 0) -> int:
-    """Raw aclrtStream of torch's current NPU stream, as an integer handle.
-
-    The runner synchronizes this stream before GE reads the caller's input buffers.
-    """
+    """Raw aclrtStream of torch's current NPU stream, as an integer handle."""
     return int(torch.npu.current_stream(device_id).npu_stream)
 
 
@@ -309,14 +303,14 @@ class CompiledModel:
             self._session = None
 
     def execute(self, inputs: Sequence[torch.Tensor], scalar_syms=None) -> List[torch.Tensor]:
-        """Run the graph synchronously through GE's session API.
+        """Run the graph asynchronously on the caller's current NPU stream.
+
+        Output data may still be pending on return. The caller manages synchronization
+        and input/output lifetimes.
 
         GE allocates each output at its InferShape'd size and the buffer is adopted by
         the returned tensor (no copy). The tensors own their memory, so they stay valid
         independently of later ``execute`` calls.
-
-        The runner synchronizes torch's current stream before GE reads the inputs.
-        Output shapes, addresses and data are complete when this call returns.
 
         ``scalar_syms`` is a list of ``(symbol name, value)`` pairs carrying the runtime
         values of symbolic scalars (Dynamo-lifted SymInt placeholders, e.g. an axis

@@ -74,8 +74,6 @@ class ConverterSession {
   ConverterSession& operator=(ConverterSession&&) noexcept = default;
 
   // Convert ABI=0 IR and initialize the ES graph runner. Returns false on failure (see *err).
-  // `stream` is the caller's Execute stream (torch's current stream). ES execution
-  // synchronizes it before GE reads input buffers.
   bool Convert(
       const fxrt::ir::GraphPtr& graph,
       const std::string& name,
@@ -85,8 +83,8 @@ class ConverterSession {
 
   // GE-allocated output path: output Tensors are handed to the ES runner with a null address.
   // Fills *outputs and transfers ownership of every buffer to the caller (see ExecutedOutput).
-  // The ES runner synchronizes the caller's stream before reading inputs, then returns
-  // completed outputs.
+  // Runs asynchronously on `stream` (runner-owned if null); output data may still
+  // be pending on return. The caller manages synchronization and input/output lifetimes.
   // scalar_syms carries the runtime values of symbolic scalars (Dynamo-lifted SymInt
   // placeholders) as (symbol name, value) pairs; empty when the graph has none.
   bool ExecuteAlloc(
