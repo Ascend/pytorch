@@ -694,19 +694,18 @@ def _merge_embedding_cat_runs(gm) -> int:
         flatten(1)                     f32[bs, n*d]
         cat(groups) + index_select(perm)   back to original column order
 
-    Only runs of length >= FXRT_MERGE_EMB_MIN_RUN whose members are
+    Only runs of length >= min_run whose members are
     aten.embedding(weight_ph, indices_ph) with rank-1 indices and small vocab
     are merged. Returns the number of embedding nodes collapsed.
     """
-    import os
     from collections import OrderedDict
 
     import torch
     from torch.fx import Node
 
     aten = torch.ops.aten
-    min_run = int(os.environ.get("FXRT_MERGE_EMB_MIN_RUN", "8"))
-    max_vocab = int(os.environ.get("FXRT_MERGE_EMB_MAX_VOCAB", "1024"))
+    min_run = 8
+    max_vocab = 1024
 
     def emb_info(n):
         if not isinstance(n, Node) or n.op != "call_function":
@@ -733,22 +732,15 @@ def _merge_embedding_cat_runs(gm) -> int:
         return {"w": w, "idx": idx, "vocab": vocab, "dim": dim,
                 "dev": wm.device, "idtype": im.dtype}
 
-
-    def _dbg(*a):
-        if os.environ.get("FXRT_MERGE_TRACE", "0") == "1":
-            print("[fxrt_merge_dbg]", *a)
-
     def view_base(n):
         if (not isinstance(n, Node) or n.op != "call_function"
                 or n.target is not torch.as_strided or len(n.args) != 4):
             return None
         base, size, stride, offset = n.args
         if not isinstance(base, Node) or not isinstance(offset, int) or offset != 0:
-            _dbg("view_rej offset/base", offset)
             return None
         bm = base.meta.get("val")
         if bm is None or bm.dim() != len(size) or len(stride) != len(size):
-            _dbg("view_rej meta", bm is None, len(size))
             return None
         # exact symbolic identity first
         try:
@@ -762,26 +754,21 @@ def _merge_embedding_cat_runs(gm) -> int:
         # pure aliases of the same storage, so treat them as identity.
         bshape = list(bm.shape)
         if not all(isinstance(s, int) for s in stride):
-            _dbg("view_rej sym_stride")
             return None
         contig, acc = [1], 1
         for d in reversed(size[1:]):
             if not isinstance(d, int):
-                _dbg("view_rej sym_inner_dim")
                 return None
             acc = acc * d
             contig.append(acc)
         contig.reverse()
         if list(stride) != contig:
-            _dbg("view_rej stride", stride, contig)
             return None
         for i in range(1, len(size)):
             if not isinstance(bshape[i], int) or bshape[i] != size[i]:
-                _dbg("view_rej dim", i, bshape[i], size[i])
                 return None
         if (isinstance(size[0], int) and isinstance(bshape[0], int)
                 and size[0] != bshape[0]):
-            _dbg("view_rej static_leading", size[0], bshape[0])
             return None
         return base
 
@@ -796,10 +783,8 @@ def _merge_embedding_cat_runs(gm) -> int:
             cur = b
         info = emb_info(cur)
         if info is None:
-            _dbg("slot_not_emb", cur.op, cur.target)
             return None
         if len(n.users) != 1 or cat_node not in n.users:
-            _dbg("slot_rej users", len(n.users))
             return None
         for v in chain:
             if len(v.users) != 1:
@@ -883,7 +868,6 @@ def _merge_embedding_cat_runs(gm) -> int:
             if j - i + 1 >= min_run:
                 runs.append((i, j))
             i = j + 1
-        _dbg("cat", len(tensors), "runs", runs)
         if not runs:
             continue
         new_tensors = list(tensors)
@@ -906,20 +890,11 @@ def _merge_embedding_cat_runs(gm) -> int:
         for d in dead_nodes:
             gm.graph.erase_node(d)
         gm.recompile()
-        if os.environ.get("FXRT_MERGE_DEBUG"):
-            with open("/tmp/merged_gm_debug.py", "w") as f:
-                f.write(gm.code)
-            consts = {k: v for k, v in gm.__dict__.items()
-                      if k.startswith("_fxrt_merge_const_")}
-            torch.save(consts, "/tmp/merged_consts.pt")
     return merged
 
 
 def _try_merge_embedding_cat_runs(gm) -> int:
     """Apply the embedding merge only when the selected executor can consume it."""
-    if os.environ.get("FXRT_MERGE_EMBEDDINGS", "auto").lower() in {"0", "false", "off"}:
-        return 0
-
     executor = os.environ.get("TORCH_NPU_FXRT_EXECUTOR", "default")
     if executor == "GERT":
         # This rewrite adds tensor-valued get_attr producers to add/index_select.
