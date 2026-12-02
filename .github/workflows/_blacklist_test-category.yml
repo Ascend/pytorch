@@ -26,16 +26,24 @@ on:
       resolved_short:
         required: true
         type: string
-        description: Short SHA of upstream PyTorch (from _build.yml outputs)
+        description: Short SHA of upstream PyTorch (from the resolve job's OBS object names or _nightly_build.yml outputs). Interface compatibility only — the source no longer keys off it.
       resolved_sha:
         required: true
         type: string
-        description: Full resolved SHA of upstream PyTorch (interface compatibility; the tested source comes from the OBS tarball keyed by resolved_short).
+        description: >-
+          Full 40-char SHA of upstream PyTorch. Git fetch target for the
+          test source (depth 1, no submodules). Must be the FULL SHA:
+          GitHub rejects git fetch by abbreviated SHA, so the resolve
+          job resolves the OBS-name short SHA to the full SHA via the
+          GitHub API.
       upstream_repo:
         required: false
         type: string
         default: 'pytorch/pytorch'
-        description: The upstream repository full name (owner/repo). No longer used to clone here — source comes from OBS.
+        description: >-
+          Upstream repository full name (owner/repo) used for the git
+          source fetch (depth 1, no submodules — test execution only
+          needs the test tree).
       pytorch_wheels_tarball:
         required: true
         type: string
@@ -242,37 +250,39 @@ jobs:
           PYTORCH_WHEELS_TARBALL: ${{ inputs.pytorch_wheels_tarball }}
           TORCHNPU_WHEELS_TARBALL: ${{ inputs.torchnpu_wheels_tarball }}
         run: |
-          UPSTREAM_SHORT="${{ inputs.resolved_short }}"
-          echo "source_tarball=pytorch-source-${UPSTREAM_SHORT}.tar.gz" >> "$GITHUB_OUTPUT"
           echo "pytorch_wheels_tarball=${PYTORCH_WHEELS_TARBALL}" >> "$GITHUB_OUTPUT"
           echo "torchnpu_wheels_tarball=${TORCHNPU_WHEELS_TARBALL}" >> "$GITHUB_OUTPUT"
 
-      # Source and wheels are fetched from OBS only (no GitHub clone on the
-      # NPU runner, no GHA artifacts): the build job (or the PR CI fetch job,
-      # which shares the same content-addressed key) published
-      # pytorch-source-<upstream_short>.tar.gz there.
-      - name: Download PyTorch source from OBS
+      # PyTorch source is fetched directly with git at the resolved
+      # commit (depth 1) — no OBS source-tarball round-trip anymore.
+      # Test execution only needs the test tree, so no submodules are
+      # initialized. Cross-border fetches can be transiently flaky,
+      # retry up to 3 times. The full SHA is required: GitHub rejects
+      # git fetch by abbreviated SHA, so the caller (resolve job or
+      # _nightly_build.yml) must resolve short SHAs to the full SHA.
+      - name: Checkout upstream PyTorch (git, depth 1, no submodules)
+        env:
+          UPSTREAM_REPO: ${{ inputs.upstream_repo }}
+          UPSTREAM_SHA: ${{ inputs.resolved_sha || inputs.resolved_short }}
         run: |
-          obsutil config -i=${{ secrets.ACCESSKEY }} -k=${{ secrets.SECRETACCESSKEY }} -e=obs.ap-southeast-1.myhuaweicloud.com
-
-          TARBALL="${{ steps.sha.outputs.source_tarball }}"
-          for attempt in 1 2; do
-            echo "=== Download attempt ${attempt} ==="
-            if obsutil cp "obs://pytorch-ci-cache/7day-cache/${TARBALL}" "./${TARBALL}" -vlength; then
-              echo "Download succeeded on attempt ${attempt}"
-              exit 0
+          set -euo pipefail
+          echo "Fetching ${UPSTREAM_REPO} @ ${UPSTREAM_SHA} (depth 1, no submodules)"
+          git init pytorch
+          cd pytorch
+          git remote add origin "https://github.com/${UPSTREAM_REPO}.git"
+          for attempt in 1 2 3; do
+            echo "=== Fetch attempt ${attempt} ==="
+            if git fetch --depth 1 origin "${UPSTREAM_SHA}"; then
+              break
             fi
-            echo "Download attempt ${attempt} failed"
+            if [ "${attempt}" = "3" ]; then
+              echo "Fetch failed after 3 attempts"
+              exit 1
+            fi
             sleep 10
           done
-          echo "Download failed after 2 attempts"
-          exit 1
-
-      - name: Extract PyTorch source
-        run: |
-          tar -xzf ${{ steps.sha.outputs.source_tarball }}
-          rm ${{ steps.sha.outputs.source_tarball }}
-          echo "PyTorch source extracted: $(du -sh pytorch/ | cut -f1)"
+          git checkout FETCH_HEAD
+          echo "PyTorch source at $(git rev-parse HEAD): $(du -sh . | cut -f1)"
 
       # obsutil is preinstalled in the test image; auth is done inline
       # via `obsutil config` (AK/SK are masked by the runner in logs).

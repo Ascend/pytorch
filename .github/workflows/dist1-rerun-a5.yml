@@ -7,8 +7,8 @@
 # 测试 job 并发限制为 3。
 #
 # 复用（只读，零修改）:
-#   - _nightly_test-category.yml : 测试 job 模板（OBS 源码/wheels 下载、
-#     执行、报告打包、CANN 日志上传）
+#   - _nightly_test-category.yml : 测试 job 模板（git 直拉源码、OBS wheels
+#     下载、执行、报告打包、CANN 日志上传）
 #   - run_npu_test_shard.py      : 用例执行器（模板固定 checkout ci-test 分支）
 #   - 源 run 的 cases-shards artifact 与 OBS 7day-cache 构建产物
 #
@@ -56,11 +56,11 @@ on:
         required: false
         default: ''
       resolved_short:
-        description: 'Upstream PyTorch short SHA (source tarball key)'
+        description: 'Upstream PyTorch short SHA (interface compatibility; the wheels object names still carry it)'
         required: true
         default: '887633d60b'
       resolved_sha:
-        description: 'Upstream PyTorch full SHA'
+        description: 'Upstream PyTorch full 40-char SHA. Git fetch target for the test source — GitHub rejects git fetch by abbreviated SHA, so pass the full SHA'
         required: true
         default: '887633d60bc8854554715ad2d6794d7c50e39f32'
 

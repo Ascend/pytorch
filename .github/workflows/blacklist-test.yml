@@ -128,10 +128,12 @@ jobs:
     outputs:
       a3_found: ${{ steps.pick.outputs.a3_found }}
       a3_resolved_short: ${{ steps.pick.outputs.a3_resolved_short }}
+      a3_resolved_sha: ${{ steps.pick.outputs.a3_resolved_sha }}
       a3_pytorch_wheels_tarball: ${{ steps.pick.outputs.a3_pytorch_wheels_tarball }}
       a3_torchnpu_wheels_tarball: ${{ steps.pick.outputs.a3_torchnpu_wheels_tarball }}
       a5_found: ${{ steps.pick.outputs.a5_found }}
       a5_resolved_short: ${{ steps.pick.outputs.a5_resolved_short }}
+      a5_resolved_sha: ${{ steps.pick.outputs.a5_resolved_sha }}
       a5_pytorch_wheels_tarball: ${{ steps.pick.outputs.a5_pytorch_wheels_tarball }}
       a5_torchnpu_wheels_tarball: ${{ steps.pick.outputs.a5_torchnpu_wheels_tarball }}
     steps:
@@ -182,13 +184,19 @@ jobs:
           WHEELS_SK: ${{ secrets.SECRETACCESSKEY_GUIYANG }}
           SOURCE_AK: ${{ secrets.ACCESSKEY }}
           SOURCE_SK: ${{ secrets.SECRETACCESSKEY }}
+          # Authenticated GitHub API for the short->full SHA resolution
+          # (public repo works unauthenticated too; the token only lifts
+          # the rate limit).
+          GH_TOKEN: ${{ github.token }}
         run: |
           export PATH="${HOME}/.local/obsutil:${PATH}"
           python3 - <<'PY'
+          import json
           import os
           import re
           import subprocess
           import sys
+          import urllib.request
 
           WHEELS_BASE = "obs://pytorch-torchnpu/7day-cache"
           SOURCE_BASE = "obs://pytorch-ci-cache/7day-cache"
@@ -254,11 +262,47 @@ jobs:
               # sorts before any real timestamp, so the first candidate wins.
               return match.group(1) if match else ""
 
+          def resolve_full_sha(upstream_short):
+              """Full 40-char SHA for the abbreviated one via the GitHub
+              commits API (accepts short SHAs). The test jobs fetch the
+              source directly with git, and git cannot fetch by an
+              abbreviated SHA, so the full SHA must be resolved here.
+              Retries 3x; "" means the API stayed unavailable — the
+              candidate is then skipped so the pipeline falls back to a
+              build instead of failing the shard jobs' git fetch."""
+              token = os.environ.get("GH_TOKEN", "")
+              url = f"https://api.github.com/repos/pytorch/pytorch/commits/{upstream_short}"
+              headers = {
+                  "Accept": "application/vnd.github+json",
+                  "User-Agent": "blacklist-test-resolve",
+              }
+              if token:
+                  headers["Authorization"] = f"Bearer {token}"
+              for _ in range(3):
+                  try:
+                      req = urllib.request.Request(url, headers=headers)
+                      with urllib.request.urlopen(req, timeout=30) as resp:
+                          sha = json.load(resp).get("sha", "")
+                      if re.fullmatch(r"[0-9a-f]{40}", sha):
+                          return sha
+                      print(
+                          f"WARNING: GitHub API returned non-SHA for {upstream_short}: {sha!r}",
+                          file=sys.stderr,
+                      )
+                      return ""
+                  except Exception as exc:
+                      print(
+                          f"WARNING: GitHub API lookup for {upstream_short} failed: {exc}",
+                          file=sys.stderr,
+                      )
+              return ""
+
           resolved = {}
           for platform, image_tag in PLATFORMS.items():
               picks = {
                   "found": "false",
                   "resolved_short": "",
+                  "resolved_sha": "",
                   "pytorch_wheels_tarball": "",
                   "torchnpu_wheels_tarball": "",
               }
@@ -300,6 +344,22 @@ jobs:
                   if best is None or modified > best[0]:
                       best = (modified, upstream_short, pytorch_name, torchnpu_name)
 
+              # Resolve the picked short SHA to the full SHA BEFORE accepting
+              # the triple: the shard jobs' git source fetch needs it. A
+              # persistent API failure downgrades the platform to "not
+              # found" so the build fallback runs instead.
+              resolved_sha = ""
+              if best is not None:
+                  resolved_sha = resolve_full_sha(best[1])
+                  if not resolved_sha:
+                      print(
+                          f"[{platform}] could not resolve the full SHA for upstream "
+                          f"{best[1]} via the GitHub API; treating the triple as not "
+                          f"found (build-a{platform[1]} will run)",
+                          file=sys.stderr,
+                      )
+                      best = None
+
               if best is None:
                   print(
                       f"[{platform}] no complete source+wheels triple in OBS for "
@@ -310,6 +370,7 @@ jobs:
                   picks = {
                       "found": "true",
                       "resolved_short": upstream_short,
+                      "resolved_sha": resolved_sha,
                       "pytorch_wheels_tarball": pytorch_name,
                       "torchnpu_wheels_tarball": torchnpu_name,
                   }
@@ -389,7 +450,7 @@ jobs:
     secrets: inherit
     with:
       resolved_short: ${{ needs.resolve.outputs.a3_resolved_short || needs.build-a3.outputs.resolved_short }}
-      resolved_sha: ${{ needs.resolve.outputs.a3_resolved_short || needs.build-a3.outputs.resolved_sha }}
+      resolved_sha: ${{ needs.resolve.outputs.a3_resolved_sha || needs.build-a3.outputs.resolved_sha }}
       pytorch_wheels_tarball: ${{ needs.resolve.outputs.a3_pytorch_wheels_tarball || needs.build-a3.outputs.pytorch_wheels_tarball }}
       torchnpu_wheels_tarball: ${{ needs.resolve.outputs.a3_torchnpu_wheels_tarball || needs.build-a3.outputs.torchnpu_wheels_tarball }}
       upstream_repo: pytorch/pytorch
@@ -482,7 +543,7 @@ jobs:
     secrets: inherit
     with:
       resolved_short: ${{ needs.resolve.outputs.a5_resolved_short || needs.build-a5.outputs.resolved_short }}
-      resolved_sha: ${{ needs.resolve.outputs.a5_resolved_short || needs.build-a5.outputs.resolved_sha }}
+      resolved_sha: ${{ needs.resolve.outputs.a5_resolved_sha || needs.build-a5.outputs.resolved_sha }}
       pytorch_wheels_tarball: ${{ needs.resolve.outputs.a5_pytorch_wheels_tarball || needs.build-a5.outputs.pytorch_wheels_tarball }}
       torchnpu_wheels_tarball: ${{ needs.resolve.outputs.a5_torchnpu_wheels_tarball || needs.build-a5.outputs.torchnpu_wheels_tarball }}
       upstream_repo: pytorch/pytorch
@@ -549,7 +610,7 @@ jobs:
     secrets: inherit
     with:
       resolved_short: ${{ needs.resolve.outputs.a3_resolved_short || needs.build-a3.outputs.resolved_short }}
-      resolved_sha: ${{ needs.resolve.outputs.a3_resolved_short || needs.build-a3.outputs.resolved_sha }}
+      resolved_sha: ${{ needs.resolve.outputs.a3_resolved_sha || needs.build-a3.outputs.resolved_sha }}
       pytorch_wheels_tarball: ${{ needs.resolve.outputs.a3_pytorch_wheels_tarball || needs.build-a3.outputs.pytorch_wheels_tarball }}
       torchnpu_wheels_tarball: ${{ needs.resolve.outputs.a3_torchnpu_wheels_tarball || needs.build-a3.outputs.torchnpu_wheels_tarball }}
       upstream_repo: pytorch/pytorch
@@ -601,7 +662,7 @@ jobs:
     secrets: inherit
     with:
       resolved_short: ${{ needs.resolve.outputs.a5_resolved_short || needs.build-a5.outputs.resolved_short }}
-      resolved_sha: ${{ needs.resolve.outputs.a5_resolved_short || needs.build-a5.outputs.resolved_sha }}
+      resolved_sha: ${{ needs.resolve.outputs.a5_resolved_sha || needs.build-a5.outputs.resolved_sha }}
       pytorch_wheels_tarball: ${{ needs.resolve.outputs.a5_pytorch_wheels_tarball || needs.build-a5.outputs.pytorch_wheels_tarball }}
       torchnpu_wheels_tarball: ${{ needs.resolve.outputs.a5_torchnpu_wheels_tarball || needs.build-a5.outputs.torchnpu_wheels_tarball }}
       upstream_repo: pytorch/pytorch
