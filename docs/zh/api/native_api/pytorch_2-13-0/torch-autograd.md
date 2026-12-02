@@ -1744,7 +1744,6 @@ print(prof.key_averages().table())
 
 </div>
 
-<!-- npu="910b,A3" id264 -->
 <a class="method_anchor" id="torch_autograd_graph_Node_next_functions"></a>
 
 > <font size="3">next_functions()</font>
@@ -1754,7 +1753,6 @@ print(prof.key_averages().table())
 **原生文档**：[Node.next_functions](https://pytorch.org/docs/2.13/generated/torch.autograd.graph.Node.next_functions.html)
 
 **产品支持情况**：
-<!-- end id264 -->
 
 <!-- npu="910b" id172 -->
 - <term>Atlas A2训练系列产品</term>：支持
@@ -1762,10 +1760,11 @@ print(prof.key_averages().table())
 <!-- npu="A3" id173 -->
 - <term>Atlas A3训练系列产品</term>：支持
 <!-- end id173 -->
+<!-- npu="950" id334 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id334 -->
 
-<!-- npu="910b,A3" id265 -->
 </div>
-<!-- end id265 -->
 
 <a class="method_anchor" id="torch_autograd_graph_Node_register_hook"></a>
 
