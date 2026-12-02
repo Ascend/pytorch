@@ -26,4 +26,4 @@
 
 - 运行时报错未定义符号，其中包含如basic\_string等字样。
 
-    可能是编译时C++11 ABI不一致导致，建议查看PyTorch和TorchNPU的build目录下的compile\_commands.json文件，检查宏GLIBCXX\_USE\_CXX11\_ABI的值是否一致。若不一致，设置环境变量**export _GLIBCXX_USE_CXX11_ABI=0**，再重新编译PyTorch。
+    可能是编译时C++11 ABI不一致导致，建议查看PyTorch和TorchNPU的build目录下的compile\_commands.json文件，检查宏GLIBCXX\_USE\_CXX11\_ABI的值是否一致。若不一致，请在编译PyTorch和TorchNPU时使用相同的C++11 ABI设置。
