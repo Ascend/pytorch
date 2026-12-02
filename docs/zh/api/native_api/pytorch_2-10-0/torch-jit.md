@@ -1497,7 +1497,7 @@
 </div>
 <!-- end id249 -->
 
-<!-- npu="910b,A3" id250 -->
+<!-- npu="910b,A3,950" id250 -->
 ### torch.jit.strict_fusion
 
 <div style="margin-left: 2em">
@@ -1514,7 +1514,12 @@
 - <term>Atlas A3训练系列产品</term>：支持
 <!-- end id209 -->
 
-<!-- npu="910b,A3" id251 -->
+<!-- npu="910b,A3,950" id251 -->
+**限制与说明**：
+
+- `strict_fusion` 会检查 TorchScript 图中的算子是否完成融合。Python 上下文管理器可调用或 TorchScript 编译成功，并不表示 NPU 已完成 TensorExpr 融合。
+- 在 A2、A3 和 A5 的实测环境中，优化后的 NPU 加法用例未生成 `prim::TensorExprGroup`，第二次调用报 `Found unfused operators: aten::add.Tensor`。此结果限于所测用例和配置。
+
 </div>
 <!-- end id251 -->
 
