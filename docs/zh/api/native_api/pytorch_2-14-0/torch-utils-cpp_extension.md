@@ -110,9 +110,9 @@
 - <term>Atlas A3训练系列产品</term>：支持
 <!-- end id11 -->
 
-<!-- npu="910b,A3" id29 -->
+<!-- npu="910b,A3" id32 -->
 </div>
-<!-- end id29 -->
+<!-- end id32 -->
 
 ### torch.utils.cpp_extension.load_inline
 

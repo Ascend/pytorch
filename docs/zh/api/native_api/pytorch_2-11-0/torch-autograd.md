@@ -987,11 +987,15 @@
 
 ```python
 import torch
+import torch_npu
 
 x = torch.ones(64, 64, device="npu")
+# 关闭Kineto，使用自动求导分析器采集NPU算子耗时。
 with torch.autograd.profiler.profile(use_device="npu", use_kineto=False) as prof:
     y = x * x
     torch.npu.synchronize()
+
+print(prof.key_averages().table())
 ```
 
 </div>

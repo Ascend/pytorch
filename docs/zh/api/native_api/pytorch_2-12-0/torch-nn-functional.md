@@ -10,6 +10,7 @@
 <div style="border:1px solid #d1d5da;margin:10px 0;padding:16px 20px;background-color:#f3f4f5;border-radius:.25rem">
 <div style="margin: 8px 0"><font size="5"><b>目录</b></font></div>
 
+- [torch.nn.parallel.data_parallel](#torchnnparalleldata_parallel)
 - [Convolution functions](#convolution-functions)
 - [Pooling functions](#pooling-functions)
 - [Attention Mechanisms](#attention-mechanisms)
@@ -36,7 +37,9 @@
 
 <div style="margin-left: 2em">
 
-**原生文档**：[torch.nn.parallel.data_parallel](https://pytorch.org/docs/2.12/generated/torch.nn.parallel.data_parallel.html#torch.nn.parallel.data_parallel)
+**原生文档**：[torch.nn.parallel.data_parallel](https://docs.pytorch.org/docs/2.12/generated/torch.nn.functional.torch.nn.parallel.data_parallel.html)
+
+该接口属于`torch.nn.parallel`，与原生文档中的函数列表一起提供。
 
 **产品支持情况**：
 
@@ -2293,7 +2296,7 @@
 **限制与说明**：
 
 - `input`仅支持fp16，fp32
-- 输入`tensor`的元素个数不能超过10万
+- 输入`input`的元素个数不能超过10万
 
 </div>
 

@@ -3658,6 +3658,8 @@
 
 <div style="margin-left: 2em">
 
+**原生文档**：[torch.ao.nn.quantized.Conv2d](https://docs.pytorch.org/docs/2.12/generated/torch.ao.nn.quantized.Conv2d.html#torch.ao.nn.quantized.Conv2d)
+
 <a class="method_anchor" id="torch_ao_nn_quantized_Conv2d_from_float"></a>
 
 > <font size="3">from_float()</font>

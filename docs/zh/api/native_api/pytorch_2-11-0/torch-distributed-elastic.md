@@ -1730,7 +1730,7 @@
 
 <a class="method_anchor" id="torch_distributed_elastic_rendezvous_dynamic_rendezvous_RendezvousTimeout_close"></a>
 
-> <font size="3">close()</font>
+> <font size="3">close</font>
 
 <div style="margin-left: 2em">
 
@@ -1752,7 +1752,7 @@
 
 <a class="method_anchor" id="torch_distributed_elastic_rendezvous_dynamic_rendezvous_RendezvousTimeout_heartbeat"></a>
 
-> <font size="3">heartbeat()</font>
+> <font size="3">heartbeat</font>
 
 <div style="margin-left: 2em">
 
@@ -1774,7 +1774,7 @@
 
 <a class="method_anchor" id="torch_distributed_elastic_rendezvous_dynamic_rendezvous_RendezvousTimeout_join"></a>
 
-> <font size="3">join()</font>
+> <font size="3">join</font>
 
 <div style="margin-left: 2em">
 
@@ -1796,7 +1796,7 @@
 
 <a class="method_anchor" id="torch_distributed_elastic_rendezvous_dynamic_rendezvous_RendezvousTimeout_last_call"></a>
 
-> <font size="3">last_call()</font>
+> <font size="3">last_call</font>
 
 <div style="margin-left: 2em">
 

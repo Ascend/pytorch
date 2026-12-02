@@ -42,7 +42,6 @@
 
 **限制与说明**：
 
-- `dataset`仅支持fp32
 - 不支持多进程加载NPU数据，`num_workers`仅支持0
 
 </div>
@@ -188,8 +187,6 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id51 -->
 
-**限制与说明**：`dataset`仅支持int64
-
 </div>
 
 ### torch.utils.data._utils.collate.collate
@@ -210,8 +207,6 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id15 -->
 
-**限制与说明**：`batch`仅支持int64
-
 </div>
 
 ### torch.utils.data.default_collate
@@ -231,8 +226,6 @@
 <!-- npu="950" id54 -->
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id54 -->
-
-**限制与说明**： `batch`仅支持fp64、int64、bool
 
 </div>
 
@@ -294,8 +287,6 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id39 -->
 
-**限制与说明**： `dataset`仅支持int32
-
 </div>
 
 ### torch.utils.data.random_split
@@ -336,8 +327,6 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id60 -->
 
-**限制与说明**：`data_source`仅支持int64
-
 </div>
 
 ### <code><i>class</i></code> torch.utils.data.SequentialSampler
@@ -357,8 +346,6 @@
 <!-- npu="950" id24 -->
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id24 -->
-
-**限制与说明**： `data_source`仅支持fp32
 
 </div>
 
@@ -380,8 +367,6 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id27 -->
 
-**限制与说明**： `data_source`仅支持fp32
-
 </div>
 
 ### <code><i>class</i></code> torch.utils.data.SubsetRandomSampler
@@ -402,7 +387,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id30 -->
 
-**限制与说明**： `indices`仅支持fp32
+**限制与说明**：`indices`为待采样的整数索引序列。
 
 </div>
 

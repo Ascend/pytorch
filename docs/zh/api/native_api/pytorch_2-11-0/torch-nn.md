@@ -318,8 +318,6 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id39 -->
 
-**限制与说明**：`self`仅支持fp32
-
 </div>
 
 <a class="method_anchor" id="torch_nn_Module_cuda"></a>
@@ -387,8 +385,6 @@
 <!-- npu="950" id48 -->
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id48 -->
-
-**限制与说明**：`self`仅支持fp32，int64
 
 </div>
 
@@ -711,8 +707,6 @@
 <!-- npu="950" id90 -->
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id90 -->
-
-**限制与说明**：`self`仅支持fp32
 
 </div>
 
@@ -1110,8 +1104,6 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id141 -->
 
-**限制与说明**：`self`仅支持fp32
-
 </div>
 
 <a class="method_anchor" id="torch_nn_Module_to"></a>
@@ -1181,8 +1173,6 @@
 <!-- npu="950" id150 -->
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id150 -->
-
-**限制与说明**：`self`仅支持fp32
 
 </div>
 
@@ -1254,8 +1244,6 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id162 -->
 
-**限制与说明**：`self`仅支持fp32
-
 </div>
 
 </div>
@@ -1299,8 +1287,6 @@
 <!-- npu="950" id168 -->
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id168 -->
-
-**限制与说明**：`self`仅支持fp32
 
 </div>
 
@@ -3501,7 +3487,7 @@
 - `query`、`key`、`value`仅支持bf16，fp16，fp32
 
 <!-- npu="950" id1156 -->
-- 在<term>Ascend 950DT系列产品</term>上，使用默认高性能实现时，`fp32`或`complex64`输入的计算结果与GPU实现及<term>Atlas A2训练系列产品</term>/<term>Atlas A3训练系列产品</term>可能存在精度差异。可将`cube_math_type`设为`4`，切换至高精度模式以对齐精度，但性能会降低。
+- 在<term>Ascend 950DT系列产品</term>上，使用默认高性能实现时，`fp32`输入的计算结果与GPU实现及<term>Atlas A2训练系列产品</term>/<term>Atlas A3训练系列产品</term>可能存在精度差异。可将`cube_math_type`设为`4`，切换至高精度模式以对齐精度，但性能会降低。
 <!-- end id1156 -->
 
 <a class="method_anchor" id="torch_nn_MultiheadAttention_forward"></a>
@@ -5082,7 +5068,7 @@
 - `input`仅支持fp16，fp32
 
 <!-- npu="950" id1026 -->
-- 在<term>Ascend 950DT系列产品</term>上，使用默认高性能实现时，`fp32`或`complex64`输入的计算结果与GPU实现及<term>Atlas A2训练系列产品</term>/<term>Atlas A3训练系列产品</term>可能存在精度差异。可将`cube_math_type`设为`4`，切换至高精度模式以对齐精度，但性能会降低。
+- 在<term>Ascend 950DT系列产品</term>上，使用默认高性能实现时，`fp32`输入的计算结果与GPU实现及<term>Atlas A2训练系列产品</term>/<term>Atlas A3训练系列产品</term>可能存在精度差异。可将`cube_math_type`设为`4`，切换至高精度模式以对齐精度，但性能会降低。
 <!-- end id1026 -->
 
 </div>
@@ -6637,7 +6623,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id776 -->
 
-**限制与说明**：`self`仅支持fp32
+**限制与说明**：输入张量`t`支持`torch.float32`。
 
 </div>
 
@@ -6795,7 +6781,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id797 -->
 
-**限制与说明**：`self`仅支持fp32
+**限制与说明**：输入张量`t`支持`torch.float32`。
 
 </div>
 
@@ -6901,7 +6887,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id812 -->
 
-**限制与说明**：`self`仅支持fp32
+**限制与说明**：输入张量`t`支持`torch.float32`。
 
 </div>
 
@@ -7019,7 +7005,7 @@
 - <term>Ascend 950DT系列产品</term>：不支持
 <!-- end id827 -->
 
-**限制与说明**：`self`仅支持fp32
+**限制与说明**：输入张量`t`支持`torch.float32`。
 
 </div>
 
@@ -7135,7 +7121,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id842 -->
 
-**限制与说明**：`self`仅支持fp32
+**限制与说明**：输入张量`t`支持`torch.float32`。
 
 </div>
 
@@ -7415,7 +7401,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id878 -->
 
-**限制与说明**：`self`仅支持fp32
+**限制与说明**：输入张量`t`支持`torch.float32`。
 
 </div>
 
