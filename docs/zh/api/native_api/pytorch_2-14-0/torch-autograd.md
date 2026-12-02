@@ -1563,7 +1563,6 @@ with torch.autograd.profiler.profile(use_device="npu", use_kineto=False) as prof
 
 </div>
 
-<!-- npu="910b,A3" id249 -->
 ### torch.autograd.grad_mode.set_multithreading_enabled
 
 <div style="margin-left: 2em">
@@ -1571,7 +1570,6 @@ with torch.autograd.profiler.profile(use_device="npu", use_kineto=False) as prof
 **原生文档**：[torch.autograd.grad_mode.set_multithreading_enabled](https://pytorch.org/docs/2.14/generated/torch.autograd.grad_mode.set_multithreading_enabled.html)
 
 **产品支持情况**：
-<!-- end id249 -->
 
 <!-- npu="910b" id163 -->
 - <term>Atlas A2训练系列产品</term>：支持
@@ -1579,10 +1577,11 @@ with torch.autograd.profiler.profile(use_device="npu", use_kineto=False) as prof
 <!-- npu="A3" id164 -->
 - <term>Atlas A3训练系列产品</term>：支持
 <!-- end id164 -->
+<!-- npu="950" id165 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id165 -->
 
-<!-- npu="910b,A3" id250 -->
 </div>
-<!-- end id250 -->
 
 ## Autograd graph
 

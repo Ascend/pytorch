@@ -1608,7 +1608,6 @@ print(prof.key_averages().table())
 
 </div>
 
-<!-- npu="910b,A3" id258 -->
 ### torch.autograd.grad_mode.set_multithreading_enabled
 
 <div style="margin-left: 2em">
@@ -1616,7 +1615,6 @@ print(prof.key_averages().table())
 **原生文档**：[torch.autograd.grad_mode.set_multithreading_enabled](https://pytorch.org/docs/2.11/generated/torch.autograd.grad_mode.set_multithreading_enabled.html)
 
 **产品支持情况**：
-<!-- end id258 -->
 
 <!-- npu="910b" id163 -->
 - <term>Atlas A2训练系列产品</term>：支持
@@ -1624,10 +1622,11 @@ print(prof.key_averages().table())
 <!-- npu="A3" id164 -->
 - <term>Atlas A3训练系列产品</term>：支持
 <!-- end id164 -->
+<!-- npu="950" id165 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id165 -->
 
-<!-- npu="910b,A3" id259 -->
 </div>
-<!-- end id259 -->
 
 ## Autograd graph
 
