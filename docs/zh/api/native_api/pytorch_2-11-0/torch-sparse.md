@@ -229,7 +229,7 @@
 </div>
 <!-- end id54 -->
 
-<!-- npu="910b,A3" id55 -->
+<!-- npu="910b,A3,950" id55 -->
 <a class="method_anchor" id="torch_Tensor_ccol_indices"></a>
 
 > <font size="3">ccol_indices()</font>
@@ -247,8 +247,11 @@
 <!-- npu="A3" id29 -->
 - <term>Atlas A3训练系列产品</term>：支持
 <!-- end id29 -->
+<!-- npu="950" id30 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id30 -->
 
-<!-- npu="910b,A3" id56 -->
+<!-- npu="910b,A3,950" id56 -->
 </div>
 <!-- end id56 -->
 
