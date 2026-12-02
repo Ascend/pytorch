@@ -209,6 +209,32 @@
 
 </div>
 
+<a class="method_anchor" id="torch_nn_attention_flex_attention_BlockMask_full_q_num_blocks"></a>
+
+> <font size="3">full_q_num_blocks</font>
+
+<div style="margin-left: 2em">
+
+**原生文档**：[torch.nn.attention.flex_attention.BlockMask.full_q_num_blocks](https://docs.pytorch.org/docs/2.14/nn.attention.flex_attention.html#torch.nn.attention.flex_attention.BlockMask.full_q_num_blocks)
+
+**产品支持情况**：
+
+<!-- npu="910b" id2012 -->
+- <term>Atlas A2训练系列产品</term>：支持
+<!-- end id2012 -->
+<!-- npu="A3" id2013 -->
+- <term>Atlas A3训练系列产品</term>：支持
+<!-- end id2013 -->
+<!-- npu="950" id2014 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id2014 -->
+
+**限制与说明**：
+
+- 此属性为普通 Python 成员，保存完整查询块的数量，值为 `Tensor` 或 `None`；读取此属性不执行注意力前向或反向计算。
+
+</div>
+
 <a class="method_anchor" id="torch_nn_attention_flex_attention_BlockMask_kv_indices"></a>
 
 > <font size="3">kv_indices</font>
