@@ -827,6 +827,28 @@
 
 </div>
 
+<a class="method_anchor" id="torch_autograd_function_NestedIOFunction_backward_extended"></a>
+
+> <font size="3">backward_extended()</font>
+
+<div style="margin-left: 2em">
+
+**原生文档**：[NestedIOFunction.backward_extended](https://docs.pytorch.org/docs/2.12/generated/torch.autograd.function.NestedIOFunction.html#torch.autograd.function.NestedIOFunction.backward_extended)
+
+**产品支持情况**：
+
+<!-- npu="910b" id530 -->
+- <term>Atlas A2训练系列产品</term>：支持
+<!-- end id530 -->
+<!-- npu="A3" id531 -->
+- <term>Atlas A3训练系列产品</term>：支持
+<!-- end id531 -->
+<!-- npu="950" id532 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id532 -->
+
+</div>
+
 <a class="method_anchor" id="torch_autograd_function_NestedIOFunction_mark_dirty"></a>
 
 > <font size="3">mark_dirty()</font>
