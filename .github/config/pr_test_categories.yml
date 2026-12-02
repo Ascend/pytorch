@@ -34,11 +34,16 @@ exclude:
   - test/spincli
   - test/test_bundled_images.py
 
+# Runner pool (PR-gate + manual): the categories are spread across the
+# karc-fed A3 pool — core/distributed on karc-fed-2 (collection also
+# lands there via the caller's runner_label), tensor on karc-fed-4,
+# graph on karc-fed-6, others on karc-fed-8.
+
 categories:
   core:
     workers: 32
     execution: concurrent
-    runner: linux-aarch64-a3-800i-8-cn12-001
+    runner: linux-aarch64-a3-800i-pytorch-karc-fed-2
     paths:
       - test/nn
       - test/optim
@@ -68,7 +73,7 @@ categories:
   tensor:
     workers: 32
     execution: concurrent
-    runner: linux-aarch64-a3-800i-8-cn12-001
+    runner: linux-aarch64-a3-800i-pytorch-karc-fed-4
     paths:
       - test/torch_np
       - test/complex_tensor
@@ -110,14 +115,14 @@ categories:
   distributed:
     workers: 1
     execution: serial
-    runner: linux-aarch64-a3-800i-2-cn12-001
+    runner: linux-aarch64-a3-800i-pytorch-karc-fed-2
     paths:
       - test/distributed
 
   graph:
     workers: 32
     execution: concurrent
-    runner: linux-aarch64-a3-800i-8-cn12-001
+    runner: linux-aarch64-a3-800i-pytorch-karc-fed-6
     paths:
       - test/fx
       - test/dynamo
@@ -173,4 +178,4 @@ categories:
   others:
     workers: 32
     execution: concurrent
-    runner: linux-aarch64-a3-800i-8-cn12-001
+    runner: linux-aarch64-a3-800i-pytorch-karc-fed-8

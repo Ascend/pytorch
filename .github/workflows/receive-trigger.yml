@@ -387,4 +387,7 @@ jobs:
       # collect/shard jobs download the wheels the build uploaded there.
       wheels_obs_endpoint: 'obs.cn-southwest-2.myhuaweicloud.com'
       wheels_obs_bucket: 'pytorch-torchnpu/7day-cache'
-      runner_label: 'linux-aarch64-a3-800i-2-cn12-001'
+      # A3 test machines moved to the karc-fed pool (same pool as the
+      # nightly distributed shards): the collect job runs here, and the
+      # shard runner labels come from pr_test_categories.yml.
+      runner_label: 'linux-aarch64-a3-800i-pytorch-karc-fed-2'

@@ -399,7 +399,13 @@ jobs:
                   "files": files,
                   "workers": cat.get("workers", 32),
                   "execution": cat.get("execution", "concurrent"),
-                  "runner": runner if name == "distributed" else "linux-aarch64-a3-800i-8-cn12-001",
+                  # Inherit the per-category runner from the source
+                  # categories config so precise mode and full-scan mode
+                  # schedule shards identically; the runner_label input
+                  # (argv) is only a fallback for categories the config
+                  # does not define. No hardcoded machine label here —
+                  # that would fork the runner truth between modes.
+                  "runner": cat.get("runner", runner),
               }
           yaml.safe_dump({"categories": out}, open(out_path, "w", encoding="utf-8"), sort_keys=False, allow_unicode=True)
           print(f"precision cases: {len(want)} file(s) selected, " + ", ".join(f"{k}={len(v['files'])}" for k, v in out.items()))
