@@ -5,12 +5,13 @@
 # a3/a5 nightly 的报告格式**分别生成一份报告**。更新用例只需改这个文件。
 #
 # 平台选择: workflow_dispatch 入参 platform = both / a3(默认) / a5。选单个平台时
-#   只解析/生成/执行该平台：OBS triple 解析、分片、测试、报告都只跑它一个，
+#   只解析/生成/执行该平台：OBS wheels 对解析、分片、测试、报告都只跑它一个，
 #   另一个平台的 job 与 step 会被跳过。
 #   注意: push 触发不带 inputs，与手动触发默认一致，当前走 a3（只跑 A3）。
 #
 # 为什么不编译: resolve job 按 builder 镜像 tag 去 OBS 7day-cache 匹配选中平台
-# 完整的 source + wheels triple（nightly-a3 / nightly-a5 每次构建都会写入）。
+# 完整的 wheels 对（wheels-pytorch + wheels-torchnpu，nightly-a3 /
+# nightly-a5 每次构建都会写入；源码已改为 git 直拉，不再有 source 对象）。
 # 任一选中平台匹配不到就直接失败，不会退化成编译，也不做任何用例收集。
 #
 # 报告格式: 与 a3/a5 nightly 一致，直接复用 generate_npu_full_test_report.py
@@ -76,7 +77,7 @@ jobs:
   #    torch_npu wheel）。任一平台找不到就直接报错退出——不做编译兜底。
   # ==========================================================================
   resolve:
-    name: resolve OBS wheels triples (a3 + a5)
+    name: resolve OBS wheels pairs (a3 + a5)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
@@ -126,14 +127,12 @@ jobs:
           ln -sf "${OBSUTIL_HOME}"/obsutil_linux_${OBS_ARCH}_*/obsutil "${OBSUTIL_HOME}/obsutil"
           "${OBSUTIL_HOME}/obsutil" version
 
-      - name: Pick reusable a3/a5 OBS triples
+      - name: Pick reusable a3/a5 OBS pairs
         id: pick
         env:
           PLATFORM: ${{ inputs.platform || 'a3' }}
           WHEELS_AK: ${{ secrets.ACCESSKEY_GUIYANG }}
           WHEELS_SK: ${{ secrets.SECRETACCESSKEY_GUIYANG }}
-          SOURCE_AK: ${{ secrets.ACCESSKEY }}
-          SOURCE_SK: ${{ secrets.SECRETACCESSKEY }}
           # Authenticated GitHub API for the short->full SHA resolution
           # (public repo works unauthenticated too; the token only lifts
           # the rate limit).
@@ -149,9 +148,7 @@ jobs:
           import urllib.request
 
           WHEELS_BASE = "obs://pytorch-torchnpu/7day-cache"
-          SOURCE_BASE = "obs://pytorch-ci-cache/7day-cache"
           WHEELS_ENDPOINT = "obs.cn-southwest-2.myhuaweicloud.com"
-          SOURCE_ENDPOINT = "obs.ap-southeast-1.myhuaweicloud.com"
 
           # Builder image tags. 必须与下面 test-a3 / test-a5 用的测试镜像同源：
           # wheels 对象名里嵌了完整的 builder 镜像 tag，tag 不同就是另一个缓存
@@ -181,10 +178,6 @@ jobs:
               obsutil("config", f"-i={os.environ['WHEELS_AK']}",
                       f"-k={os.environ['WHEELS_SK']}", f"-e={WHEELS_ENDPOINT}")
 
-          def use_source_config():
-              obsutil("config", f"-i={os.environ['SOURCE_AK']}",
-                      f"-k={os.environ['SOURCE_SK']}", f"-e={SOURCE_ENDPOINT}")
-
           def ls_objects(prefix):
               use_wheels_config()
               result = obsutil("ls", f"{WHEELS_BASE}/{prefix}", "-limit=1000")
@@ -196,9 +189,12 @@ jobs:
                   if line.strip().startswith("obs://")
               ]
 
-          def source_last_modified(upstream_short):
-              use_source_config()
-              result = obsutil("stat", f"{SOURCE_BASE}/pytorch-source-{upstream_short}.tar.gz")
+          def wheels_last_modified(object_name):
+              """Guiyang 桶里 wheels 对象的 LastModified，stat 失败返回 None。
+              取代原先的 source tarball stat：nightly 不再上传源码对象，
+              用 pair 的 torch_npu wheels 对象时间戳做新鲜度信号。"""
+              use_wheels_config()
+              result = obsutil("stat", f"{WHEELS_BASE}/{object_name}")
               if result.returncode != 0:
                   return None
               match = LAST_MODIFIED_RE.search(result.stdout)
@@ -262,7 +258,7 @@ jobs:
                       if not match:
                           continue
                       upstream_short = match.group(2)
-                      # 一套 triple 需要同一个 upstream commit 的两个 wheel 对象。
+                      # 一套 pair 需要同一个 upstream commit 的两个 wheel 对象。
                       if upstream_short in seen_upstreams or upstream_short not in pytorch_by_upstream:
                           continue
                       seen_upstreams.add(upstream_short)
@@ -273,7 +269,7 @@ jobs:
 
                   best = None
                   for candidate in candidates[:MAX_STAT]:
-                      modified = source_last_modified(candidate[0])
+                      modified = wheels_last_modified(candidate[3])
                       if modified is None:
                           continue
                       if best is None or modified > best[0]:
@@ -282,13 +278,13 @@ jobs:
                   if best is None:
                       missing.append(platform)
                       lines.append(
-                          f"[{platform}] no complete source+wheels triple in OBS for image {image_tag}"
+                          f"[{platform}] no complete wheels pair in OBS for image {image_tag}"
                       )
                       continue
 
                   _, upstream_short, torch_npu_short, pytorch_name, torchnpu_name = best
                   # git 无法按短 SHA fetch 源码，必须先解析出全 SHA；
-                  # 解析失败按"无可用 triple"处理（本流水线不 build，
+                  # 解析失败按"无可用 pair"处理（本流水线不 build，
                   # 直接报错退出，提示重跑）。
                   resolved_sha = resolve_full_sha(upstream_short)
                   if not resolved_sha:
@@ -298,8 +294,7 @@ jobs:
                           f"{upstream_short} via the GitHub API; re-run the resolve job"
                       )
                       continue
-                  lines.append(f"[{platform}] reusing OBS triple for upstream {upstream_short}:")
-                  lines.append(f"[{platform}]   pytorch-source-{upstream_short}.tar.gz")
+                  lines.append(f"[{platform}] reusing OBS wheels pair for upstream {upstream_short}:")
                   lines.append(f"[{platform}]   {pytorch_name}")
                   lines.append(f"[{platform}]   {torchnpu_name}")
                   handle.write(f"{platform}_resolved_short={upstream_short}\n")
@@ -313,10 +308,10 @@ jobs:
 
           if missing:
               sys.exit(
-                  "ERROR: no reusable source+wheels triple in OBS for "
+                  "ERROR: no reusable wheels pair in OBS for "
                   f"{', '.join(missing)}. This pipeline never builds; run the "
                   "matching nightly first, or align the builder image tag in this "
-                  "file with one that has a triple."
+                  "file with one that has a pair."
               )
           PY
 
