@@ -2,7 +2,8 @@
 
 ## Function Description
 
-This environment variable simplifies error message printing. When enabled, custom error information such as the CANN internal call stack and TorchNPU error codes is transferred to plog, retaining only valid error descriptions to improve the readability of exception information. For details about plog, refer to [plog Log Information](../../../user_guide/troubleshooting/error_information_analysis_guide/error_information_classification/plog_log.md).
+This environment variable simplifies error message printing. When enabled, custom error information such as the CANN internal call stack and TorchNPU error codes is transferred to plog, retaining only valid error descriptions to improve the readability of exception information. For details about plog, refer to plog Log Information.
+<!-- [plog Log Information](../../../user_guide/user_guide/troubleshooting/error_information_analysis_guide/error_information_classification/plog_log.md) -->
 
 - When set to `0`: Normal ERROR printing is performed.
 - When set to `1`: Compact ERROR printing is enabled.

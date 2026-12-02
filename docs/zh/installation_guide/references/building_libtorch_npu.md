@@ -4,7 +4,7 @@ libtorch\_npu是TorchNPU插件的C++版本，包含运行TorchNPU插件所需的
 
 ## 编译操作
 
-1. 参见[源码编译](../building_from_source.md)完成依赖、PyTorch和TorchNPU的安装。
+1. 参见[源码编译](building_from_source.md)完成依赖、PyTorch和TorchNPU的安装。
 2. 安装3.18.0版本及以上的CMake，具体请参考[安装CMake](https://cmake.org/download/)。
 3. 获取libtorch\_npu源码。
 
@@ -40,7 +40,7 @@ libtorch\_npu是TorchNPU插件的C++版本，包含运行TorchNPU插件所需的
 以TorchNPU源码仓master分支下“pytorch/examples/libtorch\_resnet”模型为例，介绍libtorch推理的快速使用。
 
 1. 需提前安装torch、TorchNPU、torchvision、hypothesis、expecttest以及packaging。
-    - torch与TorchNPU、torchvision安装请参见[源码编译](../building_from_source.md)以及[安装torchvision](https://pytorch.org/get-started/locally/)。
+    - torch与TorchNPU、torchvision安装请参见[源码编译](building_from_source.md)以及[安装torchvision](https://pytorch.org/get-started/locally/)。
     - hypothesis、expecttest、packaging安装可执行如下命令。如果使用非root用户进行安装，需要在命令后加`--user`，例如：**pip3 install expecttest --user**。
 
         ```bash
@@ -49,7 +49,7 @@ libtorch\_npu是TorchNPU插件的C++版本，包含运行TorchNPU插件所需的
         pip3 install hypothesis
         ```
 
-2. 编译文件中添加NPU编译配置。
+2. 在编译文件中添加NPU编译配置。
 
     已完成NPU适配的编译文件请参见“pytorch/examples/libtorch\_resnet/**CMakeLists.txt**”，可以直接用于编译工作。
 
@@ -91,9 +91,9 @@ libtorch\_npu是TorchNPU插件的C++版本，包含运行TorchNPU插件所需的
 
 4. 执行编译并推理。
 
-    “pytorch/examples/libtorch\_resnet/**resnet\_trace.py**”脚本用于导出torchscript文件，可用于libtorch推理。
+    “pytorch/examples/libtorch\_resnet/**resnet\_trace.py**”脚本用于导出TorchScript文件，可用于libtorch推理。
 
-    编译与推理脚本可参见“pytorch/ci/**libtorch\_resnet.sh**”，当前提供的脚本已集成了导出torchscript文件、编译与推理部分，执行如下命令编译并推理：
+    编译与推理脚本可参见“pytorch/ci/**libtorch\_resnet.sh**”，当前提供的脚本已集成了导出TorchScript文件、编译与推理部分，执行如下命令编译并推理：
 
     ```bash
     bash libtorch_resnet.sh

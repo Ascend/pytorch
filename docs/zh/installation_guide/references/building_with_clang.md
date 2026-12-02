@@ -1,6 +1,7 @@
 # 使用Clang编译
 
-本文档介绍使用Clang编译上游torch及TorchNPU的方法，涵盖编译器环境变量设置、上游torch的CPU包编译及TorchNPU编译。
+本文档介绍使用Clang编译上游torch与TorchNPU的步骤，涵盖编译器设置、上游torch cpu包的编译与安装。
+
 编译前，保证编译器设置正确：
 
 ```bash

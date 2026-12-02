@@ -35,7 +35,7 @@
 
 > [!NOTICE]
 >
-> 安装运行程序建议使用非root用户，且建议对安装程序的目录文件做好权限管控：文件夹权限设置为750，文件权限设置为640。可以通过设置umask控制安装后文件的权限，如设置umask为0027。更多安全相关内容请参见《[安全声明](../../../reference/security_statement.md)》中各组件关于“文件权限控制”的说明。
+> 安装运行程序建议使用非root用户，且建议对安装程序的目录文件做好权限管控：文件夹权限设置为750，文件权限设置为640。可以通过设置umask控制安装后文件的权限，如设置umask为0027。更多安全相关内容请参见《[安全声明](../../reference/security_statement.md)》中各组件关于“文件权限控制”的说明。
 
 - 安装配套版本的NPU驱动固件、CANN软件（Toolkit、ops和NNAL）并配置CANN环境变量，具体请参考《[CANN 软件安装](https://www.hiascend.com/document/detail/zh/CANNCommunityEdition/920/softwareinst/instg/instg_0000.html?OS=openEuler&InstallType=netyum)》。
 
@@ -48,7 +48,7 @@
 
     以上命令以root用户安装后的默认路径为例，请用户根据set\_env.sh的实际路径进行替换。
 
-- 容器场景下源码安装TorchNPU插件，涉及从外部网络获取社区提供的基础镜像、Python第三方库以及编译使用的源码，代理配置等相关网络问题请参考[Docker官方文档](https://docs.docker.com/engine/cli/proxy/)。
+- 容器场景下源码安装TorchNPU插件，涉及从外部网络获取社区提供基础镜像、Python第三方库以及编译使用源码，代理配置等相关网络问题请参考[Docker官方文档](https://docs.docker.com/engine/cli/proxy/)。
 
 - 在容器场景下，安装TorchNPU前需预先安装Docker环境，具体请参考[安装Docker](https://docs.docker.com/engine/install/)。
 
@@ -64,19 +64,19 @@
 
 如需缩短源码构建时间，可参考[编译加速](build_acceleration.md)配置Ninja、Mold、CCache，或仅编译所需目标。
 
-以下操作步骤以安装PyTorch 2.14.0版本、Python 3.11.0版本为例。
+以下操作步骤以安装PyTorch 2.14.0版本、Python 3.10.0版本为例。
 
 - **方式一（推荐）：容器场景**
     
     1. 下载TorchNPU源码。
 
         ```bash
-        git clone https://gitcode.com/Ascend/pytorch.git -b master --depth 1
+        git clone https://gitcode.com/Ascend/pytorch.git -b v2.14.0-26.3.0 --depth 1
         ```
 
-    2. 自构建并启动容器。
+    2. 构建并启动容器。
 
-        TorchNPU提供了可用的Dockerfile，可以自动检测架构来拉取镜像。您可以阅览该目录（pytorch/docker/devel）下的README文件，获取更多信息，并根据其指导构建自己的开发环境。或者直接通过devcontainer工具来构建开发环境。
+        我们同样提供了可用的Dockerfile，可以自动检测架构来拉取镜像。您可以阅览该目录（pytorch/docker/devel）下的README文件，获取更多信息，并根据其指导构建自己的开发环境。或者直接通过devcontainer工具来构建开发环境。
 
         ```bash
         cd pytorch/docker/devel
@@ -113,7 +113,7 @@
 
     3. 编译生成Whl安装包。
 
-       编译前需关注环境中安装的PyTorch版本是否与当前要编译的TorchNPU版本一致，若要更换可使用如下命令：
+       编译前需关注环境中安装的torch版本是否与当前要编译的TorchNPU版本一致，若要更换可使用如下命令：
 
        ```bash
        pip3 install torch==2.14.0+cpu --extra-index-url https://download.pytorch.org/whl/cpu # 根据自身需求安装CPU版本的torch
@@ -123,10 +123,10 @@
 
         ```bash
         cd /home/pytorch
-        bash ci/build.sh --python=3.11
+        bash ci/build.sh --python=3.10
         ```
 
-        如需指定其他Python版本，请使用--python=3.10、--python=3.12、--python=3.13或--python=3.14。
+        如需指定其他Python版本，请使用--python=3.10、--python=3.11、--python=3.12、--python=3.13或--python=3.14。
         > [!NOTE]
         > 
         > 默认编译Release版本。如需编译Debug版本，请在执行构建命令时设置环境变量`DEBUG=1`。
@@ -134,7 +134,7 @@
     4. 在运行环境中安装生成的TorchNPU插件包，如果使用非root用户进行安装，需要在命令后加`--user`。
 
         ```bash
-        pip3 install --upgrade dist/torch_npu-2.14.0-cp311-cp311-manylinux_2_28_aarch64.whl
+        pip3 install --upgrade dist/torch_npu-2.14.0-cp310-cp310-manylinux_2_28_aarch64.whl
         ```
 
         请用户根据实际情况更改命令中的TorchNPU包名。
@@ -147,37 +147,37 @@
 
 - **方式二：物理机及虚拟机场景**
 
-    1. 安装系统依赖。
+    1. 安装系统依赖
 
         1. 根据不同类型的操作系统，选择对应的命令安装所需依赖。
 
             - openEuler、CentOS、Kylin、BCLinux、UOS V20、AntOS、AliOS、CTyunOS、CULinux、Tlinux、MTOS、vesselOS：
 
-                1. 安装依赖（除GCC和CMake以外）。
+                1. 安装依赖（除gcc和cmake以外）。
 
                     ```bash
                     yum install -y patch libjpeg-turbo-devel dos2unix openblas git
                     ```
 
-                2. 安装GCC和CMake。
+                2. 安装gcc和cmake。
 
                     根据实际情况，安装对应gcc和cmake版本，版本信息及安装指导请参见[表1](#gcc_cmake)。
 
             - Debian、Ubuntu、veLinux：
 
-                1. 安装依赖（除GCC和CMake以外）。
+                1. 安装依赖（除gcc和cmake以外）。
 
                     ```bash
                     apt-get install -y patch build-essential libbz2-dev libreadline-dev wget curl llvm libncurses5-dev libncursesw5-dev xz-utils tk-dev liblzma-dev m4 dos2unix libopenblas-dev git
                     ```
 
-                2. 安装GCC和CMake。
+                2. 安装gcc和cmake。
 
                     根据实际情况，安装对应gcc和cmake版本，版本信息及安装指导请参见[表1](#gcc_cmake)。
 
-                    **表1** gcc和cmake版本要求<a id="gcc_cmake"></a>
+                    **表 1**  gcc和cmake版本要求<a id="gcc_cmake"></a>
 
-                    |PyTorch版本|系统架构|GCC版本|CMake版本|
+                    |PyTorch版本|系统架构|gcc版本|cmake版本|
                     |--|--|--|--|
                     |2.7.1|X86_64|11.2.0|3.18.4|
                     |2.7.1|AArch64|11.2.0|3.31.1|
@@ -193,6 +193,8 @@
                     |2.13.0|AArch64|13.3.0|4.3.2|
                     |2.14.0|X86_64|13.3.0|3.18.4|
                     |2.14.0|AArch64|13.3.0|4.4.3|
+                    |2.15.0|X86_64|13.3.1|3.18.4.post1|
+                    |2.15.0|AArch64|13.3.1|4.4.5|
 
                     > [!NOTE]
                     >
@@ -210,16 +212,16 @@
             如果使用非root用户安装，需要在命令后加`--user`，例如：**pip3 install pyyaml --user**。
 
     2. 编译生成TorchNPU插件的Whl安装包。
-        1. 下载master分支代码并进入TorchNPU插件根目录。
+        1. 下载v2.14.0-26.3.0分支代码并进入TorchNPU插件根目录。
 
             ```bash
-            git clone -b master https://gitcode.com/Ascend/pytorch.git
+            git clone -b v2.14.0-26.3.0 https://gitcode.com/Ascend/pytorch.git
             cd pytorch
             ```
 
         2. 编译生成Whl安装包。
 
-            编译前需关注环境中安装的PyTorch版本是否与当前要编译的TorchNPU版本一致，若要更换可使用如下命令：
+            编译前需关注环境中安装的torch版本是否与当前要编译的TorchNPU版本一致，若要更换可使用如下命令：
 
             ```bash
             pip3 install torch==2.14.0+cpu --extra-index-url https://download.pytorch.org/whl/cpu # 根据自身需求安装CPU版本的torch
@@ -228,33 +230,33 @@
             环境准备完成后使用如下命令进行编译：
 
             ```bash
-            bash ci/build.sh --python=3.11
+            bash ci/build.sh --python=3.10
             ```
 
-            如需指定其他Python版本，请使用--python=3.10、--python=3.12、--python=3.13或--python=3.14。
+            如需指定其他Python版本，请使用--python=3.10、--python=3.11、--python=3.12、--python=3.13或--python=3.14。
             > [!NOTE]
             > 
             > 默认编译Release版本。如需编译Debug版本，请在执行构建命令时设置环境变量`DEBUG=1`。
 
-    3. 安装pytorch/dist目录下生成的TorchNPU插件包，如果使用非root用户安装，需要在命令后加`--user`。
+    3. 安装pytorch/dist目录下生成的插件TorchNPU包，如果使用非root用户安装，需要在命令后加`--user`。
 
         ```bash
-        pip3 install --upgrade dist/torch_npu-2.14.0-cp311-cp311-manylinux_2_28_aarch64.whl
+        pip3 install --upgrade dist/torch_npu-2.14.0-cp310-cp310-manylinux_2_28_aarch64.whl
         ```
 
         请用户根据实际情况更改命令中的TorchNPU包名。
 
-    4. 安装pytorch目录下的依赖文件requirements_2.14.txt。
+    4. 安装pytorch目录下的依赖文件requirements.txt。
 
         ```bash
-        pip3 install -r requirements_2.14.txt
+        pip3 install -r requirements.txt
         ```
 
 ## 安装后验证
 
 执行以下命令可检查PyTorch框架和TorchNPU插件是否已成功安装。
 
-```bash
+```Python
 python3 -c "import torch;import torch_npu; a = torch.randn(3, 4).npu(); print(a + a);"
 ```
 

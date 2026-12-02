@@ -12,9 +12,9 @@
   <a href="#支持版本">支持版本</a> ·
   <a href="#安装">安装</a> ·
   <a href="#快速开始">快速开始</a> ·
-  <a href="./COMPATIBILITY.md">版本配套</a> ·
-  <a href="./SUPPORT.md">支持说明</a> ·
-  <a href="./CONTRIBUTING.md">贡献指南</a> ·
+  <a href="https://gitcode.com/Ascend/pytorch/blob/master/COMPATIBILITY.md">版本配套</a> ·
+  <a href="https://gitcode.com/Ascend/pytorch/blob/master/SUPPORT.md">支持说明</a> ·
+  <a href="https://gitcode.com/Ascend/pytorch/blob/master/CONTRIBUTING.md">贡献指南</a> ·
   <a href="https://www.hiascend.com/developer/software/ai-frameworks/pytorch/document">文档</a> ·
   <a href="https://www.hiascend.com/cn/developer/software/ai-frameworks/pytorch">社区</a>
 </p>
@@ -60,44 +60,41 @@ TorchNPU 充分继承和复用上游 PyTorch 的大量成熟功能，并在此�
 
 ## 最新动态
 
-- 📢 [2026-06-30] Ascend for PyTorch 社区相关组件名称规范统一预告。[🔗 了解更多](https://www.hiascend.com/productbulletins/detail/791)
-- 📢 [2026-04-30] TorchNPU 26.0.0 版本发布，新增支持 PyTorch 2.10.0，支持Python3.13， 新增P2P通信支持group下发、DTensor策略扩展等特性。[🔗 了解更多](https://www.hiascend.com/productbulletins/detail/779)
+- 📢 [2026-11-28] Ascend for PyTorch发布Weekly版本，跟随PyTorch社区2.15版本新特性和bugfix。[🔗 了解更多](https://gitcode.com/Ascend/pytorch/releases/compatibility_release-pytorch2.15.0)
+- 📢 [2026-11-19] Ascend for PyTorch社区版26.2.0版本发布，新增支持PyTorch 2.13.0、2.14.0版本。[🔗 了解更多](https://www.hiascend.com/document/detail/zh/Pytorch/latest/releasenote/docs/zh/release_notes.md)
+- 📢 [2026-07-28] Ascend for PyTorch社区版26.1.0版本发布，新增支持PyTorch 2.12.0、2.11.0版本。[🔗 了解更多](https://www.hiascend.com/productbulletins/detail/812)
+- 📢 [2026-06-30] Ascend for PyTorch社区相关组件名称规范统一预告。[🔗 了解更多](https://www.hiascend.com/productbulletins/detail/791)
+- 📢 [2026-04-30] TorchNPU 26.0.0版本发布，新增支持 PyTorch 2.10.0，支持Python3.13，新增P2P通信支持group下发、DTensor策略扩展等特性。[🔗 了解更多](https://www.hiascend.com/productbulletins/detail/779)
 
 ## 支持版本
 
 当前分支以单一源码适配多个 PyTorch 版本，所支持的 PyTorch 版本清单声明在 [version.txt](./version.txt) 中，该文件是版本支持的唯一来源，随版本适配同步更新。
 
-已发布软件包的版本配套关系（TorchNPU / PyTorch / CANN / Python）请参见[版本配套](./COMPATIBILITY.md)。
+已发布软件包的版本配套关系（TorchNPU / PyTorch / CANN / Python）请参见[版本配套](https://gitcode.com/Ascend/pytorch/blob/master/COMPATIBILITY.md)。
 
 ## 安装
 
-### 软件包安装
+### 安装CANN
 
-以安装 TorchNPU 2.12.0 版本为例，请按照以下命令进行安装。下载其他版本的方式请参见社区下载页面 [TorchNPU 下载](https://www.hiascend.com/developer/software/ai-frameworks/pytorch/download)。
+安装CANN 9.3.0及与硬件配套的NPU驱动和固件，并按照[版本配套](https://gitcode.com/Ascend/pytorch/blob/master/COMPATIBILITY.md)选择兼容的Python版本。具体步骤请参见[CANN 安装指南](https://www.hiascend.com/cann/download)。
 
-#### 安装 CANN
+### 安装PyTorch
 
-安装 CANN 9.1.0 及与硬件配套的 NPU 驱动和固件，并按照[版本配套](./COMPATIBILITY.md)选择兼容的 Python 版本。具体步骤请参见 [CANN 安装指南](https://www.hiascend.com/cann/download)。
-
-#### 安装 PyTorch
-
-执行以下命令安装 PyTorch 2.12.0：
+执行以下命令安装PyTorch 2.15.0：
 
 ```bash
-pip install torch==2.12.0 --index-url https://download.pytorch.org/whl/cpu
+pip3 install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu
 ```
 
-#### 安装 TorchNPU
+### 安装TorchNPU
 
-执行以下命令安装 TorchNPU 2.12.0：
+执行以下命令安装TorchNPU：
 
 ```bash
-pip install torch-npu==2.12.0
+pip install torch-npu==2.15.0
 ```
 
-### 源码编译安装
-
-编译TorchNPU的详细步骤请参见[源码安装](./docs/zh/installation_guide/building_from_source.md)。
+如果需要源码编译TorchNPU，详细步骤请参见[源码安装](./docs/zh/installation_guide/references/building_from_source.md)。
 
 ## 快速开始
 
@@ -120,16 +117,16 @@ z = x.mm(y)
 print(z)
 ```
 
-> 从 TorchNPU 2.5.1 版本起，`import torch_npu` 不再是强制要求（会自动注册），但建议在代码中显式导入以确保设备初始化。
+> 从TorchNPU安装包2.5.1版本起，`import torch_npu`不再是强制要求（会自动注册），但建议在代码中显式导入以确保设备初始化。
 
-输出如下类似信息说明运行成功:
+输出如下类似信息说明运行成功：
 
 ```text
 tensor([[-0.0515,  0.3664],
         [-0.1258, -0.5425]], device='npu:0')
 ```
 
-完整的模型迁移和训练教程，请参见 [快速入门](https://www.hiascend.com/document/detail/zh/Pytorch/latest/fastexperience/docs/zh/quick_start/quick_start.md)。
+完整的模型迁移和训练教程，请参见 [快速入门](https://gitcode.com/Ascend/pytorch/blob/master/docs/zh/user_guide/quick_start.md)。
 
 ## 社区交流
 
@@ -155,7 +152,7 @@ TorchNPU 的系统安全加固、运行用户建议和文件权限控制等内�
 
 ## License
 
-TorchNPU 的使用许可证，请参见 [LICENSE](LICENSE) 文件。 TorchNPU 资料文档的使用许可证，请参见 [LICENSE](./docs/LICENSE) 文件。
+TorchNPU 的使用许可证，请参见 [LICENSE](LICENSE) 文件。TorchNPU 资料文档的使用许可证，请参见 [LICENSE](./docs/LICENSE) 文件。
 
 ## 致谢
 

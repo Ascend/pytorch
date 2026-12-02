@@ -1,6 +1,6 @@
 # 卸载与升级
 
-本文档介绍PyTorch框架与TorchNPU插件的卸载与升级操作，涵盖卸载插件、卸载CANN软件与驱动固件，以及卸载旧版本后安装新版本。
+本文档介绍卸载与升级TorchNPU的操作方法，涵盖卸载PyTorch框架与TorchNPU插件、卸载CANN软件与驱动固件以及升级TorchNPU。
 
 ## 卸载TorchNPU
 
@@ -27,7 +27,7 @@
 ## 升级TorchNPU
 
 1. 需要先手动卸载旧版本，具体可参见上述卸载操作。
-2. 安装新版本，具体可参见[源码编译](building_from_source.md)进行操作。
+2. 安装新版本，具体可参见[源码编译](./references/building_from_source.md)进行操作。
 
 > [!NOTE]
 >
