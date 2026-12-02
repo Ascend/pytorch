@@ -1613,7 +1613,6 @@ with torch.autograd.profiler.profile(use_device="npu", use_kineto=False) as prof
 
 </div>
 
-<!-- npu="910b,A3" id253 -->
 <a class="method_anchor" id="torch_autograd_graph_Node_metadata"></a>
 
 > <font size="3">metadata()</font>
@@ -1623,7 +1622,6 @@ with torch.autograd.profiler.profile(use_device="npu", use_kineto=False) as prof
 **原生文档**：[Node.metadata](https://pytorch.org/docs/2.10/generated/torch.autograd.graph.Node.metadata.html)
 
 **产品支持情况**：
-<!-- end id253 -->
 
 <!-- npu="910b" id169 -->
 - <term>Atlas A2训练系列产品</term>：支持
@@ -1631,10 +1629,11 @@ with torch.autograd.profiler.profile(use_device="npu", use_kineto=False) as prof
 <!-- npu="A3" id170 -->
 - <term>Atlas A3训练系列产品</term>：支持
 <!-- end id170 -->
+<!-- npu="950" id171 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id171 -->
 
-<!-- npu="910b,A3" id254 -->
 </div>
-<!-- end id254 -->
 
 <!-- npu="910b,A3" id255 -->
 <a class="method_anchor" id="torch_autograd_graph_Node_next_functions"></a>
