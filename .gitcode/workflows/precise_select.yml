@@ -16,6 +16,10 @@ on:
 jobs:
   precision-test:
     name: Precise test case selection
+    permissions:
+      repository: read
+      id-token: write
+      pr: read
     select: selected_by_default
     runs-on: [ self-hosted, default, x86, cpu=2 ]
     timeout-minutes: 60

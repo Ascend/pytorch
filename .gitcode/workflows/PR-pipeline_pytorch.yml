@@ -48,19 +48,14 @@ env:
   img_2_13_0_arm_test: "pytorch_2.13.0_a2_aarch64_builder:20260922"
   img_2_14_0_arm_test: "pytorch_2.14.0_a2_aarch64_builder:20260922"
 
-permissions:
-  project: read
-  repository: read
-  id-token: write
-  pr: write
-  note: write
-  action: read
-
 stages:
   stage_1:
     name: only_doc
     jobs:
       Detect_file_changes:
+        permissions:
+          repository: read
+          pr: read
         name: Detect_file_changes
         runs-on: [ self-hosted, default, x86, cpu=2 ]
         container:
@@ -122,6 +117,10 @@ stages:
               overwrite: true
 
       associate_pr_comment:
+        permissions:
+          repository: read
+          pr: write
+          note: write
         name: associate_pr_comment
         select: selected_by_default
         runs-on: [ self-hosted, default, x86, cpu=2 ]
@@ -186,6 +185,9 @@ stages:
               git diff origin/${{ env.target_branch }} HEAD --name-only --diff-filter=AM -z | xargs -0 lintrunner
 
       sca-pr:
+        permissions:
+          repository: read
+          id-token: write
         if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' }}
         runs-on: [ self-hosted, default, x86, cpu=2 ]
         container:
@@ -199,6 +201,9 @@ stages:
               project-name: AscendForPyTorch
 
       malicious-scan:
+        permissions:
+          repository: read
+          id-token: write
         if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' }}
         runs-on: [ self-hosted, default, x86, cpu=2 ]
         container:
@@ -270,6 +275,10 @@ stages:
         uses: .gitcode/workflows/get_count.yml
 
       precise_select:
+        permissions:
+          repository: read
+          id-token: write
+          pr: read
         name: precise_select
         select: selected_by_default
         if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && env.target_branch == 'master' }}
@@ -334,6 +343,9 @@ stages:
           runs_on_arch: "arm"
 
       Build_x86_torchair:
+        permissions:
+          repository: read
+          id-token: write
         name: Build_x86_torchair
         if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && jobs.check_torchair.outputs.build_torchair == 'yes' && env.target_branch == 'v2.7.1' }}
         uses: .gitcode/workflows/build_torchair_job.yml
@@ -343,6 +355,9 @@ stages:
           runs_on_arch: "x86"
 
       Build_arm_torchair:
+        permissions:
+          repository: read
+          id-token: write
         name: Build_arm_torchair
         if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && jobs.check_torchair.outputs.build_torchair == 'yes' && env.target_branch == 'v2.7.1' }}
         uses: .gitcode/workflows/build_torchair_job.yml
@@ -371,6 +386,9 @@ stages:
     select: selected_by_default
     jobs:
       UT_A3_part_1:
+        permissions:
+          repository: read
+          id-token: write
         name: UT_A3_part_1
         if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && env.target_branch == 'v2.7.1' }}
         uses: .gitcode/workflows/ut_job.yml
@@ -382,6 +400,9 @@ stages:
           runs_on_device: "910C=1"
 
       UT_A3_part_2:
+        permissions:
+          repository: read
+          id-token: write
         name: UT_A3_part_2
         if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && env.target_branch == 'v2.7.1' }}
         uses: .gitcode/workflows/ut_job.yml
@@ -393,6 +414,9 @@ stages:
           runs_on_device: "910C=1"
 
       UT_libtorch:
+        permissions:
+          repository: read
+          id-token: write
         name: UT_libtorch
         if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' }}
         uses: .gitcode/workflows/ut_job_libtorch.yml
@@ -401,6 +425,9 @@ stages:
           CP_DOCKER_IMG: ${{ jobs.img_select.outputs.img_arm_test }}
 
       UT_core_part_1:
+        permissions:
+          repository: read
+          id-token: write
         name: UT_core_part_1
         if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && jobs.get_count.outputs.core > '0' }}
         uses: .gitcode/workflows/ut_job.yml
@@ -412,6 +439,9 @@ stages:
           NPU_CORE: "yes"
 
       UT_core_part_2:
+        permissions:
+          repository: read
+          id-token: write
         name: UT_core_part_2
         if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && jobs.get_count.outputs.core > '1' }}
         uses: .gitcode/workflows/ut_job.yml
@@ -423,6 +453,9 @@ stages:
           NPU_CORE: "yes"
 
       UT_core_part_3:
+        permissions:
+          repository: read
+          id-token: write
         name: UT_core_part_3
         if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && jobs.get_count.outputs.core > '2' }}
         uses: .gitcode/workflows/ut_job.yml
@@ -434,6 +467,9 @@ stages:
           NPU_CORE: "yes"
 
       UT_select_01:
+        permissions:
+          repository: read
+          id-token: write
         name: UT_select_01
         if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && jobs.get_count.outputs.select > '0' }}
         uses: .gitcode/workflows/ut_job.yml
@@ -445,6 +481,9 @@ stages:
           TEST_WORLD_SIZE: ${{ jobs.get_count.outputs.select }}
 
       UT_select_02:
+        permissions:
+          repository: read
+          id-token: write
         name: UT_select_02
         if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && jobs.get_count.outputs.select == '2' }}
         uses: .gitcode/workflows/ut_job.yml
@@ -456,6 +495,9 @@ stages:
           TEST_WORLD_SIZE: "2"
 
       UT_inductor_01:
+        permissions:
+          repository: read
+          id-token: write
         name: UT_inductor_01
         if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && jobs.check_inductor.outputs.need_inductor == 'yes' }}
         uses: .gitcode/workflows/ut_job_inductor.yml
@@ -466,6 +508,9 @@ stages:
           TEST_WORLD_SIZE: "4"
 
       UT_inductor_02:
+        permissions:
+          repository: read
+          id-token: write
         name: UT_inductor_02
         if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && jobs.check_inductor.outputs.need_inductor == 'yes' }}
         uses: .gitcode/workflows/ut_job_inductor.yml
@@ -476,6 +521,9 @@ stages:
           TEST_WORLD_SIZE: "4"
 
       UT_inductor_03:
+        permissions:
+          repository: read
+          id-token: write
         name: UT_inductor_03
         if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && jobs.check_inductor.outputs.need_inductor == 'yes' }}
         uses: .gitcode/workflows/ut_job_inductor.yml
@@ -486,6 +534,9 @@ stages:
           TEST_WORLD_SIZE: "4"
 
       UT_inductor_04:
+        permissions:
+          repository: read
+          id-token: write
         name: UT_inductor_04
         if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && jobs.check_inductor.outputs.need_inductor == 'yes' }}
         uses: .gitcode/workflows/ut_job_inductor.yml
@@ -496,6 +547,9 @@ stages:
           TEST_WORLD_SIZE: "4"
 
       UT_inductor_torch213_1:
+        permissions:
+          repository: read
+          id-token: write
         name: UT_inductor_torch213_1
         if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && jobs.check_inductor.outputs.need_inductor == 'yes' && env.target_branch == 'master' }}
         uses: .gitcode/workflows/ut_job_inductor.yml
@@ -506,6 +560,9 @@ stages:
           TEST_WORLD_SIZE: "4"
 
       UT_inductor_torch213_2:
+        permissions:
+          repository: read
+          id-token: write
         name: UT_inductor_torch213_2
         if: ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && jobs.check_inductor.outputs.need_inductor == 'yes' && env.target_branch == 'master' }}
         uses: .gitcode/workflows/ut_job_inductor.yml
@@ -516,6 +573,9 @@ stages:
           TEST_WORLD_SIZE: "4"
 
       UT_inductor_torch213_3:
+        permissions:
+          repository: read
+          id-token: write
         name: UT_inductor_torch213_3
         if: ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && jobs.check_inductor.outputs.need_inductor == 'yes' && env.target_branch == 'master' }}
         uses: .gitcode/workflows/ut_job_inductor.yml
@@ -526,6 +586,9 @@ stages:
           TEST_WORLD_SIZE: "4"
 
       UT_inductor_torch213_4:
+        permissions:
+          repository: read
+          id-token: write
         name: UT_inductor_torch213_4
         if: ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && jobs.check_inductor.outputs.need_inductor == 'yes' && env.target_branch == 'master' }}
         uses: .gitcode/workflows/ut_job_inductor.yml
@@ -536,6 +599,9 @@ stages:
           TEST_WORLD_SIZE: "4"
 
       UT_distributed_01:
+        permissions:
+          repository: read
+          id-token: write
         name: UT_distributed_01
         if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && jobs.check_distribution.outputs.need_distribution == 'yes' }}
         uses: .gitcode/workflows/ut_job_distributed.yml
@@ -546,6 +612,9 @@ stages:
           TEST_WORLD_SIZE: "4"
 
       UT_distributed_02:
+        permissions:
+          repository: read
+          id-token: write
         name: UT_distributed_02
         if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && jobs.check_distribution.outputs.need_distribution == 'yes' }}
         uses: .gitcode/workflows/ut_job_distributed.yml
@@ -556,6 +625,9 @@ stages:
           TEST_WORLD_SIZE: "4"
 
       UT_distributed_03:
+        permissions:
+          repository: read
+          id-token: write
         name: UT_distributed_03
         if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && jobs.check_distribution.outputs.need_distribution == 'yes' }}
         uses: .gitcode/workflows/ut_job_distributed.yml
@@ -566,6 +638,9 @@ stages:
           TEST_WORLD_SIZE: "4"
 
       UT_distributed_04:
+        permissions:
+          repository: read
+          id-token: write
         name: UT_distributed_04
         if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && jobs.check_distribution.outputs.need_distribution == 'yes' }}
         uses: .gitcode/workflows/ut_job_distributed.yml
@@ -576,6 +651,9 @@ stages:
           TEST_WORLD_SIZE: "4"
 
       UT_distributed_213:
+        permissions:
+          repository: read
+          id-token: write
         name: UT_distributed_213
         if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && jobs.check_distribution.outputs.need_distribution == 'yes' && env.target_branch == 'master' }}
         uses: .gitcode/workflows/ut_job_distributed.yml
@@ -588,6 +666,10 @@ stages:
 post:
   jobs:
     query_pipeline:
+      permissions:
+        repository: read
+        pr: write
+        action: read
       steps:
         - name: query_pipeline
           id: query_pipeline

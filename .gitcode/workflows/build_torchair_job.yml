@@ -26,6 +26,9 @@ on:
 jobs:
   Compile:
     name: Compile
+    permissions:
+      repository: read
+      id-token: write
     select: selected_by_default
     runs-on: [ self-hosted, op_plugin, "${{ inputs.runs_on_arch }}", "${{ inputs.runs_on_spec }}" ]
     container:

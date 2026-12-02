@@ -29,6 +29,9 @@ on:
 jobs:
   JOB_UT:
     name: JOB_UT
+    permissions:
+      repository: read
+      id-token: write
     select: selected_by_default
     runs-on: [ self-hosted, default, npu=2 ]
     container:
