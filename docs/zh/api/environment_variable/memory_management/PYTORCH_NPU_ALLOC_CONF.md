@@ -18,7 +18,7 @@
 
 - garbage\_collection\_threshold:<value\>，垃圾回收阈值。
 
-    主动回收未使用的NPU内存块。在设置value阈值（例如0.8）后，如果NPU内存容量使用超过阈值（即分配给NPU应用程序的总内存的80%），缓存分配器将开始回收NPU内存块，优先释放最先申请和长时间未复用的内存块，避免释放积极复用的内存块。其中<value\>取值范围为\(0.0,1.0\)。默认不开启该功能。垃圾回收阈值需与内存因子配合使用，内存因子可参考《[自定义API](https://gitcode.com/Ascend/op-plugin/blob/master/docs/zh/custom_APIs/overview.md)》的“torch\_npu.npu.set\_per\_process\_memory\_fraction”。
+    主动回收未使用的NPU内存块。在设置value阈值（例如0.8）后，如果NPU内存容量使用超过阈值（即分配给NPU应用程序的总内存的80%），缓存分配器将开始回收NPU内存块，优先释放最先申请和长时间未复用的内存块，避免释放积极复用的内存块。其中<value\>取值范围为\(0.0,1.0\)。默认不开启该功能。垃圾回收阈值需与内存因子配合使用，内存比例可通过 [torch.npu.set_per_process_memory_fraction](../../../developer_notes/memory_management/memory_resource_overview.md#原生pytorch内存功能复用) 设置。
 
 - expandable\_segments:<value\>，开启内存池扩展段功能，即虚拟内存特性。
 
@@ -44,7 +44,7 @@
 
 - mem\_malloc\_policy:<value\>，实验性接口，配置缓存分配器向CANN申请设备内存时使用的内存分配策略。
 
-    本配置项仅控制非虚拟内存场景的设备内存申请，将选择的`aclrtMemMallocPolicy`传给底层ACL接口。各内存分配策略的详细说明请参见CANN开发指南中的《[内存管理](https://gitcode.com/cann/runtime/blob/9.2.0/docs/zh/dev_guide/02_memory_management.md)》。各策略的实际表现（内存占用、内存碎片、性能影响以及当前硬件是否支持）由CANN和驱动决定。
+    本配置项仅控制非虚拟内存场景的设备内存申请，将选择的`aclrtMemMallocPolicy`传给底层ACL接口。各内存分配策略的详细说明请参见CANN开发指南中的《[内存管理](https://gitcode.com/cann/runtime/blob/9.3.0/docs/zh/dev_guide/02_memory_management.md)》。各策略的实际表现（内存占用、内存碎片、性能影响以及当前硬件是否支持）由CANN和驱动决定。
 
     支持的取值如下，可配置单个取值，也可使用`|`组合“页大小策略”与“带宽策略”：
 

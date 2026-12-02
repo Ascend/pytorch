@@ -39,7 +39,7 @@ PyTorch分布式通信层（C10D）提供了集合通信API（如all_reduce、al
 
 |名称|介绍|适配说明|
 |--|--|--|
-|**HCCL通信后端**|TorchNPU分布式训练的集合通信库，接口语义与原生NCCL一致，支持AllReduce、Broadcast、AllGather、ReduceScatter等操作。|原生通信接口请参见[NCCL 通信说明](https://docs.nvidia.com/deeplearning/nccl/user-guide/docs/overview.html)，NPU环境下的具体操作与注意事项请参见[HCCL集合通信库](https://gitcode.com/cann/hccl/blob/9.2.0/docs/zh/user_guide/hccl_intro.md)。|
+|**HCCL通信后端**|TorchNPU分布式训练的集合通信库，接口语义与原生NCCL一致，支持AllReduce、Broadcast、AllGather、ReduceScatter等操作。|原生通信接口请参见[NCCL 通信说明](https://docs.nvidia.com/deeplearning/nccl/user-guide/docs/overview.html)，NPU环境下的具体操作与注意事项请参见[HCCL集合通信库](https://gitcode.com/cann/hccl/blob/9.3.0/docs/zh/user_guide/hccl_intro.md)。|
 |**集合通信API**|通过`torch.distributed`接口在通信后端`backend="hccl"`下使用AllReduce、Broadcast、AllGather、ReduceScatter等，使用方式与原生一致。|请参见原生[PyTorch 集合通信](https://pytorch.org/docs/stable/distributed.html)掌握集合通信使用方法。|
 |**点对点通信API**|通过`torch.distributed`接口在通信后端`backend="hccl"`下使用send、isend、recv、irecv等，使用方式与原生一致。|请参见原生[PyTorch P2P通信](https://pytorch.org/docs/stable/distributed.html#torch.distributed.send)掌握P2P通信使用方法。|
 |**Ranktable建链**|TorchNPU提供的一种集群建链机制。通过`RANK_TABLE_FILE`环境变量指定JSON格式的rank映射文件，预置各rank的IP和设备信息，跳过默认协商流程直接建链。|技术细节与注意事项请参见[ranktable建链](./communication_strategy/ranktable_link_setup.md)。|

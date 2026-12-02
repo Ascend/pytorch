@@ -22,7 +22,7 @@ PyTorch通过ranktable文件建立全局通信域。子通信域的建立通过�
 
 此环境变量默认为未配置。
 
-ranktable文件配置说明请参考《CANN HCCL集合通信库》中对应的“[集群信息配置](https://gitcode.com/cann/hccl/blob/9.2.0/docs/zh/user_guide/cluster_info_config/intro.md)”章节。
+ranktable文件配置说明请参考《CANN HCCL集合通信库》中对应的“[集群信息配置](https://gitcode.com/cann/hccl/blob/9.3.0/docs/zh/user_guide/cluster_info_config/intro.md)”章节。
 
 > [!CAUTION]
 >

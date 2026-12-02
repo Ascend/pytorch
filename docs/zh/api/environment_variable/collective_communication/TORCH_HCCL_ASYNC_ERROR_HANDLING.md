@@ -15,8 +15,7 @@
 
 在非阻塞等待模式下启用Desync诊断（TORCH_DISTRIBUTED_DEBUG=DETAIL亦可启用）且取值为0时，进程组在初始化时会将自身的异步错误处理策略改为模式3（`SkipCleanUp`）。
 
-取值1和3可能调整内部默认WatchDog超时时间；此时建议new_group和init_process_group的timeout大于HCCL_CONNECT_TIMEOUT和HCCL_EXEC_TIMEOUT，以便定位HCCL超时原因，详见《CANN HCCL集合通信库》中“[HCCL_CONNECT_TIMEOUT](https://gitcode.com/cann/hccl/blob/9.2.0/docs/zh/user_guide/hccl_env/HCCL_CONNECT_TIMEOUT.md)”和“[HCCL_EXEC_TIMEOUT](https://gitcode.com/cann/hccl/blob/9.2.0/docs/zh/user_guide/hccl_env/HCCL_EXEC_TIMEOUT.md)”章节。
-
+取值1和3可能调整内部默认WatchDog超时时间；此时建议new_group和init_process_group的timeout大于HCCL_CONNECT_TIMEOUT和HCCL_EXEC_TIMEOUT，以便定位HCCL超时原因，详见《CANN HCCL集合通信库》中“[HCCL_CONNECT_TIMEOUT](https://gitcode.com/cann/hccl/blob/9.3.0/docs/zh/user_guide/hccl_env/HCCL_CONNECT_TIMEOUT.md)”和“[HCCL_EXEC_TIMEOUT](https://gitcode.com/cann/hccl/blob/9.3.0/docs/zh/user_guide/hccl_env/HCCL_EXEC_TIMEOUT.md)”章节。
 
 > [!NOTE]  
 >
