@@ -897,6 +897,30 @@
 
 </div>
 
+<a class="method_anchor" id="torch_autograd_function_NestedIOFunction_vjp"></a>
+
+> <font size="3">vjp()</font>
+
+<div style="margin-left: 2em">
+
+**原生文档**：[torch.autograd.function.NestedIOFunction.vjp](https://pytorch.org/docs/2.14/generated/torch.autograd.function.NestedIOFunction.html#torch.autograd.function.NestedIOFunction.vjp)
+
+**产品支持情况**：
+
+<!-- npu="910b" id520 -->
+- <term>Atlas A2训练系列产品</term>：支持
+<!-- end id520 -->
+<!-- npu="A3" id521 -->
+- <term>Atlas A3训练系列产品</term>：支持
+<!-- end id521 -->
+<!-- npu="950" id522 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id522 -->
+
+**限制与说明**：`NestedIOFunction`是PyTorch出于向后兼容目的保留的遗留类，`vjp`与`backward`均用于定义反向模式自动微分公式。新场景建议使用`torch.autograd.Function`。
+
+</div>
+
 > <font size="3">set_materialize_grads()</font>
 
 <div style="margin-left: 2em">
