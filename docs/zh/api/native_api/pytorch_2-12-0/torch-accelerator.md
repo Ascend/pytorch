@@ -134,7 +134,6 @@
 
 </div>
 
-<!-- npu="910b,A3" id41 -->
 ### torch.accelerator.current_device_idx
 
 <div style="margin-left: 2em">
@@ -142,7 +141,6 @@
 **原生文档**：[torch.accelerator.current_device_idx](https://pytorch.org/docs/2.12/generated/torch.accelerator.current_device_idx.html)
 
 **产品支持情况**：
-<!-- end id41 -->
 
 <!-- npu="910b" id19 -->
 - <term>Atlas A2训练系列产品</term>：支持
@@ -150,10 +148,11 @@
 <!-- npu="A3" id20 -->
 - <term>Atlas A3训练系列产品</term>：支持
 <!-- end id20 -->
+<!-- npu="950" id21 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id21 -->
 
-<!-- npu="910b,A3" id42 -->
 </div>
-<!-- end id42 -->
 
 ### torch.accelerator.set_stream
 
