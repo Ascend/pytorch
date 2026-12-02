@@ -38,11 +38,10 @@ jobs:
       - name: Resolve python version
         id: resolve_pyver
         run: |
-          if [ "${{ inputs.torch_branch }}" = "master" ] || [ "${{ inputs.torch_branch }}" = "2.15.0" ]; then
-            echo "py_version=3.11" >> "$ATOMGIT_OUTPUT"
-          else
-            echo "py_version=${{ inputs.py_version }}" >> "$ATOMGIT_OUTPUT"
-          fi
+          case "${{ inputs.torch_branch }}" in
+            master|*2.15.0*) echo "py_version=3.11" >> "$ATOMGIT_OUTPUT" ;;
+            *)               echo "py_version=${{ inputs.py_version }}" >> "$ATOMGIT_OUTPUT" ;;
+          esac
 
       - name: checkout torch_npu
         uses: checkout

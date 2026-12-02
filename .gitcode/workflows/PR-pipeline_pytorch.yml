@@ -47,7 +47,7 @@ env:
   img_2_10_0_arm_test: "pytorch_2.10.0_aarch64_test:cann-9.2.0-20261202"
   img_2_11_0_arm_test: "pytorch_2.11.0_aarch64_test:cann-9.2.0-20261202"
   img_2_12_0_arm_test: "pytorch_2.12.0_aarch64_test:cann-9.2.0-20261202"
-  img_2_13_0_arm_test: "pytorch_2.13.0_aarch64_test:cann-9.2.0-20261201"
+  img_2_13_0_arm_test: "pytorch_2.13.0_a2_aarch64_builder:20260922"
   img_2_14_0_arm_test: "pytorch_2.14.0_aarch64_test:cann-9.2.0-20261202"
   img_2_15_0_arm_test: "pytorch_2.15.0_aarch64_test:cann-9.2.0-20261202"
 
