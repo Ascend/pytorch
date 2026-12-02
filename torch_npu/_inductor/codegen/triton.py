@@ -2431,7 +2431,7 @@ class NPUIndexTritonKernel(TritonKernel):
             )
 
     def get_axis_dtype(self, axis):
-        dtype = None
+        dtypes = []
         if axis is None:
             return None
 
@@ -2453,13 +2453,9 @@ class NPUIndexTritonKernel(TritonKernel):
             if node in (EnableReduction, DisableReduction):
                 continue
             if axis.symbol() in node._body.indexing_map:
-                dtype = V.graph.get_dtype(node.node.name)
-                break
-        if dtype is None:
-            should_break_all = False
+                dtypes.append(V.graph.get_dtype(node.node.name))
+        if not dtypes:
             for node in self.node_schedule:
-                if should_break_all:
-                    break
                 if node in (EnableReduction, DisableReduction):
                     continue
                 for key in node._body.indexing_map:
@@ -2472,10 +2468,15 @@ class NPUIndexTritonKernel(TritonKernel):
                         continue
 
                     if dim.parent == axis.parent:
-                        dtype = V.graph.get_dtype(node.node.name)
-                        should_break_all = True
+                        dtypes.append(V.graph.get_dtype(node.node.name))
                         break
-        return dtype
+        if not dtypes:
+            return None
+        return max(
+            (dtype for dtype in dtypes if dtype.itemsize != 8),
+            key=lambda dtype: dtype.itemsize,
+            default=torch.float32,
+        )
 
     def create_inductor_meta(self):
         mutated_args = set()  # noqa: set_linter
