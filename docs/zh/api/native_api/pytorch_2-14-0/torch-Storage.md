@@ -803,7 +803,6 @@
 
 </div>
 
-<!-- npu="910b,A3" id390 -->
 <a class="method_anchor" id="torch_UntypedStorage_share_memory_"></a>
 
 > <font size="3">share_memory_()</font>
@@ -813,7 +812,6 @@
 **原生文档**：[torch.UntypedStorage.share_memory_](https://pytorch.org/docs/2.14/storage.html#torch.UntypedStorage.share_memory_)
 
 **产品支持情况**：
-<!-- end id390 -->
 
 <!-- npu="910b" id124 -->
 - <term>Atlas A2训练系列产品</term>：支持
@@ -821,10 +819,13 @@
 <!-- npu="A3" id125 -->
 - <term>Atlas A3训练系列产品</term>：支持
 <!-- end id125 -->
+<!-- npu="950" id126 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id126 -->
 
-<!-- npu="910b,A3" id391 -->
+**限制与说明**： 昇腾NPU上调用该接口返回自身；950 产品上实测 `is_shared()` 返回 True，不保证与CPU一致的跨进程共享内存语义。
+
 </div>
-<!-- end id391 -->
 
 <a class="method_anchor" id="torch_UntypedStorage_short"></a>
 
