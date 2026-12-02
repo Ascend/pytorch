@@ -1880,11 +1880,12 @@ def patch_loop_body():
     def loopbody__call__(self, *indices, allow_same_symbol_in_index=False):
         if V.kernel is not None and not isinstance(V.kernel, NPUIndexTritonKernel):
             return origin_loopbody_call(self, *indices, allow_same_symbol_in_index=allow_same_symbol_in_index)
-        if self.indexing is None:
-            generate_body_indexing(self, indices)
-        result = self.root_block()
-        self.indexing = None
-        return result
+        try:
+            if self.indexing is None:
+                generate_body_indexing(self, indices)
+            return self.root_block()
+        finally:
+            self.indexing = None
 
     LoopBody.__call__ = loopbody__call__
 
