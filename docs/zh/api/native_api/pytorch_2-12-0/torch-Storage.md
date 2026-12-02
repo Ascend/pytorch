@@ -276,14 +276,20 @@
 **产品支持情况**：
 
 <!-- npu="910b" id34 -->
-- <term>Atlas A2训练系列产品</term>：支持
+- <term>Atlas A2训练系列产品</term>：不支持
 <!-- end id34 -->
 <!-- npu="A3" id35 -->
-- <term>Atlas A3训练系列产品</term>：支持
+- <term>Atlas A3训练系列产品</term>：不支持
 <!-- end id35 -->
 <!-- npu="950" id36 -->
-- <term>Ascend 950DT系列产品</term>：支持
+- <term>Ascend 950DT系列产品</term>：不支持
 <!-- end id36 -->
+
+**限制与说明**：
+
+- 原生`cuda()`将目标设备指定为CUDA，不会将存储迁移到NPU；在未编译CUDA支持的PyTorch中调用会报错。
+- 将存储迁移到NPU时，请使用`storage.to(device=torch.device("npu:0"), non_blocking=...)`。
+- 本版本已在CANN 9.2.0、CPU版PyTorch环境下，使用Ascend910B3、Ascend910_9382和Ascend950PR_9579验证上述行为；显式NPU迁移对照通过。
 
 </div>
 
@@ -1185,14 +1191,19 @@
 **产品支持情况**：
 
 <!-- npu="910b" id262 -->
-- <term>Atlas A2训练系列产品</term>：支持
+- <term>Atlas A2训练系列产品</term>：不支持
 <!-- end id262 -->
 <!-- npu="A3" id263 -->
-- <term>Atlas A3训练系列产品</term>：支持
+- <term>Atlas A3训练系列产品</term>：不支持
 <!-- end id263 -->
 <!-- npu="950" id264 -->
-- <term>Ascend 950DT系列产品</term>：支持
+- <term>Ascend 950DT系列产品</term>：不支持
 <!-- end id264 -->
+
+**限制与说明**：
+
+- TypedStorage已弃用；其`cuda()`将请求转发到底层`UntypedStorage.cuda()`，同样将目标设备指定为CUDA，不会将存储迁移到NPU。
+- 将存储迁移到NPU时，请使用`storage.to(device=torch.device("npu:0"), non_blocking=...)`。
 
 </div>
 
