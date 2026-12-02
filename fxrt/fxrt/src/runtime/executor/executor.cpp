@@ -19,7 +19,6 @@
 #include <utility>
 #include <vector>
 
-#include "ops/kernel_lib.h"
 #include "ops/op_def/ops_name.h"
 #include "runtime/executor/ir_graph_export.h"
 #include "ops/utils/async.h"
@@ -58,38 +57,6 @@ ExecutionMode GetExecutionMode() {
   return executionMode;
 }
 
-const std::vector<std::string> GetEnvKernelLibPaths() {
-  std::vector<std::string> kernelLibPaths{};
-  constexpr char kKernelLibPathsEnvName[] = "FXRT_KERNEL_LIB_PATH";
-  // The name fxrt used before it moved into torch_npu. Kept for one release so existing
-  // setups keep working; drop it afterwards.
-  constexpr char kLegacyKernelLibPathsEnvName[] = "DART_KERNEL_LIB_PATH";
-  const char* pathsCStr = std::getenv(kKernelLibPathsEnvName);
-  if (pathsCStr == nullptr) {
-    pathsCStr = std::getenv(kLegacyKernelLibPathsEnvName);
-    if (pathsCStr != nullptr) {
-      RT_GLOG(WARNING) << kLegacyKernelLibPathsEnvName << " is deprecated, use " << kKernelLibPathsEnvName
-                       << " instead.";
-    }
-  }
-  if (pathsCStr == nullptr) {
-    return kernelLibPaths;
-  }
-
-  size_t pathLen = 0;
-  while (pathsCStr[pathLen] != '\0') {
-    if (pathsCStr[pathLen] == ',') {
-      (void)kernelLibPaths.emplace_back(std::string(pathsCStr, pathLen));
-      pathsCStr += pathLen + 1;
-      pathLen = 0;
-    } else {
-      ++pathLen;
-    }
-  }
-  (void)kernelLibPaths.emplace_back(std::string(pathsCStr, pathLen));
-  return kernelLibPaths;
-}
-
 void ProcessMakeTuple(ir::NodePtr node) {
   CHECK_IF_NULL(node);
   std::vector<ir::ValuePtr> elements;
@@ -108,11 +75,7 @@ void ProcessTupleGetItem(ir::NodePtr node) {
 }
 } // namespace
 
-GraphExecutor::GraphExecutor() {
-  for (auto&& path : GetEnvKernelLibPaths()) {
-    ops::KernelLibRegistry::Instance().Load(path);
-  }
-}
+GraphExecutor::GraphExecutor() = default;
 
 GraphExecutor::~GraphExecutor() {
   for (auto& kernelPair : kernels_) {
