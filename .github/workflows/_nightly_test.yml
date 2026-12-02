@@ -105,6 +105,16 @@ on:
           The same value must be used in both phases so collected nodeids
           exist when tests run. Example values: "privateuse1" or
           "privateuse1,cpu".
+      inductor_npu_backend:
+        required: false
+        type: string
+        default: ''
+        description: >-
+          Forwarded to every test-category shard job: when non-empty,
+          exported as TORCHINDUCTOR_NPU_BACKEND for the pytest workers in
+          the main run and the retry step (torch_npu inductor backend
+          selection, e.g. 'triton_experimental'). Empty = not exported;
+          pipelines that do not opt in see no change.
       test_max_parallel:
         required: false
         type: number
@@ -260,6 +270,7 @@ jobs:
       docker_image: ${{ inputs.docker_image }}
       runner_label: ${{ matrix.runner_label }}
       device_env: ${{ inputs.device_env }}
+      inductor_npu_backend: ${{ inputs.inductor_npu_backend }}
       patch_triton_cxx20: ${{ inputs.patch_triton_cxx20 }}
       retry_failed_cases: ${{ inputs.retry_failed_cases }}
       retry_max_cases: ${{ inputs.retry_max_cases }}

@@ -54,6 +54,11 @@ jobs:
       hw_classification: ''
       full_scan: true
       device_env: 'privateuse1,cpu'
+      # torch_npu inductor backend for the shard runs and their retries:
+      # exported as TORCHINDUCTOR_NPU_BACKEND for every pytest worker.
+      # 'triton_experimental' switches torch_npu's inductor codegen to
+      # the triton-ascend experimental backend.
+      inductor_npu_backend: 'triton_experimental'
       skip_list: .github/config/blacklist_testccases
       skip_list_platform: a5
       runner_label: 'linux-amd64-a5-2'

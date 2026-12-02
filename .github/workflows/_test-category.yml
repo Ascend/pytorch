@@ -89,6 +89,20 @@ on:
           pytest.main() per same-file batch of max 100 cases, batch-level
           junit XML, no poisoner checks / restarts; a crashed or hung
           batch marks all its cases as error).
+      inductor_npu_backend:
+        required: false
+        type: string
+        default: ''
+        description: >-
+          When non-empty, exported as TORCHINDUCTOR_NPU_BACKEND for the
+          shard's pytest workers in both the main run and the retry step
+          (torch_npu._inductor reads it at import time to select its
+          codegen backend, e.g. 'triton_experimental'). Both runner
+          scripts (run_npu_test_shard.py and the batch variant) build
+          worker envs from os.environ.copy(), so the export reaches
+          every worker. Empty = not exported: torch_npu keeps its
+          'default' backend and pipelines that do not opt in see no
+          change.
       retry_max_cases:
         required: false
         type: string
@@ -356,6 +370,18 @@ jobs:
           # Same libstdc++ precedence fix as the verify step above.
           export LD_LIBRARY_PATH="$(python3 -c 'import sys; print(sys.prefix)')/lib:$LD_LIBRARY_PATH"
 
+          # Optional torch_npu inductor backend: torch_npu._inductor reads
+          # TORCHINDUCTOR_NPU_BACKEND at import time to select its codegen
+          # backend. Both runner scripts (plain and batch) build every
+          # pytest worker env from os.environ.copy(), so the export
+          # reaches all workers. Only set when the input is non-empty —
+          # an empty-string value would override torch_npu's 'default'
+          # backend resolution in pipelines that did not opt in.
+          if [ -n "${{ inputs.inductor_npu_backend }}" ]; then
+            export TORCHINDUCTOR_NPU_BACKEND="${{ inputs.inductor_npu_backend }}"
+            echo "TORCHINDUCTOR_NPU_BACKEND=${TORCHINDUCTOR_NPU_BACKEND}"
+          fi
+
           # Ensure the pinned plog dir exists before workers start (env is
           # set at job level; workers inherit it via os.environ.copy()).
           mkdir -p "${ASCEND_PROCESS_LOG_PATH}"
@@ -412,6 +438,14 @@ jobs:
           source /usr/local/Ascend/nnal/atb/set_env.sh 2>/dev/null || true
           # Same libstdc++ precedence fix as the run step above.
           export LD_LIBRARY_PATH="$(python3 -c 'import sys; print(sys.prefix)')/lib:$LD_LIBRARY_PATH"
+
+          # Same optional inductor backend as the run step: retries must
+          # run under the same backend as the main run, otherwise a retry
+          # pass would not be comparable to the original failure.
+          if [ -n "${{ inputs.inductor_npu_backend }}" ]; then
+            export TORCHINDUCTOR_NPU_BACKEND="${{ inputs.inductor_npu_backend }}"
+            echo "TORCHINDUCTOR_NPU_BACKEND=${TORCHINDUCTOR_NPU_BACKEND}"
+          fi
 
           # Ensure the pinned plog dir exists before retry workers start.
           mkdir -p "${ASCEND_PROCESS_LOG_PATH}"

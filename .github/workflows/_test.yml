@@ -143,6 +143,16 @@ on:
           Both current callers (the manual pipeline and the PR-gated
           receive-trigger flow) enable this: the passed-case whitelist
           keeps failures rare.
+      inductor_npu_backend:
+        required: false
+        type: string
+        default: ''
+        description: >-
+          Forwarded to every test-category shard job: when non-empty,
+          exported as TORCHINDUCTOR_NPU_BACKEND for the pytest workers in
+          the main run and the retry step (torch_npu inductor backend
+          selection, e.g. 'triton_experimental'). Empty = not exported;
+          pipelines that do not opt in see no change.
       wheels_obs_endpoint:
         required: false
         type: string
@@ -222,6 +232,7 @@ jobs:
       runner_label: ${{ matrix.runner_label }}
       device_env: ${{ inputs.device_env }}
       batch_execution: ${{ inputs.batch_execution }}
+      inductor_npu_backend: ${{ inputs.inductor_npu_backend }}
       wheels_obs_endpoint: ${{ inputs.wheels_obs_endpoint }}
       wheels_obs_bucket: ${{ inputs.wheels_obs_bucket }}
 

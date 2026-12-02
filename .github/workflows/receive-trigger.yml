@@ -369,6 +369,13 @@ jobs:
       # the intersection only matches same-shape nodeids.
       hw_classification: 'ACCELERATOR'
       device_env: 'privateuse1'
+      # torch_npu inductor backend for the shard runs and their retries:
+      # exported as TORCHINDUCTOR_NPU_BACKEND for every pytest worker
+      # (batch runner included). 'triton_experimental' switches
+      # torch_npu's inductor codegen to the triton-ascend experimental
+      # backend; the whitelist's inductor/compile entries change their
+      # pass/fail profile with it.
+      inductor_npu_backend: 'triton_experimental'
       # Merged-batch executor (one pytest.main() per same-file batch of
       # max 100 cases, batch-level junit XML), same as the manual
       # pipeline. No poisoner checks / worker restarts: a crashed or hung
