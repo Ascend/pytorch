@@ -111,7 +111,6 @@
 
 </div>
 
-<!-- npu="910b,A3" id655 -->
 <a class="method_anchor" id="torch_optim_Optimizer_state_dict"></a>
 
 > <font size="3">state_dict()</font>
@@ -121,7 +120,6 @@
 **原生文档**：[Optimizer.state_dict](https://pytorch.org/docs/2.11/generated/torch.optim.Optimizer.state_dict.html)
 
 **产品支持情况**：
-<!-- end id655 -->
 
 <!-- npu="910b" id10 -->
 - <term>Atlas A2训练系列产品</term>：支持
@@ -129,10 +127,11 @@
 <!-- npu="A3" id11 -->
 - <term>Atlas A3训练系列产品</term>：支持
 <!-- end id11 -->
+<!-- npu="950" id12 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id12 -->
 
-<!-- npu="910b,A3" id656 -->
 </div>
-<!-- end id656 -->
 
 <a class="method_anchor" id="torch_optim_Optimizer_step"></a>
 
