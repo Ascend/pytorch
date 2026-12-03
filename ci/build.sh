@@ -212,6 +212,7 @@ function main()
                   libruntime.so libmetadef.so libge_executor.so libge_common.so
                   libge_common_base.so libom2_generator.so libom2_executor.so libplatform.so
                   liblowering.so libge_runner_v2.so libunified_dlog.so libc_sec.so
+                  liberror_manager.so libprofapi.so libmmpa.so libascend_dump.so
                   libtorch_npu.so libnpu_profiler.so libgomp.so.1 libatb.so)
             exclude_args=()
             for dep in "${deps[@]}"; do
