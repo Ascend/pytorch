@@ -63,6 +63,24 @@ EXPLICIT_FALLBACK_LIST = [
     # eager.
     npu._npu_dropout.default,
     npu.npu_dropout_backward.default,
+    # Private backward ops that the autograd formula of a
+    # decomposed/falling-back forward emits as bare nodes. Each needs a Meta
+    # impl in op-plugin so AOTAutograd can trace it, but the bulk registration
+    # pass walks the upstream `lowerings` table, which can never hold a
+    # torch_npu-private op -- so each still has to be named here or a strict
+    # compile raises MissingOperatorWithoutDecomp.
+    # L1 and smooth_l1(beta=0) emit this private native backward op.
+    # npu.l1_loss_backward already had a Meta impl in op-plugin before !6241;
+    # the other 5 (npu_renorm_backward, stft_backward, fft_r2c_backward,
+    # fft_c2r_backward, repeat_interleave_backward_tensor) get their Meta
+    # registrations from op-plugin !6241; metadata regressions live in
+    # test/test_custom_ops/test_private_backward_meta.py in that repository.
+    npu.l1_loss_backward.default,
+    npu.npu_renorm_backward.default,
+    npu.stft_backward.default,
+    npu.fft_r2c_backward.default,
+    npu.fft_c2r_backward.default,
+    npu.repeat_interleave_backward_tensor.default,
     # repeat_interleave's eager autograd formula produces this private backward op,
     # so no upstream lowering or decomposition can ever cover it.
     npu.repeat_interleave_backward_int.default,
