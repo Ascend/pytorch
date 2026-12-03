@@ -151,6 +151,19 @@ def npu_patch_meta():
     patch_torch_inductor_decompositions()
 
 
+@register_meta_npu(aten.expm1.default, avoid_fallback_flag=True)
+def meta_expm1(self):
+    if device_hint(self) == "npu" and not self.dtype.is_complex:
+        # Match the functional op-plugin allocator: contiguous output,
+        # preserving floating dtypes and promoting integral/bool to float32.
+        dtype = self.dtype if self.dtype.is_floating_point else torch.float32
+        return torch.empty(self.shape, dtype=dtype, device=self.device)
+
+    from torch._refs import expm1
+
+    return expm1(self)
+
+
 @register_meta_npu(
     [
         aten.sort.default,
