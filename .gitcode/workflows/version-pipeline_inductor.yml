@@ -1,0 +1,156 @@
+name: Version Pipeline Inductor
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  enable: true
+  max: 1
+  exceed-action: QUEUE
+
+stages:
+  stage_prepare:
+    name: prepare
+    select: selected_by_default
+    jobs:
+      Prepare_time_tag:
+        name: Prepare_time_tag
+        runs-on: [ self-hosted, default, x86, cpu=2 ]
+        outputs:
+          time_tag: ${{ steps.ts.outputs.time_tag }}
+        steps:
+          - name: generate timestamp
+            id: ts
+            run: |
+              set -eu
+              time_tag="$(TZ=Asia/Shanghai date +%Y%m%d%H%M%S)"
+              echo "time_tag=${time_tag}" >> "$ATOMGIT_OUTPUT"
+              echo "本轮时间戳目录: ${time_tag}"
+
+  stage_build:
+    name: build
+    select: selected_by_default
+    fail_fast: false
+    jobs:
+      Build_v2_7_1:
+        name: Build_v2_7_1
+        uses: .gitcode/workflows/_build_inductor.yml
+        with:
+          torch_version: "v2.7.1"
+          service_branch: "v2.7.1"
+          arch: ${{ matrix.arch }}
+          py_version: ${{ matrix.py }}
+          CP_DOCKER_IMG: ${{ matrix.img }}
+        strategy:
+          fail-fast: false
+          matrix:
+            arch: ["arm", "x86"]
+            py: ["3.9", "3.10", "3.11", "3.12", "3.13"]
+            include:
+              - arch: "arm"
+                img: "pytorch_2.7.1_a2_aarch64_builder:20260704"
+              - arch: "x86"
+                img: "pytorch_2.7.1_x86_64_builder:20261017"
+
+      Build_v2_9_0:
+        name: Build_v2_9_0
+        uses: .gitcode/workflows/_build_inductor.yml
+        with:
+          torch_version: "v2.9.0"
+          service_branch: "v2.9.0"
+          arch: ${{ matrix.arch }}
+          py_version: ${{ matrix.py }}
+          CP_DOCKER_IMG: ${{ matrix.img }}
+        strategy:
+          fail-fast: false
+          matrix:
+            arch: ["arm", "x86"]
+            py: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+            include:
+              - arch: "arm"
+                img: "pytorch_2.9.0_aarch64_builder:20261017"
+              - arch: "x86"
+                img: "pytorch_2.9.0_x86_64_builder:20261017"
+
+      Build_v2_10_0:
+        name: Build_v2_10_0
+        uses: .gitcode/workflows/_build_inductor.yml
+        with:
+          torch_version: "v2.10.0"
+          service_branch: "v2.10.0-26.3.0"
+          arch: ${{ matrix.arch }}
+          py_version: ${{ matrix.py }}
+          CP_DOCKER_IMG: ${{ matrix.img }}
+        strategy:
+          fail-fast: false
+          matrix:
+            arch: ["arm", "x86"]
+            py: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+            include:
+              - arch: "arm"
+                img: "pytorch_2.10.0_a2_aarch64_builder:20260804"
+              - arch: "x86"
+                img: "pytorch_2.10.0_x86_64_builder:20261017"
+
+      Build_v2_13_0:
+        name: Build_v2_13_0
+        uses: .gitcode/workflows/_build_inductor.yml
+        with:
+          torch_version: "v2.13.0"
+          service_branch: "v2.13.0-26.3.0"
+          arch: ${{ matrix.arch }}
+          py_version: ${{ matrix.py }}
+          CP_DOCKER_IMG: ${{ matrix.img }}
+        strategy:
+          fail-fast: false
+          matrix:
+            arch: ["arm", "x86"]
+            py: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+            include:
+              - arch: "arm"
+                img: "pytorch_2.13.0_aarch64_builder:20261017"
+              - arch: "x86"
+                img: "pytorch_2.13.0_x86_64_builder:20261017"
+
+  stage_collect:
+    name: collect
+    select: selected_by_default
+    jobs:
+      Collect_wheels:
+        name: Collect_wheels
+        if: ${{ always() }}
+        runs-on: [ self-hosted, default, x86, cpu=2 ]
+        steps:
+          - name: download all wheels
+            continue-on-error: true
+            uses: download-artifact
+            with:
+              path: wheels
+
+          - name: show collected wheels
+            env:
+              TIME_TAG: ${{ jobs.Prepare_time_tag.outputs.time_tag }}
+            run: |
+              set -euo pipefail
+              echo "### TIME_TAG = [${TIME_TAG}]"
+              echo "### 收集到的 wheel："
+              find wheels -name '*.whl' 2>/dev/null | sort || true
+              COUNT=$(find wheels -name '*.whl' 2>/dev/null | wc -l)
+              echo "### 共 ${COUNT} 个"
+              if [ "${COUNT}" -eq 0 ]; then
+                echo "ERROR: 没有收集到任何 wheel（可能所有编译实例都失败了）" >&2
+                exit 1
+              fi
+
+          - name: upload to OBS
+            if: ${{ always() }}
+            uses: obs-upload
+            with:
+              endpoint: "obs.cn-north-4.myhuaweicloud.com"
+              bucket: "ascend-cann-open"
+              access-key: ${{ secrets.INDUCTOR_OBS_AK }}
+              secret-key: ${{ secrets.INDUCTOR_OBS_SK }}
+              artifact-path: |
+                wheels/**/*.whl
+              object-prefix: "Triton_Innersource/inductor/${{ jobs.Prepare_time_tag.outputs.time_tag }}/"
+              if-no-files-found: error

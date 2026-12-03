@@ -1,0 +1,116 @@
+name: Build Inductor Torch NPU
+
+on:
+  workflow_call:
+    inputs:
+      torch_version:
+        required: true
+        type: string
+        description: "torch 版本，如 v2.7.1 / v2.13.0"
+      service_branch:
+        required: true
+        type: string
+        description: "源码分支，由调用方给出（如 master / v2.7.1 / v2.13.0-26.3.0）"
+      arch:
+        required: true
+        type: string
+        description: "runner 架构标签：arm / x86"
+      py_version:
+        required: true
+        type: string
+        description: "Python 版本，如 3.10"
+      CP_DOCKER_IMG:
+        required: true
+        type: string
+        description: "构建镜像（不含 registry 前缀），由调用方按 torch_version + arch 选定"
+
+jobs:
+  Build:
+    name: Build
+    select: selected_by_default
+    runs-on: [ self-hosted, op_plugin, "${{ inputs.arch }}", cpu=32 ]
+    timeout-minutes: 360
+    container:
+      image: swr.cn-north-4.myhuaweicloud.com/frameworkptadapter/${{ inputs.CP_DOCKER_IMG }}
+    steps:
+      - name: checkout torch_npu
+        uses: checkout
+        with:
+          ref: ${{ inputs.service_branch }}
+          fetch-depth: 1
+          submodules: recursive
+
+      - name: checkout ci scripts
+        uses: checkout
+        with:
+          ref: master
+          fetch-depth: 1
+          path: cie
+
+      - name: install torch
+        run: |
+          set -euo pipefail
+
+          arch="${{ inputs.arch }}"
+          if [ "${arch}" = "x64" ] || [ "${arch}" = "x86" ]; then
+            torch_arch="x86_64"
+          elif [ "${arch}" = "arm64" ] || [ "${arch}" = "arm" ]; then
+            torch_arch="aarch64"
+          else
+            torch_arch="${arch}"
+          fi
+
+          py_name="$(echo "${{ inputs.py_version }}" | sed 's/\.//g')"
+          py_tag="cp${py_name%t}"
+          abi_tag="cp${py_name}"
+
+          ver="${{ inputs.torch_version }}"
+          ver="${ver#v}"
+
+          if [ "${torch_arch}" = "aarch64" ]; then
+            case "${{ inputs.torch_version }}" in
+              v2.6.0|v2.7.1|v2.8.0|v2.9.0|v2.9.1) suffix="" ;;
+              *)                                  suffix="%2Bcpu" ;;
+            esac
+          else
+            export AUDITWHEEL_PLAT="manylinux_2_28_${torch_arch}"
+            suffix="%2Bcpu"
+          fi
+
+          url_base="https://pytorch-package.obs.cn-north-4.myhuaweicloud.com/pta/torch/v${ver}/torch-${ver}"
+          torch_url="${url_base}${suffix}-${py_tag}-${abi_tag}-manylinux_2_28_${torch_arch}.whl"
+          echo "torch_url=${torch_url}"
+          pip"${{ inputs.py_version }}" install ${torch_url}
+
+      - name: compile
+        id: compile
+        run: |
+          set -euo pipefail
+
+          source cie/.gitcode/scripts/ccache_env.sh
+          export CCACHE_BASEDIR="${ATOMGIT_WORKSPACE}"
+          export OMP_NUM_THREADS=32
+          pip"${{ inputs.py_version }}" list
+
+          branch="${{ inputs.service_branch }}"
+          torch_ver="${{ inputs.torch_version }}"
+          build_args="--python=${{ inputs.py_version }}"
+          if [[ "${branch}" != *"${torch_ver}"* ]]; then
+            build_args="${build_args} --torch=${torch_ver#v}"
+          fi
+          echo "building with: ${build_args}"
+
+          BUILD_WITHOUT_SHA=1 bash ci/build.sh ${build_args}
+          ccache -p -V -s
+          ls -al dist
+
+          whl_base=$(basename "$(ls dist/torch_npu*.whl | head -1)" .whl)
+          echo "whl_base=${whl_base}" >> "$ATOMGIT_OUTPUT"
+
+      - name: upload wheel as artifact
+        uses: upload-artifact
+        with:
+          name: ${{ steps.compile.outputs.whl_base }}
+          path: dist/torch_npu*.whl
+          overwrite: true
+          if-no-files-found: error
