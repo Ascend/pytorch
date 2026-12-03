@@ -328,7 +328,13 @@ class NPUTritonScheduling(TritonScheduling):
                     npu_config.traced_fx_graph_cache = os.path.join(os.getenv("TORCHINDUCTOR_CACHE_DIR"),
                                                                     'traced_fx_graph_cache')
                 os.makedirs(npu_config.traced_fx_graph_cache, exist_ok=True)
-                traced_graph, fx_call_args, fx_args, compile_kwargs = create_fx_from_snodes_by_traced_graph(nodes)
+                try:
+                    traced_graph, fx_call_args, fx_args, compile_kwargs = create_fx_from_snodes_by_traced_graph(nodes)
+                except Exception as e:  # noqa: BLE001
+                    traced_graph = None
+                    log.warning(
+                        "fx graph dump prep failed for nodes %s, comparison disabled: %s",
+                        nodes, repr(e))
                 if traced_graph is None:
                     log.warning("For nodes %s, could not gen fx graph while dump-graph.", nodes)
                 else:
@@ -359,7 +365,9 @@ class NPUTritonScheduling(TritonScheduling):
             final_kernel.call_kernel(name=final_kernel.kernel_name, origin_node=None)
 
         if npu_config.dump_fx_graph and traced_graph is not None:
-            new_compile_kwargs = create_compile_kwargs(final_kernel, fx_call_args, fx_args)
+            new_compile_kwargs = create_compile_kwargs(
+                final_kernel, fx_call_args, fx_args,
+                view_offsets=compile_kwargs.get("view_offsets"))
             if new_compile_kwargs:
                 compile_kwargs |= new_compile_kwargs
                 fx_dump_path = os.path.join(npu_config.traced_fx_graph_cache, traced_graph_hash)
@@ -695,6 +703,11 @@ class NPUTritonScheduling(TritonScheduling):
                 if traced_graph_hash:
                     src_code = src_code.replace('TRACED_GRAPH_HASH', traced_graph_hash)
                     src_code = src_code.replace('TRACED_GRAPH_DIR', npu_config.traced_fx_graph_cache)
+                else:
+                    # Never leave the literal placeholders in inductor_meta.
+                    src_code = src_code.replace(
+                        ", 'traced_graph_hash': 'TRACED_GRAPH_HASH', "
+                        "'traced_graph_dir': 'TRACED_GRAPH_DIR'", "")
         else:
             fused_name = (
                 get_fused_kernel_name(node_schedule, config.triton.descriptive_names)
@@ -720,6 +733,12 @@ class NPUTritonScheduling(TritonScheduling):
             if traced_graph_hash:
                 src_code = src_code.replace('TRACED_GRAPH_HASH', traced_graph_hash)
                 src_code = src_code.replace('TRACED_GRAPH_DIR', npu_config.traced_fx_graph_cache)
+            elif npu_config.dump_fx_graph:
+                # Never leave the literal placeholders in inductor_meta; the
+                # tool-off source keeps its stock literals.
+                src_code = src_code.replace(
+                    ", 'traced_graph_hash': 'TRACED_GRAPH_HASH', "
+                    "'traced_graph_dir': 'TRACED_GRAPH_DIR'", "")
 
             src_code = src_code.replace("#pragma CMT", "#")
 

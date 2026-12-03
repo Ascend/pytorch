@@ -86,6 +86,127 @@ def _report_mismatch(idx, actual, expected, matches, rtol, atol, kernel_name, du
     del abs_diff, rel_diff
 
 
+def _resolve_symbolic_layout(elem, fx_args, pre):
+    """Evaluate a serialized layout expression without eval.
+
+    Grammar: int | ["sym", input_pos] | ["bdim", base_dim] |
+    ["add"|"mul", e...] | ["pow", base, exp].
+    """
+    if isinstance(elem, int) and not isinstance(elem, bool):
+        return elem
+    if not isinstance(elem, (list, tuple)) or not elem:
+        return None
+    op = elem[0]
+    if op == "sym":
+        if len(elem) != 2:
+            return None
+        val = fx_args[elem[1]]
+        return int(val) if isinstance(val, int) and not isinstance(val, bool) else None
+    if op == "bdim":
+        if len(elem) != 2:
+            return None
+        d = elem[1]
+        if not isinstance(d, int) or d < 0 or d >= pre.dim():
+            return None
+        return int(pre.shape[d])
+    vals = []
+    for sub in elem[1:]:
+        val = _resolve_symbolic_layout(sub, fx_args, pre)
+        if val is None:
+            return None
+        vals.append(val)
+    if op == "add":
+        return sum(vals)
+    if op == "mul":
+        out = 1
+        for val in vals:
+            out *= val
+        return out
+    if op == "pow":
+        if len(vals) != 2 or vals[1] < 0:
+            return None
+        return vals[0] ** vals[1]
+    return None
+
+
+def _rebuild_symbolic_layouts(fx_args, fx_inputs, symbolic_layouts, num_inputs):
+    """Rebuild input views whose compile-time layout is symbolic.
+
+    Dynamic shapes put SymInt expressions into a view placeholder's
+    size/stride; reshape(-1) cannot express more than one unknown dim and
+    symbolic strides have no concrete as_strided form.  Each expression is
+    resolved against the already-resolved scalar inputs (call_args_mapping
+    entries / scalar recipes) and the view is rebuilt from the runtime base
+    buffer.  Unresolvable or unsafe layouts are left untouched.
+    """
+    for ind, layout in symbolic_layouts.items():
+        if not isinstance(ind, int) or ind < 0 or ind >= num_inputs:
+            continue
+        if ind >= len(fx_args):
+            continue
+        pre = fx_args[ind]
+        if not isinstance(pre, torch.Tensor):
+            continue
+        size = []
+        stride = []
+        ok = True
+        for elem in layout.get("size", ()):
+            val = _resolve_symbolic_layout(elem, fx_args, pre)
+            if val is None:
+                ok = False
+                break
+            size.append(val)
+        if not ok:
+            continue
+        for elem in layout.get("stride", ()):
+            val = _resolve_symbolic_layout(elem, fx_args, pre)
+            if val is None:
+                ok = False
+                break
+            stride.append(val)
+        if not ok or not size or len(size) != len(stride):
+            continue
+        offset = layout.get("offset", 0)
+        if not isinstance(offset, int) or isinstance(offset, bool) or offset < 0:
+            continue
+        if any(d < 0 for d in size) or any(s < 0 for s in stride):
+            continue
+        if tuple(pre.shape) == tuple(size) and tuple(pre.stride()) == tuple(stride):
+            continue
+        _numel = 1
+        for d in size:
+            _numel *= d
+        # A contiguous view is exactly a logical reshape of the base: use
+        # reshape, which does not depend on the base's physical strides.
+        if offset == 0 and _numel == pre.numel():
+            _contiguous = True
+            _acc = 1
+            for d, s in zip(reversed(size), reversed(stride)):
+                if s != _acc:
+                    _contiguous = False
+                    break
+                _acc *= d
+            if _contiguous:
+                if tuple(pre.shape) != tuple(size):
+                    fx_inputs[ind] = pre.reshape(size)
+                continue
+        # Non-contiguous / offset views: rebuild only the base-storage case
+        # (rank mismatch).  A same-rank layout difference keeps the previous
+        # behavior instead of reinterpreting the argument.
+        if pre.dim() == len(size):
+            continue
+        max_offset = 0
+        for d, s in zip(size, stride):
+            max_offset += (d - 1) * s
+        if offset + max_offset >= pre.numel():
+            continue
+        try:
+            rebuilt = torch.as_strided(pre, size, stride, offset)
+        except Exception:
+            continue
+        fx_inputs[ind] = rebuilt
+
+
 def get_triton_fx_graph_call(inductor_meta, auto_fallback=False):
     kernel_name = inductor_meta.get("kernel_name", "triton_")
     traced_graph_hash = inductor_meta.get("traced_graph_hash")
@@ -104,15 +225,52 @@ def get_triton_fx_graph_call(inductor_meta, auto_fallback=False):
     num_outputs = fx_module.num_outputs
     non_contiguous_indices = fx_module.non_contiguous_indices
     mismatch_indices_shapes = fx_module.mismatch_indices_shapes
+    mismatch_indices_strides = getattr(fx_module, "mismatch_indices_strides", {})
+    mismatch_indices_offsets = getattr(fx_module, "mismatch_indices_offsets", {})
+    symbolic_layouts = getattr(fx_module, "symbolic_layouts", {})
 
     def fx_graph_call(*fx_args):
         fx_inputs = [fx_args[idx].contiguous() if idx in non_contiguous_indices['inputs'] else
                      fx_args[idx] for idx in range(num_inputs)]
+        if symbolic_layouts:
+            _rebuild_symbolic_layouts(fx_args, fx_inputs, symbolic_layouts, num_inputs)
         if len(mismatch_indices_shapes):
             for ind, shape in mismatch_indices_shapes.items():
                 if ind >= num_inputs:
                     break
-                fx_inputs[ind] = fx_inputs[ind].reshape(shape)
+                if symbolic_layouts and ind in symbolic_layouts:
+                    continue
+                # Rebuild from the pre-contiguous clone (runtime strides kept).
+                _pre = fx_args[ind]
+                _strides = mismatch_indices_strides.get(ind) if mismatch_indices_strides else None
+                _offset = (mismatch_indices_offsets.get(ind)
+                           if mismatch_indices_offsets else None)
+                _rebuilt = None
+                if _strides is not None and len(_strides) == len(shape):
+                    try:
+                        _shape_numel = 1
+                        for _d in shape:
+                            _shape_numel *= int(_d)
+                        _max_offset = 0
+                        for _d, _s in zip(shape, _strides):
+                            _max_offset += (int(_d) - 1) * int(_s)
+                        _dims_ok = (all(int(_d) >= 0 for _d in shape)
+                                    and all(int(_s) >= 0 for _s in _strides))
+                        _is_view = (tuple(_pre.shape) == tuple(int(_d) for _d in shape)
+                                    and tuple(_pre.stride()) == tuple(int(_s) for _s in _strides))
+                        if _dims_ok and not _is_view:
+                            if _offset is not None and _offset >= 0:
+                                if _offset + _max_offset < _pre.numel():
+                                    _rebuilt = torch.as_strided(_pre, shape, _strides, _offset)
+                            elif (ind not in non_contiguous_indices['inputs']
+                                    and _shape_numel == _pre.numel()
+                                    and _max_offset < _pre.numel()):
+                                _rebuilt = torch.as_strided(_pre, shape, _strides)
+                    except Exception:
+                        _rebuilt = None
+                if _rebuilt is None:
+                    _rebuilt = fx_inputs[ind].reshape(shape)
+                fx_inputs[ind] = _rebuilt
         model_outputs = model.forward(*fx_inputs)
         for idx, (out1, out2) in enumerate(zip(model_outputs, fx_args[num_inputs:(num_inputs + num_outputs)])):
             out1 = out1.reshape(out2.shape)
@@ -138,7 +296,7 @@ def check_accuracy_triton(*args, launcher, grid, stream, inductor_meta, **kwargs
         # A dump file that cannot even be imported (e.g. a malformed
         # serialized recipe) must degrade to a warning, not break the
         # forward — same convention as every other failure path here.
-        log.warning("[ACC_DEBUG] kernel=%s: could not import dumped fx module, comparison skipped: %s",
+        log.warning("kernel=%s: could not import dumped fx module, comparison skipped: %s",
                     inductor_meta.get("kernel_name", "triton_"), repr(e))
         return None
     if not fx_graph_call:
@@ -151,18 +309,25 @@ def check_accuracy_triton(*args, launcher, grid, stream, inductor_meta, **kwargs
     embedded_constants = getattr(fx_module, "embedded_constants", {})
     template_input_layouts = getattr(fx_module, "template_input_layouts", [])
 
-    # 诊断: 记录配方路径的解析值, 供 compare_outputs 失败时打印 (区分误报)
+    # Record resolved recipes for FAIL diagnostics.
     _recipe_used = bool(scalar_resolved_from)
     _recipe_resolved = {}
     try:
         fx_args = []
         for pos, idx in enumerate(fx_module.call_args_mapping):
             if idx == -1:
-                # SymInt 标量输入: 用编译期记录的精确配方 (kernel_arg_idx, dim) 反推其值。
-                # 配方在 create_compile_kwargs 求解, 序列化为具体 int, 不依赖 pos==dim 假设。
-                kidx, d = scalar_resolved_from[pos]
-                _resolved = int(args[kidx].shape[d])
-                _recipe_resolved[pos] = (scalar_resolved_from[pos], _resolved)
+                # SymInt scalar: resolve from the compile-time recipe; a
+                # product recipe multiplies the runtime dims, a single-dim
+                # recipe uses one dim.
+                _recipe = scalar_resolved_from[pos]
+                if isinstance(_recipe, (list, tuple)) and _recipe and isinstance(_recipe[0], (list, tuple)):
+                    _resolved = 1
+                    for _kidx, _d in _recipe:
+                        _resolved *= int(args[_kidx].shape[_d])
+                else:
+                    _kidx, _d = _recipe
+                    _resolved = int(args[_kidx].shape[_d])
+                _recipe_resolved[pos] = (_recipe, _resolved)
                 fx_args.append(_resolved)
                 continue
             if idx == -2:
@@ -208,7 +373,7 @@ def check_accuracy_triton(*args, launcher, grid, stream, inductor_meta, **kwargs
         output_indices = call_outputs_indices
         output_shapes = {f"args[{i}]": list(args[i].shape) if isinstance(args[i], torch.Tensor) else type(args[i]).__name__
                          for i in output_indices}
-        log.debug("[ACC_DEBUG] kernel=%s invocation=#%s inputs=%s outputs=%s",
+        log.debug("kernel=%s invocation=#%s inputs=%s outputs=%s",
                   kernel_name, invocation, input_shapes, output_shapes)
         _input_snapshot = {}
         for idx in fx_module.call_args_mapping[:fx_module.num_inputs]:
@@ -225,8 +390,26 @@ def check_accuracy_triton(*args, launcher, grid, stream, inductor_meta, **kwargs
         # extent overflow, reshape mismatch...) must degrade to a warning
         # with the kernel still running normally, never break the user's
         # forward. Returning None makes run() launch the kernel as usual.
-        log.warning("[ACC_DEBUG] kernel=%s invocation=#%s: accuracy comparison skipped, fx recompute failed: %s",
-                    kernel_name, invocation, repr(e))
+        _fx_args = locals().get("fx_args", ())
+
+        def _arg_desc(a):
+            if isinstance(a, torch.Tensor):
+                return tuple(a.shape)
+            if isinstance(a, (int, float, bool)):
+                return a
+            return type(a).__name__
+
+        try:
+            _shapes = [_arg_desc(a) for a in _fx_args]
+        except Exception:
+            _shapes = "?"
+        log.warning(
+            "kernel=%s invocation=#%s: accuracy comparison skipped, fx recompute failed: %s; "
+            "fx_args=%s symbolic_layouts=%s mismatch_shapes=%s scalar_recipes=%s",
+            kernel_name, invocation, repr(e), _shapes,
+            getattr(fx_module, "symbolic_layouts", {}),
+            getattr(fx_module, "mismatch_indices_shapes", {}),
+            getattr(fx_module, "scalar_resolved_from", {}))
         return None
 
     launcher(*args, **kwargs, stream=stream)
@@ -251,25 +434,31 @@ def check_accuracy_triton(*args, launcher, grid, stream, inductor_meta, **kwargs
         for idx, cpu_tensor in _input_snapshot.items():
             fail_args[idx] = cpu_tensor
         torch.save(fail_args, fail_path)
-        log.warning("[ACC_DEBUG] kernel=%s invocation=#%s FAIL: saved input snapshot to data_fail_%s.pth",
+        log.warning("kernel=%s invocation=#%s FAIL: saved input snapshot to data_fail_%s.pth",
                     kernel_name, invocation, invocation)
 
     if not passed and _recipe_used:
         kernel_int_values = [arg for arg in args if isinstance(arg, int)]
-        for pos, ((kidx, d), val) in _recipe_resolved.items():
+        for pos, (_recipe, val) in _recipe_resolved.items():
+            # The recipe may be a single-dim tuple (kidx, d) or a product
+            # list [(kidx, d), ...].
+            if isinstance(_recipe, (list, tuple)) and _recipe and isinstance(_recipe[0], (list, tuple)):
+                _src = "x".join("args[%s].shape[%s]" % (k, d) for k, d in _recipe)
+            else:
+                _src = "args[%s].shape[%s]" % _recipe
             if val in kernel_int_values:
                 log.warning(
-                    "[ACC_DEBUG] kernel=%s FAIL: scalar pos=%s resolved=%s "
-                    "(from args[%s].shape[%s]), matches kernel int arg. "
+                    "kernel=%s FAIL: scalar pos=%s resolved=%s "
+                    "(from %s), matches kernel int arg. "
                     "Likely a real kernel bug. dump_path=%s",
-                    kernel_name, pos, val, kidx, d, dump_path,
+                    kernel_name, pos, val, _src, dump_path,
                 )
             else:
                 log.warning(
-                    "[ACC_DEBUG] kernel=%s FAIL: scalar pos=%s resolved=%s "
-                    "(from args[%s].shape[%s]), NOT found in kernel int args %s. "
+                    "kernel=%s FAIL: scalar pos=%s resolved=%s "
+                    "(from %s), NOT found in kernel int args %s. "
                     "Likely a tool artifact (scalar resolution mismatch). dump_path=%s",
-                    kernel_name, pos, val, kidx, d, kernel_int_values, dump_path,
+                    kernel_name, pos, val, _src, kernel_int_values, dump_path,
                 )
 
     for arg in fx_args:
