@@ -64,6 +64,8 @@ stages:
           runner_label: "buildkitTest"
           target_platforms: "linux/arm64"
           build_context: ${{ env.BUILD_CONTEXT }}
+          build_args: |
+            CANN_VERSION=9.2.0
 
   stage_publish:
     name: 更新 latest 镜像 tag
