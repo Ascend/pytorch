@@ -21,7 +21,7 @@ TorchNPU环境变量请参考《[TorchNPU环境变量参考](https://www.hiascen
 
 | 环境变量名称 | 简介 |
 |------------|-|
-| SHUT_DOWN_FX_PASS_LIST | 用于精确控制生效的pass，默认为""，即所有pass都生效 |
+| SHUT_DOWN_FX_PASS_LIST | 按名称关闭指定的 pass。默认为空，沿用当前设备和各使能开关决定的注册配置。 |
 
 ## 计算图多流并行
 
