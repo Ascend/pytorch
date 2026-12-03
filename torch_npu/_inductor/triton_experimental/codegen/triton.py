@@ -7707,7 +7707,15 @@ def {combine_name}(in_ptr0, out_ptr0, xnumel, r0_numel, XBLOCK : tl.constexpr, R
         sizevars = V.graph.sizevars
         free_nodes = [n for n in tree.nodes.values()
                       if n.name not in tree_node_mapping]
-        basis_names = {str(v) for v in tree_expr[0]}
+        todo, seen = [str(v) for v in tree_expr[0]], set()
+        while todo:
+            name = todo.pop()
+            if name not in seen:
+                seen.add(name)
+                expr = tree_node_mapping.get(name)
+                if expr is not None:
+                    todo.extend(str(s) for s in expr.free_symbols)
+        basis_names = seen.difference(tree_node_mapping)
         basis_chain = [n for n in free_nodes if n.name in basis_names]
         other_chain = [n for n in free_nodes if n.name not in basis_names]
 
