@@ -41,19 +41,21 @@ bool_cast_mul_to_where_pass
 sign_diff_hamming_fuse_pass
 batch_embedding_fusion_pass
 stack_sum_to_add_chain_pass
+multi_slice_concat_pass         （SoC 版本为 Ascend950 或更高时默认注册）
+grouped_matmul_fusion_pass      （SoC 版本为 Ascend950 或更高时默认注册）
 ```
+
+可通过 [SHUT_DOWN_FX_PASS_LIST](./SHUT_DOWN_FX_PASS_LIST.md) 按名称关闭自定义 pass。
 
 以下pass默认关闭且不会被注册，需通过对应的环境变量显式使能
 
 ```text
 # post（默认关闭，括号内为使能开关）
 fused_matmul_relu_pass          (TORCHINDUCTOR_ENABLE_FUSED_MATMUL_RELU)
-multi_slice_concat_pass         (TORCHINDUCTOR_ENABLE_MULTI_SLICE_CONCAT)
 grad_matmul_transpose_opt_pass  (TORCHINDUCTOR_ENABLE_GRAD_MATMUL_TRANSPOSE_OPT)
-grouped_matmul_fusion_pass      (TORCHINDUCTOR_ENABLE_GROUPED_MATMUL_FUSION)
 ```
 
-各开关的取值、验证方式与使用约束见 **[TORCHINDUCTOR_ENABLE_FUSED_MATMUL_RELU](./TORCHINDUCTOR_ENABLE_FUSED_MATMUL_RELU.md)**、**[TORCHINDUCTOR_ENABLE_MULTI_SLICE_CONCAT](./TORCHINDUCTOR_ENABLE_MULTI_SLICE_CONCAT.md)**、**[TORCHINDUCTOR_ENABLE_GRAD_MATMUL_TRANSPOSE_OPT](./TORCHINDUCTOR_ENABLE_GRAD_MATMUL_TRANSPOSE_OPT.md)**、**[TORCHINDUCTOR_ENABLE_GROUPED_MATMUL_FUSION](./TORCHINDUCTOR_ENABLE_GROUPED_MATMUL_FUSION.md)**
+各开关的取值、验证方式与使用约束见 **[TORCHINDUCTOR_ENABLE_FUSED_MATMUL_RELU](./TORCHINDUCTOR_ENABLE_FUSED_MATMUL_RELU.md)**、**[TORCHINDUCTOR_ENABLE_GRAD_MATMUL_TRANSPOSE_OPT](./TORCHINDUCTOR_ENABLE_GRAD_MATMUL_TRANSPOSE_OPT.md)**
 
 上述新增的5个pass的改写在训练图上同样成立，因此不受“仅推理生效”的限制，推理和训练两条路径都会执行。
 
