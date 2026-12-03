@@ -216,14 +216,6 @@ def _gen_ops_cached(arch: str, op_tensors=None, is_group_mm=False) -> List[Any]:
             k.tune(tiling[0], tiling[1], is_hf32=use_hf32)
             ops.append(k)
 
-    if arch is None:
-        log.error(
-            "Cannot detect npu arch %s. "
-            "Will discard all catlass ops. "
-            "Please consider setting _inductor.npu.arch configs.",
-            arch,
-        )
-        return []
     return ops
 
 
