@@ -10,6 +10,12 @@ L0B_BYTES = 64 * 1024
 L0C_BYTES = 256 * 1024
 L1_BYTES = 512 * 1024
 
+# Vector-side on-chip buffer, as bishengir-compile reports it in its
+# "ub overflow" diagnostic (2031616 bits).  The accumulator has to live here
+# while a pointwise epilogue is applied, so this is the ceiling on a tile that
+# can be epilogue-fused at all.
+UB_BYTES = 248 * 1024
+
 # One MMAD fractal is 16x16 elements.  A panel narrower than a fractal still
 # costs a whole one, so a tile extent is budgeted on its rounded-up size rather
 # than on the raw one.
@@ -32,6 +38,9 @@ L0C_DOUBLE_BUFFERED_BYTES = L0C_BYTES // 2
 L0C_BUFFERING_KEY = "limit_auto_multi_buffer_of_local_buffer"
 L0C_DOUBLE_BUFFERED = "no-limit"
 L0C_SINGLE_BUFFERED = "no-l0c"
+UB_BUFFERING_KEY = "limit_auto_multi_buffer_buffer"
+UB_DOUBLE_BUFFERED = "no-limit"
+UB_SINGLE_BUFFERED = "only-cube"
 
 # Operand element size assumed when the dtype is unknown.  Two bytes is the
 # conservative choice: it is what the capacity checks are tuned at, and
