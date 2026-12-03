@@ -21,7 +21,7 @@ from torch_npu._inductor.codegen.triton import (
     NPUIndexTritonKernel,
 )
 from torch_npu._inductor.codegen.triton_combo_kernel import NPUComboKernel
-from torch_npu._inductor.codegen.triton_utils import get_aligned_numel
+from torch_npu._inductor.codegen.triton_utils import get_aligned_numel, NPUKernelType
 from torch_npu._inductor.runtime.triton_heuristics import SequentialComboKernelGrid
 
 
@@ -42,6 +42,24 @@ def make_axis(name, length, order=0):
 
 
 class TestComboKernelCodegen(unittest.TestCase):
+    def test_horizontal_partition_requires_same_kernel_type(self):
+        kinds = [NPUKernelType.SIMD_SIMT_MIX, NPUKernelType.SIMT_TEMPLATE,
+                 NPUKernelType.SIMT_ONLY, NPUKernelType.SIMD] * 2
+        nodes = [Mock(read_writes=SimpleNamespace(reads=(), writes=())) for _ in kinds]
+        kernels = {node: SimpleNamespace(npu_kernel_type=kind) for node, kind in zip(nodes, kinds)}
+        node_info = {node: (None, {"x": 128, "r": 1}, 128, 1) for node in nodes}
+        expected = [[nodes[i], nodes[i + 4]] for i in range(4)]
+
+        for custom_algorithm in (True, False):
+            with self.subTest(custom_algorithm=custom_algorithm):
+                self.assertEqual(
+                    NPUComboKernel.horizontal_partition(
+                        nodes, None, kernels, node_info,
+                        custom_algorithm=custom_algorithm, per_subkernel_blocks=True,
+                    ),
+                    expected,
+                )
+
     def test_numel_partition_regroups_large_outliers(self):
         nodes = list(range(6))
         ratio = 4 * npu_config.num_vector_core

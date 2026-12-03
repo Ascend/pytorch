@@ -20,7 +20,7 @@ from torch.utils._ordered_set import OrderedSet
 
 from ..codegen.npu_kernel_features import NumelList
 from ..codegen.triton import NPUIndexTritonKernel
-from ..codegen.triton_utils import get_aligned_numel, NPUKernelType
+from ..codegen.triton_utils import get_aligned_numel
 from .. import config as npu_config
 from ..runtime.triton_heuristics import SequentialComboKernelGrid
 
@@ -154,22 +154,12 @@ class NPUComboKernel(ComboKernel):
 
     @staticmethod
     def _partition_independent_blocks(nodes, kernel_map):
-        # Each branch owns its axes, reduction loops and block ABI. Only
-        # shared backend mode and launcher argument capacity constrain this
-        # partition; scheduler dependency/alias checks happen upstream.
-        groups = []
+        # Keep MIX branches together so fusion preserves both compile choices.
+        groups = {}
         for node in nodes:
-            kind = kernel_map[node].npu_kernel_type
-            modes = {"simt_only", "simd_simt_template"} if kind == NPUKernelType.SIMD_SIMT_MIX else {kind.compile_mode()}
-            for group, common_modes in groups:
-                if modes & common_modes:
-                    group.append(node)
-                    common_modes.intersection_update(modes)
-                    break
-            else:
-                groups.append(([node], modes))
+            groups.setdefault(kernel_map[node].npu_kernel_type, []).append(node)
         partitions = []
-        for group, _ in groups:
+        for group in groups.values():
             current, count = [], 0
             for node in group:
                 rw = len(node.read_writes.reads) + len(node.read_writes.writes)
