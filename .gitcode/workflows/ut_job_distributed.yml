@@ -90,25 +90,6 @@ jobs:
           pip"${{ steps.resolve_pyver.outputs.py_version }}" install $torch_url
           pip"${{ steps.resolve_pyver.outputs.py_version }}" install -r test/requirements.txt
 
-      - name: install test requirements
-        if: ${{ inputs.torch_branch != 'master' }}
-        run: |
-          # 上面的 install torch 仅对 master 生效，非 master 分支从不安装测试依赖，
-          # 镜像里也没有 expecttest / torchvision 等包，用例一导入就失败。
-          # 仓库按 torch 版本提供 test/requirements_<major.minor>.txt，
-          # 缺失时回退到 test/requirements.txt。
-          ver="${{ inputs.torch_branch }}"
-          ver="${ver#v}"
-          ver="${ver%%-*}"
-          mm="$(echo "${ver}" | cut -d. -f1,2)"
-          req="test/requirements_${mm}.txt"
-          [ -f "${req}" ] || req="test/requirements.txt"
-          echo "installing ${req}"
-          pip"${{ steps.resolve_pyver.outputs.py_version }}" config set global.index-url https://mirrors.huaweicloud.com/ascend/repos/pypi/
-          pip"${{ steps.resolve_pyver.outputs.py_version }}" config set global.extra-index-url https://repo.huaweicloud.com/repository/pypi/simple/
-          pip"${{ steps.resolve_pyver.outputs.py_version }}" config set global.trusted-host mirrors.huaweicloud.com
-          pip"${{ steps.resolve_pyver.outputs.py_version }}" install -r "${req}"
-
       - name: UT torch_npu
         id: ut_distributed
         run: |
