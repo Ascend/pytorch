@@ -17,18 +17,20 @@ from torch_npu.testing.common_distributed import skipIfUnsupportMultiNPU
 
 
 PLOG_ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "hccl_logs")
-# HCCL side: value the runtime actually loaded for a comm.
+# A2/A3 HCCL side: value the runtime actually loaded for a comm (has comm name).
 HCCL_LOAD_CONFIG_LOG_RE = re.compile(
     r"\[Load\] comm config of \[([^\]]*)\]:.*?bufferSize\[\d+\], "
     r"deterministic\[(\d+)\]")
-# HCCL side: no op_option, so HCCL fell back to env/default.
+# A5 HCCL side: new funnel logs the resolved value only, no comm name.
+HCCL_APPLY_CONFIG_LOG_RE = re.compile(
+    r"\[ApplyHcclDeterministic\] hcclDeterministic\[(\d+)\]")
+# A2/A3 env fallback line; A5 has none (check HCCL_APPLY_CONFIG_LOG_RE instead).
 HCCL_ENV_FALLBACK_LOG_RE = re.compile(
     r"The hcclDeterministic is not configured, use the env config \[(\d+)\] as default")
 
 
 class PlogCapture:
-    r"""Route worker plog to a per-test dir; env must be set before spawn.
-    Level 1 keeps HCCL's "[Load] comm config" line."""
+    r"""Route worker plog to a per-test dir; env must be set before spawn."""
 
     def __init__(self, label):
         self.label = label
@@ -67,15 +69,16 @@ class PlogCapture:
 
     @staticmethod
     def parse(text):
+        r"""Return (named, applied): A2/A3 comm-name map vs A5 value list."""
         hccl = {}
         for comm_name, value in HCCL_LOAD_CONFIG_LOG_RE.findall(text):
             hccl[comm_name] = int(value)
-        return hccl
+        applied = [int(value) for value in HCCL_APPLY_CONFIG_LOG_RE.findall(text)]
+        return hccl, applied
 
 
 class HcclDeterministicTest(TestCase):
-    r"""Test per-communication-domain hcclDeterministic via hccl_config:
-    op_option > env HCCL_DETERMINISTIC > HCCL default (resolved by HCCL)."""
+    r"""Test hccl_deterministic config: op_option > env > HCCL default."""
 
     @classmethod
     def _init_dist_hccl(cls, rank, options, world_size, seq):
@@ -311,58 +314,87 @@ class HcclDeterministicTest(TestCase):
             evidence = {}
             for rank, pid in rank_pids:
                 text = plog.text_for_pid(pid)
-                hccl = PlogCapture.parse(text)
-                evidence[rank] = (hccl, text, plog.path)
+                named, applied = PlogCapture.parse(text)
+                evidence[rank] = (named, applied, text, plog.path)
             return evidence
 
     def _assert_plog_evidence(self, evidence, expected):
-        r"""HCCL plog must show the value loaded for each expected comm.
-        expected may be a dict, or a callable rank -> dict for per-rank comms."""
+        r"""A2/A3 assert per comm name; A5 asserts the value set (no comm name)."""
         self.assertIsNotNone(evidence, "plog capture was not enabled for this case")
         for rank in sorted(evidence):
-            hccl, _, log_dir = evidence[rank]
+            named, applied, _, log_dir = evidence[rank]
             rank_msg = f"rank {rank} (plog: {log_dir})"
             rank_expected = expected(rank) if callable(expected) else expected
-            for comm_name, value in rank_expected.items():
-                self.assertIn(
-                    comm_name, hccl,
-                    f"{rank_msg}: HCCL did not load a config for [{comm_name}], "
-                    f"comms seen in plog: {sorted(hccl)}")
-                self.assertEqual(
-                    hccl[comm_name], value,
-                    f"{rank_msg}: HCCL loaded deterministic[{hccl[comm_name]}] for "
-                    f"[{comm_name}], expected {value}")
+            if named:
+                for comm_name, value in rank_expected.items():
+                    self.assertIn(
+                        comm_name, named,
+                        f"{rank_msg}: HCCL did not load a config for [{comm_name}], "
+                        f"comms seen in plog: {sorted(named)}")
+                    self.assertEqual(
+                        named[comm_name], value,
+                        f"{rank_msg}: HCCL loaded deterministic[{named[comm_name]}] for "
+                        f"[{comm_name}], expected {value}")
+            elif applied:
+                expected_values = set(rank_expected.values())
+                # A5 has no comm name; require configured values were applied.
+                self.assertTrue(
+                    expected_values.issubset(set(applied)),
+                    f"{rank_msg}: HCCL applied hcclDeterministic {sorted(set(applied))} "
+                    f"for this rank, expected to include {sorted(expected_values)}")
+            else:
+                self.fail(
+                    f"{rank_msg}: no HCCL config evidence found; expected either "
+                    f"'[Load] comm config of' (A2/A3) or "
+                    f"'[ApplyHcclDeterministic]' (A5) in plog")
 
-    def _assert_env_fallback_evidence(self, evidence, expected_value):
-        r"""No op_option: HCCL must log and load the env/default value."""
+    def _assert_env_fallback_evidence(self, evidence, expected_value, a5_expected_value=None):
+        r"""No op_option: check env/default value; a5_expected_value covers A5 default."""
         self.assertIsNotNone(evidence, "plog capture was not enabled for this case")
         for rank in sorted(evidence):
-            hccl, text, log_dir = evidence[rank]
+            named, applied, text, log_dir = evidence[rank]
             rank_msg = f"rank {rank} (plog: {log_dir})"
-            fallback = HCCL_ENV_FALLBACK_LOG_RE.findall(text)
-            self.assertTrue(
-                fallback, f"{rank_msg}: HCCL did not log that it fell back to the "
-                          f"env/default value")
-            self.assertEqual(
-                int(fallback[-1]), expected_value,
-                f"{rank_msg}: HCCL used env/default hcclDeterministic "
-                f"{fallback[-1]}, expected {expected_value}")
-            self.assertIn(
-                "group_name_0", hccl,
-                f"{rank_msg}: HCCL did not load a config for [group_name_0], "
-                f"comms seen in plog: {sorted(hccl)}")
-            self.assertEqual(
-                hccl["group_name_0"], expected_value,
-                f"{rank_msg}: HCCL loaded deterministic[{hccl['group_name_0']}], "
-                f"expected {expected_value}")
+            if named:
+                fallback = HCCL_ENV_FALLBACK_LOG_RE.findall(text)
+                self.assertTrue(
+                    fallback, f"{rank_msg}: HCCL did not log that it fell back to the "
+                              f"env/default value")
+                self.assertEqual(
+                    int(fallback[-1]), expected_value,
+                    f"{rank_msg}: HCCL used env/default hcclDeterministic "
+                    f"{fallback[-1]}, expected {expected_value}")
+                self.assertIn(
+                    "group_name_0", named,
+                    f"{rank_msg}: HCCL did not load a config for [group_name_0], "
+                    f"comms seen in plog: {sorted(named)}")
+                self.assertEqual(
+                    named["group_name_0"], expected_value,
+                    f"{rank_msg}: HCCL loaded deterministic[{named['group_name_0']}], "
+                    f"expected {expected_value}")
+            elif applied:
+                # A5 logs no comm name; the env/default value must be applied.
+                want = expected_value if a5_expected_value is None else a5_expected_value
+                self.assertIn(
+                    want, applied,
+                    f"{rank_msg}: HCCL applied hcclDeterministic {sorted(set(applied))} "
+                    f"from env/default, expected {want} on A5")
+            else:
+                self.fail(
+                    f"{rank_msg}: no HCCL config evidence found; expected either "
+                    f"'[Load] comm config of' (A2/A3) or "
+                    f"'[ApplyHcclDeterministic]' (A5) in plog")
 
     def _assert_no_config_log(self, evidence):
         r"""A non-int value must fail before HCCL loads a config."""
         for rank in sorted(evidence):
-            hccl, _, log_dir = evidence[rank]
+            named, applied, _, log_dir = evidence[rank]
             self.assertNotIn(
-                "group_name_0", hccl,
+                "group_name_0", named,
                 f"rank {rank}: HCCL loaded a config after an invalid value (plog: {log_dir})")
+            self.assertEqual(
+                applied, [],
+                f"rank {rank}: HCCL applied hcclDeterministic {applied} after an invalid "
+                f"value (plog: {log_dir})")
 
     @skipIfUnsupportMultiNPU(2)
     def test_hccl_deterministic_all_reduce(self):
@@ -426,24 +458,24 @@ class HcclDeterministicTest(TestCase):
         world_size = 2
         shape = [np.float32, 0, [2, 3, 16]]
         _, input1 = create_common_tensor(shape, -10, 10)
-        # Neither op_option nor env: HCCL default (0) must be used.
+        # No op_option/env: default is 0 on A2/A3, 1 on A5 (HCCL_DETERMINISTIC_ENABLE).
         evidence = self._test_multiprocess(
             HcclDeterministicTest._test_deterministic_env_only,
             world_size, input1,
             collect_plog=True, extra_env={"HCCL_DETERMINISTIC": None})
-        self._assert_env_fallback_evidence(evidence, 0)
+        self._assert_env_fallback_evidence(evidence, 0, a5_expected_value=1)
 
     @skipIfUnsupportMultiNPU(2)
     def test_hccl_deterministic_unset_key_with_other_config(self):
         world_size = 2
         shape = [np.float32, 0, [2, 3, 16]]
         _, input1 = create_common_tensor(shape, -10, 10)
-        # Other keys present, hccl_deterministic absent: env must still win.
+        # "strict"(2) differs from both defaults (A2/A3=0, A5=1), keeping it discriminating.
         evidence = self._test_multiprocess(
             HcclDeterministicTest._test_deterministic_other_config_only,
             world_size, input1,
-            collect_plog=True, extra_env={"HCCL_DETERMINISTIC": "true"})
-        self._assert_env_fallback_evidence(evidence, 1)
+            collect_plog=True, extra_env={"HCCL_DETERMINISTIC": "strict"})
+        self._assert_env_fallback_evidence(evidence, 2)
 
     @skipIfUnsupportMultiNPU(2)
     def test_hccl_deterministic_comm_creation_paths(self):
