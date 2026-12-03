@@ -217,7 +217,7 @@ else:
 
 ### 适用场景
 
-- 使用 `torch.compile(..., dynamic=True)` 符号化编译，且图中存在pointwise / reduction / persistent_reduction类Triton kernel的场景。
+- 使用 `torch.compile(..., dynamic=None)` 符号化编译，且图中存在pointwise / reduction / persistent_reduction类Triton kernel的场景。
 - 动态shape轴（如BatchSize、SequenceLength）在运行时会变化，希望降低重复编译和autotune开销的场景。
 - 支持AOT（cpp wrapper）场景下的分组调度与kernel落盘复用。
 
