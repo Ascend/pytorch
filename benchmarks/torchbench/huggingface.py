@@ -297,6 +297,15 @@ NPU_ACC_FORCE_BATCH_SIZE = {
     "MT5ForConditionalGeneration"  # There is a bug in batch_size=1, will be fixed soon
 }
 
+# transformers 4.57 turns on sdpa by default for these classes; the compiled
+# training path then drifts from eager beyond tolerance. Pin the eager attention
+# implementation until the 4.57 numerical difference is understood.
+FORCE_EAGER_ATTN_MODEL_CLASSES = {
+    "BertForMaskedLM",
+    "DistilBertForMaskedLM",
+    "RobertaForCausalLM",
+}
+
 
 def get_module_cls_by_model_name(model_cls_name):
     _module_by_model_name = {
@@ -656,6 +665,9 @@ class HuggingfaceRunner(BenchmarkRunner):
             config_or_fn, model_cls = EXTRA_MODELS[model_name]
             # Support lazy config (callable) to avoid network access at import
             config = config_or_fn() if callable(config_or_fn) else config_or_fn
+
+        if model_cls.__name__ in FORCE_EAGER_ATTN_MODEL_CLASSES:
+            config._attn_implementation = "eager"
 
         return model_cls, config
 
