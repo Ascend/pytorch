@@ -33,7 +33,6 @@ TorchNPU环境变量请参考《[TorchNPU环境变量参考](https://www.hiascen
 
 | 环境变量名称 | 简介 |
 |------------|-|
-| INDUCTOR_INDIRECT_MEMORY_MODE | 是否开启离散访存的融合以及配置融合方式，默认值为"simd_simt_mix" |
 | USE_STORE_IN_CAT | 用于控制Inductor针对cat融合的行为，当前默认为False |
 
 ## 动态shape
