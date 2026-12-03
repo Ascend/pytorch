@@ -445,7 +445,40 @@ def _load_backend():
     from torch._inductor.decomposition import fast_random_decomps
     fast_random_decomps.cache_clear()
     _InductorNpuRegistry._loaded_backend = backend
+    # Record the just-loaded backend's fallbacks as the lowering-snapshot
+    # baseline (review rmch): the snapshot must only carry the DYNAMIC
+    # force_fallback delta -- the worker loads torch_npu._inductor itself on
+    # torch >= 2.15, and shipping the baseline would make each job's
+    # ExitStack restore unwind the persistent worker's own lowering table.
+    from .fx_compile_context import note_backend_baseline_fallbacks
+
+    note_backend_baseline_fallbacks()
 
 _load_backend()
 _inject_inductor_npu_backend_config()
 _register_inductor_fxrt_config()
+
+# Compile-subprocess wire guards (RFC #6082).  The parent-side patches
+# live in fx_compile_context, the module that owns the versioned NPU
+# compile-context model:
+#   * patch_wire_config()       -> strips parent-consumed keys and
+#                                  torch_npu-only post-grad pass names from
+#                                  the outbound _WireProtocolInput config;
+#                                  the portable dump that feeds the
+#                                  FX-graph-cache hash stays intact.
+#   * patch_lowering_snapshot() -> keeps the _LoweringSerializer fallback
+#                                  snapshot OpOverload-only; HOP fallback
+#                                  choices stay process-local.
+#   * patch_fav3_bypass()       -> routes graphs that actually carry fav3
+#                                  targets back to the in-process compile;
+#                                  the worker cannot re-register the
+#                                  torch_npu-only partition pass.
+# All three are parent-side only: the compile worker never imports
+# torch_npu._inductor.
+from torch_npu._inductor.fx_compile_context import install_compile_subprocess_guards
+
+# The wire strip installs first and gates the remaining guards (see
+# install_compile_subprocess_guards): a torch build without the subprocess
+# protocol degrades the whole guard family with one warning instead of
+# leaving a fav3 bypass armed without its strip.
+install_compile_subprocess_guards()
