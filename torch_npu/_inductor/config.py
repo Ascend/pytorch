@@ -220,6 +220,13 @@ enable_layernorm_v4 = _read_env_bool("TORCHINDUCTOR_ENABLE_LAYERNORM_V4", "1")
 # replay behaviour.
 enable_welford_post_reduction_reuse = True
 
+# Welford variance algorithm switch. The two-pass algorithm computes the mean
+# first and then sums squared deviations, which removes the cancellation of
+# sum(x**2) - sum(x)**2/N when mean**2 >> var, so it is the default. The legacy
+# raw-moment algorithm keeps that closed form and needs fewer elementwise ops,
+# and can still be selected with TORCHINDUCTOR_ASCEND_WELFORD_TWO_PASS=0.
+enable_welford_two_pass = _read_env_bool("TORCHINDUCTOR_ASCEND_WELFORD_TWO_PASS", "1")
+
 
 class catlass:
     # Whether to enable debug info, e.g., line number
