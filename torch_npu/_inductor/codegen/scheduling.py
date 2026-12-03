@@ -225,7 +225,7 @@ class NPUTritonScheduling(TritonScheduling):
         for s in sizes:
             if not s:
                 groups.append(1)
-            elif isinstance(s, list):
+            elif isinstance(s, (list, tuple)):
                 group = flatten(s)
                 groups.append(NumelList(tuple(group)) if isinstance(group, list) else group)
             else:
