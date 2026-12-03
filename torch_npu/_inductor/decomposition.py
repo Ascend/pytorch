@@ -19,6 +19,56 @@ aten = torch.ops.aten
 npu = torch.ops.npu
 
 
+def _should_register_layer_norm_decomposition():
+    """Check whether LayerNorm may use the dedicated var_mean lowering."""
+    return (
+        npu_config.is_ascend950
+        and npu_config.enable_welford
+        and npu_config.enable_full_lowering_fallback.strip() != "allfallback"
+        and aten.var_mean.correction not in decompositions
+    )
+
+
+def _native_layer_norm_decomposition(input, normalized_shape, weight, bias, eps):
+    """Arithmetic used by the post-AOT LayerNorm pass, after policy selection."""
+    from torch._prims_common import get_computation_dtype
+    from torch.fx.experimental.symbolic_shapes import sym_eq
+
+    # Match the upstream reference's shape checks and contiguous layout.
+    normalized_shape = tuple(normalized_shape)
+    normalized_ndim = len(normalized_shape)
+    torch._check(normalized_ndim >= 1, lambda: "normalized_shape must contain at least one dimension")
+    for parameter in (weight, bias):
+        torch._check(
+            parameter is None or sym_eq(parameter.shape, normalized_shape),
+            lambda: "LayerNorm weight and bias must have the same shape as normalized_shape",
+        )
+    torch._check(
+        input.ndim >= normalized_ndim
+        and sym_eq(input.shape[input.ndim - normalized_ndim :], normalized_shape),
+        lambda: "LayerNorm input's trailing dimensions must match normalized_shape",
+    )
+    input = input.contiguous()
+    dims = list(range(input.ndim - normalized_ndim, input.ndim))
+
+    # var_mean returns its input dtype. Low precision needs FP32 statistics;
+    # FP32 remains FP32 without introducing another cast.
+    compute_dtype = get_computation_dtype(input.dtype)
+    var, mean = aten.var_mean.correction(input.to(compute_dtype), dims, correction=0, keepdim=True)
+    rstd = aten.rsqrt.default(aten.add.Scalar(var, eps))
+    # sub promotes input to mean's FP32 dtype. Using the original input here
+    # exposes its reuse *before* the cast, so GraphLowering can materialize a
+    # costly low-precision producer instead of its transposed FP32 conversion.
+    # todo：The community has improved accuracy here, maybe needs to be synchronized
+    centered = aten.sub.Tensor(input, mean)
+    output = aten.mul.Tensor(centered, rstd)
+    if weight is not None:
+        output = aten.mul.Tensor(output, weight.contiguous())
+    if bias is not None:
+        output = aten.add.Tensor(output, bias.contiguous())
+    return output.to(input.dtype), mean, rstd
+
+
 def _can_fold_padded_matmul_input(tensor):
     """Check for row-major layouts that reshape can compact before matmul."""
     from torch.fx.experimental.symbolic_shapes import guard_or_false
@@ -266,7 +316,6 @@ def _register_triton_decompositions():
         enable_fast_gelu,
         allow_embedding_dense_backward_lowering,
     )
-    from .lowering import _add_overload  # noqa: F401
     DECOMPOSITION_OVERLOAD_OP = [
         aten.nll_loss_forward,
         aten.nll_loss_backward,
@@ -312,6 +361,29 @@ def _register_triton_decompositions():
                 return register_decomposition(op_list)(fn)
 
             return _decorator
+
+        # LayerNorm decomposition is only installed when its var_mean producer
+        # can use the dedicated lowering. Full fallback retains the original
+        # native_layer_norm lowering.
+        if _should_register_layer_norm_decomposition():
+            from . import _get_backend
+
+            @_npu_decomposition([aten.native_layer_norm.default])
+            def native_layer_norm(input, normalized_shape, weight, bias, eps):
+                if (
+                    _get_backend() != "default"
+                    or input.device.type != "npu"
+                    or input.dtype not in (torch.float16, torch.bfloat16)
+                ):
+                    return NotImplemented
+                from torch.fx.experimental.symbolic_shapes import free_unbacked_symbols
+
+                # Preserve LayerNorm for lowering's unbacked-shape fallback policy.
+                if free_unbacked_symbols(input.shape) or free_unbacked_symbols(normalized_shape):
+                    return NotImplemented
+                return _native_layer_norm_decomposition(
+                    input, normalized_shape, weight, bias, eps
+                )
 
         @_npu_decomposition([aten.erfc])
         def erfc(x):

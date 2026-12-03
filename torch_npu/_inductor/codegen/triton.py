@@ -4311,7 +4311,9 @@ class NPUIndexTritonKernel(TritonKernel):
         need_broadcast = False
         if len(axis_list) < len(broadcast_shape):
             need_broadcast = True
-        else:
+        elif self.vectorized_welford_axis is None or not self.persistent_reduction:
+            # The vectorized Welford tile is reshaped below; its shape is not
+            # the generic reduction's broadcast shape.
             for v in (value if isinstance(value, tuple) else (value,)):
                 v_shape = getattr(v, "shape", None)
                 if v_shape is None:
