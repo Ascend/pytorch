@@ -29,6 +29,7 @@ from torch._inductor.runtime.runtime_utils import (
     create_bandwidth_info_str,
     get_num_bytes,
 )
+from torch_npu._inductor.runtime.npu_tma_allocator import _install_npu_tma_runtime_allocator
 from torch._inductor.utils import triton_version_uses_attrs_dict
 from torch.utils._ordered_set import OrderedSet
 from torch._inductor.runtime.triton_heuristics import (
@@ -1969,6 +1970,9 @@ class NPUCachingAutotuner(CachingAutotuner):
     def run(
         self, *args, stream, benchmark_run=False, **kwargs
     ):  # type:ignore[override]
+        # TMA workspace allocator must exist in the launching context at
+        # launch time; cache hits and new threads never re-run lowering.
+        _install_npu_tma_runtime_allocator()
 
         if self.triton_interpret:
             cfg = self.best_candidate_config or self.configs[0]
@@ -3216,6 +3220,7 @@ class NPUSymbolicGroupedAutotuner(NPUCachingAutotuner):
     def run(
         self, *args, stream, benchmark_run=False, **kwargs
     ):  # type:ignore[override]
+        _install_npu_tma_runtime_allocator()
         self.ensure_grouped_autotune_ready(*args, **kwargs)
         runtime_feature_inputs = self._runtime_feature_inputs(args)
         group_id = self._resolve_group_id(runtime_feature_inputs)
