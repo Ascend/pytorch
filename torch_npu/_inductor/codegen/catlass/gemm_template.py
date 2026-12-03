@@ -206,7 +206,7 @@ class CATLASSGemmTemplate(CATLASSTemplate, ABC):
         raise NotImplementedError
 
     def _is_standard_matmul(self) -> bool:
-        return self.alpha == 1.0 and (self.beta == 0.0 or self.beta == 1.0)
+        return self.alpha == 1.0 and self.beta == 1.0
 
     def _add_catlass_gemm_choices(
         self,
@@ -795,7 +795,7 @@ class CATLASS1xGemmTemplate(CATLASSGemmTemplate):
         if len(A_size) < 2:
             A_size.insert(0, 1)
         if len(B_size) < 2:
-            A_size.insert(1, 1)
+            B_size.insert(1, 1)
         # Are batch dims broadcastable?
         while len(A_size) < len(B_size):
             A_size.insert(0, 1)
