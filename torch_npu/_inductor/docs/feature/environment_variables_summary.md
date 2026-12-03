@@ -21,11 +21,9 @@ TorchNPU环境变量请参考《[TorchNPU环境变量参考](https://www.hiascen
 
 | 环境变量名称 | 简介 |
 | --- | --- |
-| SHUT_DOWN_FX_PASS_LIST | 用于精确控制需要关闭的pass（关闭列表），默认为""，即不关闭任何pass，所有pass都生效 |
+| SHUT_DOWN_FX_PASS_LIST | 按名称关闭指定的 pass。默认为空，沿用当前设备和各使能开关决定的注册配置。 |
 | TORCHINDUCTOR_ENABLE_FUSED_MATMUL_RELU | 控制fused_matmul_relu_pass的开关，将relu(addmm)等图形态融合为npu_fused_matmul，relu不再作为独立的pointwise kernel下发，默认不设置，等价于关闭 |
 | TORCHINDUCTOR_ENABLE_GRAD_MATMUL_TRANSPOSE_OPT | 控制grad_matmul_transpose_opt_pass的开关，将反向输出上的permute(mm(lhs,rhs),[1,0])改写为mm(rhs.T,lhs.T)，省去对mm结果再做一次转置搬移，默认不设置，等价于关闭 |
-| TORCHINDUCTOR_ENABLE_GROUPED_MATMUL_FUSION | 控制grouped_matmul_fusion_pass的开关，将汇聚到同一个cat的多个互相独立的小GEMM合并成一次npu_grouped_matmul调用，默认不设置，等价于关闭 |
-| TORCHINDUCTOR_ENABLE_MULTI_SLICE_CONCAT | 控制multi_slice_concat_pass的开关，将汇聚到同一个cat的一串固定宽度、常量偏移的列切片折叠成单个npu_ext::multi_slice_concat，默认不设置，等价于关闭 |
 
 ## 计算图多流并行
 
