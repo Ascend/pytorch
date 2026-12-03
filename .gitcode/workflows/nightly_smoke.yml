@@ -50,7 +50,7 @@ jobs:
         with:
           testcase-config-file: ${{ inputs.testcase_config_file }}
           scheduler-secret: ${{ secrets.SCHEDULER_SECRET }}
-          testcase-repo: AscendTest/pytest-infra
+          testcase-repo: Ascend/pytest-infra
           testcase-branch: main
           image-label: ${{ inputs.image_label }}
           archive-log-dir: ${{ inputs.archive_log_dir }}

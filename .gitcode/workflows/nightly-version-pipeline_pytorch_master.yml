@@ -10,7 +10,7 @@ env:
   SWR_ORG: "atlas-ci"
   NIGHTLY_IMAGE_NAME: "torch-npu-nightly"
   NIGHTLY_IMAGE: "${{ env.SWR_REGISTRY }}/${{ env.SWR_ORG }}/${{ env.NIGHTLY_IMAGE_NAME }}"
-  DOCKERFILE_URL: "https://gitcode.com/AscendTest/pytest-infra/blob/main/resources/dockerfile/Dockerfile.pta"
+  DOCKERFILE_URL: "https://gitcode.com/Ascend/pytest-infra/blob/main/resources/dockerfile/Dockerfile.pta"
   BUILD_CONTEXT: "resources/dockerfile"
 
   OIDC_ACCOUNT_ID: "0d336831568090260fd5c01450729240"
