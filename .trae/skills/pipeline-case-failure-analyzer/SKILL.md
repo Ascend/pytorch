@@ -80,7 +80,10 @@ gh api repos/Ascend/pytorch/commits/<COMMIT_SHA> --jq '
   .commit.message, (.files[:20][] | "  \(.filename) (+\(.additions) -\(.deletions))")'
 ```
 
-记录关键字段：`head_sha`（commit）、`event`、`name`（workflow 名称）、`created_at`。
+记录关键字段：`head_sha`（**ci-test 分支的 CI 配置 commit，不是被测 torch_npu
+代码**）、`event`、`name`（workflow 名称，用于定位家族与兄弟流水线）、
+`created_at`。被测 torch_npu 的 build SHA 在 `failures.json` 的
+`run.torch_npu_short`（本次 run）与各 run 的 `npu-full-test-summary.json`。
 
 ### 阶段 2：下载测试报告并定位失败用例
 
@@ -145,14 +148,27 @@ for f in sorted(glob.glob('old_reg*/shard_*_cases.json')):
 
 ### 阶段 5：分析两个 commit 之间的代码变更
 
+**先定 lineage（判错 = 全盘错判，详见 references/ci_structure.md）**：
+run.head_sha 在 **ci-test** 分支（CI 配置），只用于排查 workflow/白名单变更；
+**被测 torch_npu 代码在 master 分支**，回归 diff 必须用"最后通过 run"与
+"首个失败 run"的 torch_npu build SHA（各 run 的
+`npu-full-test-summary.json` 的 `torch_npu_short`）做锚点。op-plugin 等子
+模块的算子级变更不出现在 master 的 commit 列表里，必须单独比对两个 build
+SHA 的子模块指针。失败集中在单平台时先做 a3↔a5 兄弟流水线差分（一绿一红
+→ 查 SoC 版本门控，如 `is_gte_soc_version_950`）。
+
 ```bash
-# diff 概览
-gh api repos/Ascend/pytorch/compare/<OLD_SHA>...<NEW_SHA> --jq '
+# torch_npu 代码回归主路径：diff 两个 run 的 build SHA（master 分支）
+gh api repos/Ascend/pytorch/compare/<OLD_NPU_SHA>...<NEW_NPU_SHA> --jq '
   {total_commits, status, files: (.files | length)}'
-# 子模块指针比对（op-plugin/CANN 变更常是根因）
-gh api "repos/Ascend/pytorch/contents/third_party/op-plugin?ref=<SHA>" --jq '.sha'
+# 子模块指针比对（op-plugin/CANN 变更常是根因；即使 master 只有配置类
+# commit 也必须比对，op-plugin 变更不在 master commit 列表里）
+gh api "repos/Ascend/pytorch/contents/third_party/op-plugin?ref=<NPU_SHA>" --jq '.sha'
+# op-plugin 两个指针之间的 commit 清单（与失败算子族交叉比对）
+gh api "repos/Ascend/op-plugin/compare/<OLD_PLUGIN_SHA>...<NEW_PLUGIN_SHA>" \
+  --jq '.commits[] | .sha[:12] + " " + (.commit.message | split("\n")[0])'
 # 本地 git（runner 已 checkout 本仓库时）
-git fetch origin <SHA> && git diff <OLD>..<NEW> -w --stat -- torch_npu/csrc/aten/
+git fetch origin <NPU_SHA> && git diff <OLD>..<NEW> -w --stat -- torch_npu/csrc/aten/
 ```
 
 系统性排查顺序（详见 references/code_investigation.md）：
