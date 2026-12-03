@@ -523,6 +523,12 @@ class CppWrapperNpu(CppWrapperGpu):
         # comment at CppWrapperCpu `codegen_subgraph` function.
         return CppWrapperNpu()
 
+    def val_to_arg_str_for_prim_type(self, val, type_) -> str:
+        if isinstance(val, int) and val == -(1 << 63):
+            # The magnitude of INT64_MIN does not fit in a signed long literal.
+            return "int64_t{-9223372036854775807LL - 1LL}"
+        return super().val_to_arg_str_for_prim_type(val, type_)
+
     def generate_py_arg(self, py_args_var, idx, raw_arg, arg_type):
         if (
             isinstance(arg_type, torch.OptionalType)
