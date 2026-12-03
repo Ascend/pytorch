@@ -197,6 +197,15 @@ def run_lifetime(rank, world_size, check):
     # input reference to check for allocator reuse while HCCL still reads it.
     producer = torch.npu.Stream()
     consumer = torch.npu.Stream()
+    host_initializers = []
+
+    def initialize(tensor, value):
+        # Use H2D copies to isolate this test from the device Fill kernel.
+        host = torch.full(tensor.shape, value, dtype=tensor.dtype, device="cpu", pin_memory=True)
+        host_initializers.append(host)
+        tensor.copy_(host, non_blocking=True)
+        return tensor
+
     with torch.npu.stream(consumer):
         delay_input = torch.ones((4096, 4096), device="npu")
         delay_output = torch.empty_like(delay_input)
@@ -205,15 +214,14 @@ def run_lifetime(rank, world_size, check):
     for operation, future_only in ((op, future) for op in ("allgather", "scatter", "gather") for future in (False, True)):
         size = 32 * 1024 * 1024 if operation == "gather" else 4 * 1024 * 1024
         with torch.npu.stream(producer):
-            source = torch.full((size,), rank + 1, dtype=torch.uint8, device="npu")
-            parent = torch.empty((world_size * size + 1024,), dtype=torch.uint8, device="npu")
-            parent.fill_(219)
+            source = initialize(torch.empty((size,), dtype=torch.uint8, device="npu"), rank + 1)
+            parent = initialize(torch.empty((world_size * size + 1024,), dtype=torch.uint8, device="npu"), 219)
             outputs = list(parent[512:-512].split(size))
             inputs = None
             if rank == 0:
                 inputs = _create_coalesced_output_tensors([(size,)] * world_size, source.dtype, source.device)
                 for peer, tensor in enumerate(inputs):
-                    tensor.fill_(peer + 1)
+                    initialize(tensor, peer + 1)
                 del tensor
         consumer.wait_stream(producer)
         with torch.npu.stream(consumer):
@@ -245,7 +253,7 @@ def run_lifetime(rank, world_size, check):
         for stream in (producer, consumer):
             with torch.npu.stream(stream):
                 for length in (size, world_size * size):
-                    value = torch.full((length,), 173, dtype=torch.uint8, device="npu")
+                    value = initialize(torch.empty((length,), dtype=torch.uint8, device="npu"), 173)
                     pressure.append(value)
         with torch.npu.stream(consumer):
             if future_only:
@@ -262,6 +270,8 @@ def run_lifetime(rank, world_size, check):
             torch.testing.assert_close(value.cpu(), torch.full(value.shape, 173, dtype=torch.uint8), rtol=0, atol=0)
         assert inflight, f"{operation}: operation completed before early-release pressure; no in-flight coverage"
         check(f"nondefault_stream_early_release/{operation}/future_only{future_only}", lambda: None)
+        torch.npu.synchronize()
+        host_initializers.clear()
         del outputs, pressure, left, right, value, work
         gc.collect()
 
