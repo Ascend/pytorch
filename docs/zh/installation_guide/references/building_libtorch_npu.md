@@ -16,14 +16,7 @@ libtorch\_npu是TorchNPU插件的C++版本，包含运行TorchNPU插件所需的
 
 4. 执行编译生成libtorch\_npu安装包。
     > [!NOTE]
-    > 
-    > 当前libtorch\_npu默认使用CXX11\_ABI=0，支持配置为CXX11\_ABI=1，命令如下：
-    >
-    > ```bash
-    > export _GLIBCXX_USE_CXX11_ABI=1
-    > ```
-    >
-    > 用户可根据实际情况选择ABI版本，要求与PyTorch框架的ABI保持一致。
+    > 当前libtorch\_npu默认使用CXX11\_ABI=1，用户可根据实际情况选择与PyTorch框架一致的ABI版本。
 
     ```bash
     python3 build_libtorch_npu.py
@@ -34,6 +27,8 @@ libtorch\_npu是TorchNPU插件的C++版本，包含运行TorchNPU插件所需的
     - include：生成的C++头文件。
     - lib：生成的C++库文件。
     - share：包含Torch\_npuConfig.cmake，用于用户编译构建时获取必要的头文件、库文件等配置文件。
+
+    在源码版本、ABI和相关构建选项一致时，该方式构建生成的libtorch_npu.so与TorchNPU安装包内的`libtorch_npu.so`导出相同的C++接口符号，具体说明请参考[TorchNPU安装包共享库](torchnpu_shared_libraries.md)。
 
 ## libtorch推理测试
 
