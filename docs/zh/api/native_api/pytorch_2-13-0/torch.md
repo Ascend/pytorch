@@ -6773,6 +6773,11 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1238 -->
 
+**限制与说明**：
+
+- `input`和`other`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool
+- 当输入类型提升为 fp64 时，前向计算在 CPU 上执行，不支持反向传播。
+
 </div>
 
 ### torch.ne
