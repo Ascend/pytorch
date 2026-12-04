@@ -997,6 +997,73 @@ _up_unsafe_index_tail = _index_tail(
 _up_index_tail = _index_tail(
     _up_index, fallback_handler(torch.ops.aten.index.Tensor)
 )
+
+# gitcode #6119: the upstream scan lowering is verified on NPU only for
+# innermost-axis scans with xnumel > 1 over fp16/bf16/fp32. Everything else
+# keeps the extern fallback: xnumel == 1 hits the linearize fixup transpose
+# (#6105, rank-1 is a special case), non-innermost axes are #6088/#6090, and
+# int/bool/float64 scan codegen does not compile on triton-ascend.
+_NPU_SCAN_GUARD_MARKER = "_npu_scan_safe_domain_guarded"
+
+
+def _wrap_scan_safe_domain_guard():
+    from torch._inductor.lowering import (
+        cumsum as _upstream_cumsum,
+        fallback_cumsum,
+    )
+
+    verified_dtypes = (torch.float16, torch.bfloat16, torch.float32)
+
+    def guarded(scan_fn, fallback_fn):
+        def inner(x, axis=None, dtype=None):
+            ndim = len(x.get_size())
+            scan_axis = axis if axis is not None else ndim - 1
+            if ndim < 2 or scan_axis % ndim != ndim - 1:
+                return fallback_fn(x, dim=axis, dtype=dtype)
+            xnumel = 1
+            for i, size in enumerate(x.get_size()):
+                if i != scan_axis % ndim:
+                    xnumel = xnumel * size
+            out_dtype = dtype if dtype is not None else x.get_dtype()
+            if (
+                xnumel == 1
+                or x.get_dtype() not in verified_dtypes
+                or out_dtype not in verified_dtypes
+            ):
+                return fallback_fn(x, dim=axis, dtype=dtype)
+            return scan_fn(x, axis=axis, dtype=dtype)
+
+        setattr(inner, _NPU_SCAN_GUARD_MARKER, True)
+        return inner
+
+    def install_scan_guard(op, upstream_fn, fallback_fn):
+        current = lowerings.get(op)
+        if current is None:
+            log.warning(
+                "scan safe-domain guard: no registered lowering for %s; "
+                "leaving it unguarded",
+                op,
+            )
+            return
+        if getattr(current, _NPU_SCAN_GUARD_MARKER, False):
+            return
+        if current is not upstream_fn:
+            log.warning(
+                "scan safe-domain guard: unexpected lowering for %s (%r); "
+                "leaving it unguarded",
+                op,
+                current,
+            )
+            return
+        lowerings[op] = guarded(current, fallback_fn)
+
+    # cumsum only: it is the one scan op already outside the !49886 blacklist.
+    # cumprod stays on the blacklist's extern fallback - re-owning it for the
+    # verified domain needs a paired non-degradation measurement in that
+    # domain first (rmch review on this PR).
+    install_scan_guard(torch.ops.aten.cumsum.default, _upstream_cumsum, fallback_cumsum)
+
+
 # _activate() imports the module first, THEN calls
 # _register_npu_inductor_fallbacks(), whose make_fallback loop would clobber a
 # directly-registered overwrite. Rebind the module-level registrar so the
@@ -1011,6 +1078,7 @@ def _register_npu_inductor_fallbacks():  # noqa: F811
     overwrite_lowering(torch.ops.aten.index.Tensor, npu_index,
                        type_promotion_kind=None)
     _register_dtype_aware_triton_routing()
+    _wrap_scan_safe_domain_guard()
     _register_precision_fallbacks()
 
 
