@@ -336,7 +336,7 @@ class NPUTritonScheduling(TritonScheduling):
                         "fx graph dump prep failed for nodes %s, comparison disabled: %s",
                         nodes, repr(e))
                 if traced_graph is None:
-                    log.warning("For nodes %s, could not gen fx graph while dump-graph.", nodes)
+                    log.debug("For nodes %s, could not gen fx graph while dump-graph.", nodes)
                 else:
                     fx_arg_shapes_str = str([getattr(a, "shape", a) for a in fx_args])
                     traced_graph_hash = code_hash(src_code + traced_graph.code + fx_arg_shapes_str)

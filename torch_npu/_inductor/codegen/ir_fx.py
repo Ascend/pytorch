@@ -25,13 +25,14 @@ from ..lowering import (
     create_fake_input,
     subtract_graph
 )
+from ..lowering_fx import _boundary_graph_for_input, _boundary_graph_for_view
 from ..lowering_common import TracedGraph
 
 def _patch_loops_get_name(self):
     return self.node_name
 
 def _patch_loops_get_traced_graph(self):
-    return self.traced_graph
+    return getattr(self, "traced_graph", None)
 
 @classmethod
 def _patch_loops_create(cls, *args, **kwargs):
@@ -731,7 +732,18 @@ def _patch_externkernel_copy_input(x):
     traced_graph = x.get_traced_graph()
     node_name = x.get_name()
     if traced_graph is None:
-        traced_graph = fetch_graphs([x])[0]
+        try:
+            traced_graph = fetch_graphs([x])[0]
+        except Exception:
+            # fetch_graphs needs fixed strides; an unrealized Pointwise/
+            # Reduction has a flexible layout and raises NotImplementedError.
+            # Rebuild a view as base placeholder + view op when possible; the
+            # plain placeholder remains the last-resort boundary.
+            if not node_name:
+                node_name = f"acc_boundary_input_{next(node_id)}"
+            traced_graph = _boundary_graph_for_view(x, node_name)
+            if traced_graph is None:
+                traced_graph = _boundary_graph_for_input(x, node_name)
         node_name = f'getitem_{next(node_id)}'
 
     pw = ir.Pointwise.create(
@@ -1175,6 +1187,22 @@ def _patch_no_linear_define_kernel():
 
 
 def _patch_npu_inductor_ir():
+    # aten.contiguous lowers through torch_npu's contiguous() -> stock
+    # clone_pt, which bypasses the traced aten.clone lowering. Replace that
+    # module-global with the traced clone so the copy_input that follows sees
+    # a graph instead of falling back to a view-shaped boundary placeholder.
+    from .. import lowering as npu_lowering
+    from ..lowering_fx import clone as _traced_clone
+    from torch._inductor.lowering import clone as _stock_clone
+
+    def _acc_clone_pt(x, *, memory_format=None):
+        try:
+            return _traced_clone(x, memory_format=memory_format)
+        except Exception:
+            return _stock_clone(x, memory_format=memory_format)
+
+    npu_lowering.clone_pt = _acc_clone_pt
+
     ir.Reduction.create = _patch_reduction_create
     ir.BaseView.get_traced_graph = _patch_baseview_get_traced_graph
     ir.BaseView.get_reads = _patch_base_view_get_reads
