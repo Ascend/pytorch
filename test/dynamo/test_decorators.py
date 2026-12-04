@@ -5,10 +5,9 @@ from unittest.mock import patch
 import torch.library
 
 import torch
-import torch_npu
+import torch_npu  # noqa: F401
 import torch._dynamo.test_case
 import torch._dynamo.testing
-from torch._dynamo.exc import IncorrectUsage
 
 
 def my_custom_function(x):
@@ -85,7 +84,7 @@ class DecoratorTests(torch._dynamo.test_case.TestCase):
         self.assertEqual(cnts.op_count, 5)
 
     def test_incorrect_usage_disallow_in_graph(self):
-        with self.assertRaises(IncorrectUsage):
+        with self.assertRaisesRegex(RuntimeError, "disallow_in_graph is expected"):
 
             @torch._dynamo.disallow_in_graph
             def fn1(x):
