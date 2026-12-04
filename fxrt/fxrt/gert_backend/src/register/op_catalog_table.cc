@@ -25,6 +25,7 @@ FX_CATALOG_OP((CatalogRowBuilder("mm")
 FX_CATALOG_OP((CatalogRowBuilder("batch_matmul")
                    .Opp("BatchMatMul")
                    .Inputs("x1,x2")
+                   .StridedInputs()
                    .Attr("adj_x1", GeAttrType::kBool)
                    .Attr("adj_x2", GeAttrType::kBool)),
               (BehaviorBuilder().InferTransposeFromLayout()));
