@@ -56,7 +56,6 @@ from torch._inductor.shape_propagation import ShapePropagationOpsHandler, get_br
 from torch._inductor.ir import IRNode
 from torch._inductor.runtime import triton_heuristics
 from torch._inductor.runtime.hints import DeviceProperties, ReductionHint
-from torch._inductor.runtime.runtime_utils import next_power_of_2
 from torch._inductor.scheduler import SchedulerNode
 from torch._inductor.utils import (
     get_bounds_index_expr,
@@ -1178,7 +1177,12 @@ class NPUIndexTritonKernel(TritonKernel):
             return False
         reduction_numel = self.features.reduction_numel
         if isinstance(reduction_numel, NumelList):
+            # Multiplying the extents can hide a symbolic axis.
+            if not all(isinstance(axis, (int, sympy.Integer)) for axis in reduction_numel):
+                return False
             reduction_numel = reduction_numel.numels()
+        elif not isinstance(reduction_numel, (int, sympy.Integer)):
+            return False
         if npu_config.is_ascend950:
             threshold = {ReductionHint.INNER: 4096, ReductionHint.DEFAULT: 4096}.get(
                 self.features.get_reduction_hint(), 64
@@ -1213,9 +1217,7 @@ class NPUIndexTritonKernel(TritonKernel):
 
         if config.triton.multi_kernel:
             threshold *= 16
-        return V.graph.sizevars.statically_known_leq(
-            self.features.reduction_numel, threshold
-        )  # type: ignore[arg-types]
+        return V.graph.sizevars.statically_known_leq(reduction_numel, threshold)
 
     def _get_grid_type(self) -> type[triton_heuristics.GridExpr]:
         return npu_triton_heuristics.GridNpu
@@ -2623,14 +2625,7 @@ class NPUIndexTritonKernel(TritonKernel):
                 else:
                     continue
                 code.writeline(f"{axis.name}_numel = {val}")
-                if self.is_unified_simt_kernel():
-                    code.writeline(
-                        f"{axis.name.upper()}BLOCK_SUB: tl.constexpr = {next_power_of_2(val)}"
-                    )
-                else:
-                    code.writeline(
-                        f"{axis.name.upper()}BLOCK_SUB: tl.constexpr = {val}"
-                    )
+                code.writeline(f"{axis.name.upper()}BLOCK_SUB: tl.constexpr = {val}")
 
     def lowest_axis_variable(self):
         if len(self.tiling_axis) == 0:
@@ -4082,10 +4077,7 @@ class NPUIndexTritonKernel(TritonKernel):
 
     def _get_static_reduction_block_size(self, node):
         numel = V.graph.sizevars.simplify(node.length)
-        if not isinstance(numel, (int, sympy.Integer)):
-            return None
-        block = int(numel)
-        return next_power_of_2(block) if self.is_unified_simt_kernel() else block
+        return int(numel) if isinstance(numel, (int, sympy.Integer)) else None
 
     def _has_constant_axis_mask(self, node):
         if (
