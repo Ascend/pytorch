@@ -1626,24 +1626,21 @@ def simplify_index_max_and_mod(index_expr):
     elif isinstance(index_expr, sympy.Mul):
         new_args = [simplify_index_max_and_mod(arg) for arg in index_expr.args]
         return sympy.Mul(*new_args)
-    elif isinstance(index_expr, torch.utils._sympy.functions.Max):
-        arg_0, arg_1 = index_expr.args
-        if isinstance(arg_0, sympy.Symbol) and isinstance(arg_1, sympy.Integer) and str(arg_0) in V.kernel.symbol_range_map.keys():
-            lower_value = V.kernel.symbol_range_map.get(str(arg_0)).lower
-            if arg_1 >= lower_value:
-                return arg_1
-            else:
-                return arg_0
-        elif isinstance(arg_1, sympy.Symbol) and isinstance(arg_0, sympy.Integer) and str(arg_1) in V.kernel.symbol_range_map.keys():
-            lower_value = V.kernel.symbol_range_map.get(str(arg_1)).lower
-            if arg_0 >= lower_value:
-                return arg_0
-            else:
-                return arg_1
-        else:
-            return index_expr
-    else:
-        return index_expr
+    elif isinstance(index_expr, torch.utils._sympy.functions.Max) and len(index_expr.args) == 2:
+        symbol, constant = index_expr.args
+        if isinstance(symbol, sympy.Integer):
+            symbol, constant = constant, symbol
+        if isinstance(symbol, sympy.Symbol) and isinstance(constant, sympy.Integer):
+            symbol_range = V.kernel.symbol_range_map.get(str(symbol), None)
+            if symbol_range is not None:
+                lower_cmp = symbol_range.lower >= constant
+                if lower_cmp is True or lower_cmp is sympy.true:
+                    return symbol
+                upper_cmp = symbol_range.upper <= constant
+                if upper_cmp is True or upper_cmp is sympy.true:
+                    return constant
+    return index_expr
+
 
 
 def build_symbolvar_data(indexings):
