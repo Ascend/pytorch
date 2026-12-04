@@ -1,6 +1,7 @@
 """Arithmetic checks for combo split boundaries; NPU accuracy is tested separately."""
 import copy
 import unittest
+from itertools import product
 from unittest.mock import patch
 
 import torch
@@ -8,6 +9,9 @@ import torch
 from torch_npu._inductor import config
 from torch_npu._inductor.codegen.combo_tile_generator import ComboTileGenerator
 from torch_npu._inductor.codegen.tile_generator import TileGenerator
+from torch_npu._inductor.runtime.combo_subkernel_autotune import (
+    Config, _budget_launch, _global_combinations, config_from_dict, config_to_dict,
+)
 
 
 def subkernel(extent, inner=128, persistent=False):
@@ -25,6 +29,41 @@ def subkernel(extent, inner=128, persistent=False):
 
 
 class TestComboTileGenerator(unittest.TestCase):
+    def test_budget_launch_minimizes_subtiles_then_programs(self):
+        # A third, non-adjustable split axis consumes two programs.
+        seed = Config(dict(XBLOCK=7, YBLOCK=19, XBLOCK_SUB=2, YBLOCK_SUB=3))
+        item = dict(local_config=config_to_dict(seed), programs=2)
+        extents = {'XBLOCK': 7, 'YBLOCK': 19}
+
+        def score(x, y):
+            return ((x + 1) // 2 * ((y + 2) // 3),
+                    2 * ((7 + x - 1) // x) * ((19 + y - 1) // y))
+
+        scores = [score(x, y) for x, y in product(range(1, 8), range(1, 20))]
+        for budget in range(2, 65):
+            with self.subTest(budget=budget):
+                result = _budget_launch(item, extents, budget)
+                blocks = config_from_dict(result['local_config']).kwargs
+                expected = min(pair for pair in scores if pair[1] <= budget)
+                self.assertEqual(score(blocks['XBLOCK'], blocks['YBLOCK']), expected)
+                self.assertEqual(result['programs'], expected[1])
+                self.assertEqual((blocks['XBLOCK_SUB'], blocks['YBLOCK_SUB']), (2, 3))
+        self.assertEqual(item['local_config'], config_to_dict(seed))
+
+    def test_budget_keeps_both_measured_ranks_and_their_launches(self):
+        pool = [
+            dict(local_config=config_to_dict(Config(dict(XBLOCK=64, XBLOCK_SUB=sub))),
+                 time_ms=latency, programs=1)
+            for sub, latency in ((2, 1.0), (4, 2.0), (8, 3.0))
+        ]
+        origins = {}
+        combos = _global_combinations([pool], 8, [dict(numel=64, runtime_split_extents={'XBLOCK': 64})], origins)
+        candidates = [config_from_dict(items[0]['local_config']).kwargs for items in combos]
+        for sub in (2, 4):
+            self.assertIn({'XBLOCK': 64, 'XBLOCK_SUB': sub}, candidates)
+            self.assertIn({'XBLOCK': 8, 'XBLOCK_SUB': sub}, candidates)
+        self.assertFalse(any(c['XBLOCK_SUB'] == 8 and c['XBLOCK'] != 64 for c in candidates))
+
     def test_boundary_matches_exhaustive_search(self):
         for extents in ([555, 423, 111], [101] * 8, [1, 1, 1003], [1] * config.num_vector_core):
             with self.subTest(extents=extents):
