@@ -1,6 +1,7 @@
 import functools
 import itertools
 import logging
+import math
 from typing import Any, Dict, List, Tuple
 
 import torch
@@ -27,7 +28,7 @@ from torch._inductor.kernel import bmm as inductor_bmm
 
 from .mm import is_contiguous_striding
 from .optimize_tiling import get_optimized_tiling
-from ..config import is_ascend950
+from ..config import acc_comp_tol, is_ascend950
 from ..select_algorithm import NPUTritonTemplate, NPUTemplateCompileOption
 from ..utils import use_catlass_template, use_triton_template
 from torch_npu.npu import matmul
@@ -1777,6 +1778,80 @@ def _degenerate_axis(mat1, mat2) -> bool:
     return any(literal(axis) == 1 for axis in (m, n, k))
 
 
+def _reorderable_sum_len(dtype) -> int:
+    """Longest reduction whose summation order may be changed for this dtype.
+
+    Decomposing swaps the Cube's accumulation for a vector one, and two
+    orderings of a K term sum drift apart by about sqrt(K) epsilon.  The swap
+    is sound while that drift stays inside the tolerance this backend already
+    declares for the dtype, which is sqrt(K) * eps <= rtol, so K <= (rtol/eps)
+    squared.  Rounding to a power of two, as every other extent in this file
+    is, gives 128 terms at fp32, 4 at bfloat16 and 1 at float16.
+
+    Deriving the bound rather than naming it keeps it honest when either side
+    moves: it tightens by itself for the dtypes with no headroom to spend, and
+    it follows acc_comp_tol if the declared tolerance is ever revised.
+    """
+    if not dtype.is_floating_point:
+        # Integer accumulation is exact, but only the degenerate K == 1 case
+        # avoids a reduction altogether, so claim nothing beyond it.
+        return 1
+    tol = acc_comp_tol.get(dtype, acc_comp_tol["default"])
+    terms = (tol["rtol"] / torch.finfo(dtype).eps) ** 2
+    return 1 << max(0, round(math.log2(terms)))
+
+
+def _computes_with_result(user) -> bool:
+    """Whether a user consumes the bmm's value rather than just relocating it.
+
+    An out= buffer reaches the lowering as a mutating `copy_` of the result:
+    that moves the value instead of computing with it, so fusing into it saves
+    no kernel and would trade the template's accumulation away for nothing.
+    A user whose schema cannot be read is not worth betting on either.
+    """
+    if getattr(user, "op", None) != "call_function":
+        return False
+    schema = getattr(user.target, "_schema", None)
+    return schema is not None and not schema.is_mutable
+
+
+def _has_fusible_consumer(node) -> bool:
+    """Whether this bmm's result feeds an on-graph compute op.
+
+    A bmm whose result only leaves the graph, or is merely written into an
+    out= buffer, has no fusion partner and is better served by the template.
+    """
+    try:
+        users = list(node.users)
+    except AttributeError:
+        return False
+    return any(_computes_with_result(user) for user in users)
+
+
+def _should_decompose_degenerate(mat1, k, node) -> bool:
+    """Whether to lower a degenerate bmm as an outer product plus reduction.
+
+    The GEMM in a degenerate bmm is tiny, so fusion rather than the matmul
+    decides the lowering: when the result flows into a pointwise/reduction
+    chain, decomposing lets the whole chain collapse into a single
+    combo/persistent kernel, which is the entire win.  That is only worth
+    taking where re-ordering the K sum is also within tolerance.
+
+    Falling through to the template is always safe, since it accumulates the
+    way eager bmm does, so every case that cannot be shown to qualify -- a
+    symbolic K among them -- is left to it.
+    """
+    try:
+        # int() raises on anything still symbolic, which is the test.
+        k_literal = int(k)
+    except TypeError:
+        return False
+    return (
+        k_literal <= _reorderable_sum_len(mat1.get_dtype())
+        and _has_fusible_consumer(node)
+    )
+
+
 def _only_k_split_fills_cores(batch: int, m: int, n: int, k: int) -> bool:
     """Whether the cores can only be filled by splitting K.
 
@@ -2107,10 +2182,11 @@ def _register_npu_inductor_bmm():
         use_triton = is_nonzero and use_triton_template(layout)
         degenerate = use_triton and _degenerate_axis(mat1, mat2)
 
-        # A single K term can be fused as a pointwise outer product. With
-        # multiple K terms, a vector reduction can round differently from BMM
-        # when large products cancel, even with an FP32 accumulator.
-        if degenerate and k == 1:
+        # A degenerate bmm is decomposed into an outer product plus reduction
+        # only where that is both profitable and in tolerance; see
+        # _should_decompose_degenerate.  Everything else stays on the Cube
+        # template, which accumulates the way eager bmm does.
+        if degenerate and _should_decompose_degenerate(mat1, k, V.graph.current_node):
             mat1 = L.unsqueeze(ir.TensorBox.create(mat1), -1)
             mat2 = L.unsqueeze(ir.TensorBox.create(mat2), 1)
             return L.sum_(L.mul(mat1, mat2), axis=2)

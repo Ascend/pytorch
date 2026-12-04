@@ -12,6 +12,7 @@ from types import ModuleType
 from typing import cast, Any, Callable, Optional, Sequence, Union
 
 import torch
+from torch._dynamo.utils import preserve_rng_state
 from torch._inductor import config, ir, dependencies
 from torch._inductor.codecache import LambdaFuture, PyCodeCache
 from torch._inductor.metrics import get_metric_table, is_metric_table_enabled
@@ -30,8 +31,10 @@ from torch._inductor.ir import ChoiceCaller, MultiTemplateBuffer, NoneLayout
 from torch._inductor.virtualized import V
 from torch.utils._ordered_set import OrderedSet
 
+from . import config as npu_config
 from .codegen.catlass.catlass_kernel import CATLASSTemplateCaller
 from .config import is_ascend950, log as npu_log
+from .profiler import benchmark_npu_for_cv_batch
 
 
 def _do_batch_profiling_for_fusion(ready_choices):
@@ -554,11 +557,32 @@ def patch_scheduler():
             # Eagerly compile and benchmark non-template nodes
             _, ms1 = multi_node.get_min_choice()
 
-            ms2, path2 = (
-                self.benchmark_fused_nodes(node_list_2)
-                if epilogue_fusion
-                else self.benchmark_fused_nodes(node_list_1)
-            )
+            vector_nodes = node_list_2 if epilogue_fusion else node_list_1
+            if npu_config.catlass.catlass_bench_use_profiling:
+                # ms1 (selector) and ms_fused (_do_batch_profiling_for_fusion)
+                # are already device kernel durations.  Measure the standalone
+                # vector baseline through the same CV batch path so the
+                # comparison below stays apples-to-apples.
+                try:
+                    with preserve_rng_state(), torch.npu.device(device):
+                        mod = PyCodeCache.load(
+                            self.generate_kernel_code_from_nodes(
+                                vector_nodes, benchmark_kernel=True))
+                        args = mod.get_args()
+                        jit_fn = mod.triton_
+                        mod.call(jit_fn.clone_args(*args)[0])  # compile once
+                        ms2, = benchmark_npu_for_cv_batch(
+                            [(lambda: mod.call(jit_fn.clone_args(*args)[0]), None)])
+                except Exception:
+                    npu_log.debug(
+                        "[NPU Fusion] standalone vector profiling failed, "
+                        "falling back to event timing", exc_info=True)
+                    ms2, _ = self.benchmark_fused_nodes(vector_nodes)
+                if not math.isfinite(ms1 + ms2):
+                    why("no device kernel duration for the unfused baseline")
+                    return False
+            else:
+                ms2, _ = self.benchmark_fused_nodes(vector_nodes)
 
             # Start compiling choices in parallel
             future_choices: list[tuple[Any, Optional[LambdaFuture], ModuleType]] = []
