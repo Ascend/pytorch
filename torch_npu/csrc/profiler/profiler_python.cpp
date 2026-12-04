@@ -204,7 +204,7 @@ struct ThreadLocalResult {
 class PythonTracer final {
  public:
   ~PythonTracer();
-  static void call(Command c);
+  static bool call(Command c, const std::string& frameworkPath);
   static int pyProfileFn(PyObject* obj, PyFrameObject* frame, int what, PyObject* arg);
 
  private:
@@ -212,7 +212,7 @@ class PythonTracer final {
   static PythonTracer& singleton();
   static PythonTracer* get_singleton_in_child_thread();
 
-  void start();
+  bool start();
   void startOne();
   void stop();
   void stopOne();
@@ -276,23 +276,23 @@ PythonTracer::PythonTracer() : active_(false) {
       py::module::import("torch.profiler.python_tracer").attr("_prefix_regex")().cast<std::vector<std::string>>();
 }
 
-void PythonTracer::start() {
+bool PythonTracer::start() {
   pybind11::gil_scoped_acquire gil;
   auto control = lockControl();
   TORCH_CHECK(
       thread_local_results_.empty(), "PythonTracer should not have active contexts", PROF_ERROR(ErrCode::INTERNAL));
+  auto config = torch::autograd::profiler::getProfilerConfig();
   bool expected{false};
   bool active = active_.compare_exchange_strong(expected, true);
   if (!active) {
     ASCEND_LOGW("There is already an active PythonTracer. Refusing to register profile functions.");
-    return;
+    return false;
   }
 
 #if defined(Py_GIL_DISABLED) && PY_VERSION_HEX < 0x030E0000
   TORCH_WARN("The Python tracer is not thread-safe on Python 3.13t. Please use Python 3.14t or later.");
 #endif
   interpreter_ = PyInterpreterState_Get();
-  auto config = torch::autograd::profiler::getProfilerConfig();
   record_params_ = config.report_input_shapes && (config.with_stack || config.with_modules) && config.profile_memory;
 
   shared_ctx_ = reinterpret_cast<TraceContext*>(TraceContextType.tp_alloc(&TraceContextType, 0));
@@ -330,6 +330,7 @@ void PythonTracer::start() {
     record_params_ = false;
     throw;
   }
+  return true;
 }
 
 void PythonTracer::startOne() {
@@ -755,7 +756,7 @@ int PythonTracer::pyProfileFn(PyObject* obj, PyFrameObject* frame, int what, PyO
   }
 }
 
-void PythonTracer::call(Command c) {
+bool PythonTracer::call(Command c, const std::string& frameworkPath) {
   switch (c) {
     case Command::kStartOne:
       if (auto tracer = get_singleton_in_child_thread()) {
@@ -764,8 +765,7 @@ void PythonTracer::call(Command c) {
       break;
 
     case Command::kStartAll:
-      PythonTracer::singleton().start();
-      break;
+      return PythonTracer::singleton().start();
 
     case Command::kStop:
       PythonTracer::singleton().stop();
@@ -777,14 +777,27 @@ void PythonTracer::call(Command c) {
       }
       break;
 
+    case Command::kStartGC:
+    case Command::kStopGC: {
+      py::gil_scoped_acquire gil;
+      auto detector = py::module_::import("torch_npu.profiler._profiler_gc_detect");
+      if (c == Command::kStartGC) {
+        detector.attr("_start_aclprof_gc")(frameworkPath);
+      } else {
+        detector.attr("_stop_aclprof_gc")();
+      }
+      break;
+    }
+
     case Command::kClear:
       PythonTracer::singleton().clear();
       break;
 
     default:
-      break;
+      return false;
   }
-};
+  return true;
+}
 
 void init() {
   pybind11::gil_scoped_acquire gil;
