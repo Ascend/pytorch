@@ -647,18 +647,15 @@ class EsGraphRunner {
       return false;
     }
     const ge::Status status = session_->RunGraphWithStreamAsync(kGraphId, stream, ge_inputs, *outputs);
-    // Keep ExecuteAlloc synchronous, including failure paths that submitted
-    // partial work, before releasing temporary feeds or transferring outputs.
-    const aclError sync_status = aclrtSynchronizeStream(stream);
+    // Failed submissions may still have queued work; drain it before cleanup.
+    if (status != ge::SUCCESS) {
+      (void)aclrtSynchronizeStream(stream);
+    }
     const bool allocator_unregistered =
         !use_external_allocator || FxUnregisterExternalAllocatorForStream(session_.get(), stream);
     if (status != ge::SUCCESS) {
       if (err != nullptr) *err = "Execute failed: GeSession::RunGraphWithStreamAsync failed, status=" +
                                  std::to_string(status);
-      return false;
-    }
-    if (sync_status != ACL_SUCCESS) {
-      if (err != nullptr) *err = "GE execution stream synchronization failed, ret=" + std::to_string(sync_status);
       return false;
     }
     if (!allocator_unregistered) {
@@ -876,33 +873,35 @@ bool ConverterSession::ExecuteAlloc(const std::vector<void *> &input_addrs,
     // recycled device addresses must not tag this Execute's outputs.
     fallback_session->FlushAdoptedResults();
     fallback_session->ClearOutputLayouts();
-    std::vector<FallbackFeed> feeds;
-    feeds.reserve(input_layouts.size());
-    for (size_t i = 0; i < input_layouts.size(); ++i) {
-      const InputTensorLayout &layout = input_layouts[i];
-      const bool stride_matches = layout.stride.empty() || layout.stride.size() == layout.logical_shape.size();
-      const bool contiguous = stride_matches &&
-                              FallbackStrideIsContiguous(layout.logical_shape.data(), layout.stride.data(),
-                                                         layout.stride.empty() ? 0U : layout.logical_shape.size());
-      if (has_fallback_calls && !FallbackFeedIsBaseFormat(layout.format) &&
-          (layout.storage_offset != 0 || !contiguous)) {
-        if (err != nullptr) {
-          *err = layout.storage_offset != 0 ? "torch fallback: nonzero storage_offset is unsupported for private formats"
-                                            : FallbackNoncontiguousPrivateReason();
+    if (has_fallback_calls) {
+      std::vector<FallbackFeed> feeds;
+      feeds.reserve(input_layouts.size());
+      for (size_t i = 0; i < input_layouts.size(); ++i) {
+        const InputTensorLayout &layout = input_layouts[i];
+        const bool stride_matches = layout.stride.empty() || layout.stride.size() == layout.logical_shape.size();
+        const bool contiguous = stride_matches &&
+                                FallbackStrideIsContiguous(layout.logical_shape.data(), layout.stride.data(),
+                                                           layout.stride.empty() ? 0U : layout.logical_shape.size());
+        if (has_fallback_calls && !FallbackFeedIsBaseFormat(layout.format) &&
+            (layout.storage_offset != 0 || !contiguous)) {
+          if (err != nullptr) {
+            *err = layout.storage_offset != 0 ? "torch fallback: nonzero storage_offset is unsupported for private formats"
+                                              : FallbackNoncontiguousPrivateReason();
+          }
+          return false;
         }
-        return false;
+        FallbackFeed feed;
+        feed.addr = i < input_addrs.size() ? reinterpret_cast<uintptr_t>(input_addrs[i]) : 0U;
+        feed.format = layout.format;
+        feed.logical_shape = layout.logical_shape;
+        feed.storage_shape = layout.storage_shape;
+        feed.stride = layout.stride;
+        feed.storage_offset = layout.storage_offset;
+        feed.contiguous = contiguous;
+        feeds.push_back(std::move(feed));
       }
-      FallbackFeed feed;
-      feed.addr = i < input_addrs.size() ? reinterpret_cast<uintptr_t>(input_addrs[i]) : 0U;
-      feed.format = layout.format;
-      feed.logical_shape = layout.logical_shape;
-      feed.storage_shape = layout.storage_shape;
-      feed.stride = layout.stride;
-      feed.storage_offset = layout.storage_offset;
-      feed.contiguous = contiguous;
-      feeds.push_back(std::move(feed));
+      fallback_session->PublishFeeds(std::move(feeds));
     }
-    fallback_session->PublishFeeds(std::move(feeds));
   }
 
   std::vector<InputDeviceTensor> in_storage;
