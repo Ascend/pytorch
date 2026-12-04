@@ -2,6 +2,7 @@ import collections
 import functools
 import itertools
 import operator
+import atexit
 import os
 import math
 import sys
@@ -91,6 +92,20 @@ aten = torch.ops.aten
 tr_c10d = torch.ops.tr_c10d
 prims = torch.ops.prims
 npu = torch.ops.npu
+
+_acc_skip_stats = collections.Counter()
+
+
+def _record_acc_skip(reason):
+    _acc_skip_stats[reason] += 1
+
+
+def _log_acc_skip_summary():
+    if _acc_skip_stats:
+        log.warning("accuracy tool skipped kernels: %s", dict(_acc_skip_stats))
+
+
+atexit.register(_log_acc_skip_summary)
 
 fn_to_aten_fn = {}
 node_id = itertools.count(0)
@@ -235,6 +250,7 @@ DUMP_FX_GRAPH_LOWERING_OPS = [
     aten.__ixor__,
     aten.sum,
     prims.sum,
+    aten.cumsum,
     torch.ops._inductor_test.realize,
     torch.ops._inductor_test.realize.default,
     aten.embedding,
@@ -941,8 +957,24 @@ def create_fx_from_snodes_by_traced_graph(snodes: List[scheduler.SchedulerNode])
     fx_call_inputs = []
     try:
         for snode in snodes:
-            snode.node.data.traced_graph.last_node.name = snode.node.get_name()
+            data = snode.node.data
+            traced_graph = getattr(data, "traced_graph", None)
+            if traced_graph is None:
+                _record_acc_skip("no_traced_graph")
+                origin = None
+                try:
+                    origin = data.get_origin_node()
+                except Exception:
+                    pass
+                log.warning(
+                    "dump skipped for %s: node %s (%s, origin=%s) has no traced_graph; "
+                    "kernel not compared",
+                    snodes, snode.node.get_name(), type(data).__name__,
+                    getattr(origin, "target", None))
+                return None, None, None, None
+            traced_graph.last_node.name = snode.node.get_name()
     except Exception as e:
+        _record_acc_skip("rebuild_error")
         log.warning("Could not rebuild fx graph for %s, reason: %s", snodes, e)  # noqa: G200
         return None, None, None, None
 
@@ -1416,6 +1448,7 @@ def create_compile_kwargs(final_kernel, fx_call_args, fx_args, view_offsets=None
                 scalar_only_mismatch = False
                 break
         if not scalar_only_mismatch:
+            _record_acc_skip("mapping_skip")
             log.warning("kernel=%s skipped: buffer mismatch (fx_only=%s)",
                         final_kernel.kernel_name, fx_only)
             return None
@@ -1504,6 +1537,7 @@ def create_compile_kwargs(final_kernel, fx_call_args, fx_args, view_offsets=None
         # comparison) — never an incorrect comparison.
         unclaimed = [str(kernel_call_args[j]) for j in unmatched_kernel_tensors]
         pending = [str(fx_call_args[i]) for i in pending_tensor_inputs]
+        _record_acc_skip("mapping_skip")
         log.warning("kernel=%s skipped: unclaimed kernel tensor args %s (%s) "
                     "with pending fx inputs %s",
                     final_kernel.kernel_name, unmatched_kernel_tensors, unclaimed, pending)
@@ -1602,6 +1636,7 @@ def create_compile_kwargs(final_kernel, fx_call_args, fx_args, view_offsets=None
                 break
         if found is None:
             # 无法从任何 tensor 的 shape 反推该 SymInt 标量 → 跳过该 kernel 精度检查 (安全, 不猜)
+            _record_acc_skip("mapping_skip")
             log.warning("kernel=%s skipped: cannot resolve scalar at pos=%s from any tensor shape",
                         final_kernel.kernel_name, i)
             return None
@@ -2061,6 +2096,15 @@ def clone(x, *, memory_format=None):
         node_name=node_name
     )
 
+def _traced_mul_scalar(x, scalar):
+    # make_pointwise's alpha fast path used the stock torch mul, which creates
+    # an untraced Pointwise; fetch_graphs then reads its flexible-layout stride
+    # and raises NotImplementedError. Route through the tool's registered
+    # aten.mul lowering so the intermediate carries a traced_graph.
+    mul_lowering = lowering.lowerings.get(aten.mul.Tensor)
+    return mul_lowering(x, scalar) if mul_lowering is not None else mul(x, scalar)
+
+
 def make_pointwise(
         fn,
         override_return_dtype=None,
@@ -2084,7 +2128,7 @@ def make_pointwise(
         if allow_alpha:
             if alpha is not None and alpha != 1:
                 inputs = list(inputs)
-                inputs[-1] = mul(inputs[-1], alpha)
+                inputs[-1] = _traced_mul_scalar(inputs[-1], alpha)
         else:
             if alpha is not None:
                 raise RuntimeError("assert alpha is not None")
@@ -2239,7 +2283,18 @@ def dump_fx_graph_code(code, dump_path, traced_graph_hash):  # noqa: F811
 
 def clone(x, *, memory_format=None):  # noqa: F811
     # TODO(jansel): memory format
-    input_graphs = fetch_graphs(x)
+    try:
+        input_graphs = fetch_graphs(x)
+    except Exception:
+        # Same boundary problem as copy_input: a view of an unrealized
+        # Pointwise has no fixed stride, so fetch_graphs cannot build its
+        # graph. Rebuild the view from its base instead of dropping the
+        # traced graph for the clone.
+        name = f"acc_boundary_clone_{next(node_id)}"
+        traced_graph = _boundary_graph_for_view(x, name)
+        if traced_graph is None:
+            traced_graph = _boundary_graph_for_input(x, name)
+        input_graphs = [traced_graph]
     node_name = f'clone_{next(node_id)}'
     new_graph = merge_traced_graphs(input_graphs, aten.clone, node_name)
     return Pointwise.create(
@@ -2270,6 +2325,94 @@ def _boundary_graph_for_input(irv, name):
     )
     tg_i.last_node = nd
     return tg_i
+
+
+_acc_view_skip_reasons = set()
+
+
+def _record_view_skip(reason):
+    if reason not in _acc_view_skip_reasons:
+        _acc_view_skip_reasons.add(reason)
+        log.warning("boundary view rebuild skipped: %s", reason)
+
+
+def _unwrap_acc_box(irv):
+    # copy_input may receive TensorBox/StorageBox wrappers; the view check and
+    # base lookup must see the underlying IR node.
+    depth = 0
+    while isinstance(irv, ir.MutableBox) and depth < 4:
+        irv = irv.data
+        depth += 1
+    return irv
+
+
+def _boundary_graph_for_view(irv, name, _depth=0):
+    # Rebuild a view as a base placeholder plus the equivalent aten view op.
+    # A copy_input boundary whose base is an unrealized Pointwise has no fixed
+    # stride, so the old view-shaped placeholder could not be mapped to the
+    # kernel's real base buffer and the whole kernel was skipped. Only
+    # well-defined view kinds are handled; anything else still falls back to
+    # the honest skip.
+    orig_type = type(irv).__name__
+    irv = _unwrap_acc_box(irv)
+    if _depth > 4 or not isinstance(irv, ir.BaseView):
+        _record_view_skip(
+            f"not_view x={orig_type}->{type(irv).__name__}")
+        return None
+    base = _unwrap_acc_box(getattr(irv, "data", None))
+    if base is None:
+        _record_view_skip(f"no_data view={type(irv).__name__}")
+        return None
+    base_name = None
+    try:
+        base_name = base.get_name()
+    except Exception:
+        base_name = None
+    if not base_name:
+        base_name = f"acc_boundary_base_{next(node_id)}"
+    try:
+        base_graph = base.get_traced_graph()
+    except Exception:
+        base_graph = None
+    if base_graph is None:
+        if isinstance(base, ir.BaseView):
+            base_graph = _boundary_graph_for_view(base, base_name, _depth + 1)
+        if base_graph is None:
+            base_graph = _boundary_graph_for_input(base, base_name)
+    if base_graph is None:
+        _record_view_skip(
+            f"no_base_graph view={type(irv).__name__} "
+            f"base={type(base).__name__} name={base_name!r}")
+        return None
+    try:
+        if isinstance(irv, ir.PermuteView):
+            return merge_traced_graphs(
+                [base_graph, list(irv.dims)], aten.permute, name)
+        if isinstance(irv, ir.ReinterpretView):
+            layout = irv.layout
+            if not isinstance(layout, ir.FixedLayout):
+                _record_view_skip(
+                    f"flexible_reinterpret view={type(irv).__name__} "
+                    f"layout={type(layout).__name__}")
+                return None
+            offset = layout.offset
+            if isinstance(offset, Integer):
+                offset = int(offset)
+            return merge_traced_graphs(
+                [base_graph, list(layout.size), list(layout.stride), offset],
+                aten.as_strided, name)
+        if isinstance(irv, ir.View) and not isinstance(
+                irv, (ir.SliceView, ir.ExpandView, ir.PermuteView)):
+            return merge_traced_graphs(
+                [base_graph, list(irv.get_size())], aten.reshape, name)
+        _record_view_skip(f"unsupported_view view={type(irv).__name__}")
+    except Exception as e:
+        _record_view_skip(
+            f"merge_error view={type(irv).__name__} "
+            f"base={type(base).__name__} "
+            f"exc={type(e).__name__}: {e}")
+        return None
+    return None
 
 
 def lift_fresh_copy(x):
@@ -3687,6 +3830,55 @@ def _register_npu_inductor_fallbacks_fx(make_reduction):
 
         fn = make_reduction("sum", override_return_dtype=dtype)
         return fn(x, axis, keepdims, dtype=dtype)
+
+    @register_lowering(aten.cumsum)
+    def cumsum(x, axis=None, dtype=None):
+        if (
+            is_integer_dtype(x.get_dtype()) or is_boolean_dtype(x.get_dtype())
+        ) and dtype is None:
+            dtype = torch.int64
+
+        if len(x.get_size()) == 0:
+            assert axis in [0, -1]
+            dtype = dtype or x.get_dtype()
+            return to_dtype(x, dtype, copy=True)
+
+        # Scan has no traced_graph of its own (it is created by the stock
+        # cumsum lowering, which bypasses the tool's Loops.create hook), so a
+        # fused cumsum kernel would otherwise be skipped at dump time. Build
+        # the reference graph on the scan's real input (the internal dtype
+        # cast included, so a materialized cast buffer maps to its kernel
+        # argument) and attach it to the Scan node.
+        scan_x = to_dtype(x, dtype) if dtype is not None else x
+        axis = lowering._validate_dim(scan_x, axis)
+        node_name = f"scan_{next(node_id)}"
+        new_graph = merge_traced_graphs(
+            fetch_graphs([scan_x]), aten.cumsum, node_name, dim=axis)
+
+        def combine_fn(a_tuple, b_tuple):
+            (a,) = a_tuple
+            (b,) = b_tuple
+            return (ops.add(a, b),)
+
+        kwargs = dict(
+            device=scan_x.get_device(),
+            dtypes=(scan_x.get_dtype(),),
+            inner_fns=(scan_x.make_loader(),),
+            size=scan_x.get_size(),
+            axis=axis,
+        )
+        (result,) = ir.Scan.create(**kwargs, combine_fn=combine_fn)
+        if result is None:
+            return lowering.fallback_cumsum(x, dim=axis, dtype=dtype)
+        # Scan.create realizes the node, so the TensorBox holds a ComputedBuffer
+        # wrapping the Scan: downstream fetches read the buffer's graph, while
+        # the dump path reads snode.node.data (the Scan) directly.
+        scan_buffer = result.data.data
+        for scan_node in (scan_buffer, getattr(scan_buffer, "data", None)):
+            if scan_node is not None:
+                scan_node._post_init_setattr("traced_graph", new_graph)
+                scan_node._post_init_setattr("node_name", node_name)
+        return result
 
     def inductor_embedding(weight, indices, padding_idx=-1, scale_grad_by_freq=False, sparse=False):
         if sparse:

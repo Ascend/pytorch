@@ -1897,7 +1897,14 @@ class NPUCachingAutotuner(CachingAutotuner):
     def data_dump(self, *args, dump_path=None):
         dump_path = self.get_fx_graph_dump_path() if dump_path is None else dump_path
         if dump_path is None:
-            log.warning("data dump for kernel %s failed, no valid dump_path is supplied.", self.get_fn_name())
+            # Compile-time already named the skipped node/op; keep one runtime
+            # warning per kernel instead of repeating it on every invocation.
+            if not getattr(self, "_acc_dump_path_warned", False):
+                log.warning(
+                    "data dump for kernel %s skipped: no valid dump_path "
+                    "(compile-time dump was not generated)",
+                    self.get_fn_name())
+                self._acc_dump_path_warned = True
             return False
         if not hasattr(self, '_dump_counter'):
             self._dump_counter = 0
