@@ -50,7 +50,7 @@ class TestNpuMmKernelHelpers(TestUtils):
         configs = mm_kernel._get_npu_mm_configs(m, n, k)
         self.assertTrue(configs)
         for cfg in configs:
-            self.assertEqual(cfg["num_stages"], 4)
+            self.assertEqual(cfg["num_stages"], 2)
             self.assertEqual(cfg["num_warps"], 4)
             self.assertEqual(cfg["ACC_TYPE"], "tl.float32")
             self.assertEqual(cfg["MASKED_M"], m % cfg["BLOCK_M"] != 0)
