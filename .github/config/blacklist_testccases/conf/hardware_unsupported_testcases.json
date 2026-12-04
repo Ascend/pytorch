@@ -3486,8 +3486,7 @@
     "log": [
       "NPU contiguous operator only supported contiguous memory format",
       "Only contiguous_format or preserve_format is supported",
-      "Only c10::MemoryFormat::Contiguous is supported for creating a npu tensor",
-      "not implemented for DT_DOUBLE"
+      "Only c10::MemoryFormat::Contiguous is supported for creating a npu tensor"
     ],
     "category": "device not supported",
     "nodeids": {
@@ -5772,27 +5771,12 @@
       "test/test_nn.py::TestNNDeviceTypePRIVATEUSE1::test_batchnorm_3D_train_NHWC_vs_native_float32_npu_float32": {"cann（A3|A5）": "", "issue": "https://gitcode.com/Ascend/pytorch/issues/6009"},
       "test/test_nn.py::TestNNDeviceTypePRIVATEUSE1::test_batchnorm_3D_train_NHWC_vs_native_mixed_bfloat16_npu_bfloat16": {"cann（A3|A5）": "", "issue": "https://gitcode.com/Ascend/pytorch/issues/6009"},
       "test/test_nn.py::TestNNDeviceTypePRIVATEUSE1::test_batchnorm_3D_train_NHWC_vs_native_mixed_float16_npu_float16": {"cann（A3|A5）": "", "issue": "https://gitcode.com/Ascend/pytorch/issues/6009"},
-      "test/test_ops.py::TestCommonPRIVATEUSE1::test_compare_cpu__refs_to_npu_float32": {"cann（A3|A5）": "", "issue": "https://gitcode.com/Ascend/pytorch/issues/6009"},
-      "test/inductor/test_torchinductor_opinfo.py::TestInductorOpInfoNPU::test_comprehensive_double_npu_float64": {"cann（A3|A5）": "|aclnnLinalgVectorNorm", "issue": "https://gitcode.com/Ascend/pytorch/issues/6009, https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/inductor/test_torchinductor_opinfo.py::TestInductorOpInfoNPU::test_comprehensive_to_npu_float16": {"cann（A3|A5）": "|aclnnLinalgVectorNorm", "issue": "https://gitcode.com/Ascend/pytorch/issues/6009, https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/inductor/test_torchinductor_opinfo.py::TestInductorOpInfoNPU::test_comprehensive_to_npu_float32": {"cann（A3|A5）": "|aclnnLinalgVectorNorm", "issue": "https://gitcode.com/Ascend/pytorch/issues/6009, https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_ops_fwd_gradients.py::TestFwdGradientsPRIVATEUSE1::test_fn_fwgrad_bwgrad_cdouble_npu_float64": {"cann（A3|A5）": "|aclnnLinalgVectorNorm", "issue": "https://gitcode.com/Ascend/pytorch/issues/6009, https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_ops_fwd_gradients.py::TestFwdGradientsPRIVATEUSE1::test_fn_fwgrad_bwgrad_double_npu_float64": {"cann（A3|A5）": "|aclnnLinalgVectorNorm", "issue": "https://gitcode.com/Ascend/pytorch/issues/6009, https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_ops_fwd_gradients.py::TestFwdGradientsPRIVATEUSE1::test_fn_fwgrad_bwgrad_to_npu_float64": {"cann（A3|A5）": "|aclnnLinalgVectorNorm", "issue": "https://gitcode.com/Ascend/pytorch/issues/6009, https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_ops_fwd_gradients.py::TestFwdGradientsPRIVATEUSE1::test_forward_mode_AD_double_npu_float64": {"cann（A3|A5）": "|aclnnLinalgVectorNorm", "issue": "https://gitcode.com/Ascend/pytorch/issues/6009, https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_ops_fwd_gradients.py::TestFwdGradientsPRIVATEUSE1::test_forward_mode_AD_to_npu_float64": {"cann（A3|A5）": "|aclnnLinalgVectorNorm", "issue": "https://gitcode.com/Ascend/pytorch/issues/6009, https://gitcode.com/Ascend/pytorch/issues/6005"}
+      "test/test_ops.py::TestCommonPRIVATEUSE1::test_compare_cpu__refs_to_npu_float32": {"cann（A3|A5）": "", "issue": "https://gitcode.com/Ascend/pytorch/issues/6009"}
     }
   },
   {
     "log": [
-      "not implemented for DT_COMPLEX",
-      "not implemented for DT_DOUBLE",
-      "Only contiguous_format or preserve_format is supported",
-      "AICPU does not support DT_COMPLEX64 for Index",
-      "The dtype or format of the actual input or output parameter of the operator is inconsistent with that defined in the operator prototype OpDef",
-      "Self dtype DT_COMPLEX64 should be in dtype support list",
-      "Out dtype DT_COMPLEX64 should be in dtype support list",
-      "expected dtype Half but got dtype ComplexHalf"
+      "not implemented for DT_COMPLEX"
     ],
     "category": "device not supported",
     "nodeids": {
@@ -19350,116 +19334,12 @@
       "test/inductor/test_torchinductor_opinfo.py::TestInductorOpInfoNPU::test_comprehensive_fft_ifftn_npu_bool": {"cann（A3|A5）": "", "issue": ""},
       "test/inductor/test_torchinductor_opinfo.py::TestInductorOpInfoNPU::test_comprehensive_fft_ifftn_npu_float32": {"cann（A3|A5）": "", "issue": ""},
       "test/inductor/test_torchinductor_opinfo.py::TestInductorOpInfoNPU::test_comprehensive_fft_ifftn_npu_int32": {"cann（A3|A5）": "", "issue": ""},
-      "test/inductor/test_torchinductor_opinfo.py::TestInductorOpInfoNPU::test_comprehensive_fft_ihfft_npu_int64": {"cann（A3|A5）": "", "issue": ""},
-      "test/test_decomp.py::TestDecompPRIVATEUSE1::test_comprehensive_nn_functional_pad_reflect_npu_complex64": {"cann（A3|A5）": "aclnnIndex|aclnnIsClose", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_decomp.py::TestDecompPRIVATEUSE1::test_quick_fft_fftn_npu_float64": {"cann（A3|A5）": "aclnnIsClose|aclnnIsClose", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_decomp.py::TestDecompPRIVATEUSE1::test_quick_fft_hfft2_npu_float64": {"cann（A3|A5）": "aclnnIsClose|aclnnIsClose", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_decomp.py::TestDecompPRIVATEUSE1::test_quick_fft_hfft_npu_float64": {"cann（A3|A5）": "aclnnIsClose|aclnnIsClose", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_decomp.py::TestDecompPRIVATEUSE1::test_quick_fft_hfftn_npu_float64": {"cann（A3|A5）": "aclnnIsClose|aclnnIsClose", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_decomp.py::TestDecompPRIVATEUSE1::test_quick_fft_ifft2_npu_float64": {"cann（A3|A5）": "aclnnIsClose|aclnnIsClose", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_decomp.py::TestDecompPRIVATEUSE1::test_quick_fft_ifftn_npu_complex128": {"cann（A3|A5）": "aclnnIsClose|aclnnIsClose", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_decomp.py::TestDecompPRIVATEUSE1::test_quick_fft_irfft2_npu_float64": {"cann（A3|A5）": "aclnnIsClose|aclnnIsClose", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_decomp.py::TestDecompPRIVATEUSE1::test_quick_fft_irfftn_npu_complex128": {"cann（A3|A5）": "aclnnIsClose|aclnnIsClose", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_ops.py::TestCommonPRIVATEUSE1::test_dtypes_index_copy_npu": {"cann（A3|A5）": "aclnnIndexCopy; aclnnIndexFill; aclnnInplaceNormal|aclnnIndexCopy; aclnnInplaceNormal", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_ops.py::TestCommonPRIVATEUSE1::test_dtypes_index_fill_npu": {"cann（A3|A5）": "aclnnIndexFill|aclnnIndexFillTensor", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_ops.py::TestCommonPRIVATEUSE1::test_dtypes_trace_npu": {"cann（A3|A5）": "aclnnInplaceIndexFill; aclnnInplaceNormal|aclnnInplaceNormal", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_ops_fwd_gradients.py::TestFwdGradientsPRIVATEUSE1::test_forward_mode_AD_dist_npu_complex128": {"cann（A3|A5）": "aclnnInplaceMaskedFillScalar|aclnnNorm", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_ops_fwd_gradients.py::TestFwdGradientsPRIVATEUSE1::test_forward_mode_AD_nn_functional_pairwise_distance_npu_complex128": {"cann（A3|A5）": "aclnnInplaceMaskedFillScalar|aclnnNorm", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_ops_fwd_gradients.py::TestFwdGradientsPRIVATEUSE1::test_forward_mode_AD_nn_functional_triplet_margin_loss_npu_complex128": {"cann（A3|A5）": "aclnnInplaceMaskedFillScalar|aclnnNorm", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_ops_fwd_gradients.py::TestFwdGradientsPRIVATEUSE1::test_forward_mode_AD_nn_functional_triplet_margin_with_distance_loss_npu_complex128": {"cann（A3|A5）": "aclnnInplaceMaskedFillScalar|aclnnNorm", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_ops_gradients.py::TestBwdGradientsPRIVATEUSE1::test_fn_grad_linalg_det_npu_complex128": {"cann（A3|A5）": "aclnnMatmul|aclnnMatmul", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_ops_gradients.py::TestBwdGradientsPRIVATEUSE1::test_fn_grad_linalg_inv_npu_complex128": {"cann（A3|A5）": "aclnnMatmul|aclnnMatmul", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_ops_gradients.py::TestBwdGradientsPRIVATEUSE1::test_fn_grad_linalg_matrix_power_npu_complex128": {"cann（A3|A5）": "aclnnMatmul|aclnnMatmul", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_ops_gradients.py::TestBwdGradientsPRIVATEUSE1::test_fn_grad_pca_lowrank_npu_complex128": {"cann（A3|A5）": "aclnnMatmul|aclnnMatmul", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_autograd.py::TestAutogradDeviceTypeNPU::test_to_r_to_c_npu": {"cann（A3|A5）": "aclnnAbs|aclnnAbs", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_ops_gradients.py::TestBwdGradientsPRIVATEUSE1::test_fn_grad_nn_functional_softsign_npu_complex128": {"cann（A3|A5）": "aclnnAbs|aclnnAbs", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_ops_gradients.py::TestBwdGradientsPRIVATEUSE1::test_fn_grad_inner_npu_complex128": {"cann（A3|A5）": "aclnnDot|aclnnDot", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_ops_gradients.py::TestBwdGradientsPRIVATEUSE1::test_fn_grad_linalg_vecdot_npu_complex128": {"cann（A3|A5）": "aclnnDot|aclnnDot", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_ops_gradients.py::TestBwdGradientsPRIVATEUSE1::test_fn_grad_index_put_npu_complex128": {"cann（A3|A5）": "aclnnIndexPutImpl|aclnnIndexPutImpl", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_ops_gradients.py::TestBwdGradientsPRIVATEUSE1::test_inplace_grad_index_put_npu_complex128": {"cann（A3|A5）": "aclnnIndexPutImpl|aclnnIndexPutImpl", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_decomp.py::TestDecompPRIVATEUSE1::test_comprehensive_linspace_tensor_overload_npu_complex64": {"cann（A3|A5）": "aclnnIsClose|aclnnIsClose", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_decomp.py::TestDecompPRIVATEUSE1::test_comprehensive_nn_functional_pixel_unshuffle_npu_complex128": {"cann（A3|A5）": "aclnnIsClose|aclnnIsClose", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_ops_fwd_gradients.py::TestFwdGradientsPRIVATEUSE1::test_fn_fwgrad_bwgrad_nn_functional_linear_npu_complex128": {"cann（A3|A5）": "aclnnAddmm|aclnnAddmm", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_ops_gradients.py::TestBwdGradientsPRIVATEUSE1::test_fn_grad_column_stack_npu_complex128": {"cann（A3|A5）": "aclnnCat|aclnnCat", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_ops_gradients.py::TestBwdGradientsPRIVATEUSE1::test_fn_grad_gather_npu_complex128": {"cann（A3|A5）": "aclnnGather|aclnnGather", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_ops_gradients.py::TestBwdGradientsPRIVATEUSE1::test_inplace_grad_atan_npu_complex128": {"cann（A3|A5）": "aclnnInplaceAtan|aclnnInplaceAtan", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/complex_tensor/test_complex_tensor.py::TestComplexBwdGradientsNPU::test_fn_grad_div_no_rounding_mode_npu_complex128": {"cann（A3|A5）": "aclnnInplaceIndexFill|aclnnInplaceIndexFill", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_ops_gradients.py::TestBwdGradientsPRIVATEUSE1::test_fn_grad_norm_npu_complex128": {"cann（A3|A5）": "aclnnInplaceMaskedFillScalar|aclnnInplaceMaskedFillScalar", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_decomp.py::TestDecompPRIVATEUSE1::test_comprehensive_nn_functional_dropout2d_npu_complex64": {"cann（A3|A5）": "aclnnInplaceNormal|aclnnInplaceNormal", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_ops_gradients.py::TestBwdGradientsPRIVATEUSE1::test_fn_grad_logaddexp_npu_complex128": {"cann（A3|A5）": "aclnnLogAddExp|aclnnLogAddExp", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_ops_fwd_gradients.py::TestFwdGradientsPRIVATEUSE1::test_fn_fwgrad_bwgrad_masked_select_npu_complex128": {"cann（A3|A5）": "aclnnMaskedSelect|aclnnMaskedSelect", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_ops_gradients.py::TestBwdGradientsPRIVATEUSE1::test_fn_grad_mm_npu_complex128": {"cann（A3|A5）": "aclnnMm|aclnnMm", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_ops_gradients.py::TestBwdGradientsPRIVATEUSE1::test_fn_grad_triu_npu_complex128": {"cann（A3|A5）": "aclnnTriu|aclnnTriu", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/complex_tensor/test_complex_tensor.py::TestComplexBwdGradientsNPU::test_fn_grad_masked_scatter_npu_complex128": {"cann（A3|A5）": "aclnnInplaceMaskedFillScalar|aclnnLinalgVectorNorm", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/complex_tensor/test_complex_tensor.py::TestComplexBwdGradientsNPU::test_fn_grad_prod_npu_complex128": {"cann（A3|A5）": "aclnnInplaceOne|aclnnLinalgVectorNorm", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/complex_tensor/test_complex_tensor.py::TestComplexBwdGradientsNPU::test_fn_grad_scatter_add_npu_complex128": {"cann（A3|A5）": "aclnnGather|aclnnLinalgVectorNorm", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/complex_tensor/test_complex_tensor.py::TestComplexBwdGradientsNPU::test_fn_grad_split_list_args_npu_complex128": {"cann（A3|A5）": "aclnnCat|aclnnLinalgVectorNorm", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/complex_tensor/test_complex_tensor.py::TestComplexBwdGradientsNPU::test_fn_grad_split_npu_complex128": {"cann（A3|A5）": "aclnnCat|aclnnLinalgVectorNorm", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/complex_tensor/test_complex_tensor.py::TestComplexBwdGradientsNPU::test_fn_grad_split_with_sizes_npu_complex128": {"cann（A3|A5）": "aclnnCat|aclnnLinalgVectorNorm", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_ops_fwd_gradients.py::TestFwdGradientsPRIVATEUSE1::test_fn_fwgrad_bwgrad_nn_functional_pad_circular_npu_complex128": {"cann（A3|A5）": "aclnnIsClose|aclnnLinalgVectorNorm", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_ops_fwd_gradients.py::TestFwdGradientsPRIVATEUSE1::test_forward_mode_AD_nn_functional_pad_circular_npu_complex128": {"cann（A3|A5）": "aclnnIsClose|aclnnLinalgVectorNorm", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_ops_fwd_gradients.py::TestFwdGradientsPRIVATEUSE1::test_forward_mode_AD_nn_functional_unfold_npu_complex128": {"cann（A3|A5）": "aclnnIsClose|aclnnLinalgVectorNorm", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_ops_gradients.py::TestBwdGradientsPRIVATEUSE1::test_fn_grad_chunk_npu_complex128": {"cann（A3|A5）": "aclnnCat|aclnnLinalgVectorNorm", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_ops_gradients.py::TestBwdGradientsPRIVATEUSE1::test_fn_grad_index_copy_npu_complex128": {"cann（A3|A5）": "aclnnIndexFill|aclnnLinalgVectorNorm", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_ops_gradients.py::TestBwdGradientsPRIVATEUSE1::test_fn_grad_linalg_cond_npu_complex128": {"cann（A3|A5）": "aclnnMatmul|aclnnLinalgVectorNorm", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_ops_gradients.py::TestBwdGradientsPRIVATEUSE1::test_fn_grad_linalg_householder_product_npu_complex128": {"cann（A3|A5）": "aclnnTril|aclnnLinalgVectorNorm", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_ops_gradients.py::TestBwdGradientsPRIVATEUSE1::test_fn_grad_linalg_lu_factor_ex_npu_complex128": {"cann（A3|A5）": "aclnnMatmul|aclnnLinalgVectorNorm", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_ops_gradients.py::TestBwdGradientsPRIVATEUSE1::test_fn_grad_linalg_lu_npu_complex128": {"cann（A3|A5）": "aclnnMatmul|aclnnLinalgVectorNorm", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_ops_gradients.py::TestBwdGradientsPRIVATEUSE1::test_fn_grad_linalg_svdvals_npu_complex128": {"cann（A3|A5）": "aclnnMatmul|aclnnLinalgVectorNorm", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_ops_gradients.py::TestBwdGradientsPRIVATEUSE1::test_fn_grad_linalg_tensorsolve_npu_complex128": {"cann（A3|A5）": "aclnnMatmul|aclnnLinalgVectorNorm", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_ops_gradients.py::TestBwdGradientsPRIVATEUSE1::test_fn_grad_lu_unpack_npu_complex128": {"cann（A3|A5）": "aclnnTril|aclnnLinalgVectorNorm", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_ops_gradients.py::TestBwdGradientsPRIVATEUSE1::test_fn_grad_nn_functional_unfold_npu_complex128": {"cann（A3|A5）": "aclnnIm2colBackward|aclnnLinalgVectorNorm", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_ops_gradients.py::TestBwdGradientsPRIVATEUSE1::test_fn_grad_norm_nuc_npu_complex128": {"cann（A3|A5）": "aclnnMatmul|aclnnLinalgVectorNorm", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_ops_gradients.py::TestBwdGradientsPRIVATEUSE1::test_fn_grad_ormqr_npu_complex128": {"cann（A3|A5）": "aclnnTril|aclnnLinalgVectorNorm", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_ops_gradients.py::TestBwdGradientsPRIVATEUSE1::test_fn_grad_scatter_add_npu_complex128": {"cann（A3|A5）": "aclnnGather|aclnnLinalgVectorNorm", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_ops_gradients.py::TestBwdGradientsPRIVATEUSE1::test_fn_grad_scatter_npu_complex128": {"cann（A3|A5）": "aclnnGather|aclnnLinalgVectorNorm", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_ops_gradients.py::TestBwdGradientsPRIVATEUSE1::test_fn_grad_sgn_npu_complex128": {"cann（A3|A5）": "aclnnAbs|aclnnLinalgVectorNorm", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_ops_gradients.py::TestBwdGradientsPRIVATEUSE1::test_fn_grad_split_list_args_npu_complex128": {"cann（A3|A5）": "aclnnCat|aclnnLinalgVectorNorm", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_ops_gradients.py::TestBwdGradientsPRIVATEUSE1::test_fn_grad_split_npu_complex128": {"cann（A3|A5）": "aclnnCat|aclnnLinalgVectorNorm", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_ops_gradients.py::TestBwdGradientsPRIVATEUSE1::test_fn_grad_split_with_sizes_copy_npu_complex128": {"cann（A3|A5）": "aclnnCat|aclnnLinalgVectorNorm", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_ops_gradients.py::TestBwdGradientsPRIVATEUSE1::test_fn_grad_split_with_sizes_npu_complex128": {"cann（A3|A5）": "aclnnCat|aclnnLinalgVectorNorm", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_ops_gradients.py::TestBwdGradientsPRIVATEUSE1::test_fn_grad_trace_npu_complex128": {"cann（A3|A5）": "aclnnInplaceIndexFill|aclnnLinalgVectorNorm", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_ops_gradients.py::TestBwdGradientsPRIVATEUSE1::test_fn_grad_triangular_solve_npu_complex128": {"cann（A3|A5）": "aclnnMatmul|aclnnLinalgVectorNorm", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_ops_gradients.py::TestBwdGradientsPRIVATEUSE1::test_fn_grad_unfold_copy_npu_complex128": {"cann（A3|A5）": "aclnnUnfoldGrad|aclnnLinalgVectorNorm", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_ops_gradients.py::TestBwdGradientsPRIVATEUSE1::test_fn_grad_unfold_npu_complex128": {"cann（A3|A5）": "aclnnUnfoldGrad|aclnnLinalgVectorNorm", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_ops_gradients.py::TestBwdGradientsPRIVATEUSE1::test_fn_grad_unsafe_chunk_npu_complex128": {"cann（A3|A5）": "aclnnCat|aclnnLinalgVectorNorm", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_ops_gradients.py::TestBwdGradientsPRIVATEUSE1::test_fn_grad_unsafe_split_npu_complex128": {"cann（A3|A5）": "aclnnCat|aclnnLinalgVectorNorm", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_ops_gradients.py::TestBwdGradientsPRIVATEUSE1::test_inplace_grad_index_copy_npu_complex128": {"cann（A3|A5）": "aclnnIndexFill|aclnnLinalgVectorNorm", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_ops_gradients.py::TestBwdGradientsPRIVATEUSE1::test_inplace_grad_scatter_add_npu_complex128": {"cann（A3|A5）": "aclnnGather|aclnnLinalgVectorNorm", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_ops_gradients.py::TestBwdGradientsPRIVATEUSE1::test_inplace_grad_scatter_npu_complex128": {"cann（A3|A5）": "aclnnGather|aclnnLinalgVectorNorm", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_ops_gradients.py::TestBwdGradientsPRIVATEUSE1::test_inplace_grad_sgn_npu_complex128": {"cann（A3|A5）": "aclnnAbs|aclnnLinalgVectorNorm", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_ops.py::TestCommonPRIVATEUSE1::test_dtypes_linalg_matrix_norm_npu": {"cann（A3|A5）": "aclnnMatmul|aclnnMatmul", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314; https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_decomp.py::TestDecompPRIVATEUSE1::test_comprehensive_cdouble_npu_bool": {"cann（A3|A5）": "aclnnIsClose|", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
-      "test/test_decomp.py::TestDecompPRIVATEUSE1::test_comprehensive_cdouble_npu_int32": {"cann（A3|A5）": "aclnnIsClose|", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
-      "test/test_decomp.py::TestDecompPRIVATEUSE1::test_comprehensive_cfloat_npu_int16": {"cann（A3|A5）": "|aclnnIsClose", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
-      "test/test_decomp.py::TestDecompPRIVATEUSE1::test_comprehensive_cfloat_npu_int8": {"cann（A3|A5）": "aclnnIsClose|", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
-      "test/test_decomp.py::TestDecompPRIVATEUSE1::test_comprehensive_cfloat_npu_uint8": {"cann（A3|A5）": "|aclnnIsClose", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
-      "test/test_decomp.py::TestDecompPRIVATEUSE1::test_comprehensive_chalf_npu_complex32": {"cann（A3|A5）": "|aclnnInplaceCopy", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
-      "test/test_decomp.py::TestDecompPRIVATEUSE1::test_comprehensive_cfloat_npu_bool": {"cann（A3|A5）": "|aclnnIsClose", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
-      "test/test_decomp.py::TestDecompPRIVATEUSE1::test_comprehensive_cfloat_npu_int32": {"cann（A3|A5）": "|aclnnIsClose", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
-      "test/test_ops.py::TestCommonPRIVATEUSE1::test_noncontiguous_samples__unsafe_masked_index_npu_complex64": {"cann（A3|A5）": "aclnnIndex|aclnnIndex", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
-      "test/test_ops.py::TestCommonPRIVATEUSE1::test_variant_consistency_eager__unsafe_masked_index_npu_complex64": {"cann（A3|A5）": "aclnnIndex|aclnnIndex", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
-      "test/test_ops.py::TestMathBitsNPU::test_conj_view__unsafe_masked_index_npu_complex64": {"cann（A3|A5）": "aclnnIndex|aclnnIndex", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
-      "test/test_schema_check.py::TestSchemaCheckModeOpInfoPRIVATEUSE1::test_schema_correctness__unsafe_masked_index_npu_complex64": {"cann（A3|A5）": "aclnnIndex|aclnnIndex", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
-      "test/test_foreach.py::TestForeachDevicePRIVATEUSE1::test_parity__foreach_add_fastpath_outplace_npu_int16": {"cann（A3|A5）": "aclnnIsClose|aclnnForeachAddListV2", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
-      "test/test_foreach.py::TestForeachDevicePRIVATEUSE1::test_parity__foreach_add_fastpath_outplace_npu_int8": {"cann（A3|A5）": "aclnnIsClose|aclnnForeachAddListV2", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
-      "test/test_foreach.py::TestForeachDevicePRIVATEUSE1::test_parity__foreach_add_fastpath_outplace_npu_uint8": {"cann（A3|A5）": "aclnnIsClose|aclnnForeachAddListV2", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
-      "test/test_masked.py::TestMaskedPRIVATEUSE1::test_mask_layout_sparse_csr_masked_prod_npu_complex64": {"cann（A3|A5）": "aclnnIndex|aclnnIndexAdd", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
-      "test/test_sparse_csr.py::TestSparseCompressedDeviceNPU::test_consistency_SparseCSR_masked_prod_npu_complex64": {"cann（A3|A5）": "aclnnIndex|aclnnIndexAdd", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
-      "test/test_binary_ufuncs.py::TestBinaryUfuncsDevicePRIVATEUSE1::test_type_promotion_le_npu": {"cann（A3|A5）": "aclnnLeTensor|aclnnIsClose", "issue": "https://gitcode.com/Ascend/pytorch/issues/5317"},
-      "test/test_sparse_csr.py::TestSparseCSRDeviceNPU::test_sparse_csr_unary_inplace_abs_npu_complex32": {"cann（A3|A5）": "aclnnAbs|", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314, https://gitcode.com/Ascend/pytorch/issues/5176"}
+      "test/inductor/test_torchinductor_opinfo.py::TestInductorOpInfoNPU::test_comprehensive_fft_ihfft_npu_int64": {"cann（A3|A5）": "", "issue": ""}
     }
   },
   {
     "log": [
-      "not implemented for DT_DOUBLE",
-      "not implemented for DT_UINT8",
-      "not implemented for DT_INT32",
-      "not implemented for DT_INT64",
-      "The dtype or format of the actual input or output parameter of the operator is inconsistent with that defined in the operator prototype OpDef",
-      "has incorrect dtype DT_COMPLEX128",
-      "has incorrect dtype DT_COMPLEX64",
-      "DataType support list is|got data type is DT_DOUBLE"
+      "not implemented for DT_DOUBLE"
     ],
     "category": "device not supported",
     "nodeids": {
@@ -28378,21 +28258,7 @@
       "test/inductor/test_torchinductor_opinfo.py::TestInductorOpInfoNPU::test_comprehensive_new_empty_npu_float32": {"cann（A3|A5）": "", "issue": ""},
       "test/inductor/test_torchinductor_opinfo.py::TestInductorOpInfoNPU::test_comprehensive_nn_functional_fractional_max_pool2d_npu_float64": {"cann（A3|A5）": "", "issue": ""},
       "test/inductor/test_torchinductor_opinfo.py::TestInductorOpInfoNPU::test_comprehensive_sort_npu_float64": {"cann（A3|A5）": "", "issue": ""},
-      "test/distributions/test_distributions.py::TestDistributionsDevicePRIVATEUSE1::test_wishart_stable_with_precision_matrix_npu": {"cann（A3|A5）": "", "issue": ""},
-      "test/test_nn.py::TestNNDeviceTypePRIVATEUSE1::test_upsamplingBiLinear2d_consistency_interp_size_bug_memory_format0_align_corners_True_input_size_399_output_size_437_npu": {"cann（A3|A5）": "aclnnUpsampleBilinear2d|aclnnUpsampleBilinear2d", "issue": "https://gitcode.com/Ascend/pytorch/issues/5315"},
-      "test/test_nn.py::TestNNDeviceTypePRIVATEUSE1::test_upsamplingBiLinear2d_consistency_interp_size_bug_memory_format0_align_corners_True_input_size_403_output_size_377_npu": {"cann（A3|A5）": "aclnnUpsampleBilinear2d|aclnnUpsampleBilinear2d", "issue": "https://gitcode.com/Ascend/pytorch/issues/5315"},
-      "test/test_decomp.py::TestDecompPRIVATEUSE1::test_comprehensive_div_floor_rounding_npu_uint8": {"cann（A3|A5）": "aclnnInplaceIndexFill|aclnnInplaceMaskedFillScalar", "issue": "https://gitcode.com/Ascend/pytorch/issues/5317"},
-      "test/test_decomp.py::TestDecompPRIVATEUSE1::test_comprehensive_linalg_matrix_power_npu_float64": {"cann（A3|A5）": "aclnnArange|aclnnArange", "issue": "https://gitcode.com/Ascend/pytorch/issues/5315"},
-      "test/test_nn.py::TestNNDeviceTypePRIVATEUSE1::test_upsamplingNearest3d_memory_format0_mode_nearest_npu": {"cann（A3|A5）": "aclnnUpsampleNearest3d|aclnnLinalgVectorNorm", "issue": "https://gitcode.com/Ascend/pytorch/issues/5317"},
-      "test/inductor/test_torchinductor_opinfo.py::TestInductorOpInfoNPU::test_comprehensive_erfc_npu_int32": {"cann（A3|A5）": "aclnnErfc|aclnnErfc", "issue": "https://gitcode.com/Ascend/pytorch/issues/5315"},
-      "test/inductor/test_torchinductor_opinfo.py::TestInductorOpInfoNPU::test_comprehensive_inner_npu_int64": {"cann（A3|A5）": "aclnnDot|aclnnDot", "issue": "https://gitcode.com/Ascend/pytorch/issues/5315"},
-      "test/test_foreach.py::TestForeachDevicePRIVATEUSE1::test_autodiff__foreach_norm_outplace_npu_float64": {"cann（A3|A5）": "aclnnInplaceMaskedFillScalar|aclnnForeachNorm", "issue": "https://gitcode.com/Ascend/pytorch/issues/6005"},
-      "test/test_foreach.py::TestForeachDevicePRIVATEUSE1::test_autodiff__foreach_cos_inplace_npu_float64": {"cann（A3|A5）": "aclnnForeachCos|aclnnForeachCos", "issue": "https://gitcode.com/Ascend/pytorch/issues/5172"},
-      "test/test_foreach.py::TestForeachDevicePRIVATEUSE1::test_autodiff__foreach_pow_outplace_npu_float64": {"cann（A3|A5）": "aclnnForeachPowList|aclnnForeachPowList", "issue": "https://gitcode.com/Ascend/pytorch/issues/5173"},
-      "test/test_ops_gradients.py::TestBwdGradientsPRIVATEUSE1::test_fn_grad_masked_scatter_npu_complex128": {"cann（A3|A5）": "aclnnInplaceMaskedScatter|aclnnInplaceMaskedScatter", "issue": "https://gitcode.com/Ascend/pytorch/issues/5317"},
-      "test/test_ops_gradients.py::TestBwdGradientsPRIVATEUSE1::test_fn_gradgrad_masked_scatter_npu_complex128": {"cann（A3|A5）": "aclnnInplaceMaskedScatter|aclnnInplaceMaskedScatter", "issue": "https://gitcode.com/Ascend/pytorch/issues/5317"},
-      "test/test_decomp.py::TestDecompPRIVATEUSE1::test_comprehensive_masked_scatter_npu_complex64": {"cann（A3|A5）": "aclnnInplaceMaskedScatter|aclnnInplaceMaskedScatter", "issue": "https://gitcode.com/Ascend/pytorch/issues/5317"},
-      "test/test_nn.py::TestNNDeviceTypePRIVATEUSE1::test_grid_sample_3d_bicubic_far_coordinates_padding_mode_border_npu_float64": {"cann（A3|A5）": "aclnnGridSampler2D|aclnnGridSampler2D", "issue": "https://gitcode.com/Ascend/pytorch/issues/5317"}
+      "test/distributions/test_distributions.py::TestDistributionsDevicePRIVATEUSE1::test_wishart_stable_with_precision_matrix_npu": {"cann（A3|A5）": "", "issue": ""}
     }
   },
   {
@@ -28718,8 +28584,7 @@
       "Self dtype DT_COMPLEX128 should be in dtype support list",
       "Self dtype DT_COMPLEX64 should be in dtype support list",
       "Self dtype DT_COMPLEX32 should be in dtype support list",
-      "self dtype [DT_COMPLEX32] should be in dtype support list",
-      "not implemented for DT_DOUBLE"
+      "self dtype [DT_COMPLEX32] should be in dtype support list"
     ],
     "category": "device not supported",
     "nodeids": {
@@ -29020,9 +28885,7 @@
       "test/test_unary_ufuncs.py::TestUnaryUfuncsPRIVATEUSE1::test_contig_vs_transposed_sgn_npu_complex32": {"cann（A3|A5）": "aclnnSign|aclnnSign", "issue": "https://gitcode.com/Ascend/pytorch/issues/5315"},
       "test/test_unary_ufuncs.py::TestUnaryUfuncsPRIVATEUSE1::test_reference_numerics_large_sgn_npu_complex32": {"cann（A3|A5）": "aclnnSign|aclnnSign", "issue": "https://gitcode.com/Ascend/pytorch/issues/5315"},
       "test/test_unary_ufuncs.py::TestUnaryUfuncsPRIVATEUSE1::test_reference_numerics_normal_sgn_npu_complex32": {"cann（A3|A5）": "aclnnSign|aclnnSign", "issue": "https://gitcode.com/Ascend/pytorch/issues/5315"},
-      "test/test_unary_ufuncs.py::TestUnaryUfuncsPRIVATEUSE1::test_reference_numerics_small_sgn_npu_complex32": {"cann（A3|A5）": "aclnnSign|aclnnSign", "issue": "https://gitcode.com/Ascend/pytorch/issues/5315"},
-      "test/complex_tensor/test_complex_tensor.py::TestComplexBwdGradientsNPU::test_fn_grad_index_select_npu_complex128": {"cann（A3|A5）": "aclnnIndexAdd|aclnnLinalgVectorNorm", "issue": "https://gitcode.com/Ascend/pytorch/issues/5315"},
-      "test/test_ops_gradients.py::TestBwdGradientsPRIVATEUSE1::test_fn_gradgrad_index_select_npu_complex128": {"cann（A3|A5）": "aclnnIndexAdd|aclnnIndexAdd", "issue": "https://gitcode.com/Ascend/pytorch/issues/5315"}
+      "test/test_unary_ufuncs.py::TestUnaryUfuncsPRIVATEUSE1::test_reference_numerics_small_sgn_npu_complex32": {"cann（A3|A5）": "aclnnSign|aclnnSign", "issue": "https://gitcode.com/Ascend/pytorch/issues/5315"}
     }
   },
   {
@@ -29150,8 +29013,7 @@
     "log": [
       "promoteType dtype DT_COMPLEX64 should be in dtype support list",
       "promoteType dtype DT_COMPLEX128 should be in dtype support list",
-      "promoteType dtype DT_COMPLEX32 should be in dtype support list",
-      "not implemented for DT_COMPLEX"
+      "promoteType dtype DT_COMPLEX32 should be in dtype support list"
     ],
     "category": "device not supported",
     "nodeids": {
@@ -29185,17 +29047,7 @@
       "test/functorch/test_ops.py::TestOperatorsDevicePRIVATEUSE1::test_ordered_complex_raises_gt_npu_complex128": {"cann（A3|A5）": "aclnnGtTensor|aclnnGtTensor", "issue": "https://gitcode.com/Ascend/pytorch/issues/5917"},
       "test/test_ops.py::TestCommonPRIVATEUSE1::test_dtypes_nn_functional_l1_loss_npu": {"cann（A3|A5）": "aclnnL1Loss|aclnnL1Loss", "issue": "https://gitcode.com/Ascend/pytorch/issues/5317"},
       "test/functorch/test_ops.py::TestOperatorsDevicePRIVATEUSE1::test_ordered_complex_raises_gt_npu_complex32": {"cann（A3|A5）": "aclnnGtTensor|aclnnGtTensor", "issue": "https://gitcode.com/Ascend/pytorch/issues/5176"},
-      "test/test_ops.py::TestCommonPRIVATEUSE1::test_dtypes_equal_npu": {"cann（A3|A5）": "aclnnEqual|aclnnEqual", "issue": "https://gitcode.com/Ascend/pytorch/issues/5317"},
-      "test/complex_tensor/test_complex_tensor.py::TestComplexTensorPRIVATEUSE1::test_consistency_eq_npu_complex32": {"cann（A3|A5）": "aclnnEqTensor|aclnnEqTensor", "issue": "https://gitcode.com/Ascend/pytorch/issues/5315"},
-      "test/test_binary_ufuncs.py::TestBinaryUfuncsDevicePRIVATEUSE1::test_batch_vs_slicing_eq_npu_complex32": {"cann（A3|A5）": "aclnnEqTensor|aclnnEqTensor", "issue": "https://gitcode.com/Ascend/pytorch/issues/5315"},
-      "test/test_binary_ufuncs.py::TestBinaryUfuncsDevicePRIVATEUSE1::test_contig_vs_every_other_eq_npu_complex32": {"cann（A3|A5）": "aclnnEqTensor|aclnnEqTensor", "issue": "https://gitcode.com/Ascend/pytorch/issues/5315"},
-      "test/test_binary_ufuncs.py::TestBinaryUfuncsDevicePRIVATEUSE1::test_contig_vs_transposed_eq_npu_complex32": {"cann（A3|A5）": "aclnnEqTensor|aclnnEqTensor", "issue": "https://gitcode.com/Ascend/pytorch/issues/5315"},
-      "test/test_binary_ufuncs.py::TestBinaryUfuncsDevicePRIVATEUSE1::test_reference_numerics_eq_npu_complex32": {"cann（A3|A5）": "aclnnEqTensor|aclnnEqTensor", "issue": "https://gitcode.com/Ascend/pytorch/issues/5315"},
-      "test/test_binary_ufuncs.py::TestBinaryUfuncsDevicePRIVATEUSE1::test_reference_numerics_small_values_eq_npu_complex32": {"cann（A3|A5）": "aclnnEqTensor|aclnnEqTensor", "issue": "https://gitcode.com/Ascend/pytorch/issues/5315"},
-      "test/test_meta.py::TestMetaPRIVATEUSE1::test_dispatch_meta_outplace_eq_npu_complex32": {"cann（A3|A5）": "aclnnEqTensor|aclnnEqTensor", "issue": "https://gitcode.com/Ascend/pytorch/issues/5315, https://gitcode.com/Ascend/pytorch/issues/5314"},
-      "test/test_meta.py::TestMetaPRIVATEUSE1::test_dispatch_symbolic_meta_outplace_eq_npu_complex32": {"cann（A3|A5）": "aclnnEqTensor|aclnnEqTensor", "issue": "https://gitcode.com/Ascend/pytorch/issues/5315, https://gitcode.com/Ascend/pytorch/issues/5314"},
-      "test/test_meta.py::TestMetaPRIVATEUSE1::test_meta_outplace_eq_npu_complex32": {"cann（A3|A5）": "aclnnEqTensor|aclnnEqTensor", "issue": "https://gitcode.com/Ascend/pytorch/issues/5315, https://gitcode.com/Ascend/pytorch/issues/5314"},
-      "test/test_ops.py::TestCommonPRIVATEUSE1::test_complex_half_reference_testing_eq_npu_complex32": {"cann（A3|A5）": "aclnnEqTensor|aclnnEqTensor", "issue": "https://gitcode.com/Ascend/pytorch/issues/5315"}
+      "test/test_ops.py::TestCommonPRIVATEUSE1::test_dtypes_equal_npu": {"cann（A3|A5）": "aclnnEqual|aclnnEqual", "issue": "https://gitcode.com/Ascend/pytorch/issues/5317"}
     }
   },
   {
@@ -29397,107 +29249,6 @@
     "category": "device not supported",
     "nodeids": {
       "test/test_meta.py::TestMetaPRIVATEUSE1::test_meta_outplace_linalg_svdvals_npu_complex128": {"cann（A3|A5）": "aclnnSvd|aclnnSvd", "issue": "https://gitcode.com/Ascend/pytorch/issues/5917"}
-    }
-  },
-  {
-    "log": [
-      "not implemented for 'ComplexDouble'",
-      "not implemented for 'ComplexFloat'"
-    ],
-    "category": "device not supported",
-    "nodeids": {
-      "test/test_decomp.py::TestDecompPRIVATEUSE1::test_quick_arange_npu_complex128": {"cann（A3|A5）": "", "issue": "https://gitcode.com/Ascend/pytorch/issues/5415"},
-      "test/test_meta.py::TestMetaPRIVATEUSE1::test_dispatch_meta_outplace_arange_npu_complex128": {"cann（A3|A5）": "", "issue": "https://gitcode.com/Ascend/pytorch/issues/5415"},
-      "test/test_meta.py::TestMetaPRIVATEUSE1::test_dispatch_symbolic_meta_outplace_arange_npu_complex128": {"cann（A3|A5）": "", "issue": "https://gitcode.com/Ascend/pytorch/issues/5415"},
-      "test/test_meta.py::TestMetaPRIVATEUSE1::test_meta_outplace_arange_npu_complex128": {"cann（A3|A5）": "", "issue": "https://gitcode.com/Ascend/pytorch/issues/5415"},
-      "test/test_ops.py::TestCommonPRIVATEUSE1::test_python_ref__refs_arange_npu_complex128": {"cann（A3|A5）": "", "issue": "https://gitcode.com/Ascend/pytorch/issues/5415"},
-      "test/test_ops.py::TestCommonPRIVATEUSE1::test_python_ref_executor__refs_arange_executor_aten_npu_complex128": {"cann（A3|A5）": "", "issue": "https://gitcode.com/Ascend/pytorch/issues/5415"},
-      "test/test_ops.py::TestCommonPRIVATEUSE1::test_python_ref_torch_fallback__refs_arange_npu_complex128": {"cann（A3|A5）": "", "issue": "https://gitcode.com/Ascend/pytorch/issues/5415"},
-      "test/test_ops.py::TestFakeTensorNPU::test_strided_layout_arange_npu_complex128": {"cann（A3|A5）": "", "issue": "https://gitcode.com/Ascend/pytorch/issues/5415"},
-      "test/test_schema_check.py::TestSchemaCheckModeOpInfoPRIVATEUSE1::test_schema_correctness_arange_npu_complex128": {"cann（A3|A5）": "", "issue": "https://gitcode.com/Ascend/pytorch/issues/5415"},
-      "test/test_decomp.py::TestDecompPRIVATEUSE1::test_quick_arange_npu_complex64": {"cann（A3|A5）": "", "issue": "https://gitcode.com/Ascend/pytorch/issues/5415"},
-      "test/test_meta.py::TestMetaPRIVATEUSE1::test_dispatch_meta_outplace_arange_npu_complex64": {"cann（A3|A5）": "", "issue": "https://gitcode.com/Ascend/pytorch/issues/5415"},
-      "test/test_meta.py::TestMetaPRIVATEUSE1::test_dispatch_symbolic_meta_outplace_arange_npu_complex64": {"cann（A3|A5）": "", "issue": "https://gitcode.com/Ascend/pytorch/issues/5415"},
-      "test/test_meta.py::TestMetaPRIVATEUSE1::test_meta_outplace_arange_npu_complex64": {"cann（A3|A5）": "", "issue": "https://gitcode.com/Ascend/pytorch/issues/5415"},
-      "test/test_ops.py::TestCommonPRIVATEUSE1::test_noncontiguous_samples_arange_npu_complex64": {"cann（A3|A5）": "", "issue": "https://gitcode.com/Ascend/pytorch/issues/5415"},
-      "test/test_ops.py::TestCommonPRIVATEUSE1::test_out_requires_grad_error_arange_npu_complex64": {"cann（A3|A5）": "", "issue": "https://gitcode.com/Ascend/pytorch/issues/5415"},
-      "test/test_ops.py::TestCommonPRIVATEUSE1::test_python_ref__refs_arange_npu_complex64": {"cann（A3|A5）": "", "issue": "https://gitcode.com/Ascend/pytorch/issues/5415"},
-      "test/test_ops.py::TestCommonPRIVATEUSE1::test_python_ref_executor__refs_arange_executor_aten_npu_complex64": {"cann（A3|A5）": "", "issue": "https://gitcode.com/Ascend/pytorch/issues/5415"},
-      "test/test_ops.py::TestCommonPRIVATEUSE1::test_python_ref_torch_fallback__refs_arange_npu_complex64": {"cann（A3|A5）": "", "issue": "https://gitcode.com/Ascend/pytorch/issues/5415"},
-      "test/test_ops.py::TestFakeTensorNPU::test_strided_layout_arange_npu_complex64": {"cann（A3|A5）": "", "issue": "https://gitcode.com/Ascend/pytorch/issues/5415"},
-      "test/test_schema_check.py::TestSchemaCheckModeOpInfoPRIVATEUSE1::test_schema_correctness_arange_npu_complex64": {"cann（A3|A5）": "", "issue": "https://gitcode.com/Ascend/pytorch/issues/5415"}
-    }
-  },
-  {
-    "log": [
-      "Input dtype should be either floating point or complex dtypes. Got self DT_COMPLEX128 and target DT_COMPLEX128 instead",
-      "Input dtype should be either floating point or complex dtypes. Got self DT_COMPLEX64 and target DT_COMPLEX64 instead"
-    ],
-    "category": "device not supported",
-    "nodeids": {
-      "test/test_decomp.py::TestDecompPRIVATEUSE1::test_comprehensive_nn_functional_l1_loss_npu_complex128": {"cann（A3|A5）": "aclnnL1Loss|aclnnL1Loss", "issue": "https://gitcode.com/Ascend/pytorch/issues/5317"},
-      "test/test_meta.py::TestMetaPRIVATEUSE1::test_dispatch_meta_outplace_nn_functional_l1_loss_npu_complex128": {"cann（A3|A5）": "aclnnL1Loss|aclnnL1Loss", "issue": "https://gitcode.com/Ascend/pytorch/issues/5317"},
-      "test/test_meta.py::TestMetaPRIVATEUSE1::test_dispatch_symbolic_meta_outplace_nn_functional_l1_loss_npu_complex128": {"cann（A3|A5）": "aclnnL1Loss|aclnnL1Loss", "issue": "https://gitcode.com/Ascend/pytorch/issues/5317"},
-      "test/test_meta.py::TestMetaPRIVATEUSE1::test_meta_outplace_nn_functional_l1_loss_npu_complex128": {"cann（A3|A5）": "aclnnL1Loss|aclnnL1Loss", "issue": "https://gitcode.com/Ascend/pytorch/issues/5317"},
-      "test/test_ops.py::TestCommonPRIVATEUSE1::test_numpy_ref_nn_functional_l1_loss_npu_complex128": {"cann（A3|A5）": "aclnnL1Loss|aclnnL1Loss", "issue": "https://gitcode.com/Ascend/pytorch/issues/5161"},
-      "test/test_ops.py::TestMathBitsNPU::test_neg_conj_view_nn_functional_l1_loss_npu_complex128": {"cann（A3|A5）": "aclnnL1Loss|aclnnL1Loss", "issue": "https://gitcode.com/Ascend/pytorch/issues/5161"},
-      "test/test_ops_gradients.py::TestBwdGradientsPRIVATEUSE1::test_fn_grad_nn_functional_l1_loss_npu_complex128": {"cann（A3|A5）": "aclnnL1Loss|aclnnL1Loss", "issue": "https://gitcode.com/Ascend/pytorch/issues/5317"},
-      "test/test_ops_gradients.py::TestBwdGradientsPRIVATEUSE1::test_fn_gradgrad_nn_functional_l1_loss_npu_complex128": {"cann（A3|A5）": "aclnnL1Loss|aclnnL1Loss", "issue": "https://gitcode.com/Ascend/pytorch/issues/5317"},
-      "test/test_schema_check.py::TestSchemaCheckModeOpInfoPRIVATEUSE1::test_schema_correctness_nn_functional_l1_loss_npu_complex128": {"cann（A3|A5）": "aclnnL1Loss|aclnnL1Loss", "issue": "https://gitcode.com/Ascend/pytorch/issues/5161"},
-      "test/test_ops_fwd_gradients.py::TestFwdGradientsPRIVATEUSE1::test_fn_fwgrad_bwgrad_nn_functional_l1_loss_npu_complex128": {"cann（A3|A5）": "aclnnL1Loss|aclnnL1Loss", "issue": "https://gitcode.com/Ascend/pytorch/issues/5317, https://gitcode.com/Ascend/pytorch/issues/5161"},
-      "test/test_ops_fwd_gradients.py::TestFwdGradientsPRIVATEUSE1::test_forward_mode_AD_nn_functional_l1_loss_npu_complex128": {"cann（A3|A5）": "aclnnL1Loss|aclnnL1Loss", "issue": "https://gitcode.com/Ascend/pytorch/issues/5317, https://gitcode.com/Ascend/pytorch/issues/5161"},
-      "test/test_decomp.py::TestDecompPRIVATEUSE1::test_comprehensive_nn_functional_l1_loss_npu_complex64": {"cann（A3|A5）": "aclnnL1Loss|aclnnL1Loss", "issue": "https://gitcode.com/Ascend/pytorch/issues/5317"},
-      "test/test_meta.py::TestMetaPRIVATEUSE1::test_dispatch_meta_outplace_nn_functional_l1_loss_npu_complex64": {"cann（A3|A5）": "aclnnL1Loss|aclnnL1Loss", "issue": "https://gitcode.com/Ascend/pytorch/issues/5317"},
-      "test/test_meta.py::TestMetaPRIVATEUSE1::test_dispatch_symbolic_meta_outplace_nn_functional_l1_loss_npu_complex64": {"cann（A3|A5）": "aclnnL1Loss|aclnnL1Loss", "issue": "https://gitcode.com/Ascend/pytorch/issues/5317"},
-      "test/test_meta.py::TestMetaPRIVATEUSE1::test_meta_outplace_nn_functional_l1_loss_npu_complex64": {"cann（A3|A5）": "aclnnL1Loss|aclnnL1Loss", "issue": "https://gitcode.com/Ascend/pytorch/issues/5317"},
-      "test/test_ops.py::TestCommonPRIVATEUSE1::test_noncontiguous_samples_nn_functional_l1_loss_npu_complex64": {"cann（A3|A5）": "aclnnL1Loss|aclnnL1Loss", "issue": "https://gitcode.com/Ascend/pytorch/issues/5161"},
-      "test/test_ops.py::TestCommonPRIVATEUSE1::test_python_ref__refs_nn_functional_l1_loss_npu_complex64": {"cann（A3|A5）": "aclnnL1Loss|aclnnL1Loss", "issue": "https://gitcode.com/Ascend/pytorch/issues/5161"},
-      "test/test_ops.py::TestCommonPRIVATEUSE1::test_python_ref_executor__refs_nn_functional_l1_loss_executor_aten_npu_complex64": {"cann（A3|A5）": "aclnnL1Loss|aclnnL1Loss", "issue": "https://gitcode.com/Ascend/pytorch/issues/5161"},
-      "test/test_ops.py::TestCommonPRIVATEUSE1::test_python_ref_torch_fallback__refs_nn_functional_l1_loss_npu_complex64": {"cann（A3|A5）": "aclnnL1Loss|aclnnL1Loss", "issue": "https://gitcode.com/Ascend/pytorch/issues/5161"},
-      "test/test_ops.py::TestCommonPRIVATEUSE1::test_variant_consistency_eager_nn_functional_l1_loss_npu_complex64": {"cann（A3|A5）": "aclnnL1Loss|aclnnL1Loss", "issue": "https://gitcode.com/Ascend/pytorch/issues/5161"},
-      "test/test_ops.py::TestMathBitsNPU::test_conj_view_nn_functional_l1_loss_npu_complex64": {"cann（A3|A5）": "aclnnL1Loss|aclnnL1Loss", "issue": "https://gitcode.com/Ascend/pytorch/issues/5161"},
-      "test/test_schema_check.py::TestSchemaCheckModeOpInfoPRIVATEUSE1::test_schema_correctness_nn_functional_l1_loss_npu_complex64": {"cann（A3|A5）": "aclnnL1Loss|aclnnL1Loss", "issue": "https://gitcode.com/Ascend/pytorch/issues/5161"}
-    }
-  },
-  {
-    "log": [
-      "expected dtype is DT_BOOL but found DT_COMPLEX128",
-      "expected dtype is DT_BOOL but found DT_COMPLEX64"
-    ],
-    "category": "device not supported",
-    "nodeids": {
-      "test/test_unary_ufuncs.py::TestUnaryUfuncsPRIVATEUSE1::test_isposinf_isneginf_non_boolean_output_npu_complex128": {"cann（A3|A5）": "aclnnIsPosInf|aclnnIsPosInf", "issue": "https://gitcode.com/Ascend/pytorch/issues/5198"},
-      "test/test_unary_ufuncs.py::TestUnaryUfuncsPRIVATEUSE1::test_isposinf_isneginf_non_boolean_output_npu_complex64": {"cann（A3|A5）": "aclnnIsPosInf|aclnnIsPosInf", "issue": "https://gitcode.com/Ascend/pytorch/issues/5198"}
-    }
-  },
-  {
-    "log": [
-      "the output given to float_power has dtype Float but the operation's result requires dtype Double",
-      "type DT_DOUBLE should be in dtype support list"
-    ],
-    "category": "device not supported",
-    "nodeids": {
-      "test/test_meta.py::TestMetaPRIVATEUSE1::test_dispatch_meta_outplace_float_power_npu_bfloat16": {"cann（A3|A5）": "", "issue": "https://gitcode.com/Ascend/pytorch/issues/5642"},
-      "test/test_meta.py::TestMetaPRIVATEUSE1::test_dispatch_meta_outplace_float_power_npu_bool": {"cann（A3|A5）": "", "issue": "https://gitcode.com/Ascend/pytorch/issues/5642"},
-      "test/test_meta.py::TestMetaPRIVATEUSE1::test_dispatch_meta_outplace_float_power_npu_float16": {"cann（A3|A5）": "", "issue": "https://gitcode.com/Ascend/pytorch/issues/5642"},
-      "test/test_meta.py::TestMetaPRIVATEUSE1::test_dispatch_meta_outplace_float_power_npu_float32": {"cann（A3|A5）": "", "issue": "https://gitcode.com/Ascend/pytorch/issues/5642"},
-      "test/test_meta.py::TestMetaPRIVATEUSE1::test_dispatch_meta_outplace_float_power_npu_int16": {"cann（A3|A5）": "", "issue": "https://gitcode.com/Ascend/pytorch/issues/5642"},
-      "test/test_meta.py::TestMetaPRIVATEUSE1::test_dispatch_meta_outplace_float_power_npu_int32": {"cann（A3|A5）": "", "issue": "https://gitcode.com/Ascend/pytorch/issues/5642"},
-      "test/test_meta.py::TestMetaPRIVATEUSE1::test_dispatch_meta_outplace_float_power_npu_int64": {"cann（A3|A5）": "", "issue": "https://gitcode.com/Ascend/pytorch/issues/5642"},
-      "test/test_meta.py::TestMetaPRIVATEUSE1::test_dispatch_meta_outplace_float_power_npu_int8": {"cann（A3|A5）": "", "issue": "https://gitcode.com/Ascend/pytorch/issues/5642"},
-      "test/test_meta.py::TestMetaPRIVATEUSE1::test_dispatch_meta_outplace_float_power_npu_uint8": {"cann（A3|A5）": "", "issue": "https://gitcode.com/Ascend/pytorch/issues/5642"},
-      "test/test_meta.py::TestMetaPRIVATEUSE1::test_dispatch_symbolic_meta_outplace_float_power_npu_bfloat16": {"cann（A3|A5）": "", "issue": "https://gitcode.com/Ascend/pytorch/issues/5642"},
-      "test/test_meta.py::TestMetaPRIVATEUSE1::test_dispatch_symbolic_meta_outplace_float_power_npu_bool": {"cann（A3|A5）": "", "issue": "https://gitcode.com/Ascend/pytorch/issues/5642"},
-      "test/test_meta.py::TestMetaPRIVATEUSE1::test_dispatch_symbolic_meta_outplace_float_power_npu_float16": {"cann（A3|A5）": "", "issue": "https://gitcode.com/Ascend/pytorch/issues/5642"},
-      "test/test_meta.py::TestMetaPRIVATEUSE1::test_dispatch_symbolic_meta_outplace_float_power_npu_float32": {"cann（A3|A5）": "", "issue": "https://gitcode.com/Ascend/pytorch/issues/5642"},
-      "test/test_meta.py::TestMetaPRIVATEUSE1::test_dispatch_symbolic_meta_outplace_float_power_npu_int16": {"cann（A3|A5）": "", "issue": "https://gitcode.com/Ascend/pytorch/issues/5642"},
-      "test/test_meta.py::TestMetaPRIVATEUSE1::test_dispatch_symbolic_meta_outplace_float_power_npu_int32": {"cann（A3|A5）": "", "issue": "https://gitcode.com/Ascend/pytorch/issues/5642"},
-      "test/test_meta.py::TestMetaPRIVATEUSE1::test_dispatch_symbolic_meta_outplace_float_power_npu_int64": {"cann（A3|A5）": "", "issue": "https://gitcode.com/Ascend/pytorch/issues/5642"},
-      "test/test_meta.py::TestMetaPRIVATEUSE1::test_dispatch_symbolic_meta_outplace_float_power_npu_int8": {"cann（A3|A5）": "", "issue": "https://gitcode.com/Ascend/pytorch/issues/5642"},
-      "test/test_meta.py::TestMetaPRIVATEUSE1::test_dispatch_symbolic_meta_outplace_float_power_npu_uint8": {"cann（A3|A5）": "", "issue": "https://gitcode.com/Ascend/pytorch/issues/5642"},
-      "test/test_ops.py::TestCommonPRIVATEUSE1::test_out_float_power_npu_float32": {"cann（A3|A5）": "", "issue": "https://gitcode.com/Ascend/pytorch/issues/5150"},
-      "test/test_ops.py::TestCommonPRIVATEUSE1::test_out_warning_float_power_npu": {"cann（A3|A5）": "", "issue": "https://gitcode.com/Ascend/pytorch/issues/5150"},
-      "test/test_reductions.py::TestReductionsDevicePRIVATEUSE1::test_nansum_out_dtype_npu_float64": {"cann（A3|A5）": "aclnnReduceNansum|aclnnReduceNansum", "issue": "https://gitcode.com/Ascend/pytorch/issues/5909"}
     }
   }
 ]
