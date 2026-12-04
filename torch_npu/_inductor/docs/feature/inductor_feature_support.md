@@ -53,14 +53,10 @@
     <td style="text-align:center; vertical-align:middle;">支持VV融合算子tiling自动生成，并能选出可执行的tiling</td>
   </tr>
   <tr>
-    <td rowspan="6" style="text-align:center; vertical-align:middle;">CV融合</td>
-    <td rowspan="2" style="text-align:center; vertical-align:middle;">Matmul类</td>
+    <td rowspan="5" style="text-align:center; vertical-align:middle;">CV融合</td>
+    <td style="text-align:center; vertical-align:middle;">Matmul类</td>
     <td style="text-align:center; vertical-align:middle;">基于Triton</td>
     <td style="text-align:center; vertical-align:middle;">支持mm/addmm/bmm的模板生成以及后融合（epilogue）</td>
-  </tr>
-  <tr>
-    <td style="text-align:center; vertical-align:middle;">基于Triton</td>
-    <td style="text-align:center; vertical-align:middle;">支持mm/addmm/bmm的模板生成以及前融合（prologue）</td>
   </tr>
   <tr>
     <td rowspan="2" style="text-align:center; vertical-align:middle;">FlexAttention</td>
