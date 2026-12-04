@@ -16,7 +16,7 @@ endif()
 
 add_subdirectory(op_def)
 
-add_library(kernel SHARED kernel_lib.cpp op_register.cpp custom_op_register.cpp operator.cpp)
+add_library(kernel SHARED op_register.cpp custom_op_register.cpp operator.cpp)
 target_link_libraries(kernel PRIVATE fxrt_common fxrt_ir_obj ${CMAKE_DL_LIBS})
 
 set_target_properties(kernel PROPERTIES
