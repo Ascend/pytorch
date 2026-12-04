@@ -16,6 +16,9 @@
 #pragma once
 
 #include <set>
+#include <thread>
+
+#include <ATen/record_function.h>
 
 #include "torch_npu/csrc/profiler/npu_activity_profiler.h"
 
@@ -46,9 +49,17 @@ class TORCH_NPU_API AclprofActivityProfiler : public NPUActivityProfiler {
 
  private:
   void reportFailure(const char* stage, const char* reason) noexcept;
-  void cleanup() noexcept;
+  void finish(bool complete = false) noexcept;
   std::vector<std::string> errors_;
   bool ownsNative_ = false;
+  bool recordShapes_ = false;
+  bool profileMemory_ = false;
+  bool withStack_ = false;
+  bool recordGc_ = false;
+  bool ownsPython_ = false;
+  bool ownsGc_ = false;
+  at::CallbackHandle opCallback_ = 0;
+  std::thread::id callbackThread_;
 };
 
 } // namespace profiler
