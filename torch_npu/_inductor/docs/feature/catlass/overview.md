@@ -18,7 +18,7 @@ os.environ["TORCHINDUCTOR_MAX_AUTOTUNE"] = "1"  # 开启max autotune
 os.environ["TORCHINDUCTOR_MAX_AUTOTUNE_GEMM_BACKENDS"] = "CATLASS,ATen"  # 对matmul类算子尝试使用CATLASS和ATen后端调优
 os.environ["TORCHINDUCTOR_NPU_CATLASS_DIR"] = "/path/to/catlass/dir"  # 设置环境中Catlass库所在的路径
 os.environ["CATLASS_EPILOGUE_FUSION"] = "1"  # 开启Catlass epilogue的CV融合功能
-os.environ["TORCHINDUCTOR_CATLASS_ENABLED_OPS"] = "mm,addmm,bmm,grouped_mm" # 可对mm,addmm,bmm和grouped_mm类的matmul算子进行CATLASS模版调优尝试
+os.environ["TORCHINDUCTOR_CATLASS_ENABLED_OPS"] = "mm,addmm,bmm,grouped_mm" # 可对mm,addmm,bmm和grouped_mm类的matmul算子进行CATLASS模板调优尝试
 
 import torch
 import torch.nn.functional as F
