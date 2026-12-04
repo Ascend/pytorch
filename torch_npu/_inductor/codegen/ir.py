@@ -477,14 +477,14 @@ def remove_zero_terms_impl(expr, var_ranges):
         return bool(evaluated)
 
     def _remove_zero_terms(base, divisor):
-        if statically_known(base < divisor):
+        if statically_known(base >= 0) and statically_known(base < divisor):
             return sympy.Integer(0)
         return FloorDiv(base, divisor)
 
     replacements = {}
     for sub_expr in expr.atoms(FloorDiv):
         base, divisor = sub_expr.args
-        if statically_known(base < divisor):
+        if statically_known(base >= 0) and statically_known(base < divisor):
             replacements[sub_expr] = sympy.Integer(0)
 
     if replacements:
