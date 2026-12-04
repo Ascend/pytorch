@@ -4531,7 +4531,13 @@ class NPUTritonKernel(TritonKernel):
                 return int(V.graph.sizevars.optimization_hint(n.divisor))
 
             inner = min(free_nodes, key=_divisor_sort_key)
-            inner_r_symbol_names.add(inner.symbol().name)
+            inner_sym = inner.symbol()
+            inner_r_symbol_names.add(inner_sym.name)
+            for fused_name, mapped in tree_node_mapping.items():
+                if inner_sym in getattr(mapped, 'free_symbols', ()) or (
+                    isinstance(mapped, str) and inner_sym.name in mapped
+                ):
+                    inner_r_symbol_names.add(fused_name)
 
         for var in result.index.free_symbols:
             assert isinstance(var, sympy.Symbol)
