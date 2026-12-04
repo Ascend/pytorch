@@ -49,10 +49,12 @@ class C10_NPU_API ProfilerMgr {
   void PrepareAclprof(
       const void* owner,
       const std::string& root,
+      const std::string& worker,
+      const std::string& handlerId,
       const std::string& traceId,
       const NpuTraceConfig& config,
       bool* acquired);
-  void StartAclprof(const void* owner);
+  std::string StartAclprof(const void* owner, bool profileMemory);
   void FinishAclprof(const void* owner = nullptr, bool* acquired = nullptr, bool complete = false);
   using AclprofStartInfo = std::tuple<bool, int64_t, uint64_t, uint64_t>;
   std::optional<std::pair<std::string, AclprofStartInfo>> GetCompletedAclprofWindow(
@@ -129,10 +131,9 @@ class C10_NPU_API ProfilerMgr {
   bool aclprofInitialized_ = false;
   bool aclprofRunning_ = false;
   bool aclprofComplete_ = false;
-  std::string aclprofRoot_;
+  std::string aclprofOutputKey_;
   std::string aclprofPath_;
   std::string aclprofTraceId_;
-  uint64_t aclprofWindow_ = 0;
   AclprofStartInfo aclprofStartInfo_;
   std::mutex aclprofMutex_;
   torch_npu::toolkit::profiler::DataDumper dataReceiver_;

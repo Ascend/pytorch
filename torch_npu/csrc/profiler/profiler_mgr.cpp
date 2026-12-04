@@ -390,6 +390,8 @@ void checkAclprof(aclError result, const char* function) {
 void ProfilerMgr::PrepareAclprof(
     const void* owner,
     const std::string& root,
+    const std::string& worker,
+    const std::string& handlerId,
     const std::string& traceId,
     const NpuTraceConfig& config,
     bool* acquired) {
@@ -401,10 +403,7 @@ void ProfilerMgr::PrepareAclprof(
   aclprofOwner_ = owner;
   *acquired = true;
   aclprofTraceId_ = traceId;
-  if (root != aclprofRoot_) {
-    aclprofRoot_ = root;
-    aclprofWindow_ = 0;
-  }
+  aclprofOutputKey_ = handlerId.empty() ? root : handlerId;
   const auto hostnameLimit = sysconf(_SC_HOST_NAME_MAX);
   TORCH_CHECK(hostnameLimit > 0, "Cannot get ACLprof worker name limit");
   std::string hostname(static_cast<size_t>(hostnameLimit) + 1, '\0');
@@ -412,6 +411,9 @@ void ProfilerMgr::PrepareAclprof(
   const auto hostnameLength = hostname.find('\0');
   TORCH_CHECK(hostnameLength != std::string::npos, "ACLprof worker name is not null-terminated");
   hostname.resize(hostnameLength);
+  TORCH_CHECK(
+      worker.find('/') == std::string::npos && worker.find('\0') == std::string::npos,
+      "ACLprof worker name must be a single path component");
   timeval now{};
   std::tm local{};
   char date[sizeof("YYYYMMDDhhmmss")]{};
@@ -419,16 +421,25 @@ void ProfilerMgr::PrepareAclprof(
   TORCH_CHECK(
       std::strftime(date, sizeof(date), "%Y%m%d%H%M%S", &local) == sizeof(date) - 1,
       "Cannot format ACLprof output time");
-  constexpr int kMicrosecondsPerMillisecond = 1000;
-  auto millis = std::to_string(now.tv_usec / kMicrosecondsPerMillisecond);
-  millis.insert(0, sizeof("000") - 1 - millis.size(), '0');
-  const auto timestamp = date + millis;
-  TORCH_CHECK(Utils::CreateDir(root), "Cannot create ACLprof output root: ", root);
-  while (true) {
-    aclprofPath_ = root + "/" + hostname + "-" + std::to_string(++aclprofWindow_) + "_" + std::to_string(getpid()) +
-        "_" + timestamp + "_ascend_pt";
+  auto micros = std::to_string(now.tv_usec);
+  micros.insert(0, sizeof("000000") - 1 - micros.size(), '0');
+  const auto prefix =
+      root + "/" + (worker.empty() ? hostname : worker) + "_" + std::to_string(getpid()) + "_" + date + micros;
+  TORCH_CHECK(Utils::CreateDir(root) || Utils::IsDir(root), "Cannot create ACLprof output root: ", root);
+  for (uint64_t collision = 0;; ++collision) {
+    aclprofPath_ = prefix + (collision ? std::to_string(collision) : "") + "_ascend_pt";
     if (mkdir(aclprofPath_.c_str(), 0750) == 0) {
-      break;
+      // Gzip publishes the archive before removing the directory. Check after claiming the directory.
+      const auto archive = aclprofPath_ + ".tar.gz";
+      struct stat archived{};
+      const auto exists = lstat(archive.c_str(), &archived);
+      const auto archiveError = errno;
+      if (exists != 0 && archiveError == ENOENT) {
+        break;
+      }
+      TORCH_CHECK(rmdir(aclprofPath_.c_str()) == 0, "Cannot release ACLprof output: ", aclprofPath_, ", errno ", errno);
+      TORCH_CHECK(exists == 0, "Cannot check ACLprof archive: ", archive, ", errno ", archiveError);
+      continue;
     }
     TORCH_CHECK(errno == EEXIST, "Cannot create ACLprof output: ", aclprofPath_, ", errno ", errno);
   }
@@ -451,7 +462,7 @@ void ProfilerMgr::PrepareAclprof(
   msprof_tx_.store(config.msprof_tx);
 }
 
-void ProfilerMgr::StartAclprof(const void* owner) {
+std::string ProfilerMgr::StartAclprof(const void* owner, bool profileMemory) {
   std::lock_guard<std::mutex> guard(aclprofMutex_);
   TORCH_CHECK(aclprofOwner_ == owner && profConfig_ != nullptr, "ACLprof ownership mismatch");
   TORCH_CHECK(!aclprofRunning_, "ACLprof window has already started");
@@ -466,6 +477,17 @@ void ProfilerMgr::StartAclprof(const void* owner) {
   if (ret != ACL_ERROR_PROF_MODULES_UNSUPPORTED) {
     checkAclprof(ret, "aclprofRegisterDeviceCallback");
   }
+  const auto path = aclprofPath_ + "/FRAMEWORK";
+  TORCH_CHECK(Utils::CreateDir(path), "Cannot create ACLprof framework output: ", path);
+  try {
+    StartDataReceiver(path);
+  } catch (...) {
+    StopDataReceiver();
+    throw;
+  }
+  profile_memory_.store(profileMemory);
+  report_enable_.store(true);
+  return path;
 }
 
 // Retry only if the deployed CANN runtime permits it.
@@ -476,6 +498,10 @@ void ProfilerMgr::FinishAclprof(const void* owner, bool* acquired, bool complete
       *acquired = false;
     }
     return;
+  }
+  if (report_enable_.exchange(false)) {
+    profile_memory_.store(false);
+    StopDataReceiver();
   }
   msprof_tx_.store(false);
   mstx_domain_include_.clear();
@@ -513,7 +539,7 @@ std::optional<std::pair<std::string, ProfilerMgr::AclprofStartInfo>> ProfilerMgr
     const std::string& root,
     const std::string* traceId) {
   std::lock_guard<std::mutex> guard(aclprofMutex_);
-  if (!aclprofComplete_ || root != aclprofRoot_ || (traceId != nullptr && *traceId != aclprofTraceId_)) {
+  if (!aclprofComplete_ || root != aclprofOutputKey_ || (traceId != nullptr && *traceId != aclprofTraceId_)) {
     return std::nullopt;
   }
   return std::make_pair(aclprofPath_, aclprofStartInfo_);

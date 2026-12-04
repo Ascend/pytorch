@@ -31,6 +31,10 @@ C10_NPU_API void stopNpuProfiler();
 
 C10_NPU_API void finalizeNpuProfiler();
 
+at::CallbackHandle registerFrameworkOpCallback(
+    bool recordShapes,
+    const std::unordered_set<at::RecordScope>& scopes = {});
+
 void reportMarkDataToNpuProfiler(uint32_t category, const std::string& msg, uint64_t correlation_id);
 
 void reportMemoryDataToNpuProfiler(const MemoryUsage& data);
