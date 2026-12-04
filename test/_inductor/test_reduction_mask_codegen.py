@@ -42,21 +42,15 @@ class TestReductionMaskCodegen(TestCase):
             for length in (1, 2, 31, 32, 197, 256):
                 with self.subTest(kernel_type=kernel_type, length=length):
                     kernel, node, code = self.make_kernel(length, kernel_type)
-                    unified = kernel_type in (NPUKernelType.SIMT_ONLY, NPUKernelType.SIMD_SIMT_MIX)
-                    block = 1 << (length - 1).bit_length() if unified else length
                     with V.set_graph_handler(graph), V.set_kernel_handler(kernel):
                         constants = IndentedBuffer()
                         kernel.codegen_static_numels(constants)
                         IterationRangesEntryNPUIndex._codegen_mask(node)
                         masks = {"r1_mask", "r1_1_mask"}
                         kernel.filter_masks(masks)
-                    self.assertIn(f"R1BLOCK_SUB: tl.constexpr = {block}", constants.getvalue())
-                    if length == block:
-                        self.assertEqual(masks, set())
-                        self.assertEqual(code.getvalue().splitlines(), ["r1_mask = True", "r1_1_mask = True"])
-                    else:
-                        self.assertEqual(masks, {"r1_mask", "r1_1_mask"})
-                        self.assertIn("r1_mask = r1 < r1_numel", code.getvalue())
+                    self.assertIn(f"R1BLOCK_SUB: tl.constexpr = {length}\n", constants.getvalue())
+                    self.assertEqual(masks, set())
+                    self.assertEqual(code.getvalue().splitlines(), ["r1_mask = True", "r1_1_mask = True"])
 
     def test_unproven_masks_are_retained(self):
         graph = SimpleNamespace(sizevars=SizeVarAllocator())
@@ -96,8 +90,8 @@ class TestReductionMaskCodegen(TestCase):
                     masks = {"r1_mask"}
                     kernel.filter_masks(masks)
                     IterationRangesEntryNPUIndex._codegen_mask(node)
-                self.assertEqual(masks, set() if length == 256 else {"r1_mask"})
-                self.assertIn("r1_mask = True" if length == 256 else "min(R1BLOCK+r1_offset", code.getvalue())
+                self.assertEqual(masks, set())
+                self.assertIn("r1_mask = True", code.getvalue())
 
     def test_semantic_mask_survives_axis_mask_elimination(self):
         graph = SimpleNamespace(sizevars=SizeVarAllocator())

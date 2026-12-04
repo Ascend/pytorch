@@ -159,7 +159,7 @@ class TestScanCodegen(TestCase):
                     kernel = self.make_kernel(("x0", "r1"), persistent, length)
                     result = self.run_scan(kernel)
                     expected = {"x0_mask"}
-                    if not persistent or length != 256:
+                    if not persistent or not isinstance(length, int):
                         expected.add("r1_mask")
                     self.assertEqual(set(result.mask_vars), expected)
 
