@@ -13,10 +13,6 @@ SLOW_TEST_BLOCKLIST = [
     'test_ops_gradients',
     'test_reductions',
     'test_unary_ufuncs',
-    'test_ops_jit',
-    'test_jit_fuser_te',
-    "onnx/test_op_consistency",
-    'onnx/test_pytorch_onnx_onnxruntime'
 ]
 
 # exclude some not run directly test files
