@@ -4,13 +4,18 @@ import json
 import math
 import time
 from collections import defaultdict
+from functools import lru_cache
 from itertools import chain, zip_longest
+
+from triton import cdiv
 
 from torch._inductor.runtime.triton_heuristics import Config, config_from_dict, config_to_dict
 from .. import config
 from ..codegen.triton_utils import NPUKernelType
-from .tile_generator import TileGenerator, aligned_numel_32byte, ub_overflow_retry_configs
-from .triton_heuristics import NPUCachingAutotuner, _ub_overflow_failures, build_candidate_plan
+from .tile_generator import TileGenerator, ub_overflow_retry_configs
+from .triton_heuristics import (
+    NPUCachingAutotuner, _ub_overflow_failures, build_candidate_plan, resolve_grouped_runtime_block,
+)
 
 
 def _config_key(value):
@@ -40,8 +45,6 @@ def _programs(meta, kwargs):
 
 _COMBINATION_WIDTHS = (12, 4, 4)
 _MAX_LOCAL_SUM_DEGRADATION = 0.50
-_TARGET_WAVES = 8
-_BUDGET_PATHS = ('equal', 'numel')
 _NUMEL_COMBINATIONS = True
 
 
@@ -59,66 +62,42 @@ def _allocate_budgets(total, weights, minimum):
     return budgets
 
 
-def _supplemental_targets(generator, index, numels):
-    cores, members = config.num_vector_core, len(numels)
-    targets = {}
+def _budget_launch(item, split_extents, budget):
+    """Keep the measured SUBs; minimize (SUB tiles per program, actual programs)."""
+    cfg = config_from_dict(item['local_config'])
+    # Only runtime split blocks with a tunable SUB can be repartitioned.
+    axes = [(name, extent, cfg.kwargs[name + '_SUB']) for name, extent in split_extents.items()
+            if name + '_SUB' in cfg.kwargs and extent > 0]
+    if not axes:
+        return item
+    grid = math.prod(cdiv(extent, cfg.kwargs[name]) for name, extent, _ in axes)
+    fixed_grid = item['programs'] // grid
+    if not fixed_grid:
+        return item
 
-    def add(target, origin):
-        targets.setdefault(max(1, target), []).append(origin)
+    @lru_cache(maxsize=None)
+    def best(axis, remaining):
+        _, extent, sub = axes[axis]
+        # For one axis the grouped-shape rule already minimizes both objectives.
+        last = axis + 1 == len(axes)
+        targets = (remaining,) if last else range(1, min(remaining, cdiv(extent, sub)) + 1)
+        optimum = None
+        for target in targets:
+            block = resolve_grouped_runtime_block(extent, target, sub)
+            programs = cdiv(extent, block)
+            loops = cdiv(block, sub)
+            other_loops, other_programs, blocks = (1, 1, ()) if last else best(axis + 1, remaining // programs)
+            candidate = (loops * other_loops, programs * other_programs, (block, *blocks))
+            if optimum is None or candidate < optimum:
+                optimum = candidate
+        return optimum
 
-    add(cores, 'one_wave')
-    # Keep the proven low-count candidates even when testing just one budget path.
-    for target in {cores // members, (cores + members - 1) // members}:
-        add(target, 'equal_w1')
-    if generator.tiny_kernel:
-        target = 1
-        while target <= generator.program_threshold:
-            add(target, f'small_{target}')
-            target *= 2
-    for wave in range(1, min(_TARGET_WAVES, config.combo_kernel_max_waves) + 1):
-        total = wave * cores
-        if 'equal' in _BUDGET_PATHS:
-            for target in {total // members, (total + members - 1) // members}:
-                add(target, f'equal_w{wave}')
-        if 'numel' in _BUDGET_PATHS:
-            budgets = _allocate_budgets(total, numels, [1] * members)
-            if budgets is not None:
-                add(budgets[index], f'numel_w{wave}')
-    return {target: sorted(set(origins)) for target, origins in sorted(targets.items())}
-
-
-def _supplemental_configs(generator, base, targets):
-    """Add outer BLOCK choices to native seeds, keeping the native traversal intact."""
-    alignment = 32 // generator.dtype_bytes
-    for axis in generator.split_axis:
-        name = generator.axis_name[axis].upper() + 'BLOCK'
-        sub_name = name + '_SUB'
-        extent = generator.numels[axis]
-        for seed in base:
-            others = math.prod(
-                (generator.numels[a] + seed.kwargs[generator.axis_name[a].upper() + 'BLOCK'] - 1)
-                // seed.kwargs[generator.axis_name[a].upper() + 'BLOCK']
-                for a in generator.split_axis if a != axis)
-            simt = seed.kwargs.get('compile_mode') == NPUKernelType.SIMT_ONLY.compile_mode()
-            for target, origins in targets.items():
-                budget = max(1, target // others)
-                block = aligned_numel_32byte((extent + budget - 1) // budget, generator.dtype_bytes)
-                for value in sorted({block, max(1, block - alignment)}):
-                    trial = copy.deepcopy(seed)
-                    trial.kwargs[name] = value
-                    if sub_name in trial.kwargs and trial.kwargs[sub_name] > value:
-                        sub = 1 << (value.bit_length() - 1) if simt else value
-                        trial.kwargs[sub_name] = aligned_numel_32byte(sub, generator.dtype_bytes)
-                    tiles = [trial]
-                    if axis in generator.real_tiling_axis and sub_name in trial.kwargs:
-                        full = copy.deepcopy(trial)
-                        sub = 1 << (value.bit_length() - 1) if simt else value
-                        full.kwargs[sub_name] = aligned_numel_32byte(sub, generator.dtype_bytes)
-                        tiles.append(full)
-                    for tile in tiles:
-                        volume = generator.calculate_config_numel(tile.kwargs)
-                        if generator.valid_tile_numel(volume) and (not simt or volume * generator.dtype_bytes <= 8192):
-                            yield tile, origins
+    loops, programs, blocks = best(0, budget // fixed_grid)
+    old_loops = math.prod(cdiv(cfg.kwargs[name], sub) for name, _, sub in axes)
+    if (loops, programs) >= (old_loops, grid):
+        return item
+    cfg.kwargs.update((name, block) for (name, _, _), block in zip(axes, blocks))
+    return dict(item, local_config=config_to_dict(cfg), programs=programs * fixed_grid, seed_programs=item['programs'])
 
 
 def make_subkernel_configs(inductor_meta, triton_meta):
@@ -158,24 +137,21 @@ def make_subkernel_configs(inductor_meta, triton_meta):
                 npu_kernel_type=NPUKernelType.SIMT_ONLY, input_ptr_num=ptrs,
                 dual_reduction=meta['dual_reduction'])
             extra_seeds = simt_generator.descend_split_tiling()
-        targets = _supplemental_targets(generator, index, numels)
-        supplemented = _supplemental_configs(generator, generated + extra_seeds, targets)
         for cfg, origins in [*((cfg, ['tilegen']) for cfg in generated),
-                             *((cfg, ['simt_mode_seed']) for cfg in extra_seeds), *supplemented]:
+                             *((cfg, ['simt_mode_seed']) for cfg in extra_seeds)]:
             kwargs = {k: v for k, v in cfg.kwargs.items() if k in keys or 'BLOCK' not in k}
             cfg = Config(kwargs, num_warps=cfg.num_warps, num_stages=cfg.num_stages)
             programs = _programs(meta, kwargs)
-            # The native generator still has its 56-program budget. This guard
-            # only bounds the extra total-wave targets after BLOCK alignment.
-            if origins != ['tilegen'] and programs > config.combo_kernel_max_waves * config.num_vector_core:
-                continue
             key = _config_key(config_to_dict(cfg))
             item = candidates.setdefault(key, dict(config=config_to_dict(cfg), origins=[], programs=programs))
             item['origins'] = sorted(set(item['origins']).union(origins))
         if not candidates:
             raise RuntimeError(f'No legal tiles for combo subkernel {index}')
+        split_extents = {names[a].upper() + 'BLOCK': meta['size_hints'][names[a]]
+                         for a in meta['split_axis']
+                         if f'{names[a].upper()}BLOCK_{index}' in inductor_meta.get('runtime_block_arg_names', ())}
         groups.append(dict(index=index, block_keys=sorted(keys), candidates=list(candidates.values()),
-                           numel=numels[index], supplementary_targets=targets,
+                           numel=numels[index], runtime_split_extents=split_extents,
                            native_max_programs=generator.max_programs))
 
     option_sets = []
@@ -199,7 +175,7 @@ def make_subkernel_configs(inductor_meta, triton_meta):
         seeds.append(Config(initial, num_warps=warps, num_stages=stages))
     inductor_meta.update(
         npu_combo_strategy=(
-            f'isolated_subkernel_prerun_ub_retry:{_COMBINATION_WIDTHS}:'
+            f'native_subkernel_budget_launch:{_COMBINATION_WIDTHS}:'
             f'{_MAX_LOCAL_SUM_DEGRADATION}:{_NUMEL_COMBINATIONS}:'
             f'{config.combo_kernel_max_waves}'),
         npu_combo_beam_width=_COMBINATION_WIDTHS,
@@ -215,7 +191,7 @@ def _combination_metrics(items, cores):
     programs = sum(item['programs'] for item in items)
     # Latency / occupied waves estimates block cost, not measured block time.
     # Actual whole-combo timing always decides the final winner.
-    costs = [item['time_ms'] / math.ceil(item['programs'] / cores) for item in items]
+    costs = [item['time_ms'] / math.ceil(item.get('seed_programs', item['programs']) / cores) for item in items]
     work = sum(item['programs'] * cost for item, cost in zip(items, costs)) / cores
     return dict(programs=programs, wave_slack=(-programs) % cores,
                 independent_sum_ms=sum(item['time_ms'] for item in items),
@@ -223,13 +199,11 @@ def _combination_metrics(items, cores):
                 estimated_makespan_ms=max(work, max(costs)))
 
 
-def _global_combinations(pools, cores, numels=None, origins=None):
+def _global_combinations(pools, cores, groups, origins):
     """Bounded joint search retaining fast, wave-aligned and balanced choices."""
     beam = [()]
     best = [min(item['time_ms'] for item in pool) for pool in pools]
     limit = (1 + _MAX_LOCAL_SUM_DEGRADATION) * sum(best)
-    if origins is None:
-        origins = {}
     for index, pool in enumerate(pools):
         ranked = sorted(pool, key=lambda item: item['time_ms'])
         choices = ranked[:3]
@@ -271,7 +245,8 @@ def _global_combinations(pools, cores, numels=None, origins=None):
         budgets.add(budget)
         budget *= 2
     allocations = [(tuple([budget] * len(pools)), '4_equal') for budget in sorted(budgets)]
-    if _NUMEL_COMBINATIONS and numels is not None:
+    if _NUMEL_COMBINATIONS:
+        numels = [group['numel'] for group in groups]
         minimum = [min(item['programs'] for item in pool) for pool in pools]
         for wave in range(1, config.combo_kernel_max_waves + 1):
             allocated = _allocate_budgets(wave * cores, numels, minimum)
@@ -284,11 +259,18 @@ def _global_combinations(pools, cores, numels=None, origins=None):
             continue
         for rank in range(2):
             items = tuple(pool[min(rank, len(pool) - 1)] for pool in eligible)
-            if source == '4_numel' and sum(item['time_ms'] for item in items) > limit:
-                continue
             key = tuple(_config_key(item['local_config']) for item in items)
             selected.setdefault(key, items)
             origins.setdefault(key, set()).add(source)
+            adjusted = tuple(_budget_launch(item, group['runtime_split_extents'], budget)
+                             for item, group, budget in zip(items, groups, allocated))
+            if all(new is old for new, old in zip(adjusted, items)):
+                continue
+            if sum(item['programs'] for item in adjusted) > cores * config.combo_kernel_max_waves:
+                continue
+            key = tuple(_config_key(item['local_config']) for item in adjusted)
+            selected.setdefault(key, adjusted)
+            origins.setdefault(key, set()).add(source + '_launch')
     return list(selected.values())
 
 
@@ -535,7 +517,7 @@ class NPUComboSubkernelAutotuner(NPUCachingAutotuner):
             origins = {}
             best_sum = sum(min(item['time_ms'] for item in pool) for pool in pools)
             for items in _global_combinations(
-                pools, config.num_vector_core, [group['numel'] for group in groups], origins
+                pools, config.num_vector_core, groups, origins
             ):
                 trial = copy.deepcopy(seed)
                 for group, item in zip(groups, items):
