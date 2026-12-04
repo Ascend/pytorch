@@ -2,7 +2,7 @@ import gc
 import logging
 import os
 import sys
-from functools import cache
+from functools import cache, wraps
 
 import torch
 import torch.nn as nn
@@ -603,32 +603,51 @@ def _patch_model_24():
     _T5.forward = _t5_forward_tuple_cache
 
 
-@register_patch("BartForCausalLM", "MBartForCausalLM")
+@register_patch("BartForCausalLM", "MBartForCausalLM", "OPTForCausalLM", "PLBartForCausalLM")
 @cache
 def _patch_bart_causal_mask():
     from transformers.models.bart.modeling_bart import BartPreTrainedModel
     from transformers.models.mbart.modeling_mbart import MBartPreTrainedModel
+    from transformers.models.opt.modeling_opt import OPTDecoder
+    from transformers.models.plbart.modeling_plbart import PLBartDecoder
 
-    def wrap(original):
+    def wrap(original, *, decoder_generated_mask=False):
+        @wraps(original)
         def update_causal_mask(
-            self, attention_mask, input_tensor, cache_position, past_key_values
+            self, attention_mask, input_tensor, cache_position, past_key_values, *args, **kwargs
         ):
-            # Keep implicit causality instead of materializing a mask during tracing.
+            output_attentions = args[0] if args else kwargs.get("output_attentions")
             if (
-                attention_mask is None
-                and past_key_values is None
+                input_tensor.device.type == "npu"
                 and self.config._attn_implementation == "sdpa"
-                and input_tensor.device.type == "npu"
+                and past_key_values is None
+                and not output_attentions
             ):
-                return None
+                # A caller's float padding mask can match the generated mask's shape and dtype.
+                if attention_mask is None or (
+                    decoder_generated_mask
+                    and torch.compiler.is_compiling()
+                    and attention_mask.shape == input_tensor.shape[:2]
+                    and attention_mask.dtype == torch.get_default_dtype()
+                ):
+                    return None
             return original(
-                self, attention_mask, input_tensor, cache_position, past_key_values
+                self, attention_mask, input_tensor, cache_position, past_key_values, *args, **kwargs
             )
 
         return update_causal_mask
 
     BartPreTrainedModel._update_causal_mask = wrap(BartPreTrainedModel._update_causal_mask)
     MBartPreTrainedModel._update_causal_mask = wrap(MBartPreTrainedModel._update_causal_mask)
+
+    # TorchBench omits attention_mask. OPT fills it with ones before this hook,
+    # as does PLBart outside Dynamo tracing. SDPA can use is_causal for these inputs.
+    OPTDecoder._update_causal_mask = wrap(
+        OPTDecoder._update_causal_mask, decoder_generated_mask=True
+    )
+    PLBartDecoder._update_causal_mask = wrap(
+        PLBartDecoder._update_causal_mask, decoder_generated_mask=True
+    )
 
 
 @register_patch("DistilBertForMaskedLM")
