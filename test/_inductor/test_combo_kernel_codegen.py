@@ -8,6 +8,7 @@ import sympy
 import torch
 import torch_npu  # noqa: F401 - register the NPU device backend
 from torch._inductor import config
+from torch._inductor.codegen.simd import NodeInfo
 from torch._inductor.sizevars import SizeVarAllocator
 from torch._inductor.virtualized import V
 
@@ -22,6 +23,7 @@ from torch_npu._inductor.codegen.triton import (
     NPUIndexTritonKernel,
 )
 from torch_npu._inductor.codegen.triton_combo_kernel import NPUComboKernel
+from torch_npu._inductor.codegen.triton_utils import NPUKernelType
 from torch_npu._inductor.runtime.triton_heuristics import SequentialComboKernelGrid
 from version_mark import runIfVersion
 
@@ -43,6 +45,28 @@ def make_axis(name, length, order=0):
 
 
 class TestComboKernelCodegen(unittest.TestCase):
+    def test_horizontal_partition_requires_same_kernel_type(self):
+        kinds = [NPUKernelType.SIMD_SIMT_MIX, NPUKernelType.SIMT_TEMPLATE,
+                 NPUKernelType.SIMT_ONLY, NPUKernelType.SIMD] * 2
+        nodes = [Mock(read_writes=SimpleNamespace(reads=(), writes=())) for _ in kinds]
+        kernels = {node: SimpleNamespace(npu_kernel_type=kind) for node, kind in zip(nodes, kinds)}
+        info = NodeInfo(
+            node_schedule=[], tiling={"x": 128, "r": 1}, tiling_scores=None,
+            numel=128, rnumel=1, features=Mock(), is_persistent_reduction=False,
+        )
+        node_info = dict.fromkeys(nodes, info)
+        expected = [[nodes[i], nodes[i + 4]] for i in range(4)]
+
+        for custom_algorithm in (True, False):
+            with self.subTest(custom_algorithm=custom_algorithm):
+                self.assertEqual(
+                    NPUComboKernel.horizontal_partition(
+                        nodes, None, kernels, node_info,
+                        custom_algorithm=custom_algorithm, per_subkernel_blocks=True,
+                    ),
+                    expected,
+                )
+
     def test_dispatch_axis_respects_contiguous_access_layout(self):
         for index_fn, expected in (
             (lambda x1, x2: 380928 * x1 + x2, "x2"),
