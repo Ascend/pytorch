@@ -10,6 +10,7 @@
 #include "torch_npu/csrc/aten/VariableType.h"
 #include "torch_npu/csrc/framework/autograd/FunctionsManual.h"
 #include "torch_npu/csrc/aten/CustomRedispatch.h"
+#include "torch_npu/csrc/custom_dtype/CustomDType.h"
 
 
 // ${generated_comment}
