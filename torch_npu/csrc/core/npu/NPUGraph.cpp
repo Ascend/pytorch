@@ -1,4 +1,5 @@
 #include "torch_npu/csrc/core/npu/NPUGraph.h"
+#include "torch_npu/csrc/core/npu/NPUGraphMemory.h"
 #include "torch_npu/csrc/core/npu/NPUAllocatorConfig.h"
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
 #include "torch_npu/csrc/core/npu/MemPool.h"
@@ -316,12 +317,13 @@ void NPUGraph::capture_begin(MempoolId_t pool, aclmdlRICaptureMode capture_mode,
   // ACL_MODEL_RI_CAPTURE_MODE_GLOBAL is the most conservative option to
   // prevent potentially unsafe NPU API calls during capture.
   NPU_CHECK_ERROR(c10_npu::acl::AclmdlRICaptureBegin(capture_stream_, capture_mode));
-  c10_npu::NPUCachingAllocator::markCaptureBegin(capture_dev_);
 
   aclmdlRICaptureStatus status;
   NPU_CHECK_ERROR(c10_npu::acl::AclmdlRICaptureGetInfo(stream, &status, &model_ri_));
   TORCH_INTERNAL_ASSERT(status == aclmdlRICaptureStatus::ACL_MODEL_RI_CAPTURE_STATUS_ACTIVE);
   capture_id_ = c10_npu::captureIdFromModelRI(model_ri_);
+  c10_npu::NPUGraphMemory::markCaptureBegin(
+      capture_dev_, c10_npu::NPUGraphMemory::CaptureRegistration{capture_id_, std::nullopt});
 
   {
     std::lock_guard<std::mutex> lock(_currently_capturing_graphs_mutex);
@@ -352,7 +354,7 @@ void NPUGraph::capture_end() {
   // Clear bookkeeping before propagating the return status so watchdog-side
   // checks cannot observe stale "capture active" state on error paths.
   aclError endCaptureErr = c10_npu::acl::AclmdlRICaptureEnd(capture_stream_, &model_ri);
-  c10_npu::NPUCachingAllocator::markCaptureEnd(capture_dev_);
+  const size_t invalid_capture_free_count = c10_npu::NPUGraphMemory::markCaptureEnd(capture_dev_, capture_id_);
   {
     std::unique_lock<std::mutex> lock(_currently_capturing_graphs_mutex);
     TORCH_CHECK(_currently_capturing_graphs.count(capture_id_), "capture_end() called before capture_begin().");
@@ -370,9 +372,19 @@ void NPUGraph::capture_end() {
 
   TORCH_CHECK(model_ri == model_ri_, "Invalid end capture model id: ", model_ri);
 
-  // In typical graph usage some tensors (e.g. the tensors used for graph IO)
-  // are not freed between replays. Keep graph-owned allocator bookkeeping
-  // alive until reset releases the private pool.
+  if (invalid_capture_free_count > 0) {
+    // Reject the invalid capture and immediately release the returned model_ri
+    // and private pool so replay() remains disallowed and no resources leak.
+    has_graph_exec_ = true;
+    reset();
+    TORCH_CHECK(
+        false,
+        "An NPU graph allocation was freed from an invalid conditional capture "
+        "scope. A conditional body may free its own allocations, and an "
+        "ancestor may free a child's allocation, but a child may not free an "
+        "ancestor or sibling allocation.",
+        PTA_ERROR(ErrCode::NOT_SUPPORT));
+  }
   has_graph_exec_ = true;
 
   for (auto& [generator_state, wholegraph_increments] : captured_generator_states_) {
@@ -752,7 +764,6 @@ void NPUGraph::begin_capture_to_conditional_node(const at::Tensor& scalar_npu_pr
       mempool_id_.first,
       mempool_id_.second);
   NPU_CHECK_ERROR(c10_npu::acl::AclmdlRICaptureToModelRIBegin(child_stream, child_model_ri, capture_mode_));
-  c10_npu::NPUCachingAllocator::markCaptureBegin(capture_dev_);
   aclmdlRICaptureStatus child_status;
   aclmdlRI capturing_child_model_ri;
   NPU_CHECK_ERROR(c10_npu::acl::AclmdlRICaptureGetInfo(child_stream, &child_status, &capturing_child_model_ri));
@@ -761,12 +772,17 @@ void NPUGraph::begin_capture_to_conditional_node(const at::Tensor& scalar_npu_pr
       "Child stream should be actively capturing after AclmdlRICaptureToModelRIBegin.");
   TORCH_INTERNAL_ASSERT(
       capturing_child_model_ri == child_model_ri, "Child stream should capture to the conditional node child modelRI.");
+  auto parent_capture_id = c10_npu::captureIdFromModelRI(parent_model_ri);
+  auto child_capture_id = c10_npu::captureIdFromModelRI(child_model_ri);
+  c10_npu::NPUGraphMemory::markCaptureBegin(
+      capture_dev_,
+      c10_npu::NPUGraphMemory::CaptureRegistration{
+          child_capture_id, parent_capture_id, child_stream.stream(false), parent_stream.stream(false)});
   conditional_model_ri_stack_.push(child_model_ri);
   conditional_node_streams_.emplace(child_stream);
 
   {
     std::unique_lock<std::mutex> lock(_currently_capturing_graphs_mutex);
-    auto child_capture_id = c10_npu::captureIdFromModelRI(child_model_ri);
     CapturingGraph capture{this};
     // COMPAT(>= 2.14): Associate the WHILE handle with its body capture ID.
 #if TORCH_NPU_VERSION_GE(2, 14)
@@ -796,10 +812,10 @@ void NPUGraph::end_capture_to_conditional_node() {
   auto stream = conditional_node_streams_.top().current_stream();
   aclmdlRI ended_model_ri = nullptr;
   aclError endCaptureErr = c10_npu::acl::AclmdlRICaptureEnd(stream, &ended_model_ri);
-  // Mark before propagating the status: the counter gates the queue drain for
+  // Mark before propagating the status: the tracker gates the queue drain for
   // every wait on this device, and AclmdlRICaptureEnd ends the capture on
   // failure too (see capture_end()).
-  c10_npu::NPUCachingAllocator::markCaptureEnd(capture_dev_);
+  const size_t invalid_capture_free_count = c10_npu::NPUGraphMemory::markCaptureEnd(capture_dev_, child_capture_id);
   NPU_CHECK_ERROR(endCaptureErr);
   TORCH_CHECK(ended_model_ri == child_model_ri, "Invalid conditional capture end modelRI.", PTA_ERROR(ErrCode::PARAM));
   NPUGRAPH_LOGD(
@@ -824,6 +840,14 @@ void NPUGraph::end_capture_to_conditional_node() {
   conditional_save_raw_streams_.pop();
 
   route_pool_to_innermost_capture();
+
+  TORCH_CHECK(
+      invalid_capture_free_count == 0,
+      "An NPU graph allocation was freed from an invalid conditional capture "
+      "scope. A conditional body may free its own allocations, and an "
+      "ancestor may free a child's allocation, but a child may not free an "
+      "ancestor or sibling allocation.",
+      PTA_ERROR(ErrCode::NOT_SUPPORT));
 
   bool rng_or_generators_changed = false;
   for (const auto& [generator_state, wholegraph_increment] : captured_generator_states_) {

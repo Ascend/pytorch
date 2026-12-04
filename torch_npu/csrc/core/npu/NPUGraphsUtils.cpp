@@ -26,6 +26,24 @@ bool isStreamCapturingMayInitCtx(aclrtStream stream) {
   return captureStatusMayInitCtx(stream) == CaptureStatus::Active;
 }
 
+CaptureInfo captureInfoMayInitCtx(aclrtStream stream) {
+  if (stream == nullptr || !c10_npu::acl::IsCaptureSupported() || !c10_npu::NpuSysCtrl::GetInstance().GetInitFlag()) {
+    return {};
+  }
+
+  aclmdlRICaptureStatus is_capturing{ACL_MODEL_RI_CAPTURE_STATUS_NONE};
+  aclmdlRI model_ri = nullptr;
+  aclError err = c10_npu::acl::AclmdlRICaptureGetInfo(stream, &is_capturing, &model_ri);
+  if (err != ACL_ERROR_NONE) {
+    return {};
+  }
+  CaptureInfo info{CaptureStatus(is_capturing), std::nullopt};
+  if (info.status == CaptureStatus::Active && model_ri != nullptr) {
+    info.id = captureIdFromModelRI(model_ri);
+  }
+  return info;
+}
+
 std::optional<CaptureId_t> captureIdMayInitCtx(aclrtStream stream) {
   if (!c10_npu::acl::IsCaptureSupported() || !c10_npu::NpuSysCtrl::GetInstance().GetInitFlag()) {
     return std::nullopt;

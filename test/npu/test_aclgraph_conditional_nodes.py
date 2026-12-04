@@ -1,7 +1,13 @@
+import csv
+import gc
+import itertools
+import os
+import tempfile
 import unittest
 
 import torch
 import torch.utils._pytree as pytree
+import torch_npu
 from torch_npu._compat.version import CURRENT_VERSION
 from torch_npu.npu._npugraph_conditional_nodes import (
     ControlFlowOpWarmupDispatchMode,
@@ -832,6 +838,535 @@ class TestACLGraphConditionalNodePool(unittest.TestCase):
                 self.assertEqual(pool.use_count(), 2)
                 g.reset()
                 self.assertEqual(pool.use_count(), 1)
+
+
+_LARGE_BUFFER = 20971520
+
+
+def _live_blocks(pool_id):
+    blocks = 0
+    for segment in torch.npu.memory_snapshot(mempool_id=pool_id):
+        if segment.get("segment_pool_id") == pool_id:
+            for block in segment["blocks"]:
+                blocks += block["state"] == "active_allocated"
+    return blocks
+
+
+class TestACLGraphCaptureAllocator(unittest.TestCase):
+    """Non-conditional CaptureTracker tests mirroring pytorch/pytorch#176657."""
+
+    def setUp(self):
+        if not torch.npu.is_available():
+            self.skipTest("requires npu")
+        torch.npu.set_device(0)
+
+    def test_graph_allocator_free_in_unrelated_capture(self):
+        for allocation_capture_ended in (False, True):
+            with self.subTest(allocation_capture_ended=allocation_capture_ended):
+                torch.npu.empty_cache()
+                allocation_graph = torch.npu.NPUGraph()
+                free_graph = torch.npu.NPUGraph()
+                allocation_stream = torch.npu.Stream()
+                free_stream = torch.npu.Stream()
+
+                torch.npu.synchronize()
+                with torch.npu.stream(allocation_stream):
+                    allocation_graph.capture_begin(capture_error_mode="relaxed")
+                    temporary = torch.ones(64, device="npu")
+                    allocation_output = temporary + 1
+                    if allocation_capture_ended:
+                        allocation_graph.capture_end()
+
+                with torch.npu.stream(free_stream):
+                    free_graph.capture_begin(capture_error_mode="relaxed")
+                    # Free in a different root, either while the allocation's capture
+                    # is still active or after its tracking metadata has been removed.
+                    del temporary
+                    free_output = torch.full((64,), 3, device="npu")
+                    free_graph.capture_end()
+
+                if not allocation_capture_ended:
+                    with torch.npu.stream(allocation_stream):
+                        allocation_graph.capture_end()
+
+                allocation_graph.replay()
+                free_graph.replay()
+                torch.npu.synchronize()
+                self.assertTrue(
+                    torch.equal(allocation_output, torch.full_like(allocation_output, 2))
+                )
+                self.assertTrue(
+                    torch.equal(free_output, torch.full_like(free_output, 3))
+                )
+                allocation_graph.reset()
+                free_graph.reset()
+
+    def test_graph_allocator_explicit_stream_preserves_deferred_free(self):
+        torch.npu.empty_cache()
+        capture_stream = torch.npu.Stream()
+        auxiliary_stream = torch.npu.Stream()
+        allocation_stream = torch.npu.Stream()
+        g = torch.npu.NPUGraph()
+
+        # Warm the unrelated stream's cache to avoid aclrtMalloc during capture.
+        raw_ptr = torch.npu.caching_allocator_alloc(256, stream=allocation_stream)
+        torch.npu.caching_allocator_delete(raw_ptr)
+
+        with torch.npu.stream(capture_stream):
+            g.capture_begin()
+            temporary = torch.ones(64, device="npu")
+            temporary_ptr = temporary.data_ptr()
+            auxiliary_stream.wait_stream(capture_stream)
+            with torch.npu.stream(auxiliary_stream):
+                output = temporary + 1
+            temporary.record_stream(auxiliary_stream)
+            del temporary
+
+            # This request must not drain frees from the ongoing capture.
+            raw_ptr = torch.npu.caching_allocator_alloc(256, stream=allocation_stream)
+            self.addCleanup(torch.npu.caching_allocator_delete, raw_ptr)
+            replacement = torch.full((64,), 3, device="npu")
+            capture_stream.wait_stream(auxiliary_stream)
+            g.capture_end()
+
+        self.assertNotEqual(temporary_ptr, replacement.data_ptr())
+        g.replay()
+        torch.npu.synchronize()
+        self.assertTrue(torch.equal(output, torch.full_like(output, 2)))
+        g.reset()
+
+    def test_graph_allocator_free_after_auxiliary_capture_invalidation(self):
+        torch.npu.empty_cache()
+        g = torch.npu.NPUGraph()
+        pool = torch.npu.graph_pool_handle()
+        capture_stream = torch.npu.Stream()
+        auxiliary_stream = torch.npu.Stream()
+
+        torch.npu.synchronize()
+        with torch.npu.stream(capture_stream):
+            g.capture_begin(pool=pool)
+            root = torch.ones((), device="npu")
+            auxiliary_stream.wait_stream(capture_stream)
+            with torch.npu.stream(auxiliary_stream):
+                temporary = root + 1
+                self.assertEqual(_live_blocks(pool), 2)
+                with self.assertRaises(RuntimeError):
+                    temporary.item()
+                # Destruction on an invalidated captured stream must not throw.
+                del temporary
+                self.assertEqual(_live_blocks(pool), 1)
+            with self.assertRaises(RuntimeError):
+                capture_stream.synchronize()
+            with self.assertRaises(RuntimeError):
+                g.capture_end()
+        del root
+        self.assertEqual(_live_blocks(pool), 0)
+        g.reset()
+
+        # Invalidated capture metadata must not poison the next capture.
+        recovery = torch.npu.NPUGraph()
+        with torch.npu.graph(recovery, stream=capture_stream):
+            recovered = torch.ones(1, device="npu") + 1
+        recovery.replay()
+        torch.npu.synchronize()
+        self.assertTrue(torch.equal(recovered, torch.full_like(recovered, 2)))
+        recovery.reset()
+
+
+class TestACLGraphConditionalCaptureTracker(unittest.TestCase):
+    """Conditional capture scope validation and primary-stream block reuse tests.
+
+    Mirrors pytorch/pytorch#176657 and pytorch/pytorch#192098, plus an NPU
+    profiler memory regression guard for destroyed conditional child streams.
+    """
+
+    def setUp(self):
+        if not torch.npu.is_available():
+            self.skipTest("requires npu")
+        torch.npu.set_device(0)
+        if not _conditional_capture_supported():
+            self.skipTest("requires driver and firmware with conditional model capture support")
+
+    def _allocate_graph_temporary(self, state, value):
+        temporary = torch.empty(_LARGE_BUFFER // 4, device="npu")
+        temporary.fill_(value)
+        state.add_(temporary[0])
+        return temporary.data_ptr()
+
+    def _replay_conditional_graph(self, graph, pred, state, value, expected):
+        state.zero_()
+        pred.fill_(value)
+        graph.replay()
+        torch.npu.synchronize()
+        self.assertEqual(state.item(), expected)
+
+    def test_npu_graph_conditional_allows_nested_body_free_in_ancestor(self):
+        torch.npu.empty_cache()
+        pred = torch.ones((), device="npu", dtype=torch.bool)
+        inner_pred = torch.ones((), device="npu", dtype=torch.bool)
+        state = torch.zeros(64, device="npu")
+        g = torch.npu.NPUGraph()
+        pool = torch.npu.graph_pool_handle()
+        stream = torch.npu.Stream()
+
+        torch.npu.synchronize()
+        with torch.npu.stream(stream):
+            g.capture_begin(pool=pool)
+            g.begin_capture_to_if_node(pred)
+            g.begin_capture_to_if_node(inner_pred)
+            freed_in_parent = torch.ones(64, device="npu")
+            freed_in_root = torch.ones(64, device="npu")
+            state.add_(freed_in_parent)
+            state.add_(freed_in_root)
+            g.end_capture_to_conditional_node()
+            # Both immediate and more distant ancestors may free child storage.
+            self.assertEqual(_live_blocks(pool), 2)
+            del freed_in_parent
+            self.assertEqual(_live_blocks(pool), 1)
+            g.end_capture_to_conditional_node()
+            del freed_in_root
+            self.assertEqual(_live_blocks(pool), 0)
+            output = state + 1
+            g.capture_end()
+
+        for outer, inner in itertools.product((False, True), repeat=2):
+            pred.fill_(outer)
+            inner_pred.fill_(inner)
+            state.zero_()
+            g.replay()
+            torch.npu.synchronize()
+            self.assertTrue(
+                torch.equal(output, torch.full_like(output, 3 if outer and inner else 1))
+            )
+        g.reset()
+
+    def test_npu_graph_conditional_rejects_parent_free_in_body(self):
+        torch.npu.empty_cache()
+        pred = torch.zeros((), device="npu", dtype=torch.bool)
+        g = torch.npu.NPUGraph()
+        pool = torch.npu.graph_pool_handle()
+        stream = torch.npu.Stream()
+
+        with torch.npu.stream(stream):
+            g.capture_begin(pool=pool)
+            parent = torch.empty(1024 * 1024, device="npu")
+            g.begin_capture_to_if_node(pred)
+            self.assertEqual(_live_blocks(pool), 1)
+            del parent
+            self.assertEqual(_live_blocks(pool), 0)
+            with self.assertRaisesRegex(
+                RuntimeError, "invalid conditional capture scope"
+            ):
+                g.end_capture_to_conditional_node()
+            with self.assertRaisesRegex(
+                RuntimeError, "invalid conditional capture scope"
+            ):
+                g.capture_end()
+            with self.assertRaisesRegex(
+                RuntimeError, "without a preceding successful capture"
+            ):
+                g.replay()
+        g.reset()
+        torch.npu.synchronize()
+        torch.npu.empty_cache()
+        self.assertEqual(_live_blocks(pool), 0)
+
+        # A new capture on the same stream must also succeed after cleanup.
+        recovery = torch.npu.NPUGraph()
+        with torch.npu.graph(recovery, stream=stream):
+            recovered = torch.ones(1, device="npu") + 1
+        recovery.replay()
+        torch.npu.synchronize()
+        self.assertTrue(torch.equal(recovered, torch.full_like(recovered, 2)))
+        recovery.reset()
+
+    def test_npu_graph_conditional_tracks_auxiliary_stream_allocations(self):
+        torch.npu.empty_cache()
+        pred = torch.ones((), device="npu", dtype=torch.bool)
+        g = torch.npu.NPUGraph()
+        pool = torch.npu.graph_pool_handle()
+        stream = torch.npu.Stream()
+        auxiliary_stream = torch.npu.Stream()
+
+        with torch.npu.stream(stream):
+            g.capture_begin(pool=pool)
+            g.begin_capture_to_if_node(pred)
+            child_stream = torch.npu.current_stream()
+            auxiliary_stream.wait_stream(child_stream)
+            with torch.npu.stream(auxiliary_stream):
+                parent_value = torch.ones(64, device="npu")
+                sibling_value = torch.ones(64, device="npu")
+            child_stream.wait_stream(auxiliary_stream)
+            g.end_capture_to_conditional_node()
+
+            output = parent_value + 1
+            self.assertEqual(_live_blocks(pool), 3)
+            del parent_value
+            self.assertEqual(_live_blocks(pool), 2)
+            g.begin_capture_to_if_node(pred)
+            del sibling_value
+            self.assertEqual(_live_blocks(pool), 1)
+            with self.assertRaisesRegex(
+                RuntimeError, "invalid conditional capture scope"
+            ):
+                g.end_capture_to_conditional_node()
+            with self.assertRaisesRegex(
+                RuntimeError, "invalid conditional capture scope"
+            ):
+                g.capture_end()
+        del output
+        self.assertEqual(_live_blocks(pool), 0)
+        g.reset()
+
+    def test_npu_graph_conditional_reuse_parent_prefix_to_body(self):
+        torch.npu.empty_cache()
+        pred = torch.ones((), device="npu", dtype=torch.bool)
+        state = torch.zeros((), device="npu")
+        g = torch.npu.NPUGraph()
+        stream = torch.npu.Stream()
+
+        with torch.npu.stream(stream):
+            g.capture_begin()
+            parent_ptr = self._allocate_graph_temporary(state, 1)
+
+            g.begin_capture_to_if_node(pred)
+            child_ptr = self._allocate_graph_temporary(state, 2)
+            g.end_capture_to_conditional_node()
+            g.capture_end()
+
+        self.assertEqual(parent_ptr, child_ptr)
+        self._replay_conditional_graph(g, pred, state, True, 3)
+        self._replay_conditional_graph(g, pred, state, False, 1)
+        g.reset()
+
+    def test_npu_graph_conditional_reuse_body_to_parent_suffix(self):
+        torch.npu.empty_cache()
+        pred = torch.ones((), device="npu", dtype=torch.bool)
+        state = torch.zeros((), device="npu")
+        g = torch.npu.NPUGraph()
+        stream = torch.npu.Stream()
+
+        with torch.npu.stream(stream):
+            g.capture_begin()
+            g.begin_capture_to_if_node(pred)
+            child_ptr = self._allocate_graph_temporary(state, 2)
+            g.end_capture_to_conditional_node()
+
+            suffix_ptr = self._allocate_graph_temporary(state, 4)
+            g.capture_end()
+
+        self.assertEqual(child_ptr, suffix_ptr)
+        self._replay_conditional_graph(g, pred, state, True, 6)
+        self._replay_conditional_graph(g, pred, state, False, 4)
+        g.reset()
+
+    def test_npu_graph_conditional_reuse_body_to_sibling(self):
+        torch.npu.empty_cache()
+        pred = torch.ones((), device="npu", dtype=torch.bool)
+        state = torch.zeros((), device="npu")
+        g = torch.npu.NPUGraph()
+        stream = torch.npu.Stream()
+
+        with torch.npu.stream(stream):
+            g.capture_begin()
+            g.begin_capture_to_if_node(pred)
+            first_ptr = self._allocate_graph_temporary(state, 1)
+            g.end_capture_to_conditional_node()
+
+            false_pred = torch.logical_not(pred)
+            g.begin_capture_to_if_node(false_pred)
+            second_ptr = self._allocate_graph_temporary(state, 2)
+            g.end_capture_to_conditional_node()
+            g.capture_end()
+
+        self.assertEqual(first_ptr, second_ptr)
+        self._replay_conditional_graph(g, pred, state, True, 1)
+        self._replay_conditional_graph(g, pred, state, False, 2)
+        g.reset()
+
+    def test_npu_graph_conditional_reuse_across_nested_bodies(self):
+        torch.npu.empty_cache()
+        pred = torch.ones((), device="npu", dtype=torch.bool)
+        state = torch.zeros((), device="npu")
+        g = torch.npu.NPUGraph()
+        stream = torch.npu.Stream()
+
+        with torch.npu.stream(stream):
+            g.capture_begin()
+            g.begin_capture_to_if_node(pred)
+            outer_prefix_ptr = self._allocate_graph_temporary(state, 1)
+            g.begin_capture_to_if_node(pred)
+            inner_ptr = self._allocate_graph_temporary(state, 2)
+            g.end_capture_to_conditional_node()
+            outer_suffix_ptr = self._allocate_graph_temporary(state, 4)
+            g.end_capture_to_conditional_node()
+            parent_suffix_ptr = self._allocate_graph_temporary(state, 8)
+            g.capture_end()
+
+        self.assertEqual(
+            len(
+                {
+                    outer_prefix_ptr,
+                    inner_ptr,
+                    outer_suffix_ptr,
+                    parent_suffix_ptr,
+                }
+            ),
+            1,
+        )
+        self._replay_conditional_graph(g, pred, state, True, 15)
+        self._replay_conditional_graph(g, pred, state, False, 8)
+        g.reset()
+
+    def test_npu_graph_conditional_does_not_reuse_live_body_allocation(self):
+        torch.npu.empty_cache()
+        pred = torch.ones((), device="npu", dtype=torch.bool)
+        state = torch.zeros((), device="npu")
+        g = torch.npu.NPUGraph()
+        stream = torch.npu.Stream()
+
+        with torch.npu.stream(stream):
+            g.capture_begin()
+            g.begin_capture_to_if_node(pred)
+            child = torch.empty(_LARGE_BUFFER // 4, device="npu")
+            child.fill_(2)
+            child.record_stream(torch.npu.current_stream())
+            state.add_(child[0])
+            child_ptr = child.data_ptr()
+            g.end_capture_to_conditional_node()
+
+            suffix_ptr = self._allocate_graph_temporary(state, 4)
+            g.capture_end()
+
+        self.assertNotEqual(child_ptr, suffix_ptr)
+        self._replay_conditional_graph(g, pred, state, True, 6)
+        self._replay_conditional_graph(g, pred, state, False, 4)
+        self.assertEqual(child[0].item(), 2)
+        del child
+        g.reset()
+
+    def test_npu_graph_conditional_uses_parent_dependency_reuse_stream(self):
+        torch.npu.empty_cache()
+        pred = torch.ones((), device="npu", dtype=torch.bool)
+        root_state = torch.zeros((), device="npu")
+        child_state = torch.zeros((), device="npu")
+        g = torch.npu.NPUGraph()
+        root_stream = torch.npu.Stream()
+        dependency_stream = torch.npu.Stream()
+
+        with torch.npu.stream(root_stream):
+            g.capture_begin()
+            dependency_stream.wait_stream(root_stream)
+            root_ptr = self._allocate_graph_temporary(root_state, 1)
+            with torch.npu.stream(dependency_stream):
+                g.begin_capture_to_if_node(pred)
+                child_ptr = self._allocate_graph_temporary(child_state, 2)
+                g.end_capture_to_conditional_node()
+            root_stream.wait_stream(dependency_stream)
+            g.capture_end()
+
+        self.assertNotEqual(root_ptr, child_ptr)
+        for pred_value, expected_child in ((True, 2), (False, 0)):
+            child_state.zero_()
+            self._replay_conditional_graph(g, pred, root_state, pred_value, 1)
+            self.assertEqual(child_state.item(), expected_child)
+        g.reset()
+
+    def test_npu_graph_conditional_keeps_auxiliary_reuse_stream_separate(self):
+        torch.npu.empty_cache()
+        pred = torch.ones((), device="npu", dtype=torch.bool)
+        primary_state = torch.zeros((), device="npu")
+        auxiliary_state = torch.zeros((), device="npu")
+        g = torch.npu.NPUGraph()
+        root_stream = torch.npu.Stream()
+        auxiliary_stream = torch.npu.Stream()
+
+        with torch.npu.stream(root_stream):
+            g.capture_begin()
+            g.begin_capture_to_if_node(pred)
+            child_stream = torch.npu.current_stream()
+            primary_ptr = self._allocate_graph_temporary(primary_state, 1)
+            auxiliary_stream.wait_stream(child_stream)
+            with torch.npu.stream(auxiliary_stream):
+                temporary = torch.empty(_LARGE_BUFFER // 4, device="npu")
+                temporary.fill_(2)
+                auxiliary_state.add_(temporary[0])
+                auxiliary_ptr = temporary.data_ptr()
+            child_stream.wait_stream(auxiliary_stream)
+            primary_state.add_(temporary[0])
+            temporary.record_stream(child_stream)
+            del temporary
+            # The auxiliary stream has not waited for the primary's use.
+            with torch.npu.stream(auxiliary_stream):
+                next_auxiliary_ptr = self._allocate_graph_temporary(auxiliary_state, 4)
+            child_stream.wait_stream(auxiliary_stream)
+            g.end_capture_to_conditional_node()
+            g.capture_end()
+
+        self.assertNotEqual(primary_ptr, auxiliary_ptr)
+        self.assertNotEqual(auxiliary_ptr, next_auxiliary_ptr)
+        primary_state.zero_()
+        auxiliary_state.zero_()
+        g.replay()
+        torch.npu.synchronize()
+        self.assertEqual(primary_state.item(), 3)
+        self.assertEqual(auxiliary_state.item(), 6)
+        g.reset()
+
+    def test_npu_graph_conditional_profiler_memory_no_dead_stream_id(self):
+        torch.npu.empty_cache()
+        side = torch.npu.Stream()
+        x = torch.ones(1024, device="npu")
+        pred = torch.ones((), device="npu", dtype=torch.bool)
+        out = torch.zeros_like(x)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            with torch_npu.profiler.profile(
+                activities=[
+                    torch_npu.profiler.ProfilerActivity.CPU,
+                    torch_npu.profiler.ProfilerActivity.NPU,
+                ],
+                profile_memory=True,
+                on_trace_ready=torch_npu.profiler.tensorboard_trace_handler(tmpdir),
+            ):
+                g = torch.npu.NPUGraph()
+                y = None
+                with torch.npu.graph(g, stream=side):
+                    g.begin_capture_to_if_node(pred)
+                    y = x + 1
+                    out.copy_(y)
+                    g.end_capture_to_conditional_node()
+                g.replay()
+                torch.npu.synchronize()
+                self.assertTrue(torch.equal(out, torch.full_like(out, 2)))
+                del y
+                g.reset()
+                del g
+                gc.collect()
+                torch.npu.empty_cache()
+
+            csv_paths = []
+            for root_dir, _, files in os.walk(tmpdir):
+                for name in files:
+                    if name == "memory_record.csv":
+                        csv_paths.append(os.path.join(root_dir, name))
+            self.assertTrue(csv_paths, "expected memory_record.csv to be generated")
+
+            total_rows = 0
+            neg_stream_rows = 0
+            for csv_path in csv_paths:
+                with open(csv_path, newline="") as f:
+                    for row in csv.DictReader(f):
+                        total_rows += 1
+                        if row.get("Stream Ptr", "").strip() == "-1":
+                            neg_stream_rows += 1
+            self.assertGreater(total_rows, 0)
+            self.assertEqual(
+                neg_stream_rows,
+                0,
+                "conditional body blocks should be filed under the long-lived parent "
+                "reuse stream rather than a destroyed child stream",
+            )
 
 
 if __name__ == "__main__":

@@ -29,6 +29,7 @@
 #include "torch_npu/csrc/core/npu/NPURecovery.h"
 #include "torch_npu/csrc/core/npu/NPUGuard.h"
 #include "torch_npu/csrc/core/npu/NPUGraphsUtils.h"
+#include "torch_npu/csrc/core/npu/impl/NPUGraphMemory.h"
 #include "NPUBlockHandle.h"
 #include "torch_npu/csrc/core/npu/NpuVariables.h"
 #include "torch_npu/csrc/core/npu/GetCANNInfo.h"
@@ -1003,7 +1004,7 @@ class DeviceCachingAllocator {
   // NPUGraph capture, torch_npu.npu.use_mem_pool, ProcessGroupHCCL
   // registration, inductor npugraph_trees warmup, and the allocator's own
   // try_mempool_fallback. Note: a non-empty list does NOT imply an active
-  // NPU stream capture; for that, see num_active_captures_ below.
+  // NPU stream capture; for that, see capture_tracker_ below.
   // Most of the time it's empty, so malloc can short-circuit on the hot path.
   std::vector<std::pair<MempoolId_t, std::function<bool(aclrtStream)>>> allocation_scopes_;
 
@@ -1015,10 +1016,9 @@ class DeviceCachingAllocator {
   // HCCL registration, inductor npugraph_trees warmup, internal
   // try_mempool_fallback).
   //
-  // Plain int because all access is serialized through `mutex`. Promote to
-  // std::atomic<int> (relaxed) if begin/end ever need to race or if any
-  // reader wants lock-free access.
-  int num_active_captures_ = 0;
+  // Tracks active NPU stream captures, conditional capture trees, and
+  // parent-child block-reuse stream aliases. Serialized through `mutex`.
+  NPUGraphMemory::CaptureTracker capture_tracker_;
 
   // See free() for this thing's purpose
   std::vector<Block*> needs_events_deferred_until_no_capture;
@@ -1248,7 +1248,12 @@ class DeviceCachingAllocator {
       TORCH_NPU_MEMORY_LOGD("Using device: %d", device);
     }
 
-    if (!NPUAllocatorConfig::multi_stream_lazy_reclaim() && C10_LIKELY(!is_capture_context())) {
+    const bool has_active_captures = C10_UNLIKELY(capture_tracker_.hasActiveCaptures());
+    const auto allocation_context =
+        has_active_captures ? capture_tracker_.allocationContext(stream) : NPUGraphMemory::AllocationContext{};
+    const aclrtStream block_reuse_stream = has_active_captures ? capture_tracker_.reuseStream(stream) : stream;
+
+    if (!NPUAllocatorConfig::multi_stream_lazy_reclaim() && C10_LIKELY(!has_active_captures)) {
       // Processes end-of-life events for outstanding allocations used on
       // multiple streams (checks if their NPU-side uses are complete and
       // recycles their memory if so)
@@ -1268,7 +1273,7 @@ class DeviceCachingAllocator {
     const size_t alloc_size = IsMallocPage1GMem(pool.is_small, NPUAllocatorConfig::expandable_segments())
         ? kExtraLargeBuffer * ((size + kExtraLargeBuffer - 1) / kExtraLargeBuffer)
         : get_allocation_size(size);
-    AllocParams params(device, size, stream, &pool, alloc_size, stats);
+    AllocParams params(device, size, block_reuse_stream, &pool, alloc_size, stats);
     params.stat_types = get_stat_types_for_pool(pool);
 
     TORCH_NPU_MEMORY_LOGD(
@@ -1290,7 +1295,7 @@ class DeviceCachingAllocator {
     // while an un-finalized block is held. Call-count is kept identical to the
     // original via the `reaped` guard, so the lazy fast path (skip when sum <=
     // threshold and a block is found) is preserved.
-    const bool lazy_reclaim = NPUAllocatorConfig::multi_stream_lazy_reclaim() && C10_LIKELY(!is_capture_context());
+    const bool lazy_reclaim = NPUAllocatorConfig::multi_stream_lazy_reclaim() && C10_LIKELY(!has_active_captures);
     bool reaped = false;
     if (lazy_reclaim) {
       size_t sum = 0;
@@ -1497,7 +1502,11 @@ class DeviceCachingAllocator {
     }
 
     bool split_remainder = should_split(params.block, params.size());
-    return alloc_found_block(std::move(params), orig_size, std::move(context), split_remainder, allocator_type);
+    Block* block = alloc_found_block(std::move(params), orig_size, std::move(context), split_remainder, allocator_type);
+    if (has_active_captures) {
+      capture_tracker_.recordAllocation(block, allocation_context);
+    }
+    return block;
   }
 
   Block* alloc_found_block(
@@ -1629,6 +1638,9 @@ class DeviceCachingAllocator {
     std::shared_ptr<c10::GatheredContext> context = maybeGatherContext(RecordContext::ALL);
     std::lock_guard<std::recursive_mutex> lock(mutex);
 
+    if (C10_UNLIKELY(capture_tracker_.hasActiveCaptures())) {
+      capture_tracker_.recordFree(block, c10_npu::getCurrentNPUStreamNoWait(device_id));
+    }
     block->allocated = false;
 
     // following logic might modifying underlying Block, causing the size
@@ -1750,6 +1762,13 @@ class DeviceCachingAllocator {
       // ignore uses on the allocation stream, since those don't require any
       // special synchronization
       return;
+    }
+    if (C10_UNLIKELY(capture_tracker_.hasActiveCaptures())) {
+      if (capture_tracker_.reuseStream(stream.stream(false)) == block->stream) {
+        // Ignore uses in the allocation's reuse domain, since they don't
+        // require separate stream-lifetime tracking.
+        return;
+      }
     }
     block->stream_uses.insert(stream);
     if (C10_UNLIKELY(is_capture_context())) {
@@ -2398,14 +2417,23 @@ class DeviceCachingAllocator {
   // begin/end for one capture are not racing each other.
   void markCaptureBegin() {
     std::lock_guard<std::recursive_mutex> lock(mutex);
-    num_active_captures_++;
+    capture_tracker_.captureBegin();
+  }
+
+  void markCaptureBegin(const NPUGraphMemory::CaptureRegistration& registration) {
+    std::lock_guard<std::recursive_mutex> lock(mutex);
+    capture_tracker_.captureBegin(registration);
   }
 
   // Called by NPUGraph after AclmdlRICaptureEnd.
   void markCaptureEnd() {
     std::lock_guard<std::recursive_mutex> lock(mutex);
-    TORCH_INTERNAL_ASSERT(num_active_captures_ > 0);
-    num_active_captures_--;
+    capture_tracker_.captureEnd();
+  }
+
+  size_t markCaptureEnd(CaptureId_t capture_id) {
+    std::lock_guard<std::recursive_mutex> lock(mutex);
+    return capture_tracker_.captureEnd(capture_id);
   }
 
   // Device-wide on purpose: the only caller is NPUEvent::block(), which asks
@@ -2414,10 +2442,10 @@ class DeviceCachingAllocator {
   // the capture, and the drain is what executes it -- so it reports "not
   // capturing" for exactly the stream whose allocation comes next, and that
   // allocation lands in the default pool (0, 0) instead of the graph's. The
-  // counter is decidable up front and covers nested captures.
+  // tracker is decidable up front and covers nested captures.
   bool hasCapturesUnderway() {
     std::lock_guard<std::recursive_mutex> lock(mutex);
-    return num_active_captures_ > 0;
+    return capture_tracker_.hasActiveCaptures();
   }
 
   // Returns true iff the calling thread's current stream is in an active
@@ -2426,21 +2454,8 @@ class DeviceCachingAllocator {
   // use this in place of a bare allocation_scopes_.empty() check, so that
   // a private mempool diversion (use_mem_pool, HCCL register, warmup) is
   // not mistaken for a real capture.
-  //
-  // Two layers, from cheapest to most expensive:
-  //   1. Device-wide counter: num_active_captures_ == 0 means no capture is
-  //      in progress anywhere on this device, so the answer is trivially
-  //      false. This is the common case and the hot path.
-  //   2. Per-stream syscall: AclmdlRICaptureGetInfo on the current stream.
-  //      Costs one TLS lookup + one driver call, only paid when some capture
-  //      is active on this device. Distinguishes a non-capturing stream on a
-  //      device that has another stream capturing (eager-eligible) from the
-  //      capturing stream itself (must follow capture rules).
-  //
-  // The counter read is safe because all callers hold `mutex`
-  // (see num_active_captures_).
   bool is_capture_context() {
-    if (C10_LIKELY(num_active_captures_ == 0)) {
+    if (C10_LIKELY(!capture_tracker_.hasActiveCaptures())) {
       return false;
     }
     aclrtStream stream = c10_npu::getCurrentNPUStream(device_id).stream(false);
@@ -4231,9 +4246,19 @@ class NpuCachingAllocator : public NPUAllocator {
     device_allocator[device]->markCaptureBegin();
   }
 
+  void markCaptureBegin(c10::DeviceIndex device, const NPUGraphMemory::CaptureRegistration& registration) {
+    assertValidDevice(device);
+    device_allocator[device]->markCaptureBegin(registration);
+  }
+
   void markCaptureEnd(c10::DeviceIndex device) override {
     assertValidDevice(device);
     device_allocator[device]->markCaptureEnd();
+  }
+
+  size_t markCaptureEnd(c10::DeviceIndex device, CaptureId_t capture_id) {
+    assertValidDevice(device);
+    return device_allocator[device]->markCaptureEnd(capture_id);
   }
 
   c10::DataPtr allocate(size_t size) override {
@@ -4536,4 +4561,27 @@ std::mutex* getFreeMutex() {
   return &npu_free_mutex;
 }
 } // namespace NPUCachingAllocator
+
+namespace NPUGraphMemory {
+
+void markCaptureBegin(c10::DeviceIndex device, const CaptureRegistration& registration) {
+  auto* current_allocator = NPUCachingAllocator::get();
+  if (current_allocator == &NPUCachingAllocator::caching_allocator) {
+    NPUCachingAllocator::caching_allocator.markCaptureBegin(device, registration);
+  } else {
+    current_allocator->markCaptureBegin(device);
+  }
+}
+
+size_t markCaptureEnd(c10::DeviceIndex device, CaptureId_t capture_id) {
+  auto* current_allocator = NPUCachingAllocator::get();
+  if (current_allocator == &NPUCachingAllocator::caching_allocator) {
+    return NPUCachingAllocator::caching_allocator.markCaptureEnd(device, capture_id);
+  }
+  current_allocator->markCaptureEnd(device);
+  return 0;
+}
+
+} // namespace NPUGraphMemory
+
 } // namespace c10_npu

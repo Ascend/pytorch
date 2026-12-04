@@ -68,6 +68,12 @@ C10_NPU_API CaptureStatus currentStreamCaptureStatusMayInitCtx();
 C10_NPU_API CaptureStatus captureStatusMayInitCtx(aclrtStream stream);
 C10_NPU_API bool isStreamCapturingMayInitCtx(aclrtStream stream);
 C10_NPU_API std::optional<CaptureId_t> currentStreamCaptureIdMayInitCtx();
+struct CaptureInfo {
+  CaptureStatus status{CaptureStatus::None};
+  std::optional<CaptureId_t> id;
+};
+
+C10_NPU_API CaptureInfo captureInfoMayInitCtx(aclrtStream stream);
 C10_NPU_API std::optional<CaptureId_t> captureIdMayInitCtx(aclrtStream stream);
 C10_NPU_API CaptureId_t captureIdFromModelRI(aclmdlRI modelRI);
 
