@@ -4,7 +4,7 @@
 
 该环境变量用于控制是否开启max autotune功能，与社区一致。
 
-“0”为关闭，”1”为开启。
+“0”为关闭，“1”为开启。
 
 默认配置为TORCHINDUCTOR_MAX_AUTOTUNE="0"。
 
