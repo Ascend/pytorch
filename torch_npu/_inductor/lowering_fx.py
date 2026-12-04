@@ -1,8 +1,10 @@
 import collections
 import functools
 import itertools
+import operator
 import os
 import math
+import sys
 import textwrap
 from torch_npu.utils._path_manager import PathManager
 from typing import (
@@ -68,6 +70,7 @@ from torch.utils._sympy.functions import (
     ModularIndexing,
 )
 from .config import log
+from . import config as npu_config
 from .lowering_common import (
     TracedGraph,
     TRITON_OPERATOR_MAPPING,
@@ -236,6 +239,10 @@ DUMP_FX_GRAPH_LOWERING_OPS = [
     torch.ops._inductor_test.realize.default,
     aten.embedding,
     aten.gather,
+    aten.avg_pool2d,
+    aten._adaptive_avg_pool2d,
+    aten.max_pool2d_with_indices,
+    prims._low_memory_max_pool_with_offsets,
 ]
 
 def register_fn_to_aten_fn(fn, aten_fn=None):
@@ -342,8 +349,117 @@ def create_sym_inputs(traced_graph: TracedGraph, size: List[Expr]):
 def process_ir_constant(inp: ExpandView) -> Union[TracedGraph, int, float]:
     return _process_ir_constant(inp, TRITON_OPERATOR_MAPPING)
 
+def _reinterpret_view_storage_offset(inp):
+    obj = inp
+    for _ in range(4):
+        if obj is None:
+            return None
+        if isinstance(obj, ir.ReinterpretView):
+            try:
+                off = getattr(obj.get_layout(), "offset", None)
+                off = int(off) if off is not None else None
+            except Exception:
+                return None
+            return off if off is not None and off >= 0 else None
+        if isinstance(obj, ir.BaseView):
+            return None
+        obj = getattr(obj, "data", None)
+    return None
+
+
+def _record_boundary_view_offsets(graphs, inputs):
+    """Record the view storage offset on freshly built placeholder graphs."""
+    if isinstance(inputs, (TensorBox, ir.StorageBox, ir.View, ir.ExpandView,
+                           ir.PermuteView, ir.SliceView, sympy.Symbol,
+                           ir.Constant, ir.ReinterpretView)):
+        inputs = [inputs]
+    if not isinstance(graphs, list):
+        return
+    for inp, graph in zip(inputs, graphs):
+        if isinstance(graph, list):
+            _record_boundary_view_offsets(graph, inp)
+            continue
+        if not isinstance(graph, TracedGraph):
+            continue
+        nodes = list(graph.graph.nodes)
+        if len(nodes) != 1 or nodes[0].op != "placeholder":
+            continue
+        off = _reinterpret_view_storage_offset(inp)
+        if off is not None:
+            nodes[0].meta["acc_storage_offset"] = off
+
+
+def _graph_kind(graph):
+    if not isinstance(graph, TracedGraph):
+        return type(graph).__name__
+    try:
+        nodes = list(graph.graph.nodes)
+    except Exception:
+        return "invalid"
+    if len(nodes) == 1 and nodes[0].op == "placeholder":
+        return "placeholder-only"
+    return "nodes=%d" % len(nodes)
+
+
+def _view_boundary_desc(inp, caller, used_graph):
+    irv = inp
+    if isinstance(irv, (TensorBox, ir.StorageBox)):
+        irv = getattr(irv, "data", None)
+    if not isinstance(irv, ir.View):
+        return None
+    own = getattr(irv, "traced_graph", None)
+    own_kind = "none" if own is None else _graph_kind(own)
+    if own is not None and own_kind != "placeholder-only":
+        return None
+    try:
+        size = list(irv.get_size())
+    except Exception:
+        size = "?"
+    try:
+        stride = list(irv.get_stride())
+    except Exception:
+        stride = "?"
+    try:
+        name = irv.get_name()
+    except Exception:
+        name = "?"
+    base = getattr(irv, "data", None)
+    node = getattr(V.graph, "current_node", None)
+    target = getattr(node, "target", None)
+    return ("view boundary graph: caller=%s target=%s class=%s name=%s "
+            "base=%s own_graph=%s used_graph=%s size=%s stride=%s") % (
+        caller, target, type(irv).__name__, name, type(base).__name__,
+        own_kind, _graph_kind(used_graph), size, stride)
+
+
+def _log_boundary_view_graphs(graphs, inputs, caller):
+    if isinstance(inputs, (TensorBox, ir.StorageBox, ir.View, ir.ExpandView,
+                           ir.PermuteView, ir.SliceView, sympy.Symbol,
+                           ir.Constant, ir.ReinterpretView)):
+        inputs = [inputs]
+    if not isinstance(graphs, list):
+        return
+    for inp, graph in zip(inputs, graphs):
+        if isinstance(graph, list):
+            _log_boundary_view_graphs(graph, inp, caller)
+            continue
+        desc = _view_boundary_desc(inp, caller, graph)
+        if desc is not None:
+            log.warning("%s", desc)
+
+
 def fetch_graphs(inputs: Optional[List[TensorBox]]):
-    return _fetch_graphs(inputs, TRITON_OPERATOR_MAPPING, use_npu_meta=True)
+    graphs = _fetch_graphs(inputs, TRITON_OPERATOR_MAPPING, use_npu_meta=True)
+    if npu_config.dump_fx_graph:
+        _record_boundary_view_offsets(graphs, inputs)
+        if os.environ.get("INDUCTOR_ASCEND_DEBUG_VIEW_GRAPH") == "1":
+            _caller = "?"
+            try:
+                _caller = sys._getframe(1).f_code.co_name
+            except Exception:
+                pass
+            _log_boundary_view_graphs(graphs, inputs, _caller)
+    return graphs
 
 def merge_traced_graphs(input_graphs: List[TracedGraph], origin_fn, node_name, **kwargs):
     return _merge_traced_graphs(
@@ -356,6 +472,20 @@ def get_last_node(gm: torch.fx.GraphModule):
         last_node = node
     return last_node
 
+
+def _iter_input_fx_nodes(node):
+    """Yield the fx Nodes consumed by `node` (recursively flattening the
+    tuple/list/dict structure fx uses for node.args)."""
+    stack = [node.args]
+    while stack:
+        cur = stack.pop()
+        if isinstance(cur, torch.fx.Node):
+            yield cur
+        elif isinstance(cur, (list, tuple)):
+            stack.extend(cur)
+        elif isinstance(cur, dict):
+            stack.extend(cur.values())
+
 def tensor_info(tensor):
     if isinstance(tensor, (list, tuple)):
         infos = ", ".join(tensor_info(t) for t in tensor)
@@ -366,6 +496,446 @@ def tensor_info(tensor):
     info = info[:-1]
     info += f", strides={tensor.stride()})"
     return info
+
+
+# ---------------------------------------------------------------------------
+# Materialized-view entry normalization: retarget a boundary placeholder
+# recorded under a pre-materialization view name at the buffer the group only
+# reads, when a unary pure-view chain and a strict layout match prove it.
+# Any uncertainty (branching, non-view op, symbolic shape, ambiguous match,
+# output chain) leaves the graph untouched.
+# ---------------------------------------------------------------------------
+_VIEW_CHAIN_PACKETS = (
+    torch.ops.aten.view,
+    torch.ops.aten.reshape,
+    torch.ops.aten._unsafe_view,
+    torch.ops.aten.permute,
+    torch.ops.aten.transpose,
+    torch.ops.aten.slice,
+    torch.ops.aten.expand,
+    torch.ops.aten.unsqueeze,
+    torch.ops.aten.squeeze,
+    torch.ops.aten.select,
+    torch.ops.aten.clone,
+    torch.ops.aten.alias,
+    torch.ops.aten.detach,
+)
+_VIEW_CHAIN_TARGETS = set()
+for _pkt in _VIEW_CHAIN_PACKETS:
+    _VIEW_CHAIN_TARGETS.add(_pkt)
+    try:
+        for _ol in _pkt.overloads():
+            _VIEW_CHAIN_TARGETS.add(getattr(_pkt, _ol))
+    except Exception:
+        pass
+
+
+def _apply_view_layouts(node, fake):
+    """Plausible layouts after a view-op chain (empty = abstain).
+
+    A traced clone drops memory_format, so both preserve-format and
+    contiguous layouts are candidates; the caller requires a unique strict
+    match before rewriting.
+    """
+    name = str(node.target)
+    args = node.args
+    try:
+        if name.startswith(("aten.view", "aten.reshape", "aten._unsafe_view")):
+            shape = [int(s) if not hasattr(s, "node") else s for s in args[1]]
+            return [fake.reshape(shape)]
+        if name.startswith("aten.permute"):
+            return [fake.permute([int(d) for d in args[1]])]
+        if name.startswith("aten.transpose"):
+            return [fake.transpose(int(args[1]), int(args[2]))]
+        if name.startswith("aten.slice"):
+            dim = int(args[1])
+            size = fake.shape[dim]
+            start = 0 if args[2] is None else int(args[2])
+            end = int(size) if args[3] is None else int(args[3])
+            step = 1 if len(args) < 5 or args[4] is None else int(args[4])
+            index = [slice(None)] * fake.dim()
+            index[dim] = slice(start, end, step)
+            return [fake[tuple(index)]]
+        if name.startswith("aten.expand"):
+            return [fake.expand([int(s) for s in args[1]])]
+        if name.startswith("aten.unsqueeze"):
+            return [fake.unsqueeze(int(args[1]))]
+        if name.startswith("aten.squeeze"):
+            if len(args) < 2 or args[1] is None:
+                return [fake.squeeze()]
+            return [fake.squeeze(int(args[1]))]
+        if name.startswith("aten.select"):
+            return [fake.select(int(args[1]), int(args[2]))]
+        if name.startswith("aten.clone"):
+            out = [fake.clone(memory_format=torch.preserve_format)]
+            if not fake.is_contiguous():
+                try:
+                    out.append(fake.contiguous())
+                except Exception:
+                    pass
+            return out
+        if name.startswith(("aten.alias", "aten.detach")):
+            return [fake]
+    except Exception:
+        return []
+    return []
+
+
+def _strict_layout_matches(fake, buffer):
+    """True only for identical concrete sizes and strides."""
+    try:
+        fake_size = [int(s) for s in fake.shape]
+        fake_stride = [int(s) for s in fake.stride()]
+        buf_size = [int(s) for s in buffer.get_size()]
+        buf_stride = [int(s) for s in buffer.get_stride()]
+    except Exception:
+        return False
+    return fake_size == buf_size and fake_stride == buf_stride
+
+
+def _normalize_realized_view_entries(traced_graph, snodes):
+    graph = traced_graph.graph
+    read_names = set()
+    written_names = set()
+    for snode in snodes:
+        try:
+            for dep in snode.read_writes.reads:
+                read_names.add(dep.name)
+        except Exception:
+            pass
+        try:
+            for dep in snode.read_writes.writes:
+                written_names.add(dep.name)
+        except Exception:
+            pass
+        try:
+            for buf in snode.get_outputs():
+                written_names.add(buf.get_name())
+                for _m in buf.get_mutations():
+                    written_names.add(_m)
+                for _a in buf.get_aliases():
+                    written_names.add(_a)
+        except Exception:
+            pass
+    if not read_names:
+        return
+    # Targets must be buffers the group only READS: never writes/outputs/
+    # aliases (an in-place kernel "reads" its output buffer).
+    arg_buffers = {}
+    for name in read_names - written_names:
+        try:
+            buf = V.graph.try_get_buffer(name)
+        except Exception:
+            buf = None
+        if buf is not None:
+            arg_buffers[name] = buf
+    if not arg_buffers:
+        return
+
+    existing_names = {nd.name for nd in graph.nodes}
+    last_node = getattr(traced_graph, "last_node", None)
+    rewrites = []
+    used_targets = set()
+    for ph in list(graph.nodes):
+        if ph.op != "placeholder":
+            continue
+        ph_name = str(ph.target)
+        if ph_name in read_names:
+            continue
+        try:
+            if V.graph.try_get_buffer(ph_name) is None:
+                continue
+        except Exception:
+            continue
+        if not torch.is_tensor(ph.meta.get("val")):
+            continue
+        chain = [ph]
+        cur = ph
+        try:
+            _start = (tuple(int(s) for s in ph.meta["val"].shape),
+                      tuple(int(s) for s in ph.meta["val"].stride()))
+        except Exception:
+            continue
+        fake_states = {_start: ph.meta["val"]}
+        match_name = None
+        while True:
+            users = list(cur.users)
+            if len(users) != 1:
+                break
+            nxt = users[0]
+            if nxt.op != "call_function" or nxt.target not in _VIEW_CHAIN_TARGETS:
+                break
+            next_states = {}
+            for _state in fake_states.values():
+                for _out in _apply_view_layouts(nxt, _state):
+                    try:
+                        _key = (tuple(int(s) for s in _out.shape),
+                                tuple(int(s) for s in _out.stride()))
+                    except Exception:
+                        continue
+                    next_states[_key] = _out
+            if not next_states or len(next_states) > 8:
+                break
+            fake_states = next_states
+            chain.append(nxt)
+            cur = nxt
+            matches = [
+                nm
+                for nm, buf in arg_buffers.items()
+                if nm not in existing_names
+                and nm not in used_targets
+                and any(_strict_layout_matches(st, buf)
+                        for st in fake_states.values())
+            ]
+            if len(matches) > 1:
+                match_name = None
+                break
+            if len(matches) == 1:
+                match_name = matches[0]
+                break
+        if match_name is None or len(chain) < 2:
+            continue
+        if any(nd is last_node for nd in chain):
+            continue
+        rewrites.append((ph, chain, match_name))
+        used_targets.add(match_name)
+
+    for ph, chain, name in rewrites:
+        old_name = str(ph.target)
+        try:
+            buf = arg_buffers[name]
+            ph.target = name
+            ph.name = name
+            ph.meta["val"] = create_fake_input(
+                buf.get_size(), buf.get_stride(), buf.get_device(), buf.get_dtype()
+            )
+            ph.meta.pop("acc_storage_offset", None)
+            chain[-1].replace_all_uses_with(ph)
+            for nd in reversed(chain[1:]):
+                graph.erase_node(nd)
+            try:
+                graph.lint()
+            except Exception:
+                pass
+            log.debug(
+                "materialized-view entry re-rooted: %s -> %s (%d view nodes dropped)",
+                old_name,
+                name,
+                len(chain) - 1,
+            )
+        except Exception:
+            continue
+
+
+def _group_read_only_buffers(snodes):
+    """Materialized IR buffers the fused group only reads."""
+    read_names = set()
+    written_names = set()
+    for snode in snodes:
+        try:
+            for dep in snode.read_writes.reads:
+                read_names.add(dep.name)
+        except Exception:
+            pass
+        try:
+            for dep in snode.read_writes.writes:
+                written_names.add(dep.name)
+        except Exception:
+            pass
+        try:
+            for buf in snode.get_outputs():
+                written_names.add(buf.get_name())
+                for _m in buf.get_mutations():
+                    written_names.add(_m)
+                for _a in buf.get_aliases():
+                    written_names.add(_a)
+        except Exception:
+            pass
+    arg_buffers = {}
+    for name in read_names - written_names:
+        try:
+            buf = V.graph.try_get_buffer(name)
+        except Exception:
+            buf = None
+        if buf is not None:
+            arg_buffers[name] = buf
+    return arg_buffers
+
+
+def _fx_has_matching_descendant(node, candidates):
+    seen = set()
+    stack = list(node.users)
+    while stack:
+        cur = stack.pop()
+        if cur in seen:
+            continue
+        seen.add(cur)
+        if cur in candidates:
+            return True
+        stack.extend(cur.users)
+    return False
+
+
+_SLICE_ANCHOR_TARGETS = set()
+for _pkt in (torch.ops.aten.slice, torch.ops.aten.select, torch.ops.aten.as_strided):
+    _SLICE_ANCHOR_TARGETS.add(_pkt)
+    try:
+        for _ol in _pkt.overloads():
+            _SLICE_ANCHOR_TARGETS.add(getattr(_pkt, _ol))
+    except Exception:
+        pass
+
+
+def _reroot_materialized_producer_entries(
+        gm, arg_buffers, fx_call_inputs, fx_inputs, view_offsets):
+    """Anchor the reference graph at the buffer the kernel really reads.
+
+    Replace a producer-subgraph root with the same concrete size+stride as a
+    read-only kernel argument by a placeholder named after that buffer and
+    drop the dead chain.  Placeholder bookkeeping stays positional.  Any
+    doubt (ambiguity, symbolic layout, computed result, output chain)
+    abstains; only the fx comparison graph changes.
+    """
+    graph = gm.graph
+    orig_phs = [n for n in graph.nodes if n.op == "placeholder"]
+    if len(orig_phs) != len(fx_call_inputs) or len(fx_inputs) != len(fx_call_inputs):
+        return fx_call_inputs, fx_inputs, view_offsets
+    ph_name = {node: str(nm) for node, nm in zip(orig_phs, fx_call_inputs)}
+    ph_val = dict(zip(orig_phs, fx_inputs))
+    traced_names = set(ph_name.values())
+    # A graph-output value with the same layout is a computed result, not
+    # a materialized boundary; never anchor there.
+    out_nodes = set()
+    for _n in graph.nodes:
+        if _n.op == "output" and _n.args:
+            _o = _n.args[0]
+            if isinstance(_o, (tuple, list)):
+                out_nodes.update(x for x in _o if isinstance(x, torch.fx.Node))
+            elif isinstance(_o, torch.fx.Node):
+                out_nodes.add(_o)
+    hits = {}
+    for node in list(graph.nodes):
+        if node.op != "call_function" or node in out_nodes:
+            continue
+        val = node.meta.get("val")
+        if not torch.is_tensor(val):
+            continue
+        matched = [
+            name
+            for name, buf in arg_buffers.items()
+            if name not in traced_names
+            and _strict_layout_matches(val, buf)
+        ]
+        if len(matched) > 1:
+            return fx_call_inputs, fx_inputs, view_offsets
+        if not matched:
+            continue
+        ancestors = set()
+        seen = set()
+        stack = list(node.all_input_nodes)
+        while stack:
+            cur = stack.pop()
+            if cur in seen:
+                continue
+            seen.add(cur)
+            if cur.op == "placeholder":
+                ancestors.add(ph_name.get(cur))
+            stack.extend(cur.all_input_nodes)
+        if None in ancestors:
+            continue
+        if not (ancestors - set(arg_buffers)):
+            continue
+        hits.setdefault(matched[0], []).append(node)
+    plans = []
+    for name, cands in hits.items():
+        cand_set = set(cands)
+        maximal = [
+            n for n in cands if not _fx_has_matching_descendant(n, cand_set)
+        ]
+        if len(maximal) != 1:
+            continue
+        node = maximal[0]
+        # Anchor only when the graph slices/selects the recomputed base
+        # toward the kernel's read view; a same-layout computed result
+        # must not be replaced.
+        if not any(getattr(u, "target", None) in _SLICE_ANCHOR_TARGETS
+                   for u in node.users):
+            continue
+        plans.append((name, node, arg_buffers[name]))
+    if not plans:
+        return fx_call_inputs, fx_inputs, view_offsets
+    claims = {}
+    for name, node, _buf in plans:
+        claims.setdefault(node, []).append(name)
+    plans = [p for p in plans if len(claims[p[1]]) == 1]
+    if not plans:
+        return fx_call_inputs, fx_inputs, view_offsets
+
+    graph = gm.graph
+    first = next(iter(graph.nodes))
+    new_phs = {}
+    # The re-rooted placeholder stands for the IR buffer the kernel reads.
+    # Record its IR FixedLayout offset (through view_offsets) so the runtime
+    # rebuild can as_strided the argument to the IR layout.  Other
+    # placeholders keep the wrapper metadata unchanged.
+    ir_offsets = {}
+    for name, node, buf in plans:
+        with graph.inserting_before(first):
+            ph = graph.placeholder(name)
+        ph.meta["val"] = create_fake_input(
+            buf.get_size(), buf.get_stride(), buf.get_device(), buf.get_dtype()
+        ).npu()
+        node.replace_all_uses_with(ph)
+        graph.erase_node(node)
+        new_phs[ph] = name
+        try:
+            _ir_off = int(buf.get_layout().offset)
+        except Exception:
+            _ir_off = None
+        if _ir_off is not None and _ir_off >= 0:
+            ir_offsets[name] = _ir_off
+        log.debug("materialized producer re-rooted at %s", name)
+    changed = True
+    while changed:
+        changed = False
+        for n in reversed(list(graph.nodes)):
+            if n.op == "output":
+                continue
+            if len(n.users) == 0:
+                graph.erase_node(n)
+                changed = True
+    try:
+        graph.lint()
+    except Exception:
+        pass
+    gm.recompile()
+    new_names = []
+    new_vals = []
+    for n in graph.nodes:
+        if n.op != "placeholder":
+            continue
+        if n in new_phs:
+            new_names.append(new_phs[n])
+            new_vals.append(n.meta.get("val"))
+        elif n in ph_name:
+            new_names.append(ph_name[n])
+            new_vals.append(ph_val[n])
+        else:
+            raise RuntimeError("unexpected placeholder after producer re-root")
+    if any(v is None for v in new_vals):
+        raise RuntimeError("re-rooted placeholder lost its meta['val']")
+    name2off = {}
+    for i, nm in enumerate(fx_call_inputs):
+        if view_offsets and i in view_offsets:
+            name2off[str(nm)] = view_offsets[i]
+    new_offsets = {}
+    for i, nm in enumerate(new_names):
+        _nm = str(nm)
+        if _nm in name2off:
+            new_offsets[i] = name2off[_nm]
+        elif _nm in ir_offsets:
+            new_offsets[i] = ir_offsets[_nm]
+    return list(new_names), new_vals, new_offsets
 
 def create_fx_from_snodes_by_traced_graph(snodes: List[scheduler.SchedulerNode]):
     fx_call_inputs = []
@@ -380,11 +950,18 @@ def create_fx_from_snodes_by_traced_graph(snodes: List[scheduler.SchedulerNode])
         traced_graph = snodes[0].node.data.traced_graph
     else:
         traced_graph = merge_fx_graphs([snode.node.data.traced_graph for snode in snodes])
+    # Re-root pre-materialization view entries at the buffer the kernel reads.
+    _normalize_realized_view_entries(traced_graph, snodes)
     fx_inputs = []
+    view_offsets = {}
     for node in traced_graph.graph.nodes:
         if node.op == 'placeholder':
             fx_call_inputs.append(node.target)
             fx_inputs.append(node.meta['val'])
+            # View offset recorded by fetch_graphs for the runtime rebuild.
+            _off = node.meta.get("acc_storage_offset")
+            if isinstance(_off, int) and not isinstance(_off, bool) and _off >= 0:
+                view_offsets[len(fx_inputs) - 1] = _off
             # Placeholder produced by a deterministic constant factory
             # (aten.full/ones/zeros): record its compile-time-determined value
             # for create_compile_kwargs to embed (see the section comment).
@@ -409,11 +986,50 @@ def create_fx_from_snodes_by_traced_graph(snodes: List[scheduler.SchedulerNode])
     num_outputs = len(fx_call_outputs)
     outputs = traced_graph.last_node if isinstance(traced_graph.last_node, List) \
         else [traced_graph.last_node]
-    outputs = [
+    # In-place/mutation outputs: write the result into the mutated input
+    # buffer's graph output instead of dropping it (the naive filter would
+    # compare against the pre-kernel value).  Keep genuine tails only; an
+    # exempted ancestor would break the fx_args/mapping length.
+    _inplaced = V.graph.inplaced_to_remove
+    _kept_outputs = [
         output
         for output in outputs
         if output.name not in (V.graph.removed_buffers | V.graph.inplaced_to_remove)
+        or (output.name in _inplaced)
     ]
+    _kept_roots = [o for o in _kept_outputs if o.name not in _inplaced]
+    if _kept_roots:
+        _kept_ancestors = set()
+        _anc_stack = list(_kept_roots)
+        while _anc_stack:
+            _n = _anc_stack.pop()
+            if _n.name in _kept_ancestors:
+                continue
+            _kept_ancestors.add(_n.name)
+            for _a in _iter_input_fx_nodes(_n):
+                _anc_stack.append(_a)
+        _kept_outputs = [
+            o for o in _kept_outputs
+            if o.name not in _inplaced or o.name not in _kept_ancestors
+        ]
+    outputs = _kept_outputs
+    _filtered_outputs = False
+    if len(fx_call_outputs) != len(outputs):
+        # The ancestor filter above may drop an in-place output that the
+        # kernel call outputs still list; the two sides must stay position-
+        # aligned (fx_call_args vs fx_outputs).  Keep only the outputs the
+        # graph really returns; if that still does not line up, disable the
+        # dump for this kernel instead of misaligning.
+        _graph_out_names = {o.name for o in outputs}
+        fx_call_outputs = [nm for nm in fx_call_outputs if str(nm) in _graph_out_names]
+        num_outputs = len(fx_call_outputs)
+        _filtered_outputs = True
+    if _filtered_outputs and [str(nm) for nm in fx_call_outputs] != [o.name for o in outputs]:
+        log.warning(
+            "fx output mapping mismatch after in-place filtering "
+            "(graph=%s, kernel=%s); comparison disabled for this kernel",
+            [o.name for o in outputs], fx_call_outputs)
+        return None, None, None, None
     fx_call_args = fx_call_inputs + fx_call_outputs
     traced_graph.graph.output(tuple(outputs))
     traced_graph.graph.lint()
@@ -427,6 +1043,21 @@ def create_fx_from_snodes_by_traced_graph(snodes: List[scheduler.SchedulerNode])
     with V.graph.fake_mode:
         gm = make_fx(runnable_gm)(*fx_inputs)
     view_to_reshape(gm)
+    _read_only_buffers = _group_read_only_buffers(snodes)
+    if _read_only_buffers:
+        fx_call_inputs, fx_inputs, view_offsets = (
+            _reroot_materialized_producer_entries(
+                gm, _read_only_buffers, fx_call_inputs, fx_inputs, view_offsets
+            )
+        )
+    non_contiguous_indices["inputs"] = [
+        i
+        for i, inp in enumerate(fx_inputs)
+        if torch.is_tensor(inp) and not inp.is_contiguous()
+    ]
+    num_inputs = len(fx_call_inputs)
+    # fx_call_args was built before make_fx; rebuild it after a re-root.
+    fx_call_args = fx_call_inputs + fx_call_outputs
     last_node = get_last_node(gm)
     fx_output_nodes = last_node.args[0]
     fx_outputs = [node.meta['val'] for node in fx_output_nodes]
@@ -442,6 +1073,7 @@ def create_fx_from_snodes_by_traced_graph(snodes: List[scheduler.SchedulerNode])
         "num_inputs": num_inputs,
         "num_outputs": num_outputs,
         "non_contiguous_indices": non_contiguous_indices,
+        "view_offsets": view_offsets,
     }
 
 
@@ -486,6 +1118,9 @@ def _get_module_tensor_constant(name):
 # (non-deterministic), arange/scalar_tensor (non-constant factories —
 # evaluate separately if ever needed). Anything outside the whitelist takes
 # the original path.
+# Copy-type factories: the buffer's value is a copy of a compile-time
+# constant (the consumer bakes it in, so no runtime argument exists).  The
+# value is recovered through a bounded whitelisted walk; unresolved => skip.
 # ---------------------------------------------------------------------------
 _CONSTANT_FACTORY_FILL = {
     # target(str) -> (fill-value source, position): "arg" = take the
@@ -505,6 +1140,83 @@ _CONSTANT_FACTORY_FILL = {
 # constant size to keep dumps from blowing up (e.g. a 372x16 int constant is
 # ~30KB of text, well under this limit).
 _BOUNDARY_CONSTANT_MAX_NUMEL = 65536
+
+# Copy-type factories: pass-through hops to the constant source.
+_CONSTANT_COPY_PASSTHROUGH = {
+    str(aten.lift_fresh.default),
+    str(aten.lift_fresh_copy.default),
+    str(aten.clone.default),
+}
+# Selection/shape ops replayed on the resolved tensor; python scalars only.
+_CONSTANT_VIEW_OPS = {
+    str(aten.slice.Tensor),
+    str(aten.select.int),
+    str(aten.view.default),
+    str(aten.reshape.default),
+    str(aten.t.default),
+    str(aten.transpose.int),
+    str(aten.unsqueeze.default),
+    str(aten.squeeze.dim),
+    str(aten._unsafe_view.default),
+}
+_CONSTANT_SOURCE_WALK_MAX_DEPTH = 5
+
+
+def _resolve_constant_source_value(node, depth=0):
+    """Resolve the constant value behind an fx source node, or None.
+
+    Walks copy-type pass-throughs and replayed view/getitem ops; anything
+    else (computed ops, symbolic args, depth) fails the walk.
+    """
+    if depth > _CONSTANT_SOURCE_WALK_MAX_DEPTH or not isinstance(node, torch.fx.Node):
+        return None
+    if node.op == "placeholder":
+        graph_inputs = getattr(V.graph, "graph_inputs", None) or {}
+        if str(node.name) in graph_inputs:
+            return None  # runtime input, not a compile-time constant
+        val = getattr(V.graph.module, str(node.name), None)
+        return val if isinstance(val, (torch.Tensor, tuple, list)) else None
+    if node.op != "call_function":
+        return None
+    target_str = str(node.target)
+    args = list(node.args)
+    if target_str in _CONSTANT_COPY_PASSTHROUGH:
+        return _resolve_constant_source_value(args[0], depth + 1)
+    is_getitem = (node.target is operator.getitem
+                  or target_str.startswith("aten.__getitem__."))
+    if not is_getitem and target_str not in _CONSTANT_VIEW_OPS:
+        return None
+    resolved = _resolve_constant_source_value(args[0], depth + 1)
+    if resolved is None:
+        return None
+
+    def _resolve_arg(value):
+        if isinstance(value, torch.fx.Node):
+            return _resolve_constant_source_value(value, depth + 1)
+        if isinstance(value, (int, bool, float)):
+            return value
+        return None
+
+    call_args = [resolved]
+    for arg in args[1:]:
+        sub = _resolve_arg(arg)
+        if sub is None:
+            return None
+        call_args.append(sub)
+    call_kwargs = {}
+    for key, value in node.kwargs.items():
+        sub = _resolve_arg(value)
+        if sub is None:
+            return None
+        call_kwargs[key] = sub
+    try:
+        if is_getitem:
+            out = operator.getitem(*call_args)
+        else:
+            out = node.target(*call_args, **call_kwargs)
+    except Exception:
+        return None
+    return out if isinstance(out, torch.Tensor) else None
 
 
 def _boundary_constant_factory_store():
@@ -533,6 +1245,7 @@ def _maybe_capture_boundary_constant_factory(buf_name, fake_val):
             return
         rule = None
         buf = V.graph.try_get_buffer(str(buf_name))
+        origin = None
         if buf is not None:
             # TensorBox(.data=StorageBox) / Buffer(.data=Loops): unwrap to
             # the innermost IRNode for origin_node (assign_origin_node sets
@@ -542,34 +1255,52 @@ def _maybe_capture_boundary_constant_factory(buf_name, fake_val):
             origin = getattr(data, "origin_node", None)
             if isinstance(origin, torch.fx.Node):
                 rule = _CONSTANT_FACTORY_FILL.get(str(origin.target))
-        if rule is None:
+        if rule is not None:
+            kind, value_pos = rule
+            if kind == "arg":
+                fill_value = origin.args[value_pos] if len(origin.args) > value_pos \
+                    else origin.kwargs.get("fill_value")
+            else:
+                fill_value = value_pos
+            if not isinstance(fill_value, (int, float, bool)):
+                return
+            sizes = list(fake_val.shape)
+            if not all(isinstance(s, (int, sympy.Integer)) for s in sizes):
+                return
+            shape = [int(s) for s in sizes]
+            numel = 1
+            for s in shape:
+                numel *= s
+            if numel == 0 or numel > _BOUNDARY_CONSTANT_MAX_NUMEL:
+                return
+            dtype = fake_val.dtype
+            value = torch.full(shape, fill_value, dtype=dtype).tolist()
+            _boundary_constant_factory_store()[str(buf_name)] = {
+                "dtype": str(dtype).replace("torch.", ""),
+                "value": value,
+            }
             return
-        kind, value_pos = rule
-        if kind == "arg":
-            fill_value = origin.args[value_pos] if len(origin.args) > value_pos \
-                else origin.kwargs.get("fill_value")
-        else:
-            fill_value = value_pos
-        # The fill value must be a compile-time-determined Python scalar
-        # (sympy symbols / SymInt / tensors do not qualify)
-        if not isinstance(fill_value, (int, float, bool)):
+        # Copy-type factory: resolve the constant source through the bounded
+        # walk; anything unresolved keeps the honest skip.
+        if not isinstance(origin, torch.fx.Node):
             return
-        # All sizes must be concrete ints (dynamic-shape constants cannot be
-        # embedded; SymInt/sympy are not int)
+        src = _resolve_constant_source_value(origin)
+        if not isinstance(src, torch.Tensor):
+            return
         sizes = list(fake_val.shape)
         if not all(isinstance(s, (int, sympy.Integer)) for s in sizes):
             return
         shape = [int(s) for s in sizes]
+        if src.dtype != fake_val.dtype or list(src.shape) != shape:
+            return
         numel = 1
         for s in shape:
             numel *= s
         if numel == 0 or numel > _BOUNDARY_CONSTANT_MAX_NUMEL:
             return
-        dtype = fake_val.dtype
-        value = torch.full(shape, fill_value, dtype=dtype).tolist()
         _boundary_constant_factory_store()[str(buf_name)] = {
-            "dtype": str(dtype).replace("torch.", ""),
-            "value": value,
+            "dtype": str(src.dtype).replace("torch.", ""),
+            "value": src.tolist(),
         }
     except Exception:
         return
@@ -581,11 +1312,70 @@ def _get_boundary_constant_factory(name):
     return _boundary_constant_factory_store().get(str(name))
 
 
-def create_compile_kwargs(final_kernel, fx_call_args, fx_args):
+def create_compile_kwargs(final_kernel, fx_call_args, fx_args, view_offsets=None):
     _, kernel_call_args, _, arg_types = final_kernel.args.python_argdefs()
+    # The alias/rename passes below rewrite fx_call_args in place; keep the
+    # traced buffer names so the base-buffer layout lookup still works for
+    # placeholders that were renamed to kernel argument names.
+    _traced_arg_names = list(fx_call_args)
+
+    # Placeholder view storage offsets, captured before the alias/rename
+    # passes mutate fx_call_args: a view's graph cannot be rebuilt from the
+    # base by shape/stride alone when the numel matches (row-major reshape
+    # permutes the data).
+    def _nonowning_view_offset(name):
+        try:
+            buf = V.graph.try_get_buffer(str(name))
+        except Exception:
+            return None
+        if buf is None:
+            return None
+        try:
+            lay = buf.get_layout()
+        except Exception:
+            lay = getattr(buf, "layout", None)
+        view = getattr(lay, "view", None)
+        if view is None:
+            return None
+        try:
+            off = int(view.get_layout().offset)
+        except Exception:
+            return None
+        return off if off >= 0 else None
+
+    _placeholder_offsets = {}
+    if view_offsets:
+        for _i, _off in view_offsets.items():
+            if isinstance(_off, int) and not isinstance(_off, bool) and _off >= 0:
+                _placeholder_offsets[_i] = _off
+    for _i, _call_arg in enumerate(fx_call_args):
+        _off = _nonowning_view_offset(_call_arg)
+        if _off is not None:
+            _placeholder_offsets[_i] = _off
+    # The scheduler renames mutated/aliased buffers after lowering; resolve a
+    # traced name through the rename maps, but only to a real kernel argument.
+    _kernel_arg_names = {str(a) for a in kernel_call_args}
     for idx, call_arg in enumerate(fx_call_args):
         if call_arg in final_kernel.args.inplace_buffers:
             fx_call_args[idx] = final_kernel.args.inplace_buffers[call_arg].other_names[-1]
+            continue
+        try:
+            _sched = getattr(V.graph, "scheduler", None)
+            _ren = (getattr(_sched, "mutation_renames", None) or {}) if _sched is not None else {}
+        except Exception:
+            _sched, _ren = None, {}
+        resolved = _ren.get(call_arg) if _ren else None
+        if resolved is None and _sched is not None:
+            try:
+                _real = getattr(_sched, "mutation_real_name", None) or {}
+            except Exception:
+                _real = {}
+            for _cur, _orig in _real.items():
+                if _orig == call_arg and str(_cur) in _kernel_arg_names:
+                    resolved = _cur
+                    break
+        if resolved is not None and str(resolved) in _kernel_arg_names:
+            fx_call_args[idx] = resolved
     fx_arg_shapes = [fx_arg.shape if isinstance(fx_arg, torch.Tensor) else ['ushape'] for fx_arg in fx_args]
 
     # add_numel 前移: 让 numel 表达式参与后续匹配, SymInt 标量输入有机会匹配到 kernel numel arg
@@ -626,7 +1416,7 @@ def create_compile_kwargs(final_kernel, fx_call_args, fx_args):
                 scalar_only_mismatch = False
                 break
         if not scalar_only_mismatch:
-            log.warning("[ACC-DEBUG] kernel=%s skipped: buffer mismatch (fx_only=%s)",
+            log.warning("kernel=%s skipped: buffer mismatch (fx_only=%s)",
                         final_kernel.kernel_name, fx_only)
             return None
         # scalar_only_mismatch: SymInt 标量输入没有对应 kernel arg, 用 -1 哨兵保留位置,
@@ -699,7 +1489,7 @@ def create_compile_kwargs(final_kernel, fx_call_args, fx_args):
             if all(_pairing_shape_compatible(j) for j in unmatched_kernel_tensors):
                 call_args_mapping[pending_tensor_inputs[0]] = unmatched_kernel_tensors[0]
                 pending_tensor_inputs = []
-                log.debug("[ACC-DEBUG] kernel=%s constant input paired to kernel arg %s "
+                log.debug("kernel=%s constant input paired to kernel arg %s "
                           "(same-value multi-arg fallback, unmatched=%s)",
                           final_kernel.kernel_name, unmatched_kernel_tensors[0],
                           unmatched_kernel_tensors)
@@ -714,7 +1504,7 @@ def create_compile_kwargs(final_kernel, fx_call_args, fx_args):
         # comparison) — never an incorrect comparison.
         unclaimed = [str(kernel_call_args[j]) for j in unmatched_kernel_tensors]
         pending = [str(fx_call_args[i]) for i in pending_tensor_inputs]
-        log.warning("[ACC-DEBUG] kernel=%s skipped: unclaimed kernel tensor args %s (%s) "
+        log.warning("kernel=%s skipped: unclaimed kernel tensor args %s (%s) "
                     "with pending fx inputs %s",
                     final_kernel.kernel_name, unmatched_kernel_tensors, unclaimed, pending)
         return None
@@ -785,18 +1575,34 @@ def create_compile_kwargs(final_kernel, fx_call_args, fx_args):
             kidx = call_args_mapping[j]
             if kidx < 0:
                 continue
+            _shape_syms = []
             for d, dim_val in enumerate(fa.shape):
                 dim_expr = _to_sympy_expr(dim_val)
                 if dim_expr is None:
                     continue
+                _shape_syms.append((d, dim_expr))
                 if scalar_expr == dim_expr or sympy.simplify(scalar_expr - dim_expr) == 0:
                     found = (kidx, d)
                     break
+            if found is None:
+                # Dim-pair product: a spatial numel (H*W) matches no single
+                # dim; serialize as factors and multiply at runtime.
+                for _a in range(len(_shape_syms)):
+                    if found is not None:
+                        break
+                    for _b in range(_a + 1, len(_shape_syms)):
+                        _prod = _shape_syms[_a][1] * _shape_syms[_b][1]
+                        if scalar_expr == _prod or sympy.simplify(scalar_expr - _prod) == 0:
+                            found = [
+                                (kidx, _shape_syms[_a][0]),
+                                (kidx, _shape_syms[_b][0]),
+                            ]
+                            break
             if found is not None:
                 break
         if found is None:
             # 无法从任何 tensor 的 shape 反推该 SymInt 标量 → 跳过该 kernel 精度检查 (安全, 不猜)
-            log.warning("[ACC-DEBUG] kernel=%s skipped: cannot resolve scalar at pos=%s from any tensor shape",
+            log.warning("kernel=%s skipped: cannot resolve scalar at pos=%s from any tensor shape",
                         final_kernel.kernel_name, i)
             return None
         scalar_resolved_from[i] = found
@@ -834,11 +1640,175 @@ def create_compile_kwargs(final_kernel, fx_call_args, fx_args):
             continue
         mismatch_indices_shapes[i] = torch.Size(reshape_shape)
 
+    # Layout recipe: the fx placeholder may be a view of the runtime buffer;
+    # record its compile-time stride so the rebuild uses as_strided instead
+    # of a row-major reshape.  Dynamic shapes are not recorded.
+    mismatch_indices_strides = {}
+    mismatch_indices_offsets = {}
+    for i, shape in mismatch_indices_shapes.items():
+        if i >= len(fx_args) or not isinstance(fx_args[i], torch.Tensor):
+            continue
+        if any(dim == -1 for dim in shape):
+            continue
+        try:
+            strides = fx_args[i].stride()
+        except Exception:
+            continue
+        if len(strides) != len(shape):
+            continue
+        if not all(isinstance(s, int) for s in strides):
+            continue
+        mismatch_indices_strides[i] = [int(s) for s in strides]
+        if i in _placeholder_offsets:
+            mismatch_indices_offsets[i] = int(_placeholder_offsets[i])
+
+    # Symbolic layout recipes: dynamic shapes put SymInt expressions into a
+    # view placeholder's size/stride, which reshape(-1) cannot express (more
+    # than one unknown dim) and symbolic strides have no concrete as_strided
+    # form.  Serialize each element as an int or an expression over the
+    # graph's scalar inputs; the runtime resolves it and rebuilds the view
+    # from the base buffer.  Concrete layouts keep the existing recipe.
+    _sym_pos = {}
+    for _pos in range(len(fx_call_args)):
+        if _pos >= len(fx_args) or isinstance(fx_args[_pos], torch.Tensor):
+            continue
+        _expr = _to_sympy_expr(fx_args[_pos])
+        if isinstance(_expr, sympy.Symbol) and str(_expr).isidentifier():
+            _sym_pos[str(_expr)] = _pos
+
+    def _base_dim_map(*names):
+        # A symbol, or a whole dim expression, of the buffer the kernel
+        # actually receives can be resolved from that runtime tensor's shape,
+        # even when the graph carries no same-symbol scalar input.  Try the
+        # traced name first (renames below may point at kernel argument names
+        # that V.graph does not know), then the resolved one.
+        _size = None
+        for name in names:
+            if name is None:
+                continue
+            try:
+                _buf = V.graph.try_get_buffer(str(name))
+                _size = _buf.get_size() if _buf is not None else None
+            except Exception:
+                _size = None
+            if _size:
+                break
+        if not _size:
+            return {}, []
+        _syms = {}
+        _exprs = []
+        for _d, _dim in enumerate(_size):
+            _expr = _to_sympy_expr(_dim)
+            if _expr is None:
+                continue
+            if isinstance(_expr, sympy.Symbol):
+                if str(_expr).isidentifier():
+                    _syms.setdefault(str(_expr), _d)
+            elif isinstance(_expr, sympy.Expr) and not isinstance(_expr, sympy.Integer):
+                # Keep the concrete dim expression: view shapes/strides often
+                # use it verbatim (e.g. H' = (H - 1)//2 + 1) instead of a
+                # scalar input symbol, and the runtime base dim is exact.
+                _exprs.append((_expr, _d))
+        return _syms, _exprs
+
+    def _layout_recipe(expr, base_syms, base_exprs):
+        if isinstance(expr, sympy.Integer):
+            return int(expr)
+        for _bexpr, _d in base_exprs:
+            if expr == _bexpr:
+                return ["bdim", _d]
+        if isinstance(expr, sympy.Symbol):
+            name = str(expr)
+            if name in base_syms:
+                return ["bdim", base_syms[name]]
+            pos = _sym_pos.get(name)
+            if pos is None or not name.isidentifier():
+                return None
+            return ["sym", pos]
+        if isinstance(expr, sympy.Add):
+            args = [_layout_recipe(arg, base_syms, base_exprs) for arg in expr.args]
+            return ["add"] + args if all(a is not None for a in args) else None
+        if isinstance(expr, sympy.Mul):
+            args = [_layout_recipe(arg, base_syms, base_exprs) for arg in expr.args]
+            return ["mul"] + args if all(a is not None for a in args) else None
+        if isinstance(expr, sympy.Pow):
+            base, exp = expr.args
+            if not isinstance(exp, sympy.Integer) or int(exp) < 0:
+                return None
+            base_recipe = _layout_recipe(base, base_syms, base_exprs)
+            return ["pow", base_recipe, int(exp)] if base_recipe is not None else None
+        return None
+
+    def _serialize_layout_elem(value, base_syms, base_exprs):
+        expr = _to_sympy_expr(value)
+        if expr is None:
+            return None
+        recipe = _layout_recipe(expr, base_syms, base_exprs)
+        if recipe is None:
+            # sympy may distribute a constant over a base-dim expression
+            # (e.g. 24*H' becomes 24*floor(...) + 24, possibly inside a
+            # larger product); factor it back so the base dim can still be
+            # recognized.
+            try:
+                factored = sympy.factor(expr)
+            except Exception:
+                factored = expr
+            if factored != expr:
+                recipe = _layout_recipe(factored, base_syms, base_exprs)
+        return recipe
+
+    symbolic_layouts = {}
+    for i in range(len(fx_call_args)):
+        if i >= len(fx_args) or not isinstance(fx_args[i], torch.Tensor):
+            continue
+        if i in mismatch_indices_strides:
+            continue
+        _base_syms, _base_exprs = _base_dim_map(
+            _traced_arg_names[i] if i < len(_traced_arg_names) else None,
+            fx_call_args[i])
+        _size = []
+        _stride = []
+        _ok = True
+        for _dim in fx_args[i].shape:
+            _e = _serialize_layout_elem(_dim, _base_syms, _base_exprs)
+            if _e is None:
+                _emit = (log.warning
+                         if os.environ.get("INDUCTOR_ASCEND_DEBUG_VIEW_GRAPH") == "1"
+                         else log.debug)
+                _emit(
+                    "kernel=%s symbolic layout unsupported at pos=%s "
+                    "shape=%s stride=%s syms=%s base_syms=%s base_exprs=%s",
+                    final_kernel.kernel_name, i, tuple(fx_args[i].shape),
+                    tuple(fx_args[i].stride()), sorted(_sym_pos), sorted(_base_syms),
+                    [str(e) for e, _ in _base_exprs])
+                _ok = False
+                break
+            _size.append(_e)
+        if _ok:
+            for _st in fx_args[i].stride():
+                _e = _serialize_layout_elem(_st, _base_syms, _base_exprs)
+                if _e is None:
+                    _ok = False
+                    break
+                _stride.append(_e)
+        if not _ok or not any(isinstance(e, (list, tuple)) for e in _size + _stride):
+            continue
+        try:
+            _off = int(fx_args[i].storage_offset())
+        except Exception:
+            continue
+        if _off < 0:
+            continue
+        symbolic_layouts[i] = {"size": _size, "stride": _stride, "offset": _off}
+
     return {
         "call_args_mapping": call_args_mapping,
         "mismatch_indices_shapes": mismatch_indices_shapes,
+        "mismatch_indices_strides": mismatch_indices_strides,
+        "mismatch_indices_offsets": mismatch_indices_offsets,
         "scalar_resolved_from": scalar_resolved_from,
         "embedded_constants": embedded_constants,
+        "symbolic_layouts": symbolic_layouts,
     }
 
 
@@ -868,6 +1838,7 @@ import triton.language as tl
 from torch._inductor.runtime.triton_heuristics import start_graph, end_graph
 from torch_npu._C import _npu_getCurrentRawStream as get_raw_stream
 from torch_npu._inductor import config as npu_config
+from torch_npu._inductor.npu_compare import _rebuild_symbolic_layouts
 
 aten = torch.ops.aten
 inductor_ops = torch.ops.inductor
@@ -892,6 +1863,9 @@ num_inputs = {compile_kwargs['num_inputs']}
 num_outputs = {compile_kwargs['num_outputs']}
 non_contiguous_indices = {compile_kwargs['non_contiguous_indices']}
 mismatch_indices_shapes = {compile_kwargs['mismatch_indices_shapes']}
+mismatch_indices_strides = {compile_kwargs.get('mismatch_indices_strides', {})}
+mismatch_indices_offsets = {compile_kwargs.get('mismatch_indices_offsets', {})}
+symbolic_layouts = {compile_kwargs.get('symbolic_layouts', {})}
 scalar_resolved_from = {compile_kwargs.get('scalar_resolved_from', {})}
 embedded_constants = {compile_kwargs.get('embedded_constants', {})}
 template_input_layouts = {compile_kwargs.get('template_input_layouts', [])}
@@ -923,9 +1897,16 @@ def run():
     fx_args = []
     for pos, idx in enumerate(call_args_mapping):
         if idx == -1:
-            # SymInt 标量输入: 用编译期记录的精确配方 (kernel_arg_idx, dim) 反推
-            kidx, d = scalar_resolved_from[pos]
-            fx_args.append(int(args[kidx].shape[d]))
+            # SymInt 标量输入: 单维 (kidx, d) 或维度乘积 [(kidx, d), ...]
+            _recipe = scalar_resolved_from[pos]
+            if isinstance(_recipe, (list, tuple)) and _recipe and isinstance(_recipe[0], (list, tuple)):
+                _resolved = 1
+                for _kidx, _d in _recipe:
+                    _resolved *= int(args[_kidx].shape[_d])
+                fx_args.append(_resolved)
+            else:
+                kidx, d = _recipe
+                fx_args.append(int(args[kidx].shape[d]))
             continue
         if idx == -2:
             # Embedded-constant input: the value was embedded at compile time
@@ -966,11 +1947,51 @@ def run():
         else fx_args[idx]
         for idx in range(num_inputs)
     ]
+    if symbolic_layouts:
+        _rebuild_symbolic_layouts(fx_args, fx_inputs, symbolic_layouts, num_inputs)
     if len(mismatch_indices_shapes):
         for ind, shape in mismatch_indices_shapes.items():
             if ind >= num_inputs:
                 break
-            fx_inputs[ind] = fx_inputs[ind].reshape(shape)
+            if symbolic_layouts and ind in symbolic_layouts:
+                continue
+            # Rebuild from the pre-contiguous clone (runtime strides kept).
+            _pre = fx_args[ind]
+            _strides = mismatch_indices_strides.get(ind)
+            _offset = mismatch_indices_offsets.get(ind) if mismatch_indices_offsets else None
+            _rebuilt = None
+            if _strides is not None and len(_strides) == len(shape):
+                try:
+                    _shape_numel = 1
+                    for _d in shape:
+                        _shape_numel *= int(_d)
+                    _max_offset = 0
+                    for _d, _s in zip(shape, _strides):
+                        _max_offset += (int(_d) - 1) * int(_s)
+                    _dims_ok = (all(int(_d) >= 0 for _d in shape)
+                                and all(int(_s) >= 0 for _s in _strides))
+                    # Already the recorded view (the runtime argument itself
+                    # carries the placeholder layout): the historical
+                    # contiguous()/reshape path is exact.
+                    _is_view = (tuple(_pre.shape) == tuple(int(_d) for _d in shape)
+                                and tuple(_pre.stride()) == tuple(int(_s) for _s in _strides))
+                    if _dims_ok and not _is_view:
+                        if _offset is not None and _offset >= 0:
+                            # Base storage: rebuild the view at its
+                            # compile-time storage offset.
+                            if _offset + _max_offset < _pre.numel():
+                                _rebuilt = torch.as_strided(_pre, shape, _strides, _offset)
+                        elif (ind not in non_contiguous_indices['inputs']
+                                and _shape_numel == _pre.numel()
+                                and _max_offset < _pre.numel()):
+                            # No offset recipe (old dump): keep the
+                            # exact historical shape-only rule.
+                            _rebuilt = torch.as_strided(_pre, shape, _strides)
+                except Exception:
+                    _rebuilt = None
+            if _rebuilt is None:
+                _rebuilt = fx_inputs[ind].reshape(shape)
+            fx_inputs[ind] = _rebuilt
     # Replay-environment consistency: the template kernel had the
     # compile-time matmul precision switch (allow_hf32) baked into it, while
     # the eager reference follows the switch of the current process. If the
@@ -2797,5 +3818,129 @@ def _register_npu_inductor_fallbacks_fx(make_reduction):
     lowering.index_impl = inductor_index_impl
     lowering.embedding = inductor_embedding
     lowering.gather = inductor_gather
+
+    @register_lowering(aten.avg_pool2d, type_promotion_kind=None)
+    def avg_pool2d(x, kernel_size, stride=(), padding=0, ceil_mode=False,
+                   count_include_pad=True, divisor_override=None):
+        # Delegate to stock lowering._avg_poolnd: identical IR to tool-off.
+        rv = lowering._avg_poolnd(
+            x, kernel_size, stride, padding, ceil_mode,
+            count_include_pad, divisor_override, dim=2)
+        node = rv
+        while isinstance(node, ir.MutableBox):
+            node = node.data
+        # An extern-kernel avg_pool fallback stays graph-less: attaching a
+        # graph here would make a consumer absorb the pool and mismatch.
+        if isinstance(node, ir.ExternKernelOut):
+            return rv
+        if getattr(node, 'traced_graph', None) is None:
+            input_graphs = fetch_graphs([x])
+            node_name = f'avg_pool2d_{next(node_id)}'
+            new_graph = merge_traced_graphs(
+                input_graphs, aten.avg_pool2d, node_name,
+                kernel_size=kernel_size, stride=stride, padding=padding,
+                ceil_mode=ceil_mode, count_include_pad=count_include_pad,
+                divisor_override=divisor_override)
+            node._post_init_setattr('traced_graph', new_graph)
+            node._post_init_setattr('node_name', node_name)
+        return rv
+
+    @register_lowering(aten._adaptive_avg_pool2d, type_promotion_kind=None)
+    def _adaptive_avg_pool2d(x, output_size):
+        # The equal-size fast path returns a bare Pointwise clone; delegate to
+        # the stock lowering and attach the graph so it participates.
+        rv = lowering._adaptive_avg_pool2d(x, output_size)
+        node = rv
+        while isinstance(node, ir.MutableBox):
+            node = node.data
+        if isinstance(node, ir.ExternKernelOut):
+            return rv
+        if getattr(node, 'traced_graph', None) is None:
+            input_graphs = fetch_graphs([x])
+            node_name = f'_adaptive_avg_pool2d_{next(node_id)}'
+            new_graph = merge_traced_graphs(
+                input_graphs, aten._adaptive_avg_pool2d, node_name,
+                output_size=output_size)
+            node._post_init_setattr('traced_graph', new_graph)
+            node._post_init_setattr('node_name', node_name)
+        return rv
+
+    @register_lowering(aten.max_pool2d_with_indices, type_promotion_kind=None)
+    def max_pool2d_with_indices(x, kernel_size, stride=None, padding=0,
+                                dilation=1, ceil_mode=False):
+        # Delegate to the stock lowering; attach the op graph to both outputs
+        # so consumers can build boundary graphs without a realized layout.
+        rv = lowering.max_pool2d_with_indices(
+            x, kernel_size, stride, padding, dilation, ceil_mode)
+        if not npu_config.dump_fx_graph:
+            return rv
+        if stride is None or (isinstance(stride, (list, tuple)) and not stride):
+            stride = kernel_size
+
+        def _attach(tb, out_idx):
+            node = tb
+            while isinstance(node, ir.MutableBox):
+                node = node.data
+            if getattr(node, "traced_graph", None) is not None:
+                return
+            if not hasattr(node, "_post_init_setattr"):
+                return
+            node_name = f"max_pool2d_with_indices_{next(node_id)}"
+            graph = merge_traced_graphs(
+                fetch_graphs([x]), aten.max_pool2d_with_indices, node_name,
+                kernel_size=kernel_size, stride=stride, padding=padding,
+                dilation=dilation, ceil_mode=ceil_mode)
+            with graph.graph.inserting_after(graph.last_node):
+                graph.last_node = graph.graph.call_function(
+                    operator.getitem, args=(graph.last_node, out_idx))
+            node._post_init_setattr("traced_graph", graph)
+            node._post_init_setattr("node_name", node_name)
+        _attach(rv[0], 0)
+        _attach(rv[1], 1)
+        return rv
+
+    @register_lowering(prims._low_memory_max_pool_with_offsets, type_promotion_kind=None)
+    def _low_memory_max_pool_with_offsets(x, kernel_size, stride, padding,
+                                          dilation, ceil_mode=False):
+        # The prim's value/offset reductions unroll to bare Pointwise nodes.
+        # Delegate to the stock lowering and attach graphs to both outputs
+        # (offsets: prim output 1 converted to int8).
+        rv = lowering._low_memory_max_pool_with_offsets(
+            x, kernel_size, stride, padding, dilation, ceil_mode)
+        if not npu_config.dump_fx_graph:
+            return rv
+        _stride = stride
+        if _stride is None or (isinstance(_stride, (list, tuple)) and not _stride):
+            _stride = kernel_size
+
+        def _attach(node_tb, origin_fn, out_idx=None, to_int8=False, tag="max_pool2d"):
+            node = node_tb
+            while isinstance(node, ir.MutableBox):
+                node = node.data
+            if getattr(node, "traced_graph", None) is not None:
+                return
+            if not hasattr(node, "_post_init_setattr"):
+                return
+            node_name = f"{tag}_{next(node_id)}"
+            graph = merge_traced_graphs(
+                fetch_graphs([x]), origin_fn, node_name,
+                kernel_size=kernel_size, stride=_stride, padding=padding,
+                dilation=dilation, ceil_mode=ceil_mode)
+            if out_idx is not None:
+                with graph.graph.inserting_after(graph.last_node):
+                    graph.last_node = graph.graph.call_function(
+                        operator.getitem, args=(graph.last_node, out_idx))
+            if to_int8:
+                with graph.graph.inserting_after(graph.last_node):
+                    graph.last_node = graph.graph.call_function(
+                        prims.convert_element_type.default,
+                        args=(graph.last_node, torch.int8))
+            node._post_init_setattr("traced_graph", graph)
+            node._post_init_setattr("node_name", node_name)
+        _attach(rv[0], aten.max_pool2d, tag="max_pool2d")
+        # offsets: the prim's second output converted to int8.
+        _attach(rv[1], prims._low_memory_max_pool_with_offsets, out_idx=1,
+                to_int8=True, tag="max_pool2d_offsets")
+        return rv
 
     return (squeeze, expand, view, unsqueeze, _validate_dim, full_like, mul, div, rsqrt, add, square, sub)

@@ -25,6 +25,7 @@ from ..lowering import (
     create_fake_input,
     subtract_graph
 )
+from ..lowering_common import TracedGraph
 
 def _patch_loops_get_name(self):
     return self.node_name
@@ -294,7 +295,12 @@ def _patch_baseview_realize(self):
                                ir.ExternKernelOut, ir.MultiTemplateBuffer)) or \
                 not hasattr(buffer, 'data'):
             return r
-        traced_graph = buffer.data.get_traced_graph()
+        # A buffer may carry no usable traced_graph (stock-created None, or
+        # stock Loops-family nodes without the attribute).  Skip subtraction:
+        # the view keeps its own graph and the comparison stays exact.
+        traced_graph = getattr(buffer.data, "traced_graph", None)
+        if traced_graph is None:
+            return r
         buf_name = buffer.get_name()
         new_traced_graph, placeholder = subtract_graph(self.traced_graph, traced_graph, node_name=buf_name)
         if placeholder is not None:
@@ -324,7 +330,10 @@ def _patch_baseview_realize_hint(self):
             (ir.MultiOutput, ir.InputBuffer, ir.ConcatKernel, ir.ExternKernelOut, ir.MultiTemplateBuffer),
         ) or not hasattr(buffer, 'data'):
             return r
-        traced_graph = buffer.data.get_traced_graph()
+        # Same guard as _patch_baseview_realize.
+        traced_graph = getattr(buffer.data, "traced_graph", None)
+        if traced_graph is None:
+            return r
         buf_name = buffer.get_name()
         new_traced_graph, placeholder = subtract_graph(self.traced_graph, traced_graph, node_name=buf_name)
         if placeholder is not None:
@@ -354,7 +363,12 @@ def _patch_mark_reuse(self, users, **kwargs):
             (ir.MultiOutput, ir.InputBuffer, ir.ConcatKernel, ir.ExternKernelOut, ir.MultiTemplateBuffer),
         ) or not hasattr(buffer, 'data'):
             return r
-        traced_graph = buffer.data.get_traced_graph()
+        # Guard, same as _patch_baseview_realize: the buffer's data may carry
+        # no traced_graph (stock Pointwise/Reduction have None; stock-built
+        # Scan/Scatter lack the attribute) — skip subtraction honestly.
+        traced_graph = getattr(buffer.data, "traced_graph", None)
+        if traced_graph is None:
+            return r
         buf_name = buffer.get_name()
         new_traced_graph, placeholder = subtract_graph(self.traced_graph, traced_graph, node_name=buf_name)
         if placeholder is not None:
@@ -536,7 +550,35 @@ def _patch_sliceview_create(cls, x, dim, start, end, step=1, clamp=True, traced_
     return r
 
 def _patch_buffer_get_traced_graph(self):
-    return self.traced_graph
+    # Consumers take the copy output as their argument: root their graph at a
+    # placeholder named after it (layout copies preserve data).
+    boundary = getattr(self, "copy_boundary_graph", None)
+    if boundary is not None:
+        return boundary
+    producer = getattr(self, "data", None)
+    is_copy_output = getattr(self, "is_copy_input_output", False) or (
+        producer is not None and getattr(producer, "is_copy_input_output", False)
+    )
+    if not is_copy_output:
+        return self.traced_graph
+    try:
+        name = self.get_name()
+        if not name:
+            return self.traced_graph
+        boundary = TracedGraph()
+        ph = boundary.graph.placeholder(name)
+        ph.meta["val"] = create_fake_input(
+            self.get_size(), self.get_stride(), self.get_device(), self.get_dtype()
+        )
+        boundary.last_node = ph
+        self._post_init_setattr("copy_boundary_graph", boundary)
+        ir.log.debug(
+            "copy boundary graph attached: %s (fx recompute starts from the copy output)",
+            name,
+        )
+        return boundary
+    except Exception:
+        return self.traced_graph
 
 @classmethod
 def _patch_concatkernel_create(cls, inputs, dim):
@@ -703,6 +745,36 @@ def _patch_externkernel_copy_input(x):
         node_name=node_name
     )
     pw.realize()
+    # Re-root the stale graph, add an identity copy for dedup, and mark the
+# producer node to serve consumers a boundary graph.  New graphs only.
+    data = pw.data.data if isinstance(pw.data, ir.StorageBox) else pw.data
+    out_name = data.get_name() if data is not None and hasattr(data, "get_name") else None
+    producer_node = getattr(data, "data", None)
+    if traced_graph is not None and out_name and producer_node is not None \
+            and hasattr(producer_node, "_post_init_setattr"):
+        buffer = try_get_buffer(x)
+        if buffer is not None and hasattr(buffer, "get_name"):
+            buf_name = buffer.get_name()
+            graph_node_names = {nd.name for nd in traced_graph.graph.nodes}
+            buf_graph = None
+            if hasattr(buffer, "data"):
+                buf_graph = getattr(buffer.data, "traced_graph", None)
+            if buf_name and buf_name not in graph_node_names and buf_graph is not None:
+                re_rooted, placeholder = subtract_graph(traced_graph, buf_graph, node_name=buf_name)
+                if placeholder is not None:
+                    placeholder.name = buf_name
+                    placeholder.meta["val"] = create_fake_input(
+                        buffer.get_size(), buffer.get_stride(),
+                        buffer.get_device(), buffer.get_dtype(),
+                    )
+                if re_rooted is not None and re_rooted.last_node is not None:
+                    traced_graph = re_rooted
+                    ir.log.debug(
+                        "copy input graph re-rooted at realized buffer %s (%d stale nodes dropped)",
+                        buf_name, len(graph_node_names))
+        traced_graph = merge_traced_graphs([traced_graph], torch.ops.aten.clone, out_name)
+        producer_node._post_init_setattr("traced_graph", traced_graph)
+        producer_node._post_init_setattr("is_copy_input_output", True)
     return pw
 
 @classmethod
@@ -983,6 +1055,125 @@ def _patch_Reduction_create_multilayer(
         node_name=node_name,
     )
 
+def _patch_triton_no_linear_meta():
+    from .. import config as npu_config
+    from .triton import NPUTritonKernel
+
+    orig = NPUTritonKernel.add_npu_inductor_meta
+    if getattr(orig, "_acc_dump_meta", False):
+        return
+
+    def _add_dump_meta(self, inductor_meta):
+        ret = orig(self, inductor_meta)
+        meta = ret if ret is not None else inductor_meta
+        if npu_config.dump_fx_graph:
+            meta["traced_graph_hash"] = "TRACED_GRAPH_HASH"
+            meta["traced_graph_dir"] = "TRACED_GRAPH_DIR"
+        return ret
+
+    _add_dump_meta._acc_dump_meta = True
+    NPUTritonKernel.add_npu_inductor_meta = _add_dump_meta
+
+
+def _patch_no_linear_define_kernel():
+    """Rebuild the fx graph for no_linear kernels at define_kernel."""
+    import os
+
+    from .. import config as npu_config
+    from ..config import log
+    from ..lowering import (
+        create_fx_from_snodes_by_traced_graph,
+        create_compile_kwargs,
+        generate_fx_graph_code,
+        dump_fx_graph_code,
+    )
+    from torch._inductor.codecache import code_hash
+    from torch._inductor.codegen.triton import Placeholder, TritonScheduling
+    from torch._inductor.scheduler import BaseSchedulerNode
+    from .scheduling import NPUNoLinearTritonScheduling, NPUTritonScheduling
+
+    if getattr(NPUNoLinearTritonScheduling.define_kernel, "_acc_dump_hook", False):
+        return
+
+    def _define_kernel(self, src_code, node_schedule, kernel,
+                       traced_graph_hash=None, kernel_graph_hash=None):
+        if not npu_config.dump_fx_graph:
+            return TritonScheduling.define_kernel(
+                self, src_code, node_schedule, kernel)
+        if traced_graph_hash is not None:
+            return NPUTritonScheduling.define_kernel(
+                self, src_code, node_schedule, kernel,
+                traced_graph_hash, kernel_graph_hash)
+
+        traced_graph = None
+        fx_call_args = None
+        fx_args = None
+        compile_kwargs = {}
+        dump_dir = npu_config.traced_fx_graph_cache
+        nodes = [n for n in node_schedule if isinstance(n, BaseSchedulerNode)]
+        # Same bookkeeping the index path does before rebuilding.
+        V.graph.removed_buffers |= kernel.removed_buffers
+        V.graph.inplaced_to_remove |= kernel.inplaced_to_remove
+        if not dump_dir:
+            dump_dir = os.path.join(
+                os.getenv("TORCHINDUCTOR_CACHE_DIR") or ".",
+                "traced_fx_graph_cache")
+            npu_config.traced_fx_graph_cache = dump_dir
+        try:
+            os.makedirs(dump_dir, exist_ok=True)
+            traced_graph, fx_call_args, fx_args, compile_kwargs = (
+                create_fx_from_snodes_by_traced_graph(nodes))
+        except Exception as e:  # noqa: BLE001
+            traced_graph = None
+            log.warning(
+                "fx graph dump prep failed for %s, comparison disabled for this kernel: %s",
+                nodes, repr(e))  # noqa: G200
+
+        if traced_graph is None:
+            log.warning("For nodes %s, could not gen fx graph while dump-graph.", nodes)
+            # Never leave the literal placeholders in inductor_meta.
+            src_code = src_code.replace(
+                ", 'traced_graph_hash': 'TRACED_GRAPH_HASH', "
+                "'traced_graph_dir': 'TRACED_GRAPH_DIR'", "")
+        else:
+            fx_arg_shapes_str = str([getattr(a, "shape", a) for a in fx_args])
+            traced_graph_hash = code_hash(
+                src_code + traced_graph.code + fx_arg_shapes_str)
+            src_code = src_code.replace('TRACED_GRAPH_HASH', traced_graph_hash)
+            src_code = src_code.replace('TRACED_GRAPH_DIR', dump_dir)
+
+        kernel_name = TritonScheduling.define_kernel(
+            self, src_code, node_schedule, kernel)
+        kernel.kernel_name = kernel_name
+
+        if traced_graph is not None:
+            try:
+                final_src = src_code.replace(
+                    str(Placeholder.DESCRIPTIVE_NAME), kernel_name)
+                subs_name = (kernel_name if config.triton.unique_kernel_names
+                             else "triton_")
+                final_src = final_src.replace(str(Placeholder.KERNEL_NAME), subs_name)
+                final_src = final_src.replace("#pragma CMT", "#")
+                new_compile_kwargs = create_compile_kwargs(
+                    kernel, fx_call_args, fx_args,
+                    view_offsets=compile_kwargs.get("view_offsets"))
+                if new_compile_kwargs:
+                    compile_kwargs |= new_compile_kwargs
+                    fx_code = generate_fx_graph_code(
+                        traced_graph.code, final_src, kernel_name, compile_kwargs)
+                    fx_dump_path = os.path.join(dump_dir, traced_graph_hash)
+                    os.makedirs(fx_dump_path, exist_ok=True)
+                    dump_fx_graph_code(fx_code, fx_dump_path, traced_graph_hash)
+            except Exception as e:  # noqa: BLE001
+                log.warning(
+                    "fx graph dump failed for kernel %s, comparison disabled for this kernel: %s",
+                    kernel_name, repr(e))  # noqa: G200
+        return kernel_name
+
+    _define_kernel._acc_dump_hook = True
+    NPUNoLinearTritonScheduling.define_kernel = _define_kernel
+
+
 def _patch_npu_inductor_ir():
     ir.Reduction.create = _patch_reduction_create
     ir.BaseView.get_traced_graph = _patch_baseview_get_traced_graph
@@ -1012,3 +1203,5 @@ def _patch_npu_inductor_ir():
     ir.MutationLayoutSHOULDREMOVE.realize_into = _patch_mutationlayout_realize_into
     ir.Reduction.create_multilayer_helper = _patch_Reduction_create_multilayer_helper
     ir.Reduction.create_multilayer = _patch_Reduction_create_multilayer
+    _patch_triton_no_linear_meta()
+    _patch_no_linear_define_kernel()
