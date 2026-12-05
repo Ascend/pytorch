@@ -18,32 +18,16 @@
 namespace c10d {
 namespace symmetric_memory {
 
-#ifndef USE_NPU_SYMM_MEM
-namespace {
-[[noreturn]] void signal_kernels_unavailable() {
+static const NPUSHMEMSignalKernels& get_signal_kernels() {
+#ifdef USE_NPU_SYMM_MEM
+  return torch_npu_symm_signal_kernels;
+#else
   TORCH_CHECK(
       false,
       "torch-npu was built without symmetric memory kernels. "
       "Rebuild with an available BiSheng compiler to enable barrier(), put_signal() and wait_signal().");
-}
-} // namespace
-
-int32_t launch_npushmem_put_signal(void*, uint64_t, uint64_t, void*) {
-  signal_kernels_unavailable();
-}
-
-int32_t launch_npushmem_wait_signal(void*, uint64_t, uint64_t, void*) {
-  signal_kernels_unavailable();
-}
-
-size_t get_npushmem_barrier_workspace_size(int) {
-  signal_kernels_unavailable();
-}
-
-int32_t launch_npushmem_barrier(void**, void*, int, int, int, uint64_t, void*) {
-  signal_kernels_unavailable();
-}
 #endif
+}
 
 // Keep the data buffer aligned independently of the configured signal pad size.
 constexpr size_t kSignalPadAlignment = 128;
@@ -248,12 +232,13 @@ void NPUSHMEMSymmetricMemory::barrier(int channel, size_t timeout_ms) {
 
   // Each invocation owns its progress state; the kernel initializes it before
   // use. Separate scratch does not isolate overlapping signal-pad slots.
-  auto peer_states = c10_npu::NPUCachingAllocator::get()->allocate(get_npushmem_barrier_workspace_size(world_size_));
+  auto peer_states =
+      c10_npu::NPUCachingAllocator::get()->allocate(get_signal_kernels().barrier_workspace_size(world_size_));
   // Keep the scratch and pointer table alive until the enqueued kernel is done.
   c10_npu::NPUCachingAllocator::recordStream(peer_states, npu_stream);
   c10_npu::NPUCachingAllocator::recordStream(signal_pads_dev_owner_, npu_stream);
-  NPU_CHECK_ERROR(
-      launch_npushmem_barrier(signal_pads_dev_, peer_states.get(), channel, rank_, world_size_, timeout_ms, stream));
+  NPU_CHECK_ERROR(get_signal_kernels().barrier(
+      signal_pads_dev_, peer_states.get(), channel, rank_, world_size_, timeout_ms, stream));
 }
 
 void NPUSHMEMSymmetricMemory::put_signal(int dst_rank, int channel, size_t timeout_ms) {
@@ -275,7 +260,7 @@ void NPUSHMEMSymmetricMemory::put_signal(int dst_rank, int channel, size_t timeo
   TORCH_CHECK(stream != nullptr, "put_signal: failed to obtain the current NPU stream", DIST_ERROR(ErrCode::INTERNAL));
 
   // Only enqueue: CAS backpressure and timeout handling run on the device.
-  NPU_CHECK_ERROR(launch_npushmem_put_signal(signal_pads_[dst_rank], signal_index, timeout_ms, stream));
+  NPU_CHECK_ERROR(get_signal_kernels().put_signal(signal_pads_[dst_rank], signal_index, timeout_ms, stream));
 }
 
 void NPUSHMEMSymmetricMemory::wait_signal(int src_rank, int channel, size_t timeout_ms) {
@@ -295,7 +280,7 @@ void NPUSHMEMSymmetricMemory::wait_signal(int src_rank, int channel, size_t time
   auto stream = c10_npu::getCurrentNPUStream(device_idx_).stream();
   TORCH_CHECK(stream != nullptr, "wait_signal: failed to obtain the current NPU stream", DIST_ERROR(ErrCode::INTERNAL));
 
-  NPU_CHECK_ERROR(launch_npushmem_wait_signal(signal_pads_[rank_], signal_index, timeout_ms, stream));
+  NPU_CHECK_ERROR(get_signal_kernels().wait_signal(signal_pads_[rank_], signal_index, timeout_ms, stream));
 }
 
 int NPUSHMEMSymmetricMemory::get_rank() {
