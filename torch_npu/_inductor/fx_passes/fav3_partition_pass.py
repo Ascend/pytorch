@@ -1,10 +1,11 @@
 """FA v3 graph partition pass via Inductor's PatternMatcherPass + POST_GRAD_PATTERNS.
 
-Identifies FA v3 forward/backward FX nodes that hit the dropout-on-TND path
-(incompatible with ACLgraph capture) and rewrites their ``target`` to the
-proxy ops registered in :mod:`._proxy_ops`. Those proxies carry
-``Tag.cudagraph_unsafe``, so inductor's scheduler partitions them out of the
-captured graph and falls back to eager.
+Identifies FA v3 forward/backward FX nodes that are incompatible with ACLgraph
+capture (dropout-on-TND, or dropout on SoCs >= Ascend950 such as Ascend950/960+
+where native V4/GradV4 internal Philox RNG requires eager execution) and
+rewrites their ``target`` to the proxy ops registered in :mod:`._proxy_ops`.
+Those proxies carry ``Tag.cudagraph_unsafe``, so inductor's scheduler partitions
+them out of the captured graph and falls back to eager.
 
 Wired up via :func:`register_fav3_partition_pass`, called from
 ``torch_npu/_inductor/__init__.py``.
@@ -24,9 +25,10 @@ from torch.fx.operator_schemas import normalize_function
 
 # Returns True if installed CANN version >= given version.
 from torch_npu.npu.utils import _is_gte_cann_version
-
-_CANN_VERSION = _is_gte_cann_version("9.1.0")
+from .. import config as npu_config
 from . import _proxy_ops
+
+_CANN_GE_9_1 = _is_gte_cann_version("9.1.0")
 
 
 
@@ -62,11 +64,20 @@ def _make_check_and_handler(target):
             return False
         if not isinstance(keep_prob, (int, float)):
             return False
-        if input_layout.upper() == "TND":
-            if float(keep_prob) < 1.0:
-                return True
-            if float(keep_prob) == 1.0 and not _CANN_VERSION:
-                return True
+
+        is_tnd = input_layout.upper() == "TND"
+        has_dropout = float(keep_prob) < 1.0
+
+        # Skip ACLGraph capture for dropout on SoCs >= Ascend950 (npu_config.is_ascend950
+        # checks soc_version >= Ascend950, covering Ascend950/960+) across all layouts,
+        # and on TND for earlier SoCs.
+        if has_dropout and (npu_config.is_ascend950 or is_tnd):
+            return True
+
+        # Non-dropout TND requires CANN >= 9.1.0 for ACLGraph capture.
+        if is_tnd and float(keep_prob) == 1.0 and not _CANN_GE_9_1:
+            return True
+
         return False
 
     def _handler(match, *args, **kwargs):
