@@ -391,6 +391,50 @@ def _patch_has_triton():
     return False
 
 
+def _patch_triton_nvidia_driver():
+    # transfer_to_npu aliases torch.cuda.is_available onto torch.npu's, so
+    # Triton's CUDA driver and the Ascend driver both report active and
+    # triton.runtime.driver raises "RuntimeError: 2 active drivers".
+    #
+    # triton-ascend builds triton.backends.backends by loading each backend's
+    # driver.py with importlib under the bare backend name (e.g. "nvidia")
+    # without registering the module, so the class stored in the registry is a
+    # different object from triton.backends.nvidia.driver.CudaDriver. Patching
+    # only the importable class therefore leaves the registry untouched;
+    # disable the registry entries themselves.
+    #
+    # Only meaningful on NPU machines; leave the NVIDIA Triton driver alone
+    # elsewhere so CUDA-only runs keep their natural behavior.
+    if not torch.npu.is_available():
+        return
+    try:
+        import triton.backends
+    except Exception:
+        return
+    registry = getattr(triton.backends, "backends", None)
+    if isinstance(registry, dict):
+        for backend_name in ("nvidia", "amd"):
+            driver = getattr(registry.get(backend_name), "driver", None)
+            if driver is None:
+                continue
+            try:
+                if isinstance(driver, type):
+                    driver.is_active = staticmethod(lambda: False)
+                else:
+                    driver.is_active = lambda: False
+            except Exception:
+                pass
+    # Keep patching the importable class as well: some Triton layouts only
+    # expose the driver through triton.backends.nvidia.driver, and Triton
+    # versions whose registry is not a plain dict are covered by this path.
+    try:
+        from triton.backends.nvidia import driver as _nvidia_driver
+
+        _nvidia_driver.CudaDriver.is_active = staticmethod(lambda: False)
+    except Exception:
+        pass
+
+
 def _get_npu_type():
     return "npu"
 
@@ -662,6 +706,8 @@ def _init():
     torch._dynamo.trace_rules._disallowed_callable_ids.function_ids = None
 
     _do_wrapper_libraries_func(_load_json_file(config_path))
+
+    _patch_triton_nvidia_driver()
 
     setattr(torch.utils._triton, 'has_triton', _patch_has_triton)
     setattr(torch._dynamo.utils, 'has_triton', _patch_has_triton)
