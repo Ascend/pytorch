@@ -163,6 +163,104 @@ def meta_expm1(self):
 
     return expm1(self)
 
+@register_meta_npu(
+    aten.max_pool2d_with_indices_backward.default,
+    avoid_fallback_flag=True,
+)
+def meta_max_pool2d_with_indices_backward_patch(
+    grad_output: Tensor,
+    self: Tensor,
+    kernel_size,
+    stride,
+    padding,
+    dilation,
+    ceil_mode: bool,
+    indices: Tensor,
+):
+    if device_hint(self) == "npu":
+        # NPU (aclnn) max_pool2d backward returns a contiguous (NCHW) grad_input
+        # matching self's shape. The upstream ATen meta kernel declares a
+        # channels-last (NHWC) stride for NCHW inputs, which mismatches the
+        # device allocation and trips Inductor's assert_size_stride on NPU.
+        return torch.empty(
+            self.shape,
+            dtype=self.dtype,
+            device=self.device,
+        )
+
+    from torch._meta_registrations import (
+        meta_max_pool2d_with_indices_backward as _upstream,
+    )
+    return _upstream(
+        grad_output, self, kernel_size, stride, padding, dilation, ceil_mode, indices
+    )
+
+@register_meta_npu(
+    aten.max_pool2d_with_indices.default,
+    avoid_fallback_flag=True,
+)
+def meta_max_pool2d_with_indices_patch(
+    self: Tensor,
+    kernel_size,
+    stride=(),
+    padding=(0,),
+    dilation=(1,),
+    ceil_mode: bool = False,
+):
+    from torch._meta_registrations import (
+        meta_max_pool2d_with_indices as _upstream,
+    )
+
+    if device_hint(self) == "npu":
+        # Use the upstream meta only to compute shape (it correctly normalizes
+        # kernel_size/stride/padding/dilation/ceil_mode), then discard the
+        # channels-last layout it returns and rebuild as the contiguous NCHW
+        # layout that NPU actually returns.
+        out, _indices = _upstream(
+            self, kernel_size, stride, padding, dilation, ceil_mode
+        )
+        return (
+            torch.empty(out.shape, dtype=self.dtype, device=self.device),
+            torch.empty(out.shape, dtype=torch.int64, device=self.device),
+        )
+
+    return _upstream(self, kernel_size, stride, padding, dilation, ceil_mode)
+
+@register_meta_npu(
+    aten.avg_pool2d_backward.default,
+    avoid_fallback_flag=True,
+)
+def meta_avg_pool2d_backward_patch(
+    gradOutput: Tensor,
+    input: Tensor,
+    kernel_size,
+    stride,
+    padding,
+    ceil_mode: bool,
+    count_include_pad: bool,
+    divisor_override,
+):
+    if device_hint(input) == "npu":
+        # NPU (aclnn) avg_pool2d backward returns a contiguous NCHW grad_input
+        # whose shape/dtype equal input's. Upstream ATen meta declares a
+        # channels-last (NHWC) stride via utils.suggest_memory_format(input),
+        # which mismatches the device allocation and trips Inductor's
+        # assert_size_stride on NPU.
+        return torch.empty(input.shape, dtype=input.dtype, device=input.device)
+
+    from torch._meta_registrations import (
+        meta_avg_pool2d_backward as _upstream,
+    )
+    return _upstream(
+        gradOutput,
+        input,
+        kernel_size,
+        stride,
+        padding,
+        ceil_mode,
+        count_include_pad,
+        divisor_override,
+    )
 
 @register_meta_npu(
     [
