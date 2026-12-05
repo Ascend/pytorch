@@ -259,6 +259,44 @@ def npugraphify_impl(
     )
 
 
+def _check_fav3_dropout_skip(
+    aot_model: torch.fx.GraphModule,
+) -> Optional[str]:
+    from torch.fx.operator_schemas import normalize_function
+    from torch_npu._inductor import config as npu_config
+
+    # npu_config.is_ascend950 checks (soc_version >= Ascend950), covering Ascend950/960+.
+    if not npu_config.is_ascend950:
+        return None
+
+    fa_v3_op = getattr(
+        getattr(torch.ops.npu, "npu_fusion_attention_v3", None), "default", None
+    )
+    fa_grad_v3_op = getattr(
+        getattr(torch.ops.npu, "npu_fusion_attention_grad_v3", None), "default", None
+    )
+    fav3_targets = tuple(op for op in (fa_v3_op, fa_grad_v3_op) if op is not None)
+    if not fav3_targets:
+        return None
+
+    for node in aot_model.graph.nodes:
+        if node.op != "call_function" or node.target not in fav3_targets:
+            continue
+        normalized = normalize_function(
+            node.target, node.args, node.kwargs, normalize_to_only_use_kwargs=True
+        )
+        if normalized is None:
+            continue
+        _, kwargs = normalized
+        keep_prob = kwargs.get("keep_prob", 1.0)
+        if isinstance(keep_prob, (int, float)) and float(keep_prob) < 1.0:
+            return format_default_skip_message(
+                f"FA v3 op ({node.name}) with keep_prob={keep_prob} < 1.0 "
+                f"on soc_version >= Ascend950 requires skipping ACLGraph capture for RNG parity"
+            )
+    return None
+
+
 def check_for_skip(aot_model: torch.fx.GraphModule, num_fixed) -> Optional[str]:
     if not torch._dynamo.config.cudagraph_backend_support_input_mutation:
         mut_skip = check_for_mutation_ignore_cuda_graph_managed_tensor(
@@ -276,6 +314,10 @@ def check_for_skip(aot_model: torch.fx.GraphModule, num_fixed) -> Optional[str]:
     node = get_first_incompatible_cudagraph_node(aot_model)
     if node:
         return format_default_skip_message(f"incompatible op ({node.name})")
+
+    fav3_skip = _check_fav3_dropout_skip(aot_model)
+    if fav3_skip:
+        return fav3_skip
 
     return None
 
