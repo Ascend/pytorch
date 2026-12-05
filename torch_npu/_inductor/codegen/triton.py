@@ -5921,6 +5921,27 @@ class NPUIndexTritonKernel(TritonKernel):
                 ):
                     # scroll to next group with remaining elements
                     current_group += 1
+                # Map the last symbolic node axis to the kernel's last two pointwise axes.
+                if (
+                    current_group == len(remaining) - 3 and remaining[-1] == 1
+                    and len(lengths) == 2 and tuple(lengths[1]) in ((), (1,))
+                    and len(return_getters) + 1 == len(lengths[0])
+                    and isinstance(size, sympy.Expr) and size.free_symbols
+                    and not new_ranges[current_group]
+                ):
+                    outer, inner = remaining[-3:-1]
+                    if (
+                        all(extent == 1 for extent in remaining[:current_group])
+                        and not sv.statically_known_equals(inner, 1)
+                        and sv.statically_known_geq(outer, 0) and sv.statically_known_geq(inner, 0)
+                        and sv.statically_known_equals(size, outer * inner)
+                    ):
+                        # outer_index * inner_extent + inner_index also covers empty axes.
+                        new_ranges[current_group : current_group + 2] = [[outer], [inner]]
+                        indices = (next(var_count), next(var_count))
+                        return_getters.append(make_combined((inner, 1), indices))
+                        reduction = [lambda _: sympy.S.Zero] if lengths[1] else []
+                        return new_ranges, [return_getters, reduction]
                 if sv.statically_known_gt(size, remaining[current_group]):
                     # add multiple ranges (two or more) to the list, as well as the getter funcs
                     add_multiple_range(size, return_getters)
