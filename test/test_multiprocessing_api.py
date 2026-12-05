@@ -11,11 +11,14 @@ Add validation cases for torch.multiprocessing APIs on NPU:
     torch.multiprocessing.reductions.init_reductions,
     torch.multiprocessing.reductions.reduce_tensor
     (extendable).
+3. test_rebuild_npu_tensor covers the IPC storage share/rebuild path
+   (torch_npu.multiprocessing.reductions.rebuild_npu_tensor): the same
+   shareable handle may be imported for different devices, so both the C++
+   (ipcMemHandle_to_devptr) and Python (rebuild_npu_tensor shared_cache)
+   caches must be keyed on the importing device.
 """
 
-import os
-import sys
-import time
+import struct
 import unittest
 import torch
 import torch.multiprocessing as mp
@@ -42,6 +45,50 @@ def _npu_tensor_worker(tensor_queue, result_queue):
         result_queue.put(reconstructed.cpu().tolist())
     except Exception as e:
         result_queue.put(str(e))
+
+
+def _share_npu_tensors_worker(queue, event, expandable, peer):
+    # Producer side of the IPC share/rebuild test, mirroring
+    # send_tensor_with_untyped_storage of test/test_multiprocessing.py in
+    # native PyTorch. torch_npu has no TORCH_CUDA_EXPANDABLE_SEGMENTS_IPC
+    # equivalent, so only the allocator setting is configured here.
+    torch_npu.npu.memory._set_allocator_settings(f"expandable_segments:{expandable}")
+    torch_npu.npu.empty_cache()
+    tensors = (*torch.ones(2, device="npu").chunk(2), torch.ones(1, device="npu"))
+    specs = []
+    for tensor in tensors * (2 if peer else 1):
+        storage = tensor.untyped_storage()
+        (
+            storage_device,
+            storage_handle,
+            storage_size_bytes,
+            storage_offset_bytes,
+            ref_counter_handle,
+            ref_counter_offset,
+            event_handle,
+            event_sync_required,
+        ) = storage._share_npu_()
+        specs.append(
+            {
+                "tensor_cls": type(tensor),
+                "tensor_size": tensor.shape,
+                "tensor_stride": tensor.stride(),
+                "tensor_offset": tensor.storage_offset(),
+                "dtype": tensor.dtype,
+                "requires_grad": tensor.requires_grad,
+                "storage_cls": type(storage),
+                "storage_device": storage_device,
+                "storage_handle": storage_handle,
+                "storage_size_bytes": storage_size_bytes,
+                "storage_offset_bytes": storage_offset_bytes,
+                "ref_counter_handle": ref_counter_handle,
+                "ref_counter_offset": ref_counter_offset,
+                "event_handle": event_handle,
+                "event_sync_required": event_sync_required,
+            }
+        )
+    queue.put((specs, tensors[2].data_ptr() - tensors[0].data_ptr()))
+    event.wait()
 
 
 class TestMultiprocessingAPIs(TestCase):
@@ -77,8 +124,9 @@ class TestMultiprocessingAPIs(TestCase):
             # Get the start method from the child process
             self.assertFalse(queue.empty(), "Queue should contain the start method")
             child_method = queue.get()
-            self.assertEqual(child_method, method,
-                                f"Child process should use {method} start method")
+            self.assertEqual(
+                child_method, method,
+                f"Child process should use {method} start method")
 
             # Verify that the main process context has not changed
             self.assertEqual(mp.get_start_method(), method)
@@ -256,6 +304,119 @@ class TestMultiprocessingAPIs(TestCase):
         # Test init_reductions multiple times (should be safe)
         mp.reductions.init_reductions()
         mp.reductions.init_reductions()
+
+    @unittest.skipUnless(
+        _check_driver_version(),
+        "NPU IPC reduce/rebuild requires driver version >= 25.3.rc1"
+    )
+    def test_rebuild_npu_tensor(self):
+        """Rebuild NPU tensors from manually shared storage handles.
+
+        Mirrors test_rebuild_cuda_tensor of native PyTorch (regression test
+        of PR #199985 / issue #198305): the same shareable handle may be
+        imported for different devices, so the IPC caches must be keyed on
+        the importing device. A device-blind key would make the npu:1
+        rebuild wrongly reuse the npu:0 mapping (and its premature release
+        would invalidate it).
+        """
+        if not torch_npu.npu.is_available():
+            self.skipTest("NPU is not available")
+        for expandable in (False, True):
+            with self.subTest(expandable=expandable):
+                self._rebuild_npu_tensor_case(expandable, peer=False)
+
+    @unittest.skipUnless(
+        _check_driver_version(),
+        "NPU IPC reduce/rebuild requires driver version >= 25.3.rc1"
+    )
+    def test_rebuild_npu_tensor_peer(self):
+        """Rebuild tensors shared by a producer on npu:0 for both npu:0 and
+        npu:1 consumers: the same handle is imported per device."""
+        if not torch_npu.npu.is_available():
+            self.skipTest("NPU is not available")
+        if (
+            torch_npu.npu.device_count() < 2
+            or not torch_npu.npu.can_device_access_peer(1, 0)
+        ):
+            self.skipTest("requires peer access from npu:1 to npu:0")
+        for expandable in (False, True):
+            with self.subTest(expandable=expandable):
+                self._rebuild_npu_tensor_case(expandable, peer=True)
+
+    def _rebuild_npu_tensor_case(self, expandable, peer):
+        ctx = mp.get_context("spawn")
+        queue = ctx.Queue()
+        event = ctx.Event()
+
+        proc = ctx.Process(
+            target=_share_npu_tensors_worker,
+            args=(queue, event, expandable, peer),
+        )
+        proc.start()
+
+        tensors = []
+        try:
+            specs, ptr_delta = queue.get(timeout=30)
+            handles = [s["storage_handle"] for s in specs]
+            handle = handles[0]
+            # Sharing storages carved from the same allocation must return
+            # the handle of that (base) allocation; ipc_handle_map caches the
+            # exported handle per base pointer.
+            self.assertEqual(handles, [handle] * len(specs))
+            # Handle layout: version byte, type byte ('c' = malloc path,
+            # 'e' = expandable-segment path), see ShareableHandleType in
+            # NPUCachingAllocator.cpp.
+            if expandable:
+                # When CANN does not support VMM, the allocator config
+                # silently falls back to expandable_segments:False, so the
+                # 'c' encoding is possible as well.
+                self.assertIn(handle[1:2], (b"c", b"e"))
+                if handle[1:2] == b"e":
+                    # ShareHeader{segment_size, num_handles} is serialized
+                    # right after the version and type bytes.
+                    segment_size, num_handles = struct.unpack_from("=QQ", handle, 2)
+                    self.assertGreater(segment_size, 0)
+                    self.assertGreater(num_handles, 0)
+            else:
+                self.assertEqual(handle[1:2], b"c")
+            for dev in range(2 if peer else 1):
+                start = 3 * dev
+                tensors.extend(
+                    torch_npu.multiprocessing.reductions.rebuild_npu_tensor(
+                        **dict(s, storage_device=dev)
+                    )
+                    for s in specs[start : start + 3]
+                )
+                # The rebuilt tensors must live on the requested device: a
+                # device-blind Python cache would return the npu:0 storage.
+                self.assertEqual([t.device.index for t in tensors[start:]], [dev] * 3)
+                self.assertEqual(tensors[start:], [1, 1, 1])
+                self.assertEqual(
+                    tensors[start + 2].data_ptr() - tensors[start].data_ptr(), ptr_delta
+                )
+                self.assertEqual(
+                    tensors[start].untyped_storage()._cdata,
+                    tensors[start + 1].untyped_storage()._cdata,
+                )
+            # A received storage cannot be shared again: _share_npu_ raises
+            # "Supported to send NPU tensor received from another process".
+            with self.assertRaisesRegex(
+                RuntimeError, "received from another process"
+            ):
+                mp.reductions.reduce_tensor(tensors[0])
+            if peer:
+                # Releasing the npu:0 imports must not invalidate the npu:1
+                # mappings: the C++ cache entry is keyed on (device, handle).
+                del tensors[:3]
+                self.assertEqual(tensors, [1, 1, 1])
+        finally:
+            tensors.clear()
+            event.set()
+            proc.join(30)
+            if proc.is_alive():
+                proc.kill()
+                proc.join()
+        self.assertEqual(proc.exitcode, 0)
 
 
 if __name__ == '__main__':

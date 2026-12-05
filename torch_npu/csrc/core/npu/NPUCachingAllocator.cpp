@@ -9,11 +9,13 @@
 #include <set>
 #include <stack>
 #include <thread>
+#include <type_traits>
 #include <unordered_set>
 #include <vector>
 
 #include <c10/core/Allocator.h>
 #include <c10/util/flat_hash_map.h>
+#include <c10/util/hash.h>
 #include <c10/util/irange.h>
 #include <c10/util/UniqueVoidPtr.h>
 #include <c10/util/llvmMathExtras.h>
@@ -664,6 +666,9 @@ struct ExpandableSegment {
     size_t segment_size;
     size_t num_handles;
   };
+  // Guarantees the serialized bytes of ShareHeader are deterministic, so the
+  // handle string round-trips to identical cache keys in the consumer.
+  static_assert(std::has_unique_object_representations_v<ShareHeader>);
   std::vector<std::optional<Handle>> handles_;
   std::shared_ptr<c10d_npu::HCCLComm> hcclComm_;
 };
@@ -4449,27 +4454,33 @@ class NpuCachingAllocator : public NPUAllocator {
     std::weak_ptr<void> wp_;
     std::string handle_s;
   };
-  ska::flat_hash_map<std::string, MemHandleCacheEntry> ipcMemHandle_to_devptr;
+  using IpcCacheKey = std::pair<c10::DeviceIndex, std::string>;
+  ska::flat_hash_map<IpcCacheKey, MemHandleCacheEntry, c10::hash<IpcCacheKey>> ipcMemHandle_to_devptr;
 
   std::shared_ptr<void> getIpcDevPtr(std::string handle) override {
+    // The current device must be queried before taking the lock and looking
+    // up the cache: the entry is keyed on the device the handle is imported
+    // for, and callers (e.g. THNPStorage_newSharedNpu) already set the
+    // current device to the target device via NPUGuard before calling us.
+    int curr_device = 0;
+    NPU_CHECK_ERROR(c10_npu::GetDevice(&curr_device));
+    IpcCacheKey key{static_cast<c10::DeviceIndex>(curr_device), std::move(handle)};
     std::lock_guard<std::mutex> lock(IpcMutex);
 
-    auto iter = ipcMemHandle_to_devptr.find(handle);
+    auto iter = ipcMemHandle_to_devptr.find(key);
     if (iter != ipcMemHandle_to_devptr.end()) {
       auto devptr = iter->second.wp_.lock();
       TORCH_INTERNAL_ASSERT(devptr, "entry in cache has missing shared_ptr");
       return devptr;
     }
-    int curr_device = 0;
-    NPU_CHECK_ERROR(c10_npu::GetDevice(&curr_device));
     auto inserted = ipcMemHandle_to_devptr.insert(
         iter,
-        {handle,
-         MemHandleCacheEntry(static_cast<c10::DeviceIndex>(curr_device), handle, *device_allocator[curr_device])});
-    auto sp = std::shared_ptr<void>(inserted->second.ptr(), [handle, this](void* ptr) {
+        {key,
+         MemHandleCacheEntry(static_cast<c10::DeviceIndex>(curr_device), key.second, *device_allocator[curr_device])});
+    auto sp = std::shared_ptr<void>(inserted->second.ptr(), [key, this](void* ptr) {
       std::unique_lock<std::mutex> deleter_lock(IpcMutex);
 
-      auto it = ipcMemHandle_to_devptr.find(handle);
+      auto it = ipcMemHandle_to_devptr.find(key);
       TORCH_INTERNAL_ASSERT(it != ipcMemHandle_to_devptr.end());
       auto entry = std::move(it->second);
       ipcMemHandle_to_devptr.erase(it);

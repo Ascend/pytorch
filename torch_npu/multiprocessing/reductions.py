@@ -49,9 +49,11 @@ def rebuild_npu_tensor(
     if storage_handle is None or storage_size_bytes == 0:
         storage = storage_cls(0, dtype=dtype, device=storage_device, _internal=True)
     else:
-        storage = storage_from_cache(
-            storage_cls, (storage_handle, storage_offset_bytes)
-        )
+        # The device is part of the cache key: the same handle may be
+        # (re-)imported for different devices, and a cache hit from another
+        # device would wrongly reuse that device's mapping.
+        cache_key = (storage_device, storage_handle, storage_offset_bytes)
+        storage = storage_from_cache(storage_cls, cache_key)
         if storage is None:
             torch_npu.npu._lazy_init()
             storage = storage_cls._new_shared_npu(
@@ -64,14 +66,16 @@ def rebuild_npu_tensor(
                 event_handle,
                 event_sync_required,
             )
-            shared_cache[(storage_handle, storage_offset_bytes)] = StorageWeakRef(
+            shared_cache[cache_key] = StorageWeakRef(
                 storage
             )
         else:
-            # We already ref counting this Storage, but producer needs new ref-counters to be released.
-            storage_cls._release_ipc_counter_npu(
-                ref_counter_handle, ref_counter_offset, device=storage_device
-            )
+            # We already ref counting this Storage, but producer needs new
+            # ref-counters to be released. The ref counter is a host shared
+            # memory file (device-agnostic), and the C binding
+            # torch_npu._C._release_ipc_counter_npu is positional-only
+            # (METH_VARARGS, 2 args), so no device keyword may be passed.
+            storage_cls._release_ipc_counter_npu(ref_counter_handle, ref_counter_offset)
 
     _storage = (
         storage
