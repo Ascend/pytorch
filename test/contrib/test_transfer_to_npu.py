@@ -783,5 +783,93 @@ class TestTransferToNpu(TestCase):
                 os.environ[capability_env] = saved_capability
         self.assertEqual(result, expected)
 
+    def test_triton_nvidia_driver_disabled(self):
+        # transfer_to_npu 把 torch.cuda.is_available 重定向为 NPU 后，Triton 的
+        # NVIDIA/AMD driver 也会被判为 active，与 Ascend driver 一起触发
+        # "RuntimeError: 2 active drivers"，须在注册表中将非 Ascend driver 置为非激活。
+        try:
+            import triton.backends
+        except ImportError:
+            self.skipTest("triton is not installed")
+        registry = getattr(triton.backends, "backends", None)
+        if not isinstance(registry, dict):
+            self.skipTest("triton backend registry is not a dict")
+        self.assertTrue(torch.cuda.is_available())
+        for name in ("nvidia", "amd"):
+            backend = registry.get(name)
+            if backend is not None:
+                self.assertFalse(backend.driver.is_active())
+
+    def test_triton_registry_driver_disabled_after_discovery(self):
+        # triton-ascend 的 _discover_backends 以裸模块名（如 "nvidia"）通过
+        # importlib 加载各后端 driver.py，注册表中的 driver 类与
+        # triton.backends.nvidia.driver.CudaDriver 不是同一对象。回归：必须直接
+        # patch 注册表项，只 patch 可导入模块中的类不会生效。
+        try:
+            import triton.backends
+        except ImportError:
+            self.skipTest("triton is not installed")
+        backend_cls = getattr(triton.backends, "Backend", None)
+        registry = getattr(triton.backends, "backends", None)
+        if backend_cls is None or not isinstance(registry, dict):
+            self.skipTest("unsupported triton backend registry")
+
+        class _CudaLikeDriver:
+            @staticmethod
+            def is_active():
+                return True
+
+        saved = registry.get("nvidia")
+        registry["nvidia"] = backend_cls(compiler=None, driver=_CudaLikeDriver)
+        try:
+            transfer_to_npu._patch_triton_nvidia_driver()
+            self.assertFalse(_CudaLikeDriver.is_active())
+        finally:
+            if saved is None:
+                registry.pop("nvidia", None)
+            else:
+                registry["nvidia"] = saved
+
+    def test_triton_backend_after_transfer(self):
+        # 回归：迁移后 triton 只能选中 Ascend 一个后端，否则
+        # triton.runtime.driver 会报 "2 active drivers"，triton_backend() 与
+        # triton_hash_with_backend() 随之失败。
+        #
+        # 先直接检查注册表中各 backend 的 driver 状态，不触发任何现场编译；
+        # 再尝试完整构造一次。triton-ascend 构造 Ascend 驱动时需要用固定的
+        # -std=c++17 编译 npu_utils.cpp，而 torch 2.14+ 的头文件要求 C++20，
+        # 工具链不满足时这里只能跳过，与被测逻辑无关。
+        try:
+            import triton.backends
+        except ImportError:
+            self.skipTest("triton is not installed")
+        registry = getattr(triton.backends, "backends", None)
+        if not isinstance(registry, dict) or "ascend" not in registry:
+            self.skipTest("triton-ascend backend is not installed")
+
+        active = [
+            name
+            for name, backend in registry.items()
+            if getattr(backend, "driver", None) is not None
+            and backend.driver.is_active()
+        ]
+        self.assertEqual(active, ["ascend"])
+
+        from torch.utils._triton import triton_backend, triton_hash_with_backend
+
+        try:
+            backend = triton_backend()
+        except RuntimeError as exc:
+            if "Failed to compile" in str(exc):
+                self.skipTest(
+                    "triton-ascend must compile npu_utils.cpp against the torch "
+                    "headers and the local toolchain lacks the required C++ "
+                    "standard; driver selection was verified above"
+                )
+            raise
+        self.assertEqual(type(backend).__name__, "AscendBackend")
+        self.assertIsInstance(triton_hash_with_backend(), str)
+
+
 if __name__ == "__main__":
     run_tests()
