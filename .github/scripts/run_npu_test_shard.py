@@ -1232,6 +1232,17 @@ def _build_batch_input_json(
 
 NPU_QUEUE_FATAL_EXIT_CODE = 70
 
+# Circuit breaker for the exit-70 restart loop. A restart only earns its
+# cost when the attempt completes at least one case; an exit-70 attempt
+# whose unreported set did not shrink completed ZERO cases, meaning the
+# first remaining case deterministically re-poisons the NPU on every fresh
+# worker process (run 47296562066, tensor-3: test_masked_scatter
+# undersized-src triggers aivec error 286 on all 13824 restarts, a 19.7h
+# zombie job cancelled only by hand). After this many consecutive
+# no-progress restarts, the remaining cases are recorded as errors and the
+# batch finishes instead of looping until the job is cancelled.
+FATAL_NO_PROGRESS_LIMIT = 3
+
 # Layer 1: Fatal error signatures (string matching)
 #
 # Two categories:
@@ -1307,6 +1318,85 @@ def _check_npu_poisoned() -> bool:
         return True
 
 
+def _record_circuit_break_results(
+    remaining_cases: List[CaseExecutionTask],
+    batch_id: int,
+    shard: int,
+    shard_type: str,
+    report_dir: Path,
+    result_aggregator: ConcurrentResultAggregator,
+    progress_tracker: ProgressTracker,
+    worker_state: Optional[Dict],
+    fatal_no_progress: int,
+    console: NonBlockingConsole,
+) -> None:
+    """
+    Record the remaining cases of a circuit-broken batch as errors.
+
+    Called by the exit-70 circuit breaker in _execute_worker_batch after
+    FATAL_NO_PROGRESS_LIMIT consecutive worker restarts completed zero
+    cases: the first remaining case is then a deterministic poisoner whose
+    kernel re-triggers the device fault on every fresh process, so further
+    restarts can never succeed. Recording the rest as errors keeps the
+    shard verdict honest (the failing cases stay visible to retry and
+    failure analysis) and unblocks the pipeline instead of looping until
+    the job is cancelled.
+
+    Forensics: the worker's pipe-noise tail — native CANN error output,
+    which on this path has typically swallowed the worker's final JSON
+    result line mid-line (the reason the unreported set never shrank) —
+    is dumped next to the stack_dumps dir for root-cause analysis.
+    """
+    suspect = remaining_cases[0].nodeid if remaining_cases else "<none>"
+    cb_message = (
+        f"NPU fatal error restart circuit breaker: {fatal_no_progress} "
+        f"consecutive worker restart(s) completed no cases; first "
+        f"remaining case '{suspect}' likely re-triggers a kernel-level "
+        f"device fault on every restart (see "
+        f"batch_{batch_id}_fatal_noise_tail.txt in the report dir)"
+    )
+
+    # Persist the noise tail before anything that could block on a wedged
+    # console (same ordering discipline as the crash-log paths above).
+    if worker_state is not None:
+        try:
+            with worker_state["lock"]:
+                tail = list(worker_state["noise"])
+            if tail:
+                noise_path = report_dir / f"batch_{batch_id}_fatal_noise_tail.txt"
+                noise_path.write_text(
+                    f"[circuit breaker] {fatal_no_progress} no-progress "
+                    f"exit-70 restarts; suspect case: {suspect}\n"
+                    f"[parent-side pipe capture: last {len(tail)} lines of "
+                    f"worker stdout (fd1+fd2 merged)]\n"
+                    + "\n".join(tail) + "\n",
+                    encoding="utf-8",
+                )
+        except (KeyError, OSError):
+            pass  # forensics is best-effort; the error records matter more
+
+    for task in remaining_cases:
+        error_result = {
+            "nodeid": task.nodeid,
+            "status": "error",
+            "duration": 0.0,
+            "returncode": NPU_QUEUE_FATAL_EXIT_CODE,
+            "message": cb_message,
+            "command": "",
+            "file": task.test_file,
+            "case_idx": task.case_idx,
+            "circuit_breaker": True,
+        }
+        result_aggregator.add_case_result(error_result)
+        progress_tracker.mark_completed(task.nodeid, "error", 0.0)
+
+    console.print(
+        f"  [Batch {batch_id}] NPU fatal restart stalled "
+        f"{fatal_no_progress}x with no progress; marking "
+        f"{len(remaining_cases)} case(s) error, suspect '{suspect}'"
+    )
+
+
 def _execute_worker_batch(
     batch: List[CaseExecutionTask],
     batch_id: int,
@@ -1338,6 +1428,9 @@ def _execute_worker_batch(
 
     remaining_cases = list(batch)
     completed_nodeids = set()
+    # Consecutive exit-70 restarts that completed zero cases; reset to 0
+    # whenever a restart makes progress (see FATAL_NO_PROGRESS_LIMIT).
+    fatal_no_progress = 0
     batch_input = _build_batch_input_json(
         batch, batch_id, test_dir, report_dir,
         {},  # env_updates already merged by caller
@@ -1613,6 +1706,30 @@ def _execute_worker_batch(
             # no case was in progress — restart for ALL unreported cases
             # without sacrificing any.
             if returncode == NPU_QUEUE_FATAL_EXIT_CODE:
+                # Circuit breaker: track consecutive restarts that complete
+                # ZERO cases. A shrinking unreported set means the restart
+                # design is working (poisoned case reported, batch advancing);
+                # an unchanged one means the first remaining case is a
+                # deterministic poisoner re-triggering the device fault on
+                # every fresh process — further restarts can never succeed.
+                if len(not_reported) < len(remaining_cases):
+                    fatal_no_progress = 0
+                else:
+                    fatal_no_progress += 1
+                if fatal_no_progress >= FATAL_NO_PROGRESS_LIMIT:
+                    _record_circuit_break_results(
+                        remaining_cases=not_reported,
+                        batch_id=batch_id,
+                        shard=shard,
+                        shard_type=shard_type,
+                        report_dir=report_dir,
+                        result_aggregator=result_aggregator,
+                        progress_tracker=progress_tracker,
+                        worker_state=worker_state,
+                        fatal_no_progress=fatal_no_progress,
+                        console=console,
+                    )
+                    break
                 console.print(
                     f"  [Batch {batch_id}] NPU fatal error detected by worker,"
                     f" restarting for {len(not_reported)} remaining cases..."
