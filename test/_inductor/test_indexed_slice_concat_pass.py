@@ -147,14 +147,12 @@ class TestAlignment(unittest.TestCase):
     @parametrize("ascend950", [False, True])
     def test_native_cats_stay_unmatched(self, ascend950):
         """Cover complete, same-dtype Cats inside and outside the native budget."""
-        from torch._inductor import config
-
         slice_op = torch.ops.aten.slice.Tensor
         with patch.object(ascend_graph_pass, "is_ascend950", ascend950), \
-                config.patch(max_pointwise_cat_inputs=8):
-            for count in (3, 8, 9, 26, 32, 33, 35):
+                patch.object(ascend_graph_pass.npu_config, "max_cat_fallback_inputs", 20):
+            for count in (3, 8, 9, 20, 21, 26, 32, 33, 35):
                 with self.subTest(count=count):
-                    matched = int((ascend950 and count <= 8) or count > 32)
+                    matched = int((ascend950 and count <= 20) or count > 32)
                     gm = self.check(lambda x: torch.cat([slice_op(x, 1, i, i + 1)
                                     for i in range(count)], 1), (torch.randn(4, 40),), matched, 0,
                                     aclnn_copy_free_inputs=32)
@@ -163,32 +161,28 @@ class TestAlignment(unittest.TestCase):
                                              for n in gm.graph.nodes), 1)
 
     @parametrize("ascend950", [False, True])
-    @parametrize("pointwise_limit", [4, 6, 8])
-    def test_native_gate_follows_backend_and_pass_limits(self, ascend950, pointwise_limit):
-        from torch._inductor import config
-
+    @parametrize("fallback_limit", [4, 6, 20])
+    def test_native_gate_follows_backend_and_pass_limits(self, ascend950, fallback_limit):
         def fn(x):
             return torch.cat([x[:, i:i + 1] for i in range(6)], 1)
         with patch.object(ascend_graph_pass, "is_ascend950", ascend950), \
-                config.patch(max_pointwise_cat_inputs=pointwise_limit):
-            matched = int(ascend950 and 6 <= pointwise_limit)
+                patch.object(ascend_graph_pass.npu_config, "max_cat_fallback_inputs", fallback_limit):
+            matched = int(ascend950 and 6 <= fallback_limit)
             self.check(fn, (torch.randn(4, 20),), matched, 0, aclnn_copy_free_inputs=6)
             self.check(fn, (torch.randn(4, 20),), 1, 0, aclnn_copy_free_inputs=5)
 
     @parametrize("ascend950", [False, True])
     def test_partial_run_skipped_inside_pointwise_budget(self, ascend950):
-        """A Cat the backend fuses pointwise keeps its runs; a wider one gives them up."""
-        from torch._inductor import config
-
+        """Keep partial runs below the backend fallback threshold."""
         def fn(x, y):
             return torch.cat([x[:, 0:2], x[:, 3:5], y, x[:, 6:8], x[:, 9:11]], 1)
 
         args = (torch.randn(4, 20), torch.randn(4, 2))
         with patch.object(ascend_graph_pass, "is_ascend950", ascend950):
-            with config.patch(max_pointwise_cat_inputs=8):
+            with patch.object(ascend_graph_pass.npu_config, "max_cat_fallback_inputs", 20):
                 self.check(fn, args, 0 if ascend950 else 2, 0, aclnn_copy_free_inputs=32)
             # Past the budget the native Cat copies each input separately instead.
-            with config.patch(max_pointwise_cat_inputs=4):
+            with patch.object(ascend_graph_pass.npu_config, "max_cat_fallback_inputs", 4):
                 self.check(fn, args, 2, 0, aclnn_copy_free_inputs=32)
 
     def test_partial_groups_stay_matched(self):
