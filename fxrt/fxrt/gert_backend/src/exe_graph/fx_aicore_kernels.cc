@@ -9,6 +9,7 @@
 #include <map>
 #include <mutex>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -86,7 +87,10 @@ struct CompileKey {
 std::mutex g_compile_mu;
 std::map<CompileKey, void *> g_compile_info;
 std::mutex g_bin_mu;
-std::map<const void *, aclrtBinHandle> g_bin_handles;
+// BinData carries a pack-time content hash in the blob tail, so the lookup key
+// does not copy or compare the binary bytes on every launch.
+using BinaryKey = std::tuple<int32_t, uint32_t, uint64_t, uint64_t>;
+std::map<BinaryKey, aclrtBinHandle> g_bin_handles;
 std::mutex g_log_mu;
 std::map<std::string, int> g_logged_ops;
 
@@ -116,7 +120,7 @@ struct HostKeep {
 };
 
 struct LaunchState {
-  const void *bin = nullptr;
+  aclrtBinHandle binary_handle = nullptr;
   uint64_t entry = ~uint64_t{0};
   aclrtFuncHandle func = nullptr;
   std::vector<uint8_t> args;
@@ -569,8 +573,19 @@ aclrtBinHandle LoadBin(const fx_converter::aicore_rt::BinData *bin, uint32_t mag
   if (bin == nullptr || bin->length == 0) {
     return nullptr;
   }
+  int32_t device = -1;
+  const aclError device_status = aclrtGetDevice(&device);
+  if (device_status != ACL_SUCCESS) {
+    RT_GLOG(ERROR) << "FxAiCoreLaunch current device query failed status=" << device_status;
+    return nullptr;
+  }
+  const void *bytes = &bin->placeholder;
+  uint64_t content_hash = 0;
+  // The packer stores the content hash immediately after the binary bytes.
+  std::memcpy(&content_hash, static_cast<const char *>(bytes) + bin->length, sizeof(content_hash));
+  BinaryKey key{device, magic, bin->length, content_hash};
   std::lock_guard<std::mutex> lock(g_bin_mu);
-  const auto found = g_bin_handles.find(bin);
+  const auto found = g_bin_handles.find(key);
   if (found != g_bin_handles.end()) {
     return found->second;
   }
@@ -586,14 +601,13 @@ aclrtBinHandle LoadBin(const fx_converter::aicore_rt::BinData *bin, uint32_t mag
     return nullptr;
   }
   aclrtBinHandle handle = nullptr;
-  const void *bytes = &bin->placeholder;
   const aclError st = load(bytes, static_cast<size_t>(bin->length), &options, &handle);
   if (st != ACL_SUCCESS || handle == nullptr) {
     RT_GLOG(ERROR) << "FxAiCoreLaunch binary load failed status=" << st << " bytes=" << bin->length
                    << " magic=" << magic;
     return nullptr;
   }
-  g_bin_handles.emplace(bin, handle);
+  g_bin_handles.emplace(std::move(key), handle);
   return handle;
 }
 
@@ -705,7 +719,7 @@ ge::graphStatus FxAiCoreLaunch(KernelContext *context) {
   LaunchState &kept = LaunchStateOf(context);
   const uint64_t entry = function_count == 1U ? 0U : tiling_key;
   aclrtFuncHandle func = kept.func;
-  if (func == nullptr || kept.bin != bin || kept.entry != entry) {
+  if (func == nullptr || kept.binary_handle != handle || kept.entry != entry) {
     aclError lookup = acl.by_entry(handle, entry, &func);
     if ((lookup != ACL_SUCCESS || func == nullptr) && acl.by_name != nullptr) {
       lookup = acl.by_name(handle, kernel_name == nullptr ? "" : kernel_name, &func);
@@ -715,7 +729,7 @@ ge::graphStatus FxAiCoreLaunch(KernelContext *context) {
                      << " name=" << (kernel_name == nullptr ? "" : kernel_name);
       return ge::GRAPH_FAILED;
     }
-    kept.bin = bin;
+    kept.binary_handle = handle;
     kept.entry = entry;
     kept.func = func;
   }
