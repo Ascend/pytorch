@@ -749,7 +749,6 @@ bool PlaceOneShapeList(const LoweringContext &ctx, AiCoreOpWork &work, const fxr
   const std::vector<int64_t> op_out_shape = ShapeOfNode(work.node);
   const bool broadcast_target = work.entry.shape_list_broadcast_target;
   const ge::DataType list_dtype = work.entry.shape_list_as_int32 ? ge::DT_INT32 : ge::DT_INT64;
-  const bool defer_tiling_view = broadcast_target && work.entry.shape_input_index >= 0;
   TensorRef ref;
   std::vector<int64_t> raw;
   std::vector<fxrt::ir::SymbolicExprPtr> exprs;
@@ -766,7 +765,7 @@ bool PlaceOneShapeList(const LoweringContext &ctx, AiCoreOpWork &work, const fxr
   const std::vector<int64_t> dims = PrepareShapeListDims(work, raw, op_out_shape);
   SyncShapeListExprs(dims, op_out_exprs, exprs);
   if (!MaterializeShapeTensor(ctx.main, ctx.built, dims, &exprs, work.tag, lists_placed, *ctx.sym_gen,
-                              ctx.kernel_nodes, broadcast_target, list_dtype, ref, err, false, defer_tiling_view)) {
+                              ctx.kernel_nodes, broadcast_target, list_dtype, ref, err)) {
     return false;
   }
   size_t dest = work.ins.size();

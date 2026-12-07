@@ -236,11 +236,11 @@ void *AllocateShapeHostPayload(BuiltExecuteGraph *built, const std::vector<int64
   return host_ptr;
 }
 
-// Tiling StorageShape dims of a non-Broadcast shape list: the INT64 vector meta shape [rank], or
+// Tiling StorageShape dims of a shape list: the vector meta shape [rank], or
 // a rank-0 scalar for TopKV2 k (GE const scalar, not a length-1 vector). Both are fixed at Convert
 // time — rank never changes at runtime, and the list VALUES live in the payload blob, not here —
 // so this goes into a plain Const; no refreshable-pointer indirection is needed.
-// Broadcast targets (Expand) do not come here: they reuse the live InferShape output shape.
+// Broadcast targets also use [rank] metadata; their target dimensions are payload values.
 std::vector<int64_t> ShapeTilingMetaDims(const std::vector<int64_t> &dims, ge::DataType payload_dtype,
                                          bool force_vector) {
   if (payload_dtype == ge::DT_INT32 && dims.size() == 1U && !force_vector) {
@@ -323,8 +323,7 @@ void RegisterShapeRefreshIfSymbolic(BuiltExecuteGraph *built, const std::vector<
 }
 
 // Host BuildRefTensor over an existing StorageShape producer — the tiling view of a shape list.
-// The StorageShape source is either a static Const (vector meta shape) or, for a Broadcast target,
-// the live InferShape output.
+// The StorageShape source describes the shape-list tensor, independently of its values.
 fx_converter::Node *AddShapeHostRefTensor(ge::Graph *main, BuiltExecuteGraph *built, const std::string &suffix,
                                     uint64_t &sym_gen, std::vector<fx_converter::Node *> *kernel_nodes,
                                     fx_converter::Node *ss_node, int32_t ss_out_index, uint64_t s_ss, void *host_ptr,
@@ -397,7 +396,7 @@ bool FinalizeShapeTensorConst(ge::Graph *main, BuiltExecuteGraph *built, const s
                               uint64_t &sym_gen, std::vector<fx_converter::Node *> *kernel_nodes,
                               const std::vector<int64_t> &dims, bool broadcast_target, ge::DataType payload_dtype,
                               bool force_vector, void *host_ptr, size_t nbytes, fx_converter::Node *build_host,
-                              uint64_t s_host_tensor, TensorRef &out, bool defer_tiling, std::string *err) {
+                              uint64_t s_host_tensor, TensorRef &out, std::string *err) {
   const int64_t rank = static_cast<int64_t>(dims.size());
   const bool scalar_k = (!broadcast_target && payload_dtype == ge::DT_INT32 && dims.size() == 1U && !force_vector);
   gert::StorageShape shape = scalar_k ? gert::StorageShape({}, {}) : gert::StorageShape({rank}, {rank});
@@ -411,11 +410,7 @@ bool FinalizeShapeTensorConst(ge::Graph *main, BuiltExecuteGraph *built, const s
   // Concrete shape lists are immutable across Execute calls. Use a host Tensor
   // Const for tiling and avoid StorageShapeFromPtr + BuildRefTensor. Dynamic
   // keep-dim lists retain the refreshed BuildRefTensor path.
-  //
-  // A deferred broadcast target also arrives with build_host == nullptr, but its tiling view is
-  // the live InferShape output that BindBroadcastTilingViewsToInferShape wires later -- emitting
-  // a host Const here would just be overwritten, so leave the slot empty.
-  if (!defer_tiling && build_host == nullptr) {
+  if (build_host == nullptr) {
     gert::StorageFormat host_fmt(ge::FORMAT_ND, ge::FORMAT_ND, gert::ExpandDimsType());
     gert::Tensor host_tensor(shape, host_fmt, gert::kOnHost, payload_dtype, host_ptr);
     fx_converter::Node *c_host = AddPodConst(main, built, "const_shape_host_" + suffix, host_tensor, sym_gen,
@@ -435,32 +430,11 @@ bool FinalizeShapeTensorConst(ge::Graph *main, BuiltExecuteGraph *built, const s
 
 }  // namespace
 
-void BindBroadcastTilingViewsToInferShape(LoweringContext &ctx, AiCoreOpWork &work) {
-  fx_converter::Node *infer = work.stage.InferNode();
-  if (infer == nullptr) {
-    return;
-  }
-  const uint64_t s_infer_shape = work.stage.OutShapeSymAt(0);
-  for (size_t i = 0; i < work.ins.size(); ++i) {
-    TensorRef &ref = work.ins[i];
-    if (ref.pending_tiling_host_ptr == nullptr) {
-      continue;
-    }
-    uint64_t s_host_tensor = 0;
-    fx_converter::Node *build_host = AddShapeHostRefTensor(
-        ctx.main, ctx.built, work.tag + "_bcast_" + std::to_string(i), *ctx.sym_gen, ctx.kernel_nodes, infer, 0,
-        s_infer_shape, ref.pending_tiling_host_ptr, ref.pending_tiling_nbytes, ref.dtype, &s_host_tensor);
-    ref.tiling_ep = TensorEndpoint{build_host, 0, s_host_tensor};
-    ref.pending_tiling_host_ptr = nullptr;
-    ref.pending_tiling_nbytes = 0;
-  }
-}
-
 bool MaterializeShapeTensor(ge::Graph *main, BuiltExecuteGraph *built, const std::vector<int64_t> &dims,
                             const std::vector<fxrt::ir::SymbolicExprPtr> *axis_exprs, const std::string &tag,
                             size_t idx, uint64_t &sym_gen, std::vector<fx_converter::Node *> *kernel_nodes,
                             bool broadcast_target, ge::DataType payload_dtype, TensorRef &out, std::string *err,
-                            bool force_vector, bool defer_tiling_view) {
+                            bool force_vector) {
   if (!ValidateShapeTensorArgs(dims, payload_dtype, err) || !ValidateSymbolicAxes(dims, axis_exprs, err)) {
     return false;
   }
@@ -476,26 +450,28 @@ bool MaterializeShapeTensor(ge::Graph *main, BuiltExecuteGraph *built, const std
                                          [](const fxrt::ir::SymbolicExprPtr &e) { return e != nullptr; });
   uint64_t s_host_tensor = 0;
   fx_converter::Node *build_host = nullptr;
-  // Three tiling sources, mutually exclusive:
-  //   defer_tiling_view  -> the live InferShape output, bound by BindBroadcastTilingViewsToInferShape
-  //   dynamic payload    -> host BuildRefTensor over the fixed [rank] meta (values ride the payload)
-  //   static payload     -> plain host Tensor Const, wired inside FinalizeShapeTensorConst
-  if (!defer_tiling_view && dynamic_payload) {
-    build_host = WireShapeHostBuildTensor(main, built, suffix, sym_gen, kernel_nodes,
-                                          ShapeTilingMetaDims(dims, payload_dtype, force_vector), host_ptr, nbytes,
-                                          payload_dtype, &s_host_tensor, err);
+  // Shape-list tensor metadata is [rank] (or the catalog's scalar parameter).
+  // Broadcast result dimensions belong in its payload, never in this tensor's shape.
+  if (dynamic_payload) {
+    build_host = WireShapeHostBuildTensor(
+        main,
+        built,
+        suffix,
+        sym_gen,
+        kernel_nodes,
+        ShapeTilingMetaDims(dims, payload_dtype, force_vector || broadcast_target),
+        host_ptr,
+        nbytes,
+        payload_dtype,
+        &s_host_tensor,
+        err);
     if (build_host == nullptr) {
       return false;
     }
   }
   if (!FinalizeShapeTensorConst(main, built, suffix, sym_gen, kernel_nodes, dims, broadcast_target, payload_dtype,
-                                force_vector, host_ptr, nbytes, build_host, s_host_tensor, out, defer_tiling_view,
-                                err)) {
+                                force_vector, host_ptr, nbytes, build_host, s_host_tensor, out, err)) {
     return false;
-  }
-  if (defer_tiling_view) {
-    out.pending_tiling_host_ptr = host_ptr;
-    out.pending_tiling_nbytes = nbytes;
   }
   return true;
 }

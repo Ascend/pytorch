@@ -40,6 +40,22 @@ def is_native_index_view(node: Node) -> bool:
     return schema is not None and schema.name in {"aten::slice", "aten::narrow", "aten::select"}
 
 
+def is_native_strided_view(node: Node) -> bool:
+    """Views exported by inferred geometry instead of a legacy operator hook."""
+    if is_native_index_view(node):
+        return True
+    if node.op == "call_method":
+        return node.target in {"diagonal", "unfold"}
+    if node.op != "call_function":
+        return False
+    if node.target in {torch.Tensor.diagonal, torch.Tensor.unfold}:
+        return True
+    if node.target is torch.diagonal:
+        return True
+    schema = getattr(node.target, "_schema", None)
+    return schema is not None and schema.name in {"aten::diagonal", "aten::unfold"}
+
+
 def _metadata_argument(node):
     value = _node_tensor_meta(node)
     if value is None:
@@ -74,7 +90,7 @@ def _infer_layout_candidates(node: Node, input_candidates=()):
     """
     native_view = (_is_metadata_only_view(node) or _is_maybe_copying_view(node) or
                    _is_expand_node(node) or _is_permute_node(node) or
-                   is_native_index_view(node) or
+                   is_native_strided_view(node) or
                    (node.op == "call_function" and
                     node.target in {torch.squeeze, torch.unsqueeze, torch.select, torch.narrow}))
     if (_is_as_strided_node(node) or not native_view or

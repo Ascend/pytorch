@@ -522,7 +522,6 @@ bool LowerAiCoreBinaryWithCatalog(const fxrt::ir::NodePtr &node, const OpCatalog
     return false;
   }
   WireInferShape(gb, work, c_rules, c_infer, ctx.bind_symbols);
-  BindBroadcastTilingViewsToInferShape(ctx, work);
   WireIoAddrs(gb, work, ctx);
   PadAiCoreOptionalInputs(gb, work);
   if (!WireAiCoreExecute(gb, work, *ctx.rt, err)) {
