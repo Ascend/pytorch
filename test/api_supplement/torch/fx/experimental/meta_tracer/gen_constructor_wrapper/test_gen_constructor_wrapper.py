@@ -10,10 +10,10 @@ API 签名：gen_constructor_wrapper(target) -> tuple[collections.abc.Callable[.
 | 空/非空 | 已覆盖：相关场景中的零尺寸或标量输入 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：meta Tensor、对应 nn.Module 或真实 FX Proxy |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：嵌套 Proxy 参数生成可执行 meta 图 |
+| 传参与不传参 | target 为必传参数 |
+| 等价类/边界值 | 已覆盖：嵌套 Proxy 参数生成可执行 meta 图；关键字中的 Proxy；构造回调异常；多个符号维度的位置 |
 | 正常传参场景 | 已覆盖：无 Proxy 的真实构造器参数和返回元数据 |
-| 异常传参场景 | 不适用：有效 meta 分析输入 |
+| 异常传参场景 | 已覆盖：ValueError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -85,6 +85,41 @@ class TestApi(TestCase):
         module = torch.fx.GraphModule({}, graph)
         self.assertEqual(module(2).shape, torch.Size([2, 3]))
         graph.lint()
+
+    def test_proxy_in_keyword_argument_creates_an_executable_constructor_node(self):
+        from torch.fx.experimental.meta_tracer import gen_constructor_wrapper as target
+        graph = torch.fx.Graph()
+        tracer = GraphAppendingTracer(graph)
+        size = tracer.create_proxy("placeholder", "size", (), {})
+        wrapped, original = target(torch.empty)
+        result = wrapped(size=(size, 3), device="meta")
+        self.assertIs(result.node.target, original)
+        graph.output(result.node)
+        module = torch.fx.GraphModule({}, graph)
+        self.assertEqual(module(2).shape, (2, 3))
+
+    def test_ordinary_constructor_exception_is_not_hidden(self):
+        from torch.fx.experimental.meta_tracer import gen_constructor_wrapper as target
+
+        def constructor(value):
+            raise ValueError("constructor failure")
+        wrapped, original = target(constructor)
+        self.assertIs(original, constructor)
+        with self.assertRaisesRegex(ValueError, "constructor failure"):
+            wrapped(3)
+
+    def test_multiple_proxy_dimensions_keep_their_argument_positions(self):
+        from torch.fx.experimental.meta_tracer import gen_constructor_wrapper as target
+        graph = torch.fx.Graph()
+        tracer = GraphAppendingTracer(graph)
+        left = tracer.create_proxy("placeholder", "left", (), {})
+        right = tracer.create_proxy("placeholder", "right", (), {})
+        wrapped, _ = target(torch.empty)
+        result = wrapped((left, right), device="meta")
+        self.assertEqual(result.node.args, ((left.node, right.node),))
+        graph.output(result.node)
+        module = torch.fx.GraphModule({}, graph)
+        self.assertEqual(module(2, 5).shape, (2, 5))
 
 
 if __name__ == "__main__":

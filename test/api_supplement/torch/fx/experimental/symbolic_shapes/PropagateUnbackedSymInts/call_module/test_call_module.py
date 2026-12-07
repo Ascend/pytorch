@@ -10,10 +10,10 @@ API 签名：PropagateUnbackedSymInts.call_module(self, target, args, kwargs) ->
 | 空/非空 | 已覆盖：适用的空环境、缺失参数或无绑定状态 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：实际传播解释器、Node/环境及默认/显式参数 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：缺失模块与非字符串 target |
+| 传参与不传参 | target、args、kwargs 均为必传参数 |
+| 等价类/边界值 | 已覆盖：缺失模块与非字符串 target；关键字输入；模块调用异常；运行时替换 |
 | 正常传参场景 | 已覆盖：嵌套子模块与实际参数转发 |
-| 异常传参场景 | 已覆盖：RuntimeError 和 AssertionError |
+| 异常传参场景 | 已覆盖：AssertionError、RuntimeError、TypeError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -79,17 +79,37 @@ class TestApi(TestCase):
         module = torch.fx.GraphModule(root, graph)
         return PropagateUnbackedSymInts(module), source, call, bias
 
-    def test_call_module_nested_module_is_called_with_default_and_explicit_kwargs(self):
+    def test_module_uses_default_factor(self):
         interpreter, _, _, _ = self._fixture()
         self.assertEqual(interpreter.call_module("block.scale", (4,), {}), 12)
+
+    def test_explicit_factor_is_forwarded(self):
+        interpreter, _, _, _ = self._fixture()
         self.assertEqual(interpreter.call_module("block.scale", (-2,), {"factor": 5}), -10)
 
-    def test_call_module_missing_module_and_non_string_target_raise(self):
+    def test_missing_module_is_rejected(self):
         interpreter, _, _, _ = self._fixture()
         with self.assertRaisesRegex(RuntimeError, "nonexistent target"):
             interpreter.call_module("block.absent", (2,), {})
+
+    def test_non_string_module_target_is_rejected(self):
+        interpreter, _, _, _ = self._fixture()
         with self.assertRaisesRegex(AssertionError, "Expected target to be str"):
             interpreter.call_module(operator.neg, (2,), {})
+
+    def test_keyword_only_input_is_forwarded_to_the_module(self):
+        interpreter, _, _, _ = self._fixture()
+        self.assertEqual(interpreter.call_module("block.scale", (), {"value": 4, "factor": 2}), 8)
+
+    def test_module_call_errors_are_not_replaced_by_defaults(self):
+        interpreter, _, _, _ = self._fixture()
+        with self.assertRaises(TypeError):
+            interpreter.call_module("block.scale", (), {})
+
+    def test_replacing_the_module_is_visible_to_the_next_call(self):
+        interpreter, _, _, _ = self._fixture()
+        interpreter.module.block.scale = torch.nn.Identity()
+        self.assertEqual(interpreter.call_module("block.scale", (4,), {}), 4)
 
 
 if __name__ == "__main__":

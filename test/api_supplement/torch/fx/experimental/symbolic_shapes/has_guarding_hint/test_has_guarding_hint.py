@@ -11,7 +11,7 @@ API 签名：has_guarding_hint(a) -> bool
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | Python int/bool/float/complex 和 SymInt/SymBool/SymFloat |
 | 传参与不传参 | 不适用：a 必传 |
-| 等价类/边界值 | backed/unbacked 符号、派生谓词和无新增 guard |
+| 等价类/边界值 | backed/unbacked 符号、派生谓词和无新增 guard；有提示与无提示操作数混合；存在但为假的提示 |
 | 正常传参场景 | 具体标量和有 hint 的符号值 |
 | 异常传参场景 | 不适用：有效符号输入的确定结果 |
 | 混合设备类型 | 不适用：本文件为设备无关的图结构、类型或辅助状态语义 |
@@ -67,10 +67,12 @@ class TestApi(TestCase):
         self.addCleanup(env.cleanup)
         return env
 
+    def test_python_numbers_have_guarding_hints(self):
+        for value in (False, 0, 0.0, -2.5, 3 + 2j):
+            with self.subTest(value=value):
+                self.assertTrue(has_guarding_hint(value))
 
-    def test_has_guarding_hint_concrete_and_backed_symbols_have_hint(self):
-        self.assertTrue(has_guarding_hint(0))
-        self.assertTrue(has_guarding_hint(False))
+    def test_backed_integer_hint_survives_comparison(self):
         env = self._env()
         value = env.create_unspecified_symint_and_symbol(5, LocalSource("value"), DimDynamic.DYNAMIC)
         self.assertTrue(has_guarding_hint(value))
@@ -84,16 +86,33 @@ class TestApi(TestCase):
         self.assertFalse(has_guarding_hint(value > 3))
         self.assertEqual(env.guards, before)
 
-
-    def test_parameter_python_and_symbolic_float_hints_are_non_guarding(self):
-        for value in (0.0, -2.5, 3 + 2j):
-            self.assertTrue(has_guarding_hint(value))
+    def test_backed_float_has_guarding_hint(self):
         env = self._env()
         expression = env.create_unspecified_symbol(2.5, LocalSource("float_value"))
         backed = env.create_symfloatnode(expression, hint=2.5)
-        unbacked = env.create_unbacked_symfloat()
         self.assertTrue(has_guarding_hint(backed))
+        self.assertEqual(env.guards, [])
+
+    def test_unbacked_float_has_no_hint(self):
+        env = self._env()
+        unbacked = env.create_unbacked_symfloat()
         self.assertFalse(has_guarding_hint(unbacked))
+        self.assertEqual(env.guards, [])
+
+    def test_mixing_an_unbacked_operand_does_not_create_a_guarding_hint(self):
+        from torch.fx.experimental.symbolic_shapes import has_guarding_hint as target
+        env = self._env()
+        backed = env.create_unspecified_symint_and_symbol(5, LocalSource("size"), DimDynamic.DYNAMIC)
+        unbacked = env.create_unbacked_symint()
+        self.assertTrue(target(backed))
+        self.assertFalse(target(backed + unbacked))
+        self.assertEqual(env.guards, [])
+
+    def test_derived_backed_predicate_keeps_a_false_but_present_hint(self):
+        from torch.fx.experimental.symbolic_shapes import has_guarding_hint as target
+        env = self._env()
+        value = env.create_unspecified_symint_and_symbol(5, LocalSource("size"), DimDynamic.DYNAMIC)
+        self.assertTrue(target(value < 3))
         self.assertEqual(env.guards, [])
 
 

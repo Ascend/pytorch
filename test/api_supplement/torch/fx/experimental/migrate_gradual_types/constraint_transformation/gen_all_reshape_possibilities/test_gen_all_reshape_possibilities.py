@@ -11,8 +11,8 @@ API 签名：gen_all_reshape_possibilities(list_of_dims, target) ->
 | 空/非空 | 未覆盖：本文件以非空形状或有效逻辑约束为主 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：对应的实际 Constraint、TensorType、静态/动态维度与计数器 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：单个 Dyn 与已知维度的整除条件 |
+| 传参与不传参 | list_of_dims、target 均为必传参数 |
+| 等价类/边界值 | 已覆盖：单个 Dyn 与已知维度的整除条件；全动态来源；单位因子；零元素数 |
 | 正常传参场景 | 已覆盖：全静态元素数相等/不等 |
 | 异常传参场景 | 未覆盖：错误约束类的异常；本文件检查正确类型下的 SAT/UNSAT 或唯一结果 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -53,12 +53,10 @@ else:
         unittest.main()
 
 import z3
-from torch.fx.tensor_type import Dyn, TensorType
-from torch.fx.experimental.migrate_gradual_types.constraint import BinConstraintD, BinConstraintT, Conj, DVar, TVar
+from torch.fx.tensor_type import Dyn
+from torch.fx.experimental.migrate_gradual_types.constraint import BinConstraintD, Conj, DVar
 from torch.fx.experimental.migrate_gradual_types.operation import op_eq
-from torch.fx.experimental.migrate_gradual_types.transform_to_z3 import (
-    iterate_till_fixed_point, transform_dimension, transform_to_z3, transform_var,
-)
+from torch.fx.experimental.migrate_gradual_types.transform_to_z3 import iterate_till_fixed_point, transform_to_z3
 
 from torch.fx.experimental.migrate_gradual_types.constraint_transformation import gen_all_reshape_possibilities
 
@@ -69,10 +67,6 @@ class TestApi(TestCase):
         super().setUp()
         self.device_name = DEVICE_NAME
         self.device = torch.device(self.device_name) if self.device_name else None
-
-    def _tensor_binding(self, identifier, shape):
-        value = Dyn if shape == Dyn else TensorType(shape)
-        return BinConstraintT(TVar(identifier), value, op_eq)
 
     def _dimension_bindings(self, values):
         return [BinConstraintD(DVar(identifier), value, op_eq) for identifier, value in values.items()]
@@ -97,51 +91,35 @@ class TestApi(TestCase):
         solver.add(formula)
         self.assertEqual(solver.check(), z3.sat if expected else z3.unsat)
 
-    def _tensor_results(self, constraint, counter, bindings, expected):
-        formula, counter, dimensions = self._formula(constraint, counter, bindings)
-        predicates = []
-        for identifier, shape in expected.items():
-            actual, counter = transform_var(TVar(identifier), counter, dimensions)
-            if shape == Dyn:
-                dynamic, counter = transform_var(Dyn, counter, dimensions)
-                predicates.append(actual == dynamic)
-                continue
-            sort = actual.sort()
-            constructor = next(index for index in range(sort.num_constructors())
-                               if sort.constructor(index).name() == f"tensor{len(shape)}")
-            predicates.append(sort.recognizer(constructor)(actual))
-            for index, dimension in enumerate(shape):
-                encoded = sort.accessor(constructor, index)(actual)
-                dimension_sort = encoded.sort()
-                tag = dimension_sort.accessor(0, 0)(encoded)
-                value = dimension_sort.accessor(0, 1)(encoded)
-                predicates.append(tag == (0 if dimension == Dyn else 1))
-                if dimension != Dyn:
-                    predicates.append(value == dimension)
-        self._check_predicate(formula, z3.And(predicates), f"Expected tensor types {expected}; ")
-
-    def _dimension_results(self, constraint, counter, bindings, expected):
-        formula, counter, dimensions = self._formula(constraint, counter, bindings)
-        predicates = []
-        for identifier, value in expected.items():
-            actual, counter = transform_dimension(DVar(identifier), counter, dimensions)
-            predicates.append(actual.arg(0) == (0 if value == Dyn else 1))
-            if value != Dyn:
-                predicates.append(actual.arg(1) == value)
-        self._check_predicate(formula, z3.And(predicates), f"Expected dimension types {expected}; ")
-
 
     def _run(self, first, second, expected):
         constraint = gen_all_reshape_possibilities([DVar(1), DVar(2)], [2, 3])
         self._sat(constraint, 50, self._dimension_bindings({1: first, 2: second}), expected)
 
-    def test_gen_all_reshape_possibilities_fully_static_element_counts(self):
+    def test_static_shape_matches_equal_element_count(self):
         self._run(2, 3, True)
+
+    def test_static_shape_rejects_different_element_count(self):
         self._run(2, 4, False)
 
-    def test_gen_all_reshape_possibilities_partial_dynamic_shape_requires_divisibility(self):
+    def test_dynamic_factor_admits_divisible_target(self):
         self._run(Dyn, 2, True)
+
+    def test_dynamic_factor_cannot_fix_indivisible_target(self):
         self._run(Dyn, 4, False)
+
+    def test_all_dynamic_source_dimensions_keep_reshape_possible(self):
+        self._run(Dyn, Dyn, True)
+
+    def test_unit_factor_allows_a_single_dynamic_source_dimension(self):
+        self._run(1, Dyn, True)
+
+    def test_empty_static_source_can_match_an_empty_target_product(self):
+        from torch.fx.experimental.migrate_gradual_types.constraint_transformation import (
+            gen_all_reshape_possibilities as target,
+        )
+        constraint = target([DVar(1), DVar(2)], [0, 3])
+        self._sat(constraint, 50, self._dimension_bindings({1: 0, 2: 2}), True)
 
 
 if __name__ == "__main__":

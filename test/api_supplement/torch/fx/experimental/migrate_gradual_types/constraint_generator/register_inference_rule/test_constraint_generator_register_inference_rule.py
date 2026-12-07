@@ -11,10 +11,10 @@ API 签名：register_inference_rule(call_target) -> collections.abc.Callable[[c
 | 空/非空 | 已覆盖：相关场景中的空维度、空分支或空约束 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：维度变量、静态维度、动态类型或真实回调 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：重复注册保留原规则并恢复整个注册表 |
+| 传参与不传参 | call_target 为必传参数 |
+| 等价类/边界值 | 已覆盖：重复注册保留原规则并恢复整个注册表；字符串目标；延迟注册；规则回调异常 |
 | 正常传参场景 | 已覆盖：注册可调用对象及原函数返回 |
-| 异常传参场景 | 已覆盖：重复注册抛出 RuntimeError |
+| 异常传参场景 | 已覆盖：RuntimeError、ValueError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -103,6 +103,40 @@ class TestApi(TestCase):
             module.register_inference_rule(target)(replacement)
         self.assertIs(rules[target], original)
         self.assertEqual(rules[target](3), 4)
+
+    def test_string_targets_can_be_registered_independently(self):
+        rules = self._registry()
+
+        def rule(value):
+            return value + 3
+        module.register_inference_rule("min5_inference_rule")(rule)
+        self.assertIs(rules["min5_inference_rule"], rule)
+        self.assertEqual(rules["min5_inference_rule"](2), 5)
+
+    def test_decorator_creation_does_not_modify_the_registry(self):
+        rules = self._registry()
+
+        def operation(value):
+            return value
+        decorator = module.register_inference_rule(operation)
+        self.assertNotIn(operation, rules)
+
+        def rule(value):
+            return value * 2
+        decorator(rule)
+        self.assertIs(rules[operation], rule)
+
+    def test_registered_rule_errors_remain_visible(self):
+        rules = self._registry()
+
+        def operation(value):
+            return value
+
+        def fail(value):
+            raise ValueError("inference callback")
+        module.register_inference_rule(operation)(fail)
+        with self.assertRaisesRegex(ValueError, "inference callback"):
+            rules[operation](3)
 
 
 if __name__ == "__main__":

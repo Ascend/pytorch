@@ -10,8 +10,8 @@ API 签名：freeze(d) -> object
 | 空/非空 | 已覆盖：适用的空输入或不匹配分支；无容器入参时不适用 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：本文件列出的具体类型、值和回调组合 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：空容器和普通对象 |
+| 传参与不传参 | d 为必传参数 |
+| 等价类/边界值 | 已覆盖：空容器和普通对象；共享可变对象的值快照；映射顺序无关；重复冻结幂等 |
 | 正常传参场景 | 已覆盖：递归冻结的值和可哈希性 |
 | 异常传参场景 | 未覆盖：没有声明额外参数校验 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -60,19 +60,46 @@ class TestApi(TestCase):
         self.device_name = DEVICE_NAME
         self.device = torch.device(self.device_name) if self.device_name else None
 
-    def test_freeze_nested_containers_and_original(self):
+    def test_nested_containers_and_original(self):
         original = {"a": [1, {2, 3}], "b": (4, 5)}
         expected = frozenset({("a", (1, frozenset({2, 3}))), ("b", (4, 5))})
         self.assertEqual(freeze(original), expected)
         self.assertEqual(original, {"a": [1, {2, 3}], "b": (4, 5)})
         self.assertEqual(hash(freeze(original)), hash(expected))
 
-    def test_freeze_empty_containers_and_scalars(self):
+    def test_empty_sequence_freezes_to_tuple(self):
         self.assertEqual(freeze([]), ())
+
+    def test_empty_mapping_freezes_to_frozenset(self):
         self.assertEqual(freeze({}), frozenset())
+
+    def test_empty_set_freezes_to_frozenset(self):
         self.assertEqual(freeze(set()), frozenset())
+
+    def test_non_container_is_returned_by_identity(self):
         token = object()
         self.assertIs(freeze(token), token)
+
+    def test_shared_mutable_value_is_snapshotted_by_value(self):
+        from torch.fx.experimental.unification.utils import freeze as target
+        shared = [1, 2]
+        original = {"left": shared, "right": shared}
+        actual = target(original)
+        shared.append(3)
+        self.assertEqual(actual, frozenset({("left", (1, 2)), ("right", (1, 2))}))
+        self.assertEqual(original, {"left": [1, 2, 3], "right": [1, 2, 3]})
+
+    def test_dictionary_insertion_order_does_not_change_frozen_value(self):
+        from torch.fx.experimental.unification.utils import freeze as target
+        left = {"a": [1], "b": {2, 3}}
+        right = {"b": {3, 2}, "a": [1]}
+        self.assertEqual(target(left), target(right))
+        self.assertEqual(hash(target(left)), hash(target(right)))
+
+    def test_freezing_an_already_frozen_value_preserves_value(self):
+        from torch.fx.experimental.unification.utils import freeze as target
+        original = (1, frozenset({("key", 2)}), None)
+        self.assertEqual(target(target(original)), original)
 
 
 if __name__ == "__main__":

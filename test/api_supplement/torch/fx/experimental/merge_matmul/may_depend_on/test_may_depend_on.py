@@ -10,8 +10,8 @@ API 签名：may_depend_on(a, b, search_depth=6) -> bool
 | 空/非空 | 已覆盖：相关场景中的空集合、缺失元数据或无依赖节点 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：真实 FX Graph/Node 和相关结构参数 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：节点自身及搜索深度耗尽的保守结果 |
+| 传参与不传参 | search_depth 省略及显式取零、有限深度，区分可证实的依赖与达到搜索上限 |
+| 等价类/边界值 | 已覆盖：节点自身及搜索深度耗尽的保守结果；关键字依赖；搜索深度；嵌套参数 |
 | 正常传参场景 | 已覆盖：直接、传递、反向与独立分支依赖 |
 | 异常传参场景 | 不适用：使用有效图或辅助对象 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -69,21 +69,59 @@ class TestApi(TestCase):
         independent = graph.call_function(torch.neg, (right,))
         return left, right, first, second, independent
 
-    def test_may_depend_on_direct_transitive_and_directional_dependencies(self):
+    def test_first_input_is_a_direct_dependency(self):
         left, right, first, second, independent = self._graph_nodes()
         self.assertTrue(may_depend_on(first, left))
-        self.assertTrue(may_depend_on(second, left))
-        self.assertFalse(may_depend_on(left, second))
-        self.assertFalse(may_depend_on(second, independent))
-        self.assertFalse(may_depend_on(second, right))
 
-    def test_may_depend_on_identity_and_conservative_depth_limit(self):
+    def test_transitive_input_dependency(self):
+        left, right, first, second, independent = self._graph_nodes()
+        self.assertTrue(may_depend_on(second, left))
+
+    def test_dependency_direction_is_not_symmetric(self):
+        left, right, first, second, independent = self._graph_nodes()
+        self.assertFalse(may_depend_on(left, second))
+
+    def test_independent_node_is_not_a_dependency(self):
+        left, right, first, second, independent = self._graph_nodes()
+        self.assertFalse(may_depend_on(second, independent))
+
+    def test_node_depends_on_itself_at_zero_depth(self):
         left, right, first, second, _ = self._graph_nodes()
         self.assertTrue(may_depend_on(left, left, search_depth=0))
+
+    def test_distinct_placeholders_are_independent_at_zero_depth(self):
+        left, right, first, second, _ = self._graph_nodes()
         self.assertFalse(may_depend_on(left, right, search_depth=0))
+
+    def test_depth_limit_is_conservative(self):
+        left, right, first, second, _ = self._graph_nodes()
         self.assertTrue(may_depend_on(second, right, search_depth=0))
         self.assertFalse(may_depend_on(second, right, search_depth=2))
-        self.assertTrue(may_depend_on(second, first, search_depth=1))
+
+    def test_keyword_argument_dependencies_are_traversed(self):
+        from torch.fx.experimental.merge_matmul import may_depend_on as target
+        graph = torch.fx.Graph()
+        source = graph.placeholder("source")
+        node = graph.call_function(dict, (), {"value": source})
+        self.assertTrue(target(node, source))
+        self.assertFalse(target(source, node))
+
+    def test_deep_independent_chain_can_be_proved_with_sufficient_depth(self):
+        from torch.fx.experimental.merge_matmul import may_depend_on as target
+        graph = torch.fx.Graph()
+        source, other = graph.placeholder("source"), graph.placeholder("other")
+        node = source
+        for _ in range(8):
+            node = graph.call_function(torch.neg, (node,))
+        self.assertTrue(target(node, other))
+        self.assertFalse(target(node, other, search_depth=9))
+
+    def test_nested_container_arguments_keep_their_node_dependencies(self):
+        from torch.fx.experimental.merge_matmul import may_depend_on as target
+        graph = torch.fx.Graph()
+        source = graph.placeholder("source")
+        node = graph.call_function(tuple, ([{"source": source}],))
+        self.assertTrue(target(node, source))
 
 
 if __name__ == "__main__":

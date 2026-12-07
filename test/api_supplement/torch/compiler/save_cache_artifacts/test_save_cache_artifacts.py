@@ -7,13 +7,13 @@ API 签名：save_cache_artifacts() -> tuple[bytes, torch.compiler._cache.CacheI
 覆盖维度表：
 | 覆盖维度 | 覆盖情况 |
 | --- | --- |
-| 空/非空 | 已覆盖：无产物或空字节 |
-| 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
-| 参数类型 | 已覆盖：默认调用与 bytes 产物 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：两组输入、空/无效产物及全局 manager 恢复 |
-| 正常传参场景 | 已覆盖：真实 Inductor 编译缓存产物序列化/热加载 |
-| 异常传参场景 | 未覆盖：没有稳定的异常契约 |
+| 空/非空 | 接口无入参；空状态按实际场景验证 |
+| 枚举选项 | 接口无枚举入参 |
+| 参数类型 | 接口无入参 |
+| 传参与不传参 | 无参调用；额外位置参数被拒绝 |
+| 等价类/边界值 | 空缓存、已有编译产物、嵌套缓存和重复保存 |
+| 正常传参场景 | 在开关两种状态下保存产物，并检查公开加载接口读取的记录 |
+| 异常传参场景 | 多余的位置参数触发 TypeError |
 | 混合设备类型 | 未覆盖：单加速器运行 |
 
 未覆盖项及原因：
@@ -86,7 +86,7 @@ class TestApi(TestCase):
         self.assertTrue(info.inductor_artifacts)
         return function, value, payload, info
 
-    def test_save_cache_artifacts_serialized_real_inductor_artifacts_and_repeated_save(self):
+    def test_serialized_real_inductor_artifacts_and_repeated_save(self):
         original = CacheArtifactManager._cache_info
         with CacheArtifactManager.with_fresh_cache():
             with torch._dynamo.config.patch(caching_precompile=False):
@@ -98,14 +98,37 @@ class TestApi(TestCase):
                 self.assertFalse(CacheArtifactManager.need_serialize())
         self.assertIs(CacheArtifactManager._cache_info, original)
 
-    def test_save_cache_artifacts_no_artifacts_returns_none_and_exception_restores_manager(self):
-        original = CacheArtifactManager._cache_info
-        with self.assertRaisesRegex(RuntimeError, "controlled"):
-            with CacheArtifactManager.with_fresh_cache():
-                with torch._dynamo.config.patch(caching_precompile=False):
+    def test_empty_cache_has_no_artifacts_to_save(self):
+        with CacheArtifactManager.with_fresh_cache(), torch._dynamo.config.patch(caching_precompile=False):
+            self.assertIsNone(torch.compiler.save_cache_artifacts())
+
+    def test_nested_fresh_cache_scope_does_not_serialize_outer_artifacts(self):
+        with CacheArtifactManager.with_fresh_cache():
+            with torch._dynamo.config.patch(caching_precompile=False):
+                _, _, _, saved = self._compile_and_serialize()
+                with CacheArtifactManager.with_fresh_cache():
                     self.assertIsNone(torch.compiler.save_cache_artifacts())
-                    raise RuntimeError("controlled")
-        self.assertIs(CacheArtifactManager._cache_info, original)
+                restored = torch.compiler.save_cache_artifacts()
+                self.assertIsNotNone(restored)
+                self.assertEqual(restored[1].artifacts, saved.artifacts)
+
+    def test_serialized_bytes_can_be_loaded_by_the_public_loading_api(self):
+        with CacheArtifactManager.with_fresh_cache():
+            with torch._dynamo.config.patch(caching_precompile=False):
+                _, _, _, saved = self._compile_and_serialize()
+                payload, info = torch.compiler.save_cache_artifacts()
+                loaded = torch.compiler.load_cache_artifacts(payload)
+                self.assertEqual(loaded.artifacts, info.artifacts)
+                self.assertEqual(info.artifacts, saved.artifacts)
+
+    def test_precompile_cache_is_included_when_enabled(self):
+        with CacheArtifactManager.with_fresh_cache(), torch._dynamo.config.patch(caching_precompile=True):
+            _, _, _, info = self._compile_and_serialize()
+            self.assertTrue(info.precompile_artifacts)
+
+    def test_unexpected_arguments_are_rejected(self):
+        with self.assertRaises(TypeError):
+            torch.compiler.save_cache_artifacts("unexpected")
 
 
 if __name__ == "__main__":

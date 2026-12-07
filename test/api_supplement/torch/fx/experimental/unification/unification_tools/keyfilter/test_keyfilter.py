@@ -11,9 +11,9 @@ API 签名：keyfilter(predicate, d, factory=dict) -> dict[_K, _V]
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | dict/MappingProxyType、函数/可调用对象和 dict/OrderedDict 工厂 |
 | 传参与不传参 | factory 省略及显式 dict/OrderedDict/None |
-| 等价类/边界值 | 空映射不调用回调；逐项转换/过滤、值身份及原映射保持 |
+| 等价类/边界值 | 空映射不调用回调；逐项转换/过滤、值身份及原映射保持；谓词真值而非仅布尔返回；自定义工厂；异常传播与输入保持 |
 | 正常传参场景 | 过滤结果、保留原输入与显式工厂 |
-| 异常传参场景 | 非空输入的 None 回调、None 映射和 None 工厂错误 |
+| 异常传参场景 | 已覆盖：AttributeError、TypeError、ValueError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本文件为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -67,24 +67,20 @@ class TestApi(TestCase):
         self.assertEqual(actual, {2: 3, 4: 7})
         self.assertEqual(original, {1: 2, 2: 3, 3: 5, 4: 7})
 
-    def test_keyfilter_empty_and_factory(self):
-        self.assertEqual(keyfilter(lambda value: True, {}), {})
+    def test_ordered_factory_preserves_result_order(self):
         result = keyfilter(lambda value: True, {"a": 0, "b": None}, factory=OrderedDict)
         self.assertIsInstance(result, OrderedDict)
         self.assertEqual(list(result.items()), [("a", 0), ("b", None)])
 
-
-    def test_parameter_mapping_and_callable_protocols_empty_none_and_explicit_factory(self):
+    def test_callable_object_visits_readonly_mapping(self):
         from types import MappingProxyType
         from collections import OrderedDict
-
         calls = []
 
         class Callback:
             def __call__(self, value):
                 calls.append(value)
                 return True
-
         original = {None: None, "list": [], (1, 2): {"a": 3}}
         result = keyfilter(Callback(), MappingProxyType(original), factory=OrderedDict)
         self.assertIsInstance(result, OrderedDict)
@@ -92,13 +88,43 @@ class TestApi(TestCase):
         for key in original:
             self.assertIs(result[key], original[key])
         self.assertEqual(len(calls), 3)
+
+    def test_empty_mapping_short_circuits_callback(self):
         self.assertEqual(keyfilter(None, {}, factory=dict), {})
+
+    def test_nonempty_mapping_requires_callable(self):
         with self.assertRaises(TypeError):
             keyfilter(None, {"key": 1})
+
+    def test_missing_mapping_is_rejected(self):
         with self.assertRaises(AttributeError):
-            keyfilter(Callback(), None)
+            keyfilter(bool, None)
+
+    def test_factory_must_be_callable(self):
         with self.assertRaises(TypeError):
-            keyfilter(Callback(), {}, factory=None)
+            keyfilter(bool, {}, factory=None)
+
+    def test_predicate_truthiness_and_custom_factory_preserve_selected_values(self):
+        from torch.fx.experimental.unification.unification_tools import keyfilter as target
+        from collections import UserDict
+        original = {"a": 1, "b": 2}
+        result = target(lambda key: "keep" if key == "b" else [], original, factory=UserDict)
+        self.assertIsInstance(result, UserDict)
+        self.assertEqual(result, {"b": 2})
+        self.assertEqual(original, {"a": 1, "b": 2})
+
+    def test_predicate_exception_is_visible_and_source_is_not_mutated(self):
+        from torch.fx.experimental.unification.unification_tools import keyfilter as target
+        original = {"a": 1, "b": 2}
+        calls = []
+
+        def predicate(key):
+            calls.append(key)
+            raise ValueError("predicate failed")
+        with self.assertRaisesRegex(ValueError, "predicate failed"):
+            target(predicate, original)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(original, {"a": 1, "b": 2})
 
 
 if __name__ == "__main__":

@@ -10,8 +10,8 @@ API 签名：replace_pattern(gm, pattern, replacement) -> list[torch.fx.subgraph
 | 空/非空 | 已覆盖：适用的空匹配、空节点或无注解状态 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：实际 GraphModule/Node、模块与默认/显式参数 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：无匹配空列表和图保持 |
+| 传参与不传参 | gm、pattern、replacement 均为必传参数 |
+| 等价类/边界值 | 已覆盖：无匹配空列表和图保持；GraphModule 模式；内部节点数变化；嵌套输出 |
 | 正常传参场景 | 已覆盖：多处非重叠匹配替换及改变后的执行语义 |
 | 异常传参场景 | 未覆盖：无稳定异常契约 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -80,6 +80,28 @@ class TestApi(TestCase):
         self.assertEqual(matches, [])
         self.assertEqual([(node.op, node.target) for node in module.graph.nodes], before)
         self.assertEqual(module(-2), -1)
+
+    def test_graphmodule_pattern_and_replacement_are_supported(self):
+        module = torch.fx.symbolic_trace(lambda value: -value + 1)
+        pattern = torch.fx.symbolic_trace(lambda value: -value)
+        replacement = torch.fx.symbolic_trace(lambda value: value * 2)
+        matches = replace_pattern(module, pattern, replacement)
+        self.assertEqual(len(matches), 1)
+        self.assertEqual(module(3), 7)
+
+    def test_replacement_can_change_the_number_of_internal_nodes(self):
+        module = torch.fx.symbolic_trace(lambda value: -value)
+        matches = replace_pattern(module, lambda value: -value, lambda value: abs(value) + 2)
+        self.assertEqual(len(matches), 1)
+        self.assertEqual(module(-3), 5)
+        self.assertEqual(len([node for node in module.graph.nodes if node.op == "call_function"]), 2)
+
+    def test_replacement_preserves_nested_output_structure(self):
+        module = torch.fx.symbolic_trace(lambda value: {"result": -value, "other": (value,)})
+        matches = replace_pattern(module, lambda value: -value, lambda value: value + 2)
+        self.assertEqual(len(matches), 1)
+        self.assertEqual(module(3), {"result": 5, "other": (3,)})
+        module.graph.lint()
 
 
 if __name__ == "__main__":

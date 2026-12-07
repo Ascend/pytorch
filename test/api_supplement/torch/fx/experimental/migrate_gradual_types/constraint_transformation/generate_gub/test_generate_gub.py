@@ -11,10 +11,10 @@ API 签名：generate_gub(constraint, counter) -> tuple[torch.fx.experimental.mi
 | 空/非空 | 未覆盖：本文件以非空形状或有效逻辑约束为主 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：对应的实际 Constraint、TensorType、静态/动态维度与计数器 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：互补 Dyn 维度的确定结果及适用的整体 Dyn 分支 |
+| 传参与不传参 | constraint、counter 均为必传参数 |
+| 等价类/边界值 | 已覆盖：互补 Dyn 维度的确定结果及适用的整体 Dyn 分支；全动态分量；零维度精化；静态维度冲突或非法约束类型 |
 | 正常传参场景 | 已覆盖：相同静态 TensorType 的上界结果 |
-| 异常传参场景 | 未覆盖：错误约束类的异常；本文件检查正确类型下的 SAT/UNSAT 或唯一结果 |
+| 异常传参场景 | 已覆盖：TypeError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -54,10 +54,12 @@ else:
 
 import z3
 from torch.fx.tensor_type import Dyn, TensorType
-from torch.fx.experimental.migrate_gradual_types.constraint import BinConstraintD, BinConstraintT, Conj, DVar, TVar
+from torch.fx.experimental.migrate_gradual_types.constraint import BinConstraintT, Conj, TVar
 from torch.fx.experimental.migrate_gradual_types.operation import op_eq
 from torch.fx.experimental.migrate_gradual_types.transform_to_z3 import (
-    iterate_till_fixed_point, transform_dimension, transform_to_z3, transform_var,
+    iterate_till_fixed_point,
+    transform_to_z3,
+    transform_var,
 )
 
 from torch.fx.experimental.migrate_gradual_types.constraint_transformation import generate_gub
@@ -75,9 +77,6 @@ class TestApi(TestCase):
         value = Dyn if shape == Dyn else TensorType(shape)
         return BinConstraintT(TVar(identifier), value, op_eq)
 
-    def _dimension_bindings(self, values):
-        return [BinConstraintD(DVar(identifier), value, op_eq) for identifier, value in values.items()]
-
     def _formula(self, constraint, counter, bindings):
         normalized, counter = iterate_till_fixed_point(Conj([constraint, *bindings]), counter)
         dimensions = {}
@@ -91,12 +90,6 @@ class TestApi(TestCase):
         solver.add(z3.Not(predicate))
         verdict = solver.check()
         self.assertEqual(verdict, z3.unsat, details + (str(solver.model()) if verdict == z3.sat else ""))
-
-    def _sat(self, constraint, counter, bindings, expected):
-        formula, _, _ = self._formula(constraint, counter, bindings)
-        solver = z3.Solver()
-        solver.add(formula)
-        self.assertEqual(solver.check(), z3.sat if expected else z3.unsat)
 
     def _tensor_results(self, constraint, counter, bindings, expected):
         formula, counter, dimensions = self._formula(constraint, counter, bindings)
@@ -121,29 +114,32 @@ class TestApi(TestCase):
                     predicates.append(value == dimension)
         self._check_predicate(formula, z3.And(predicates), f"Expected tensor types {expected}; ")
 
-    def _dimension_results(self, constraint, counter, bindings, expected):
-        formula, counter, dimensions = self._formula(constraint, counter, bindings)
-        predicates = []
-        for identifier, value in expected.items():
-            actual, counter = transform_dimension(DVar(identifier), counter, dimensions)
-            predicates.append(actual.arg(0) == (0 if value == Dyn else 1))
-            if value != Dyn:
-                predicates.append(actual.arg(1) == value)
-        self._check_predicate(formula, z3.And(predicates), f"Expected dimension types {expected}; ")
-
-
     def _run(self, left, right, expected):
         source = TGreatestUpperBound(TVar(3), TVar(1), TVar(2))
         transformed, counter = generate_gub(source, 50)
         bindings = [self._tensor_binding(1, left), self._tensor_binding(2, right)]
         self._tensor_results(transformed, counter, bindings, {3: expected})
 
-    def test_generate_gub_equal_static_tensor_shapes(self):
+    def test_equal_static_tensor_shapes(self):
         self._run([2, 3], [2, 3], [2, 3])
 
-    def test_generate_gub_complementary_dynamic_dimensions_are_refined(self):
+    def test_complementary_dynamic_dimensions_are_refined(self):
         self._run([2, Dyn], [Dyn, 3], [2, 3])
+
+    def test_whole_dynamic_tensor_is_preserved(self):
         self._run(Dyn, [2, 3], Dyn)
+
+    def test_all_dynamic_dimensions_stay_dynamic(self):
+        self._run([Dyn, Dyn], [Dyn, Dyn], [Dyn, Dyn])
+
+    def test_zero_dimension_is_refined_from_a_dynamic_dimension(self):
+        self._run([0, Dyn], [Dyn, 3], [0, 3])
+
+    def test_unrelated_constraint_class_is_rejected(self):
+        from torch.fx.experimental.migrate_gradual_types.constraint_transformation import generate_gub as target
+        from torch.fx.experimental.migrate_gradual_types.constraint import T
+        with self.assertRaises(TypeError):
+            target(T(), 50)
 
 
 if __name__ == "__main__":

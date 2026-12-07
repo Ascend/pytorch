@@ -7,11 +7,11 @@ API 签名：PrecompileSummary.kept_guard_types: dict[str, int]（只读属性�
 覆盖维度表：
 | 覆盖维度 | 覆盖情况 |
 | --- | --- |
-| 空/非空 | 已覆盖：空 guard/错误/覆盖列表 |
-| 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
-| 参数类型 | 已覆盖：实际 PrecompileSummary 的 keyword-only 字段与默认值 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：空结果和返回 dict 独立性 |
+| 空/非空 | 读取时无调用参数 |
+| 枚举选项 | 接口无枚举入参 |
+| 参数类型 | 属性读取不接收参数 |
+| 传参与不传参 | 属性不接受调用参数；覆盖摘要的默认空列表和显式 guard 条目 |
+| 等价类/边界值 | 已覆盖：空结果和返回 dict 独立性；同来源不同种类；新 guard 种类；保留/丢弃分类隔离 |
 | 正常传参场景 | 已覆盖：按 guard 类型统计提供的不同 slot |
 | 异常传参场景 | 未覆盖：没有稳定的异常契约 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -66,17 +66,33 @@ class TestApi(TestCase):
         fields.update(changes)
         return PrecompileSummary(**fields)
 
-    def test_kept_guard_types_guard_types_count_distinct_provided_slots(self):
-        value = self._summary(kept_guards=(("TENSOR_MATCH", "x"), ("TENSOR_MATCH", "y"), ("ID_MATCH", "model")))
-        self.assertEqual(value.kept_guard_types, {"TENSOR_MATCH": 2, "ID_MATCH": 1})
-        self.assertEqual(len(value.kept_guards), 3)
-
-    def test_kept_guard_types_empty_result_and_returned_dictionary_are_independent(self):
+    def test_empty_summary_has_no_kept_guard_counts(self):
         self.assertEqual(self._summary().kept_guard_types, {})
-        value = self._summary(kept_guards=(("TENSOR_MATCH", "x"),))
-        result = value.kept_guard_types
-        result["TENSOR_MATCH"] = 99
-        self.assertEqual(value.kept_guard_types, {"TENSOR_MATCH": 1})
+
+    def test_multiple_sources_of_one_guard_type_contribute_separate_slots(self):
+        summary = self._summary(kept_guards=(("TENSOR_MATCH", "x"), ("TENSOR_MATCH", "y")))
+        self.assertEqual(summary.kept_guard_types, {"TENSOR_MATCH": 2})
+
+    def test_same_source_under_different_guard_types_is_counted_separately(self):
+        summary = self._summary(kept_guards=(("ID_MATCH", "x"), ("TYPE_MATCH", "x")))
+        self.assertEqual(summary.kept_guard_types, {"ID_MATCH": 1, "TYPE_MATCH": 1})
+
+    def test_unknown_guard_type_is_reported_under_its_own_name(self):
+        summary = self._summary(kept_guards=(("CUSTOM_GUARD", "x"),))
+        self.assertEqual(summary.kept_guard_types, {"CUSTOM_GUARD": 1})
+
+    def test_dropped_slots_do_not_inflate_kept_counts(self):
+        summary = self._summary(
+            kept_guards=(("TENSOR_MATCH", "x"),),
+            dropped_guards=(("TENSOR_MATCH", "y"), ("TYPE_MATCH", "z")),
+        )
+        self.assertEqual(summary.kept_guard_types, {"TENSOR_MATCH": 1})
+
+    def test_editing_returned_counts_does_not_change_the_summary(self):
+        summary = self._summary(kept_guards=(("TENSOR_MATCH", "x"),))
+        counts = summary.kept_guard_types
+        counts["TENSOR_MATCH"] = 99
+        self.assertEqual(summary.kept_guard_types, {"TENSOR_MATCH": 1})
 
 
 if __name__ == "__main__":

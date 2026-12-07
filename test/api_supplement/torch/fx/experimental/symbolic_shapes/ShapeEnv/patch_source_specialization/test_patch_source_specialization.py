@@ -10,10 +10,10 @@ API 签名：ShapeEnv.patch_source_specialization(self, source, check_fn) -> Gen
 | 空/非空 | 已覆盖：相关场景的空 guard、空参数或无替换状态 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：实际 ShapeEnv、Source、符号表达式和具体 hint；详见本文件场景 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：异常退出的 axioms 和 replacement 恢复 |
+| 传参与不传参 | source、check_fn 均为必传参数 |
+| 等价类/边界值 | 已覆盖：异常退出的 axioms 和 replacement 恢复；回调异常；缺失来源；临时不等式公理 |
 | 正常传参场景 | 已覆盖：临时相等专化、冻结及 replacement 恢复 |
-| 异常传参场景 | 已覆盖：上下文体异常传播并恢复状态 |
+| 异常传参场景 | 来源未注册时触发 KeyError，回调异常时保留原环境状态 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -69,8 +69,7 @@ class TestApi(TestCase):
     def _backed(self, env, value=7, name="value"):
         return env.create_unspecified_symint_and_symbol(value, LocalSource(name), DimDynamic.DYNAMIC)
 
-
-    def test_patch_source_specialization_temporary_equality_specialization_restores_replacements(self):
+    def test_temporary_equality_specialization_restores_replacements(self):
         env = self._env()
         source = LocalSource("value")
         value = self._backed(env, 7)
@@ -82,7 +81,7 @@ class TestApi(TestCase):
         self.assertFalse(env.frozen)
         self.assertEqual(env.replacements, before)
 
-    def test_patch_source_specialization_specialization_state_is_removed_on_exception(self):
+    def test_specialization_state_is_removed_on_exception(self):
         env = self._env()
         source = LocalSource("value")
         self._backed(env, 7)
@@ -94,6 +93,36 @@ class TestApi(TestCase):
         self.assertFalse(env.frozen)
         self.assertEqual(env.axioms, axioms)
         self.assertEqual(env.replacements, replacements)
+
+    def test_specialization_callback_errors_preserve_environment_state(self):
+        env = self._env()
+        source = LocalSource("value")
+        self._backed(env, 7)
+        before = dict(env.axioms)
+
+        def fail(symbol):
+            raise ValueError("specialization callback")
+        with self.assertRaisesRegex(ValueError, "specialization callback"):
+            with env.patch_source_specialization(source, fail):
+                self.fail("callback failure")
+        self.assertFalse(env.frozen)
+        self.assertEqual(env.axioms, before)
+
+    def test_unregistered_source_cannot_be_specialized(self):
+        env = self._env()
+        with self.assertRaises(KeyError):
+            with env.patch_source_specialization(LocalSource("missing"), lambda value: value == 7):
+                self.fail("missing source")
+        self.assertFalse(env.frozen)
+
+    def test_temporary_inequality_adds_axioms_without_a_constant_replacement(self):
+        env = self._env()
+        self._backed(env, 7)
+        before = dict(env.replacements)
+        with env.patch_source_specialization(LocalSource("value"), lambda value: value > 3):
+            self.assertTrue(env.axioms)
+            self.assertEqual(env.replacements, before)
+        self.assertEqual(env.replacements, before)
 
 
 if __name__ == "__main__":

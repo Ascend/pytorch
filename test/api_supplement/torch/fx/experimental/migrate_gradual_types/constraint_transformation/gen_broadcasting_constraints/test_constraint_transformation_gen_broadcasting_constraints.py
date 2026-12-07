@@ -14,8 +14,8 @@ API 签名：gen_broadcasting_constraints(e1, e2, e11, e12, i, counter) ->
 | 空/非空 | 未覆盖：本文件以非空形状或有效逻辑约束为主 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：对应的实际 Constraint、TensorType、静态/动态维度与计数器 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：左/右操作数分别需要 padding |
+| 传参与不传参 | e1、e2、e11、e12、i、counter 均为必传参数 |
+| 等价类/边界值 | 已覆盖：左/右操作数分别需要 padding；已广播操作数；补齐后的匹配尾部；自然数维度约束 |
 | 正常传参场景 | 已覆盖：返回的等 rank 广播分支 |
 | 异常传参场景 | 未覆盖：错误约束类的异常；本文件检查正确类型下的 SAT/UNSAT 或唯一结果 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -57,10 +57,12 @@ else:
 
 import z3
 from torch.fx.tensor_type import Dyn, TensorType
-from torch.fx.experimental.migrate_gradual_types.constraint import BinConstraintD, BinConstraintT, Conj, DVar, TVar
+from torch.fx.experimental.migrate_gradual_types.constraint import BinConstraintT, Conj, TVar
 from torch.fx.experimental.migrate_gradual_types.operation import op_eq
 from torch.fx.experimental.migrate_gradual_types.transform_to_z3 import (
-    iterate_till_fixed_point, transform_dimension, transform_to_z3, transform_var,
+    iterate_till_fixed_point,
+    transform_to_z3,
+    transform_var,
 )
 
 from torch.fx.experimental.migrate_gradual_types.constraint_transformation import gen_broadcasting_constraints
@@ -76,9 +78,6 @@ class TestApi(TestCase):
     def _tensor_binding(self, identifier, shape):
         value = Dyn if shape == Dyn else TensorType(shape)
         return BinConstraintT(TVar(identifier), value, op_eq)
-
-    def _dimension_bindings(self, values):
-        return [BinConstraintD(DVar(identifier), value, op_eq) for identifier, value in values.items()]
 
     def _formula(self, constraint, counter, bindings):
         normalized, counter = iterate_till_fixed_point(Conj([constraint, *bindings]), counter)
@@ -123,17 +122,6 @@ class TestApi(TestCase):
                     predicates.append(value == dimension)
         self._check_predicate(formula, z3.And(predicates), f"Expected tensor types {expected}; ")
 
-    def _dimension_results(self, constraint, counter, bindings, expected):
-        formula, counter, dimensions = self._formula(constraint, counter, bindings)
-        predicates = []
-        for identifier, value in expected.items():
-            actual, counter = transform_dimension(DVar(identifier), counter, dimensions)
-            predicates.append(actual.arg(0) == (0 if value == Dyn else 1))
-            if value != Dyn:
-                predicates.append(actual.arg(1) == value)
-        self._check_predicate(formula, z3.And(predicates), f"Expected dimension types {expected}; ")
-
-
     def _run(self, left, right, branch):
         plain, first_padded, second_padded, naturals, counter = gen_broadcasting_constraints(
             TVar(1), TVar(2), TVar(3), TVar(4), 2, 50)
@@ -142,12 +130,29 @@ class TestApi(TestCase):
         bindings = [self._tensor_binding(1, left), self._tensor_binding(2, right)]
         self._tensor_results(constraint, counter, bindings, {3: [2, 3], 4: [2, 3]})
 
-    def test_gen_broadcasting_constraints_equal_rank_broadcast_branch(self):
+    def test_equal_rank_broadcast_branch(self):
         self._run([2, 1], [1, 3], 0)
 
-    def test_gen_broadcasting_constraints_each_operand_can_be_padded(self):
+    def test_left_operand_is_padded(self):
         self._run([3], [2, 1], 1)
+
+    def test_right_operand_is_padded(self):
         self._run([2, 1], [3], 2)
+
+    def test_equal_rank_branch_accepts_an_already_broadcasted_operand(self):
+        self._run([2, 3], [1, 3], 0)
+
+    def test_padded_left_operand_keeps_an_already_matching_tail(self):
+        self._run([3], [2, 3], 1)
+
+    def test_negative_dimension_is_rejected_by_natural_constraints(self):
+        from torch.fx.experimental.migrate_gradual_types.constraint_transformation import (
+            gen_broadcasting_constraints as target,
+        )
+        from torch.fx.experimental.migrate_gradual_types.constraint import Disj
+        plain, first, second, naturals, counter = target(TVar(1), TVar(2), TVar(3), TVar(4), 2, 50)
+        source = Conj([Disj([plain, first, second]), *naturals])
+        self._sat(source, counter, [self._tensor_binding(1, [-2, 3]), self._tensor_binding(2, [1, 3])], False)
 
 
 if __name__ == "__main__":

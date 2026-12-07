@@ -11,10 +11,10 @@ API 签名：lift_subgraph_as_module(gm, subgraph, comp_name='', class_name='Gra
 | 空/非空 | 已覆盖：适用的空匹配、空节点或无注解状态 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：实际 GraphModule/Node、模块与默认/显式参数 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：无属性图、默认与显式组件/类名 |
+| 传参与不传参 | comp_name 和 class_name 缺省或显式指定，检查路径与生成模块名称 |
+| 等价类/边界值 | 已覆盖：无属性图、默认与显式组件/类名；参数身份；共享模块路径；缺失依赖 |
 | 正常传参场景 | 已覆盖：嵌套模块/属性提升与 FQN 映射 |
-| 异常传参场景 | 未覆盖：无稳定异常契约 |
+| 异常传参场景 | 已覆盖：AttributeError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -87,6 +87,36 @@ class TestApi(TestCase):
         self.assertEqual(mapping, {})
         self.assertEqual(lifted(0), 5)
         lifted.graph.lint()
+
+    def test_lifted_parameter_keeps_its_original_registration_and_identity(self):
+        from torch.fx.passes.utils.common import lift_subgraph_as_module as target
+        module = torch.fx.symbolic_trace(torch.nn.Linear(3, 4, device="meta"))
+        lifted, mapping = target(module, copy.deepcopy(module.graph), comp_name="part")
+        self.assertIs(lifted.weight, module.weight)
+        self.assertEqual(mapping["weight"], "part.weight")
+
+    def test_shared_submodule_target_has_one_qualified_name_mapping(self):
+        from torch.fx.passes.utils.common import lift_subgraph_as_module as target
+        root = torch.nn.Module()
+        root.activation = torch.nn.ReLU()
+        graph = torch.fx.Graph()
+        source = graph.placeholder("value")
+        first = graph.call_module("activation", (source,))
+        second = graph.call_module("activation", (first,))
+        graph.output(second)
+        module = torch.fx.GraphModule(root, graph)
+        lifted, mapping = target(module, copy.deepcopy(module.graph), "part")
+        self.assertEqual(mapping, {"activation": "part.activation"})
+        self.assertIs(lifted.activation, module.activation)
+
+    def test_missing_attribute_dependency_is_reported(self):
+        from torch.fx.passes.utils.common import lift_subgraph_as_module as target
+        module = torch.fx.symbolic_trace(torch.nn.Identity())
+        graph = torch.fx.Graph()
+        value = graph.get_attr("missing")
+        graph.output(value)
+        with self.assertRaises(AttributeError):
+            target(module, graph)
 
 
 if __name__ == "__main__":

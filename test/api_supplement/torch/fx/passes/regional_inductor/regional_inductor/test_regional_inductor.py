@@ -9,15 +9,15 @@ API 签名：regional_inductor(gm, *example_args) -> torch.fx.graph_module.Graph
 | --- | --- |
 | 空/非空 | 已覆盖：没有标记区域 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
-| 参数类型 | 已覆盖：真实 make_fx 图和 example_args；默认区域配置 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：标记/未标记区域、两组输入及全局函数/配置恢复 |
+| 参数类型 | 已覆盖：FX GraphModule，零个或一个 Tensor 示例参数；区域标记及配置字典 |
+| 传参与不传参 | 常量图省略 example_args，设备图传入 Tensor 示例 |
+| 等价类/边界值 | 已覆盖：已标记或未标记的区域、无输入常量图、嵌套输出与非法配置键 |
 | 正常传参场景 | 已覆盖：直接 regional_inductor 编译标记区域并执行真实设备结果 |
-| 异常传参场景 | 未覆盖：没有稳定的异常契约 |
+| 异常传参场景 | 已覆盖：不存在的 Inductor 配置键触发 ValueError |
 | 混合设备类型 | 未覆盖：单设备图，无混合设备输入 |
 
 未覆盖项及原因：
-- 图执行方式：直接区域编译，计数 wrapper 始终调用真实 standalone_compile，未替换后端能力。
+- 图执行方式：直接区域编译，核对 standalone_compile 的子图算子、产物对象及输出依赖。
 - eager 对照：两组同设备输入，标记区域编译后与原函数对照。
 - autograd：未覆盖区域 backward 及序列化的 RegionalOutputCode。
 - RNG：确定输入。
@@ -68,58 +68,91 @@ class TestApi(TestCase):
         self.device_name = DEVICE_NAME
         self.device = torch.device(self.device_name) if self.device_name else None
 
-    def _run_region(self, marked):
+    @staticmethod
+    def _function(x):
+        return x.sin() * 2 + 1
+
+    def _trace_region(self, annotation=None):
         self.assertIsNotNone(self.device)
         self.addCleanup(torch._dynamo.reset)
-        value = torch.arange(6, dtype=torch.float32, device=self.device).reshape(2, 3) / 5
-
-        def function(x):
-            return x.sin() * 2 + 1
-
         env = ShapeEnv()
         self.addCleanup(env.cleanup)
+        value = torch.arange(6, dtype=torch.float32, device=self.device).reshape(2, 3) / 5
         fake_mode = FakeTensorMode(shape_env=env)
         with fake_mode:
-            fake_value = fake_mode.from_tensor(value, static_shapes=True)
-            graph = make_fx(function)(fake_value)
-        marked_targets = {torch.ops.aten.sin.default, torch.ops.aten.mul.Tensor}
-        if marked:
+            example = fake_mode.from_tensor(value, static_shapes=True)
+            graph = make_fx(self._function)(example)
+        if annotation is not None:
             for node in graph.graph.nodes:
-                if node.target in marked_targets:
-                    node.meta["custom"] = {"compile_with_inductor": 0}
-        original_compile = torch._inductor.standalone_compile
-        compiled_regions = []
+                if node.target in (torch.ops.aten.sin.default, torch.ops.aten.mul.Tensor):
+                    node.meta["custom"] = {"compile_with_inductor": annotation}
+        return graph, example, fake_mode, value
 
-        def recording_compile(*args, **kwargs):
-            result = original_compile(*args, **kwargs)
-            compiled_regions.append(result)
-            return result
+    def _compile_region(self, graph, example, fake_mode):
+        real_compile = torch._inductor.standalone_compile
+        calls = []
 
-        original_cache = functorch_config.force_autograd_cache
-        original_context = TracingContext.try_get()
+        def recording_compile(subgraph, *args, **kwargs):
+            targets = [node.target for node in subgraph.graph.nodes if node.op == "call_function"]
+            artifact = real_compile(subgraph, *args, **kwargs)
+            calls.append((targets, artifact))
+            return artifact
+
         with functorch_config.patch(force_autograd_cache=False):
             with patch.object(torch._inductor, "standalone_compile", recording_compile):
                 with tracing(TracingContext(fake_mode)):
-                    result = regional_inductor(graph, fake_value)
-        self.assertIs(TracingContext.try_get(), original_context)
-        self.assertEqual(functorch_config.force_autograd_cache, original_cache)
-        self.assertIs(torch._inductor.standalone_compile, original_compile)
-        self.assertTrue(callable(result))
+                    result = regional_inductor(graph, example)
+        return result, calls
+
+    def _assert_device_results(self, graph, value):
         for current in (value, value + 0.4):
-            actual = result([current]) if getattr(result, "_boxed_call", False) else result(current)
-            expected = function(current)
-            torch.testing.assert_close(actual.cpu(), expected.cpu())
-            self.assertEqual(actual.shape, expected.shape)
-            self.assertEqual(actual.dtype, expected.dtype)
-            self.assertEqual(actual.device.type, self.device_name)
-        return compiled_regions
+            actual = graph([current]) if getattr(graph, "_boxed_call", False) else graph(current)
+            torch.testing.assert_close(actual, self._function(current))
 
-    def test_regional_inductor_marked_region_calls_real_standalone_inductor_and_matches_eager(self):
-        compiled_regions = self._run_region(True)
-        self.assertEqual(len(compiled_regions), 1)
+    def _output_depends_on(self, node, dependency):
+        if node is dependency:
+            return True
+        return any(self._output_depends_on(parent, dependency) for parent in node.all_input_nodes)
 
-    def test_regional_inductor_unmarked_graph_preserves_execution_without_compiling_regions(self):
-        self.assertEqual(self._run_region(False), [])
+    def test_marked_operations_feed_the_output_through_the_compiled_artifact(self):
+        from torch._inductor.standalone_compile import AOTCompiledArtifact
+
+        graph, example, mode, value = self._trace_region(annotation=0)
+        result, calls = self._compile_region(graph, example, mode)
+        self.assertEqual(len(calls), 1)
+        targets, artifact = calls[0]
+        self.assertCountEqual(targets, [torch.ops.aten.sin.default, torch.ops.aten.mul.Tensor])
+        self.assertIsInstance(artifact, AOTCompiledArtifact)
+        artifact_calls = [node for node in result.graph.nodes if node.op == "call_function"
+                          and getattr(node.target, "__wrapped__", None) is artifact]
+        self.assertEqual(len(artifact_calls), 1)
+        self.assertTrue(self._output_depends_on(result.graph.output_node(), artifact_calls[0]))
+        self._assert_device_results(result, value)
+
+    def test_unmarked_graph_executes_without_compiling_a_region(self):
+        graph, example, mode, value = self._trace_region()
+        result, calls = self._compile_region(graph, example, mode)
+        self.assertEqual(calls, [])
+        self._assert_device_results(result, value)
+
+    def test_unmarked_constant_graph_supports_no_example_arguments(self):
+        module = torch.fx.symbolic_trace(lambda: 7)
+        with functorch_config.patch(force_autograd_cache=False):
+            result = regional_inductor(module)
+        self.assertEqual(result(), 7)
+
+    def test_unknown_inductor_config_key_is_rejected(self):
+        annotation = {"inductor_configs": {"unknown_regional_test_setting": True}}
+        graph, example, mode, _ = self._trace_region(annotation)
+        with tracing(TracingContext(mode)):
+            with self.assertRaisesRegex(ValueError, "Invalid inductor config key 'unknown_regional_test_setting'"):
+                regional_inductor(graph, example)
+
+    def test_unmarked_graph_keeps_nested_return_structure(self):
+        module = torch.fx.symbolic_trace(lambda value: {"value": value + 1, "other": (value * 2,)})
+        with functorch_config.patch(force_autograd_cache=False):
+            result = regional_inductor(module)
+        self.assertEqual(result(3), {"value": 4, "other": (6,)})
 
 
 if __name__ == "__main__":

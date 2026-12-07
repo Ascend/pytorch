@@ -10,10 +10,10 @@ API 签名：shape_env_check_state_equal(env1, env2, non_state_variable_names, m
 | 空/非空 | 已覆盖：适用的空状态、约束或记录 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：实际 ShapeEnv、SymPy 表达式及对应默认/显式参数 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：状态值差异、字段集合差异且不修改环境 |
+| 传参与不传参 | env1、env2、non_state_variable_names、map_value 均为必传参数 |
+| 等价类/边界值 | 已覆盖：状态值差异、字段集合差异且不修改环境；排除字段；映射归一化；映射器异常 |
 | 正常传参场景 | 已覆盖：实际环境所选 guards/frozen 状态的映射比较 |
-| 异常传参场景 | 已覆盖：NotEqualError 的字段和值差异诊断 |
+| 异常传参场景 | 已覆盖：NotEqualError、ValueError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -69,7 +69,7 @@ class TestApi(TestCase):
         excluded = tuple((vars(first).keys() | vars(second).keys()) - selected)
         return first, second, excluded
 
-    def test_shape_env_check_state_equal_equal_selected_state_is_mapped_without_mutating_environments(self):
+    def test_equal_selected_state_is_mapped_without_mutating_environments(self):
         first, second, excluded = self._envs()
         first_keys, second_keys = set(vars(first)), set(vars(second))
         mapped = []
@@ -83,14 +83,42 @@ class TestApi(TestCase):
         self.assertEqual(set(vars(first)), first_keys)
         self.assertEqual(set(vars(second)), second_keys)
 
-    def test_shape_env_check_state_equal_changed_state_and_unique_fields_have_distinct_diagnostics(self):
+    def test_changed_state_reports_the_field_name(self):
         first, second, excluded = self._envs()
         first.freeze()
         with self.assertRaisesRegex(NotEqualError, "frozen"):
             shape_env_check_state_equal(first, second, excluded, lambda name, value: value)
+
+    def test_unequal_attribute_sets_are_diagnosed(self):
+        first, second, excluded = self._envs()
         second.ut_unique_field = 1
         with self.assertRaisesRegex(NotEqualError, "field set mismatch"):
             shape_env_check_state_equal(first, second, excluded, lambda name, value: value)
+
+    def test_excluded_state_difference_is_ignored(self):
+        first, second, excluded = self._envs()
+        first.freeze()
+        self.assertIsNone(shape_env_check_state_equal(first, second, excluded + ("frozen",), lambda name, value: value))
+
+    def test_mapper_can_normalize_selected_state_values(self):
+        first, second, excluded = self._envs()
+        first.freeze()
+
+        def mapper(name, value):
+            return False if name == "frozen" else value
+        self.assertIsNone(shape_env_check_state_equal(first, second, excluded, mapper))
+        self.assertTrue(first.frozen)
+        self.assertFalse(second.frozen)
+
+    def test_mapper_exception_remains_visible_without_mutating_environments(self):
+        first, second, excluded = self._envs()
+
+        def fail(name, value):
+            raise ValueError("state mapper")
+        with self.assertRaisesRegex(ValueError, "state mapper"):
+            shape_env_check_state_equal(first, second, excluded, fail)
+        self.assertFalse(first.frozen)
+        self.assertFalse(second.frozen)
 
 
 if __name__ == "__main__":

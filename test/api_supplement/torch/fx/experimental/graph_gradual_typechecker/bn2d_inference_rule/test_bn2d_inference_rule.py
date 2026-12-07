@@ -10,10 +10,10 @@ API 签名：bn2d_inference_rule(n, module_instance) -> Any
 | 空/非空 | 不适用：接口接受 FX Node 或类型注解；未知类型分支按场景覆盖 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：FX Node、TensorType、Dyn 及对应模块参数 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：不兼容的输入注解 |
+| 传参与不传参 | n、module_instance 均为必传参数 |
+| 等价类/边界值 | 已覆盖：不兼容的输入注解；动态注解扩展；已有输出通道冲突；输入秩冲突 |
 | 正常传参场景 | 已覆盖：模块参数参与推导、结果与节点状态 |
-| 异常传参场景 | 已覆盖：不兼容的类型或参数 |
+| 异常传参场景 | 已覆盖：TypeError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -73,17 +73,36 @@ class TestApi(TestCase):
         return argument, node
 
 
-    def test_bn2d_inference_rule_inferred_shape_updates_node(self):
+    def test_inferred_shape_updates_node(self):
         argument, node = self._node(TensorType((2, 3, 8, 10)), module=True)
         actual = bn2d_inference_rule(node, torch.nn.BatchNorm2d(3, device="meta"))
         self.assertEqual(actual, TensorType((2, 3, 8, 10)))
         self.assertEqual(node.type, TensorType((2, 3, 8, 10)))
         self.assertEqual(argument.type, TensorType((2, 3, 8, 10)))
 
-    def test_bn2d_inference_rule_incompatible_input_annotation(self):
+    def test_incompatible_input_annotation(self):
         _, node = self._node(TensorType((2, 4, 8, 10)), module=True)
         with self.assertRaises(TypeError):
             bn2d_inference_rule(node, torch.nn.BatchNorm2d(3, device="meta"))
+
+    def test_dynamic_annotation_is_expanded_to_four_axes(self):
+        from torch.fx.experimental.graph_gradual_typechecker import bn2d_inference_rule as target
+        argument, node = self._node(Dyn, module=True)
+        self.assertEqual(target(node, torch.nn.BatchNorm2d(3, device="meta")), TensorType((Dyn, Dyn, Dyn, Dyn)))
+        self.assertEqual(argument.type, TensorType((Dyn, Dyn, Dyn, Dyn)))
+
+    def test_incompatible_existing_output_channel_is_rejected(self):
+        from torch.fx.experimental.graph_gradual_typechecker import bn2d_inference_rule as target
+        _, node = self._node(TensorType((2, 3, 4, 5)), module=True)
+        node.type = TensorType((2, 4, 4, 5))
+        with self.assertRaises(TypeError):
+            target(node, torch.nn.BatchNorm2d(3, device="meta"))
+
+    def test_rank_three_annotation_cannot_be_expanded_as_rank_four(self):
+        from torch.fx.experimental.graph_gradual_typechecker import bn2d_inference_rule as target
+        _, node = self._node(TensorType((2, 3, 4)), module=True)
+        with self.assertRaises(TypeError):
+            target(node, torch.nn.BatchNorm2d(3, device="meta"))
 
 
 if __name__ == "__main__":

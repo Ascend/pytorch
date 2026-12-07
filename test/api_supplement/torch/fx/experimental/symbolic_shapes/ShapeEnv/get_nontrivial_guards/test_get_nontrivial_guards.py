@@ -7,11 +7,11 @@ API 签名：ShapeEnv.get_nontrivial_guards(self) -> list[SympyBoolean]
 覆盖维度表：
 | 覆盖维度 | 覆盖情况 |
 | --- | --- |
-| 空/非空 | 已覆盖：相关场景的空 guard、空参数或无替换状态 |
-| 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
-| 参数类型 | 已覆盖：实际 ShapeEnv、Source、符号表达式和具体 hint；详见本文件场景 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：空环境及静态真表达式 |
+| 空/非空 | 接口无入参；空状态按实际场景验证 |
+| 枚举选项 | 接口无枚举入参 |
+| 参数类型 | 接口无入参 |
+| 传参与不传参 | 此接口没有调用参数 |
+| 等价类/边界值 | 已覆盖：空环境及静态真表达式；多个关系；返回容器独立；已证明关系 |
 | 正常传参场景 | 已覆盖：保留两符号之间的真实非平凡关系 |
 | 异常传参场景 | 不适用：有效符号状态操作 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -71,7 +71,7 @@ class TestApi(TestCase):
         return env.create_unspecified_symint_and_symbol(value, LocalSource(name), DimDynamic.DYNAMIC)
 
 
-    def test_get_nontrivial_guards_relational_guard_is_retained_with_correct_truth_values(self):
+    def test_relational_guard_is_retained_with_correct_truth_values(self):
         env = self._env()
         left = self._backed(env, 9, "left")
         right = self._backed(env, 5, "right")
@@ -81,10 +81,39 @@ class TestApi(TestCase):
         self.assertEqual(guards[0].subs({left.node.expr: 9, right.node.expr: 5}), sympy.true)
         self.assertEqual(guards[0].subs({left.node.expr: 5, right.node.expr: 9}), sympy.false)
 
-    def test_get_nontrivial_guards_empty_environment_and_static_boolean_do_not_create_guards(self):
+    def test_empty_environment_has_no_nontrivial_guards(self):
         env = self._env()
         self.assertEqual(env.get_nontrivial_guards(), [])
+
+    def test_evaluating_a_constant_adds_no_guard(self):
+        env = self._env()
         self.assertEqual(env.evaluate_sym_node(env.create_symboolnode(sympy.true).node), sympy.true)
+        self.assertEqual(env.get_nontrivial_guards(), [])
+
+    def test_independent_relations_are_both_retained(self):
+        env = self._env()
+        left, right = self._backed(env, 9, "left"), self._backed(env, 5, "right")
+        third, fourth = self._backed(env, 7, "third"), self._backed(env, 11, "fourth")
+        self.assertTrue(bool(left > right))
+        self.assertTrue(bool(third < fourth))
+        guards = env.get_nontrivial_guards()
+        self.assertEqual(len(guards), 2)
+        for guard in guards:
+            values = {left.node.expr: 9, right.node.expr: 5, third.node.expr: 7, fourth.node.expr: 11}
+            self.assertEqual(guard.subs(values), sympy.true)
+
+    def test_returned_expression_list_does_not_mutate_guard_storage(self):
+        env = self._env()
+        left, right = self._backed(env, 9, "left"), self._backed(env, 5, "right")
+        self.assertTrue(bool(left > right))
+        result = env.get_nontrivial_guards()
+        result.clear()
+        self.assertEqual(len(env.get_nontrivial_guards()), 1)
+
+    def test_statically_proven_relation_does_not_become_a_nontrivial_guard(self):
+        env = self._env()
+        value = self._backed(env, 7)
+        self.assertTrue(bool(value + 1 > value))
         self.assertEqual(env.get_nontrivial_guards(), [])
 
 

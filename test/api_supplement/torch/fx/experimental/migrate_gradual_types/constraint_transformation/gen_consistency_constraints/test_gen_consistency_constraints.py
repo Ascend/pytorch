@@ -11,8 +11,8 @@ API 签名：gen_consistency_constraints(constraint, counter) ->
 | 空/非空 | 未覆盖：本文件以非空形状或有效逻辑约束为主 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：对应的实际 Constraint、TensorType、静态/动态维度与计数器 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：部分 Dyn 和不同 rank |
+| 传参与不传参 | constraint、counter 均为必传参数 |
+| 等价类/边界值 | 已覆盖：部分 Dyn 和不同 rank；全动态类型；零维度兼容；负维度不满足自然数约束 |
 | 正常传参场景 | 已覆盖：静态 Tensor 形状的一致/冲突 |
 | 异常传参场景 | 未覆盖：错误约束类的异常；本文件检查正确类型下的 SAT/UNSAT 或唯一结果 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -54,11 +54,9 @@ else:
 
 import z3
 from torch.fx.tensor_type import Dyn, TensorType
-from torch.fx.experimental.migrate_gradual_types.constraint import BinConstraintD, BinConstraintT, Conj, DVar, TVar
+from torch.fx.experimental.migrate_gradual_types.constraint import BinConstraintT, Conj, TVar
 from torch.fx.experimental.migrate_gradual_types.operation import op_eq
-from torch.fx.experimental.migrate_gradual_types.transform_to_z3 import (
-    iterate_till_fixed_point, transform_dimension, transform_to_z3, transform_var,
-)
+from torch.fx.experimental.migrate_gradual_types.transform_to_z3 import iterate_till_fixed_point, transform_to_z3
 
 from torch.fx.experimental.migrate_gradual_types.constraint_transformation import gen_consistency_constraints
 
@@ -76,9 +74,6 @@ class TestApi(TestCase):
     def _tensor_binding(self, identifier, shape):
         value = Dyn if shape == Dyn else TensorType(shape)
         return BinConstraintT(TVar(identifier), value, op_eq)
-
-    def _dimension_bindings(self, values):
-        return [BinConstraintD(DVar(identifier), value, op_eq) for identifier, value in values.items()]
 
     def _formula(self, constraint, counter, bindings):
         normalized, counter = iterate_till_fixed_point(Conj([constraint, *bindings]), counter)
@@ -100,39 +95,6 @@ class TestApi(TestCase):
         solver.add(formula)
         self.assertEqual(solver.check(), z3.sat if expected else z3.unsat)
 
-    def _tensor_results(self, constraint, counter, bindings, expected):
-        formula, counter, dimensions = self._formula(constraint, counter, bindings)
-        predicates = []
-        for identifier, shape in expected.items():
-            actual, counter = transform_var(TVar(identifier), counter, dimensions)
-            if shape == Dyn:
-                dynamic, counter = transform_var(Dyn, counter, dimensions)
-                predicates.append(actual == dynamic)
-                continue
-            sort = actual.sort()
-            constructor = next(index for index in range(sort.num_constructors())
-                               if sort.constructor(index).name() == f"tensor{len(shape)}")
-            predicates.append(sort.recognizer(constructor)(actual))
-            for index, dimension in enumerate(shape):
-                encoded = sort.accessor(constructor, index)(actual)
-                dimension_sort = encoded.sort()
-                tag = dimension_sort.accessor(0, 0)(encoded)
-                value = dimension_sort.accessor(0, 1)(encoded)
-                predicates.append(tag == (0 if dimension == Dyn else 1))
-                if dimension != Dyn:
-                    predicates.append(value == dimension)
-        self._check_predicate(formula, z3.And(predicates), f"Expected tensor types {expected}; ")
-
-    def _dimension_results(self, constraint, counter, bindings, expected):
-        formula, counter, dimensions = self._formula(constraint, counter, bindings)
-        predicates = []
-        for identifier, value in expected.items():
-            actual, counter = transform_dimension(DVar(identifier), counter, dimensions)
-            predicates.append(actual.arg(0) == (0 if value == Dyn else 1))
-            if value != Dyn:
-                predicates.append(actual.arg(1) == value)
-        self._check_predicate(formula, z3.And(predicates), f"Expected dimension types {expected}; ")
-
 
     def _run(self, left, right, expected):
         source = BinConstraintT(TVar(1), TVar(2), op_consistency)
@@ -140,13 +102,27 @@ class TestApi(TestCase):
         bindings = [self._tensor_binding(1, left), self._tensor_binding(2, right)]
         self._sat(Disj(branches), counter, bindings, expected)
 
-    def test_gen_consistency_constraints_equal_and_conflicting_static_shapes(self):
+    def test_equal_static_shapes_are_consistent(self):
         self._run([2, 3], [2, 3], True)
+
+    def test_different_static_extents_are_inconsistent(self):
         self._run([2, 3], [2, 4], False)
 
-    def test_gen_consistency_constraints_partial_dynamic_dimensions_and_rank_mismatch(self):
+    def test_partially_dynamic_dimensions_match_known_extents(self):
         self._run([2, Dyn], [2, 4], True)
+
+    def test_inconsistent_rank_is_rejected(self):
         self._run([2, 3], [2, 3, 4], False)
+
+    def test_all_dynamic_dimensions_are_consistent_with_static_dimensions(self):
+        self._run([Dyn, Dyn], [2, 3], True)
+
+    def test_zero_dimensions_are_consistent_only_with_zero_or_dynamic(self):
+        self._run([0], [Dyn], True)
+        self._run([0], [1], False)
+
+    def test_negative_dimensions_do_not_satisfy_natural_constraints(self):
+        self._run([-1, 3], [-1, 3], False)
 
 
 if __name__ == "__main__":

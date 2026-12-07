@@ -10,8 +10,8 @@ API 签名：consistent(a, b) -> bool
 | 空/非空 | 已覆盖：适用的空输入或不匹配分支；无容器入参时不适用 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：本文件列出的具体类型、值和回调组合 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：空签名和不同长度可变参数 |
+| 传参与不传参 | a、b 均为必传参数 |
+| 等价类/边界值 | 已覆盖：空签名和不同长度可变参数；固定参数个数不匹配；可变参数尾部；自定义继承兼容性 |
 | 正常传参场景 | 已覆盖：可共同满足与不兼容的类型组合 |
 | 异常传参场景 | 未覆盖：没有声明额外参数校验 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -61,16 +61,45 @@ class TestApi(TestCase):
         self.device_name = DEVICE_NAME
         self.device = torch.device(self.device_name) if self.device_name else None
 
-    def test_consistent_compatible_and_incompatible_signatures(self):
+    def test_partially_overlapping_signatures_are_consistent(self):
         self.assertTrue(consistent((int, object), (object, int)))
+
+    def test_unrelated_types_are_inconsistent(self):
         self.assertFalse(consistent((int,), (str,)))
+
+    def test_subclass_matches_superclass(self):
         self.assertTrue(consistent((bool,), (int,)))
 
-    def test_consistent_empty_and_variadic_signatures(self):
+    def test_empty_signatures_are_consistent(self):
         self.assertTrue(consistent((), ()))
-        self.assertFalse(consistent((), (int,)))
+
+    def test_empty_variadic_tail_is_allowed(self):
         self.assertTrue(consistent((), (Variadic[int],)))
+
+    def test_repeated_types_can_fill_variadic_signature(self):
         self.assertTrue(consistent((int, int), (Variadic[int],)))
+
+    def test_fixed_arity_mismatch_is_inconsistent(self):
+        from torch.fx.experimental.unification.multipledispatch.conflict import consistent as target
+        self.assertFalse(target((int,), (int, int)))
+        self.assertFalse(target((int, int), (int,)))
+
+    def test_variadic_tail_accepts_subclasses_but_rejects_mixed_types(self):
+        from torch.fx.experimental.unification.multipledispatch.conflict import consistent as target
+        from torch.fx.experimental.unification.multipledispatch.variadic import Variadic
+        self.assertTrue(target((str, bool, int), (str, Variadic[int])))
+        self.assertFalse(target((str, int, bytes), (str, Variadic[int])))
+
+    def test_custom_inheritance_compatibility_is_symmetric(self):
+        from torch.fx.experimental.unification.multipledispatch.conflict import consistent as target
+
+        class Parent:
+            pass
+
+        class Child(Parent):
+            pass
+        self.assertTrue(target((Child, str), (Parent, object)))
+        self.assertTrue(target((Parent, object), (Child, str)))
 
 
 if __name__ == "__main__":

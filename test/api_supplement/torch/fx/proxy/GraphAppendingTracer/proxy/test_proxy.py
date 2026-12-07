@@ -10,10 +10,10 @@ API 签名：GraphAppendingTracer.proxy(self, node) -> Proxy
 | 空/非空 | 已覆盖：相关场景中的新图、空字典或空参数 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：真实 FX Graph/Node/Proxy 和 Python 标量/容器 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：包装不追加节点，实际运算追加正确连线 |
+| 传参与不传参 | node 为必传参数 |
+| 等价类/边界值 | 已覆盖：包装不追加节点，实际运算追加正确连线；方法调用；嵌套下标数据流；符号值控制流限制 |
 | 正常传参场景 | 已覆盖：现有节点包装后保留所属 tracer |
-| 异常传参场景 | 不适用：有效 FX 图和 Proxy |
+| 异常传参场景 | 已覆盖：TraceError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -61,7 +61,7 @@ class TestApi(TestCase):
         self.device_name = DEVICE_NAME
         self.device = torch.device(self.device_name) if self.device_name else None
 
-    def test_proxy_existing_node_wrap_retains_node_and_tracer(self):
+    def test_existing_node_wrap_retains_node_and_tracer(self):
         graph = torch.fx.Graph()
         node = graph.placeholder("source")
         tracer = GraphAppendingTracer(graph)
@@ -70,7 +70,7 @@ class TestApi(TestCase):
         self.assertIs(proxy.tracer, tracer)
         self.assertEqual(list(graph.nodes), [node])
 
-    def test_proxy_proxy_operations_append_connected_nodes(self):
+    def test_proxy_operations_append_connected_nodes(self):
         graph = torch.fx.Graph()
         node = graph.placeholder("source")
         tracer = GraphAppendingTracer(graph)
@@ -82,6 +82,39 @@ class TestApi(TestCase):
         graph.output(result.node)
         graph.lint()
         self.assertEqual(torch.fx.GraphModule({}, graph)(7), -3)
+
+    def test_method_call_proxy_executes_keyword_arguments_on_a_mapping(self):
+        from torch.fx.proxy import GraphAppendingTracer
+        graph = torch.fx.Graph()
+        source = graph.placeholder("mapping")
+        tracer = GraphAppendingTracer(graph)
+        result = tracer.proxy(source).get("answer", 7)
+        graph.output(result.node)
+        graph.lint()
+        module = torch.fx.GraphModule({}, graph)
+        self.assertEqual(module({"answer": 42}), 42)
+        self.assertEqual(module({}), 7)
+
+    def test_getitem_proxy_tracks_nested_dataflow(self):
+        from torch.fx.proxy import GraphAppendingTracer
+        graph = torch.fx.Graph()
+        source = graph.placeholder("value")
+        tracer = GraphAppendingTracer(graph)
+        result = tracer.proxy(source)["items"][1]
+        graph.output(result.node)
+        graph.lint()
+        module = torch.fx.GraphModule({}, graph)
+        self.assertEqual(module({"items": [2, 9]}), 9)
+        self.assertIn(result.node.args[0], source.users)
+
+    def test_truth_value_is_rejected_during_symbolic_tracing(self):
+        from torch.fx.proxy import GraphAppendingTracer, TraceError
+        graph = torch.fx.Graph()
+        tracer = GraphAppendingTracer(graph)
+        source = graph.placeholder("value")
+        with self.assertRaises(TraceError):
+            bool(tracer.proxy(source))
+        self.assertEqual(list(graph.nodes), [source])
 
 
 if __name__ == "__main__":

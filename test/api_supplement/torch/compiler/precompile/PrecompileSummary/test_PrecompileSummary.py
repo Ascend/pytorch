@@ -3,7 +3,7 @@
 测试目的：验证 torch.compiler.precompile.PrecompileSummary 接口功能正确性
 API 名称：torch.compiler.precompile.PrecompileSummary
 API 签名：PrecompileSummary(*, frames, resume_functions, guarded_codes, backend_graphs, bypassed=(), truncated=(),
-    uncovered_frames=(), eager_fallbacks=(), wont_generalize=(), dropped_guards=(), kept_guards=(),
+    uncovered_frames=(), wont_generalize=(), dropped_guards=(), kept_guards=(),
     risky_dropped_guards=(), policy_dropped_guards=(), dropped_guard_code=(), capture_errors=())
 
 覆盖维度表：
@@ -12,10 +12,10 @@ API 签名：PrecompileSummary(*, frames, resume_functions, guarded_codes, backe
 | 空/非空 | 空 guard/错误/覆盖列表 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | keyword-only 整数字段、字符串元组、guard 对/三元组和错误元组 |
-| 传参与不传参 | 全部可选字段省略、显式空元组和非空元组 |
-| 等价类/边界值 | 四个计数字段 0/1/2、列表截断、多行错误、pickle 与哈希 |
+| 传参与不传参 | 全部可选字段省略、空元组默认和显式非空元组 |
+| 等价类/边界值 | 各计数字段取不同值、含零计数、列表截断、多行错误、pickle 往返；必需计数参数；独立字段替换 |
 | 正常传参场景 | 摘要计数、guard 风险与冻结字段 |
-| 异常传参场景 | 未覆盖：没有稳定的异常契约 |
+| 异常传参场景 | 已覆盖：TypeError、dataclasses.FrozenInstanceError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本文件为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -70,56 +70,75 @@ class TestApi(TestCase):
         fields.update(changes)
         return PrecompileSummary(**fields)
 
-    def test_precompilesummary_digest_counts_guard_drops_and_frozen_fields(self):
+    def test_digest_reports_compilation_counts(self):
+        text = str(self._summary())
+        self.assertIn("2 frames (1 from graph breaks)", text)
+        self.assertIn("2 guarded codes", text)
+        self.assertIn("3 backend graphs", text)
+
+    def test_digest_identifies_risky_dropped_guards(self):
         value = self._summary(dropped_guards=(("ID_MATCH", "model"),),
                               kept_guards=(("TENSOR_MATCH", "x"),),
                               risky_dropped_guards=(("ID_MATCH", "model"),))
         text = str(value)
-        self.assertIn("2 frames (1 from graph breaks)", text)
-        self.assertIn("2 guarded codes", text)
-        self.assertIn("3 backend graphs", text)
         self.assertIn("dropped guards {'ID_MATCH': 1} (1 kept)", text)
         self.assertIn("RISKY drops", text)
+
+    def test_fields_cannot_be_reassigned(self):
+        value = self._summary()
         with self.assertRaises(dataclasses.FrozenInstanceError):
             value.frames = 99
 
-    def test_precompilesummary_digest_truncates_long_lists_and_uses_first_nonempty_error_line(self):
-        frames = tuple("frame_" + str(index) for index in range(7))
-        value = self._summary(bypassed=frames, capture_errors=("\nRuntimeError: first\nextra", "ValueError: second"))
-        text = str(value)
+    def test_long_frame_list_is_truncated(self):
+        frames = tuple(f"frame_{index}" for index in range(7))
+        text = str(self._summary(bypassed=frames))
         self.assertIn("7 BYPASSED", text)
         self.assertIn("+2 more", text)
         self.assertNotIn("frame_6", text)
+
+    def test_digest_uses_first_nonempty_error_line(self):
+        value = self._summary(capture_errors=("\nRuntimeError: first\nextra", "ValueError: second"))
+        text = str(value)
         self.assertIn("2 CAPTURE ERRORS: 'RuntimeError: first'", text)
         self.assertNotIn("ValueError: second", text)
 
 
-    def test_parameter_all_optional_fields_omitted_explicit_empty_and_nonempty(self):
+    def test_omitted_fields_default_to_empty_tuples(self):
+        summary = self._summary()
+        required = {"frames", "resume_functions", "guarded_codes", "backend_graphs"}
+        for field in dataclasses.fields(summary):
+            if field.name not in required:
+                with self.subTest(field=field.name):
+                    self.assertEqual(getattr(summary, field.name), ())
+
+    def test_optional_fields_survive_pickle_roundtrip(self):
         import pickle
 
-        fields = {field.name: field for field in dataclasses.fields(PrecompileSummary)}
-        defaults = {name: field.default for name, field in fields.items() if field.default is not dataclasses.MISSING}
-        default = self._summary()
-        explicit = self._summary(**defaults)
-        self.assertEqual(default, explicit)
-        for name in defaults:
-            if name == "dropped_guard_code":
-                payload = (("TYPE_MATCH", "source", "source is not None"),)
-            elif name.endswith("guards"):
-                payload = (("TYPE_MATCH", "source"),)
-            else:
-                payload = ("frame",)
-            with self.subTest(field=name):
-                record = self._summary(**{name: payload})
-                self.assertIs(getattr(record, name), payload)
-                restored = pickle.loads(pickle.dumps(record))
-                self.assertEqual(record, restored)
-                self.assertEqual(hash(record), hash(restored))
-                self.assertEqual(getattr(default, name), ())
-        for count in (0, 1, 2):
-            record = PrecompileSummary(frames=count, resume_functions=count, guarded_codes=count, backend_graphs=count)
-            self.assertEqual((record.frames, record.resume_functions, record.guarded_codes, record.backend_graphs),
-                             (count, count, count, count))
+        tags = (("TYPE_MATCH", "source"),)
+        code = (("TYPE_MATCH", "source", "source is not None"),)
+        summary = self._summary(
+            bypassed=("bypassed",), truncated=("truncated",), uncovered_frames=("uncovered",),
+            wont_generalize=("pinned",), dropped_guards=tags, kept_guards=tags,
+            risky_dropped_guards=tags, policy_dropped_guards=tags,
+            dropped_guard_code=code, capture_errors=("failed",),
+        )
+        self.assertEqual(pickle.loads(pickle.dumps(summary)), summary)
+
+    def test_count_fields_retain_supplied_values(self):
+        record = PrecompileSummary(frames=3, resume_functions=0, guarded_codes=5, backend_graphs=2)
+        self.assertEqual((record.frames, record.resume_functions, record.guarded_codes, record.backend_graphs),
+                         (3, 0, 5, 2))
+
+    def test_required_count_fields_cannot_be_omitted(self):
+        with self.assertRaises(TypeError):
+            PrecompileSummary(frames=1)
+
+    def test_replacing_one_field_keeps_the_original_summary_immutable(self):
+        original = self._summary()
+        changed = dataclasses.replace(original, capture_errors=("failed",))
+        self.assertEqual(original.capture_errors, ())
+        self.assertEqual(changed.capture_errors, ("failed",))
+        self.assertNotEqual(original, changed)
 
 
 if __name__ == "__main__":

@@ -13,10 +13,10 @@ API 签名：PropagateUnbackedSymInts.map_nodes_to_values(self, args, n) -> Unio
 | 空/非空 | 已覆盖：适用的空环境、缺失参数或无绑定状态 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：实际传播解释器、Node/环境及默认/显式参数 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：空结构及缺失 Node |
+| 传参与不传参 | args、n 均为必传参数 |
+| 等价类/边界值 | 已覆盖：空结构及缺失 Node；重复引用身份；切片端点；原 Node 参数保持 |
 | 正常传参场景 | 已覆盖：嵌套容器映射和具体值对象身份 |
-| 异常传参场景 | 已覆盖：缺失 Node 值 RuntimeError |
+| 异常传参场景 | 已覆盖：RuntimeError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -92,11 +92,36 @@ class TestApi(TestCase):
         self.assertEqual(result["nested"][1][1], 5)
         self.assertEqual(result["literal"], "keep")
 
-    def test_map_nodes_to_values_empty_structure_is_preserved_and_missing_node_raises(self):
+    def test_empty_structure_is_preserved(self):
         interpreter, source, call, _ = self._fixture()
         self.assertEqual(interpreter.map_nodes_to_values(([], {}, None), call), ([], {}, None))
+
+    def test_unbound_node_is_rejected(self):
+        interpreter, source, call, _ = self._fixture()
         with self.assertRaisesRegex(RuntimeError, "nonexistent value"):
             interpreter.map_nodes_to_values((source,), call)
+
+    def test_repeated_nodes_keep_the_same_mutable_environment_value(self):
+        interpreter, source, call, _ = self._fixture()
+        value = []
+        interpreter.env[source] = value
+        result = interpreter.map_nodes_to_values((source, source), call)
+        self.assertIs(result[0], value)
+        self.assertIs(result[1], value)
+
+    def test_slice_endpoints_are_mapped_recursively(self):
+        interpreter, source, call, _ = self._fixture()
+        interpreter.env[source] = 3
+        result = interpreter.map_nodes_to_values(slice(source, 7, None), call)
+        self.assertEqual(result, slice(3, 7, None))
+
+    def test_mapping_does_not_modify_node_argument_storage(self):
+        interpreter, source, call, _ = self._fixture()
+        before = call.args
+        interpreter.env[source] = 4
+        interpreter.map_nodes_to_values(call.args, call)
+        self.assertEqual(call.args, before)
+        self.assertIs(call.args[0], source)
 
 
 if __name__ == "__main__":

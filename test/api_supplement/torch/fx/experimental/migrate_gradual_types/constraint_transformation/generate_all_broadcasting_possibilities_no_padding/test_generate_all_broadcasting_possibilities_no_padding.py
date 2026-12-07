@@ -14,8 +14,8 @@ API 签名：generate_all_broadcasting_possibilities_no_padding(d1, d2, d11, d12
 | 空/非空 | 已覆盖：非空和零尺寸输出 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：对应的实际 Constraint、TensorType、静态/动态维度与计数器 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：零尺寸与 singleton 的广播 |
+| 传参与不传参 | d1、d2、d11、d12 均为必传参数 |
+| 等价类/边界值 | 已覆盖：零尺寸与 singleton 的广播；动态维度；零秩；不广播的渐进类型分量保持独立 |
 | 正常传参场景 | 已覆盖：两个输入在不同轴上分别广播 |
 | 异常传参场景 | 未覆盖：错误约束类的异常；本文件检查正确类型下的 SAT/UNSAT 或唯一结果 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -56,11 +56,13 @@ else:
         unittest.main()
 
 import z3
-from torch.fx.tensor_type import Dyn, TensorType
-from torch.fx.experimental.migrate_gradual_types.constraint import BinConstraintD, BinConstraintT, Conj, DVar, TVar
+from torch.fx.tensor_type import Dyn
+from torch.fx.experimental.migrate_gradual_types.constraint import BinConstraintD, Conj, DVar
 from torch.fx.experimental.migrate_gradual_types.operation import op_eq
 from torch.fx.experimental.migrate_gradual_types.transform_to_z3 import (
-    iterate_till_fixed_point, transform_dimension, transform_to_z3, transform_var,
+    iterate_till_fixed_point,
+    transform_dimension,
+    transform_to_z3,
 )
 
 from torch.fx.experimental.migrate_gradual_types.constraint_transformation import generate_all_broadcasting_possibilities_no_padding
@@ -72,10 +74,6 @@ class TestApi(TestCase):
         super().setUp()
         self.device_name = DEVICE_NAME
         self.device = torch.device(self.device_name) if self.device_name else None
-
-    def _tensor_binding(self, identifier, shape):
-        value = Dyn if shape == Dyn else TensorType(shape)
-        return BinConstraintT(TVar(identifier), value, op_eq)
 
     def _dimension_bindings(self, values):
         return [BinConstraintD(DVar(identifier), value, op_eq) for identifier, value in values.items()]
@@ -99,29 +97,6 @@ class TestApi(TestCase):
         solver = z3.Solver()
         solver.add(formula)
         self.assertEqual(solver.check(), z3.sat if expected else z3.unsat)
-
-    def _tensor_results(self, constraint, counter, bindings, expected):
-        formula, counter, dimensions = self._formula(constraint, counter, bindings)
-        predicates = []
-        for identifier, shape in expected.items():
-            actual, counter = transform_var(TVar(identifier), counter, dimensions)
-            if shape == Dyn:
-                dynamic, counter = transform_var(Dyn, counter, dimensions)
-                predicates.append(actual == dynamic)
-                continue
-            sort = actual.sort()
-            constructor = next(index for index in range(sort.num_constructors())
-                               if sort.constructor(index).name() == f"tensor{len(shape)}")
-            predicates.append(sort.recognizer(constructor)(actual))
-            for index, dimension in enumerate(shape):
-                encoded = sort.accessor(constructor, index)(actual)
-                dimension_sort = encoded.sort()
-                tag = dimension_sort.accessor(0, 0)(encoded)
-                value = dimension_sort.accessor(0, 1)(encoded)
-                predicates.append(tag == (0 if dimension == Dyn else 1))
-                if dimension != Dyn:
-                    predicates.append(value == dimension)
-        self._check_predicate(formula, z3.And(predicates), f"Expected tensor types {expected}; ")
 
     def _dimension_results(self, constraint, counter, bindings, expected):
         formula, counter, dimensions = self._formula(constraint, counter, bindings)
@@ -148,6 +123,27 @@ class TestApi(TestCase):
 
     def test_generate_all_broadcasting_possibilities_no_padding_zero_dimension_with_singleton(self):
         self._run(0)
+
+    def test_dynamic_dimensions_are_preserved_on_both_results(self):
+        from torch.fx.experimental.migrate_gradual_types.constraint_transformation import (
+            generate_all_broadcasting_possibilities_no_padding as target,
+        )
+        source = target([DVar(1)], [DVar(2)], [DVar(3)], [DVar(4)])
+        self._dimension_results(source, 50, self._dimension_bindings({1: Dyn, 2: Dyn}), {3: Dyn, 4: Dyn})
+
+    def test_rank_zero_has_no_dimension_constraints(self):
+        from torch.fx.experimental.migrate_gradual_types.constraint_transformation import (
+            generate_all_broadcasting_possibilities_no_padding as target,
+        )
+        source = target([], [], [], [])
+        self._sat(source, 50, [], True)
+
+    def test_non_singleton_gradual_dimensions_remain_separate(self):
+        from torch.fx.experimental.migrate_gradual_types.constraint_transformation import (
+            generate_all_broadcasting_possibilities_no_padding as target,
+        )
+        source = target([DVar(1)], [DVar(2)], [DVar(3)], [DVar(4)])
+        self._dimension_results(source, 50, self._dimension_bindings({1: 2, 2: 5}), {3: 2, 4: 5})
 
 
 if __name__ == "__main__":

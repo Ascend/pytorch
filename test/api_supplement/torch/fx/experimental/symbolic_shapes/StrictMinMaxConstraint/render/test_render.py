@@ -10,8 +10,8 @@ API 签名：StrictMinMaxConstraint.render(self, source) -> str
 | 空/非空 | 已覆盖：适用的空上下文、默认集合或 None 字段 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：实际符号键、Source、枚举策略和对应数据记录 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：退化单值区间和不同 Source |
+| 传参与不传参 | source 为必传参数 |
+| 等价类/边界值 | 已覆盖：退化单值区间和不同 Source；负/零边界；张量维度来源；警告策略不改变方程 |
 | 正常传参场景 | 已覆盖：来源名字及闭区间的完整渲染 |
 | 异常传参场景 | 不适用：有效的策略或记录值 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -74,6 +74,23 @@ class TestApi(TestCase):
         self.assertEqual(constraint.render(first), f"4 <= {first.name} <= 4")
         self.assertEqual(constraint.render(second), f"4 <= {second.name} <= 4")
         self.assertNotEqual(constraint.render(first), constraint.render(second))
+
+    def test_negative_and_zero_bounds_are_rendered_without_clamping(self):
+        source = LocalSource("signed")
+        constraint = StrictMinMaxConstraint(False, ValueRanges(-3, 0))
+        self.assertEqual(constraint.render(source), f"-3 <= {source.name} <= 0")
+
+    def test_tensor_dimension_source_is_kept_in_the_rendered_range(self):
+        from torch._dynamo.source import TensorPropertySource, TensorProperty
+        source = TensorPropertySource(LocalSource("tensor"), TensorProperty.SIZE, 1)
+        constraint = StrictMinMaxConstraint(False, ValueRanges(2, 8))
+        self.assertEqual(constraint.render(source), f"2 <= {source.name} <= 8")
+
+    def test_warning_policy_does_not_change_the_rendered_equation(self):
+        source = LocalSource("size")
+        strict = StrictMinMaxConstraint(False, ValueRanges(2, 8))
+        warning = StrictMinMaxConstraint(True, ValueRanges(2, 8))
+        self.assertEqual(strict.render(source), warning.render(source))
 
 
 if __name__ == "__main__":

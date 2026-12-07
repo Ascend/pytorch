@@ -11,7 +11,7 @@ API 签名：proxy_call(proxy_mode, func, pre_dispatch, args, kwargs) -> object
 | 枚举选项 | pre_dispatch=False/True |
 | 参数类型 | ProxyTorchDispatchMode、OpOverload、Tensor 参数 tuple 和 kwargs 字典 |
 | 传参与不传参 | 不适用：五个形参均必传；kwargs 为空或包含 alpha |
-| 等价类/边界值 | 一/两输入、alpha、linear 的 pre-dispatch 分支和改变输入 |
+| 等价类/边界值 | 一/两输入、alpha、linear 的 pre-dispatch 分支和改变输入；非连续视图；空 Tensor |
 | 正常传参场景 | 被测 proxy_call 直接生成 ATen 节点并执行 |
 | 异常传参场景 | 未覆盖：无稳定异常契约 |
 | 混合设备类型 | 未覆盖：同一加速器输入，不涉及混合设备语义 |
@@ -66,22 +66,22 @@ class TestApi(TestCase):
         tracer.graph = torch.fx.Graph()
         return tracer
 
-    def _mode(self):
-        return pt.ProxyTorchDispatchMode(self._tracer(), "real")
-
-    def _trace_call(self, op, values, kwargs):
+    def _trace_call(self, op, values, kwargs, *, pre_dispatch=False, exact_target=True):
         tracer = self._tracer()
         for index, value in enumerate(values):
+            if not isinstance(value, torch.Tensor):
+                continue
             proxy = tracer.create_proxy("placeholder", "value" + str(index), (), {})
             pt.track_tensor(value, proxy, constant=None, tracer=tracer)
-        mode = pt.ProxyTorchDispatchMode(tracer, "real")
-        result = pt.proxy_call(mode, op, False, values, kwargs)
+        mode = pt.ProxyTorchDispatchMode(tracer, "real", pre_dispatch=pre_dispatch)
+        result = pt.proxy_call(mode, op, pre_dispatch, values, kwargs)
         slot = pt.fetch_object_proxy(tracer, result)
-        self.assertIs(slot.proxy.node.target, op)
+        if exact_target:
+            self.assertIs(slot.proxy.node.target, op)
         tracer.graph.output(slot.proxy.node)
         return result, torch.fx.GraphModule(tracer.root, tracer.graph)
 
-    def test_proxy_call_direct_functional_dispatch_and_graph_execute_changed_inputs(self):
+    def test_direct_functional_dispatch_and_graph_execute_changed_inputs(self):
         self.assertIsNotNone(self.device)
         value = torch.arange(6, dtype=torch.float32, device=self.device).reshape(2, 3)
         result, graph = self._trace_call(torch.ops.aten.neg.default, (value,), {})
@@ -93,7 +93,7 @@ class TestApi(TestCase):
             self.assertEqual(actual.shape, current.shape)
             self.assertEqual(actual.dtype, current.dtype)
 
-    def test_proxy_call_two_input_schema_and_keyword_alpha_preserve_values(self):
+    def test_two_input_schema_and_keyword_alpha_preserve_values(self):
         self.assertIsNotNone(self.device)
         first = torch.arange(6, dtype=torch.float32, device=self.device).reshape(2, 3)
         second = first + 1
@@ -106,28 +106,36 @@ class TestApi(TestCase):
             self.assertEqual(actual.device.type, self.device_name)
 
 
-    def test_parameter_true_and_false_predispatch_linear_capture(self):
+    def test_pre_dispatch_keeps_linear_as_an_explicit_operator(self):
         value = torch.arange(6, dtype=torch.float32, device=self.device).reshape(2, 3)
         weight = torch.arange(12, dtype=torch.float32, device=self.device).reshape(4, 3) / 10
         bias = torch.arange(4, dtype=torch.float32, device=self.device)
-        for pre_dispatch in (False, True):
-            with self.subTest(pre_dispatch=pre_dispatch):
-                tracer = self._tracer()
-                values = (value, weight, bias)
-                for index, current in enumerate(values):
-                    proxy = tracer.create_proxy("placeholder", "argument" + str(index), (), {})
-                    pt.track_tensor(current, proxy, constant=None, tracer=tracer)
-                mode = pt.ProxyTorchDispatchMode(tracer, "real", pre_dispatch=pre_dispatch)
-                result = pt.proxy_call(mode, torch.ops.aten.linear.default, pre_dispatch, values, {})
-                slot = pt.fetch_object_proxy(tracer, result)
-                tracer.graph.output(slot.proxy.node)
-                graph = torch.fx.GraphModule(tracer.root, tracer.graph)
-                for current in (value, value + 1):
-                    actual = graph(current, weight, bias)
-                    expected = torch.nn.functional.linear(current, weight, bias)
-                    torch.testing.assert_close(actual.cpu(), expected.cpu())
-                if pre_dispatch:
-                    self.assertIs(slot.proxy.node.target, torch.ops.aten.linear.default)
+        _, graph = self._trace_call(torch.ops.aten.linear.default, (value, weight, bias), {},
+                                    pre_dispatch=True, exact_target=True)
+        for current in (value, value + 1):
+            torch.testing.assert_close(graph(current, weight, bias), torch.nn.functional.linear(current, weight, bias))
+
+    def test_post_dispatch_linear_graph_preserves_execution(self):
+        value = torch.arange(6, dtype=torch.float32, device=self.device).reshape(2, 3)
+        weight = torch.arange(12, dtype=torch.float32, device=self.device).reshape(4, 3) / 10
+        bias = torch.arange(4, dtype=torch.float32, device=self.device)
+        _, graph = self._trace_call(torch.ops.aten.linear.default, (value, weight, bias), {},
+                                    pre_dispatch=False, exact_target=False)
+        for current in (value, value + 1):
+            torch.testing.assert_close(graph(current, weight, bias), torch.nn.functional.linear(current, weight, bias))
+
+    def test_noncontiguous_view_operation_keeps_logical_values(self):
+        value = torch.arange(6, device=self.device, dtype=torch.float32).reshape(2, 3)
+        result, graph = self._trace_call(torch.ops.aten.transpose.int, (value, 0, 1), {})
+        self.assertEqual(result.stride(), (1, 3))
+        for current in (value, value + 1):
+            torch.testing.assert_close(graph(current).cpu(), current.transpose(0, 1).cpu())
+
+    def test_empty_tensor_dispatch_keeps_zero_extent(self):
+        value = torch.empty((0, 3), device=self.device)
+        result, graph = self._trace_call(torch.ops.aten.neg.default, (value,), {})
+        self.assertEqual(result.shape, (0, 3))
+        self.assertEqual(graph(value).shape, (0, 3))
 
 
 if __name__ == "__main__":

@@ -7,13 +7,13 @@ API 签名：ShapeEnv.error_on_new_guards(self) -> Generator[None, None, None]
 覆盖维度表：
 | 覆盖维度 | 覆盖情况 |
 | --- | --- |
-| 空/非空 | 已覆盖：相关场景的空 guard、空参数或无替换状态 |
-| 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
-| 参数类型 | 已覆盖：实际 ShapeEnv、Source、符号表达式和具体 hint；详见本文件场景 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：嵌套上下文与异常退出状态恢复 |
+| 空/非空 | 接口无入参；空状态按实际场景验证 |
+| 枚举选项 | 接口无枚举入参 |
+| 参数类型 | 接口无入参 |
+| 传参与不传参 | 此接口没有调用参数 |
+| 等价类/边界值 | 已覆盖：嵌套上下文与异常退出状态恢复；静态谓词；异常恢复；环境间 guard 策略隔离 |
 | 正常传参场景 | 已覆盖：真实 guard 安装被拒绝以及随后可正常安装 |
-| 异常传参场景 | 已覆盖：guard 尝试抛出 _ShapeEnvGuardError |
+| 异常传参场景 | 冻结期间新增 guard 触发 _ShapeEnvGuardError；另测用户异常后的恢复 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -70,7 +70,6 @@ class TestApi(TestCase):
     def _backed(self, env, value=7, name="value"):
         return env.create_unspecified_symint_and_symbol(value, LocalSource(name), DimDynamic.DYNAMIC)
 
-
     def test_error_on_new_guards_actual_guard_attempt_raises_and_context_restores_state(self):
         env = self._env()
         value = self._backed(env, 7)
@@ -92,6 +91,29 @@ class TestApi(TestCase):
             self.assertTrue(env._error_on_new_guards)
         self.assertFalse(env.frozen)
         self.assertFalse(env._error_on_new_guards)
+
+    def test_statically_true_predicate_is_allowed_in_a_frozen_guard_scope(self):
+        env = self._env()
+        value = env.create_unbacked_symint()
+        with env.error_on_new_guards():
+            self.assertTrue(bool(value + 1 > value))
+        self.assertEqual(env.guards, [])
+
+    def test_user_exception_restores_the_previous_guard_policy(self):
+        env = self._env()
+        with self.assertRaisesRegex(ValueError, "inside guard scope"):
+            with env.error_on_new_guards():
+                raise ValueError("inside guard scope")
+        self.assertFalse(env.frozen)
+        self.assertFalse(env._error_on_new_guards)
+
+    def test_one_environment_freeze_does_not_prevent_another_from_guarding(self):
+        left, right = self._env(), self._env()
+        value = self._backed(right, 7)
+        with left.error_on_new_guards():
+            self.assertEqual(guard_scalar(value), 7)
+        self.assertTrue(right.guards)
+        self.assertEqual(left.guards, [])
 
 
 if __name__ == "__main__":

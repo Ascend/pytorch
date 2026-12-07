@@ -11,10 +11,10 @@ API 签名：register_algebraic_expressions_inference_rule(call_target) ->
 | 空/非空 | 不适用：接口接受 FX Node 或类型注解；未知类型分支按场景覆盖 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：FX Node、TensorType、Dyn 及对应模块参数 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：重复注册及失败后条目保持 |
+| 传参与不传参 | call_target 为必传参数 |
+| 等价类/边界值 | 已覆盖：重复注册及失败后条目保持；字符串目标；延迟注册；回调异常 |
 | 正常传参场景 | 已覆盖：目标注册、返回函数和原有条目保持 |
-| 异常传参场景 | 已覆盖：不兼容的类型或参数 |
+| 异常传参场景 | 已覆盖：RuntimeError、ValueError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -72,7 +72,7 @@ class TestApi(TestCase):
 
         self.addCleanup(restore)
 
-    def test_register_algebraic_expressions_inference_rule_registers_target_and_preserves_existing_rules(self):
+    def test_registers_target_and_preserves_existing_rules(self):
         self._preserve_registry()
         original = dict(_RULES)
 
@@ -88,7 +88,7 @@ class TestApi(TestCase):
         for key, value in original.items():
             self.assertIs(_RULES[key], value)
 
-    def test_register_algebraic_expressions_inference_rule_duplicate_registration_does_not_replace_original(self):
+    def test_duplicate_registration_does_not_replace_original(self):
         self._preserve_registry()
 
         def target(value):
@@ -102,6 +102,49 @@ class TestApi(TestCase):
             register_algebraic_expressions_inference_rule(target)(lambda value: value + 2)
         self.assertIs(_RULES[target], first)
         self.assertEqual(_RULES[target](3), 4)
+
+    def test_string_target_can_be_registered(self):
+        from torch.fx.experimental.graph_gradual_typechecker import (
+            register_algebraic_expressions_inference_rule as target,
+        )
+        self._preserve_registry()
+
+        def rule(value):
+            return value + 3
+        target("min5_custom_rule")(rule)
+        self.assertIs(_RULES["min5_custom_rule"], rule)
+        self.assertEqual(_RULES["min5_custom_rule"](4), 7)
+
+    def test_decorator_creation_does_not_register_a_rule_prematurely(self):
+        from torch.fx.experimental.graph_gradual_typechecker import (
+            register_algebraic_expressions_inference_rule as target,
+        )
+        self._preserve_registry()
+
+        def operation(value):
+            return value
+        decorator = target(operation)
+        self.assertNotIn(operation, _RULES)
+
+        def rule(value):
+            return value
+        decorator(rule)
+        self.assertIs(_RULES[operation], rule)
+
+    def test_registered_callback_exceptions_remain_visible(self):
+        from torch.fx.experimental.graph_gradual_typechecker import (
+            register_algebraic_expressions_inference_rule as target,
+        )
+        self._preserve_registry()
+
+        def operation(value):
+            return value
+
+        def fail(value):
+            raise ValueError("registered callback")
+        target(operation)(fail)
+        with self.assertRaisesRegex(ValueError, "registered callback"):
+            _RULES[operation](3)
 
 
 if __name__ == "__main__":

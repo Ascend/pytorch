@@ -10,10 +10,10 @@ API 签名：erase_nodes(gm, nodes) -> None
 | 空/非空 | 已覆盖：适用的空匹配、空节点或无注解状态 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：实际 GraphModule/Node、模块与默认/显式参数 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：空删除及仍被使用节点拒绝 |
+| 传参与不传参 | gm、nodes 均为必传参数 |
+| 等价类/边界值 | 已覆盖：空删除及仍被使用节点拒绝；users 更新；独立死分支；错误依赖顺序 |
 | 正常传参场景 | 已覆盖：依赖链逆拓扑删除及剩余图执行 |
-| 异常传参场景 | 已覆盖：删除活跃节点的 RuntimeError |
+| 异常传参场景 | 已覆盖：RuntimeError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -61,7 +61,7 @@ class TestApi(TestCase):
         self.device_name = DEVICE_NAME
         self.device = torch.device(self.device_name) if self.device_name else None
 
-    def test_erase_nodes_dead_dependency_chain_is_erased_in_reverse_order(self):
+    def test_dead_dependency_chain_is_erased_in_reverse_order(self):
         module = torch.fx.symbolic_trace(lambda value: value * 2 + 1)
         source = next(node for node in module.graph.nodes if node.op == "placeholder")
         output = next(node for node in module.graph.nodes if node.op == "output")
@@ -75,15 +75,52 @@ class TestApi(TestCase):
         module.recompile()
         self.assertEqual(module(3), 7)
 
-    def test_erase_nodes_empty_erasure_and_live_dependency_rejection(self):
+    def test_empty_erasure_leaves_graph_unchanged(self):
         module = torch.fx.symbolic_trace(lambda value: value + 2)
         before = tuple(module.graph.nodes)
         self.assertIsNone(erase_nodes(module, []))
         self.assertEqual(tuple(module.graph.nodes), before)
+
+    def test_live_node_cannot_be_erased(self):
+        module = torch.fx.symbolic_trace(lambda value: value + 2)
         live = next(node for node in module.graph.nodes if node.op == "call_function")
         with self.assertRaises(RuntimeError):
             erase_nodes(module, [live])
         self.assertEqual(module(1), 3)
+
+    def test_erasing_a_dead_node_updates_its_producer_users(self):
+        from torch.fx.passes.utils.fuser_utils import erase_nodes as target
+        module = torch.fx.symbolic_trace(lambda value: value + 1)
+        source = next(iter(module.graph.nodes))
+        output = module.graph.output_node()
+        with module.graph.inserting_before(output):
+            dead = module.graph.call_function(operator.neg, (source,))
+        self.assertIn(dead, source.users)
+        target(module, [dead])
+        self.assertNotIn(dead, source.users)
+        module.graph.lint()
+
+    def test_separate_dead_branches_can_be_removed_together(self):
+        from torch.fx.passes.utils.fuser_utils import erase_nodes as target
+        module = torch.fx.symbolic_trace(lambda value: value + 1)
+        source = next(iter(module.graph.nodes))
+        with module.graph.inserting_before(module.graph.output_node()):
+            left = module.graph.call_function(operator.neg, (source,))
+            right = module.graph.call_function(operator.abs, (source,))
+        target(module, [left, right])
+        module.graph.lint()
+        self.assertNotIn(left, list(module.graph.nodes))
+        self.assertNotIn(right, list(module.graph.nodes))
+
+    def test_incorrect_dependency_order_is_rejected(self):
+        from torch.fx.passes.utils.fuser_utils import erase_nodes as target
+        module = torch.fx.symbolic_trace(lambda value: value + 1)
+        source = next(iter(module.graph.nodes))
+        with module.graph.inserting_before(module.graph.output_node()):
+            first = module.graph.call_function(operator.neg, (source,))
+            last = module.graph.call_function(operator.abs, (first,))
+        with self.assertRaises(RuntimeError):
+            target(module, [last, first])
 
 
 if __name__ == "__main__":

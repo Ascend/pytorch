@@ -10,10 +10,10 @@ API 签名：default_matching(name, target_version) -> str
 | 空/非空 | 已覆盖：相关场景中的空集合、缺失元数据或无依赖节点 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：真实 FX Graph/Node 和相关结构参数 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：空名字和数字后缀 |
+| 传参与不传参 | name、target_version 均为必传参数 |
+| 等价类/边界值 | 已覆盖：空名字和数字后缀；Unicode 名称；真实属性查找；必需版本参数 |
 | 正常传参场景 | 已覆盖：层次属性名在不同 target_version 下保持 |
-| 异常传参场景 | 不适用：使用有效图或辅助对象 |
+| 异常传参场景 | 已覆盖：TypeError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -60,15 +60,31 @@ class TestApi(TestCase):
         self.device_name = DEVICE_NAME
         self.device = torch.device(self.device_name) if self.device_name else None
 
-    def test_default_matching_names_preserved_across_target_versions(self):
+    def test_names_preserved_across_target_versions(self):
         for version in (0, 1, 2):
             with self.subTest(version=version):
                 self.assertEqual(default_matching("encoder.weight", version), "encoder.weight")
                 self.assertEqual(default_matching("running_mean", version), "running_mean")
 
-    def test_default_matching_empty_and_numeric_suffix_names(self):
+    def test_empty_attribute_name_is_preserved(self):
         self.assertEqual(default_matching("", 1), "")
+
+    def test_nested_name_with_numeric_suffix_is_preserved(self):
         self.assertEqual(default_matching("layer_12.bias", 3), "layer_12.bias")
+
+    def test_unicode_attribute_name_is_preserved(self):
+        from torch.fx.passes.param_fetch import default_matching as target
+        self.assertEqual(target("编码器.权重", 1), "编码器.权重")
+
+    def test_module_attribute_lookup_can_use_the_matched_name(self):
+        from torch.fx.passes.param_fetch import default_matching as target
+        module = torch.nn.Linear(3, 4, device="meta")
+        self.assertIs(getattr(module, target("weight", module._version)), module.weight)
+
+    def test_version_argument_is_required_even_for_identity_matching(self):
+        from torch.fx.passes.param_fetch import default_matching as target
+        with self.assertRaises(TypeError):
+            target("weight")
 
 
 if __name__ == "__main__":

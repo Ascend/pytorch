@@ -10,8 +10,8 @@ API 签名：check_dependency(partition) -> bool
 | 空/非空 | 已覆盖：适用的空图、空约束或无依赖状态 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：实际 FX Graph/Node、类型对象及对应接口参数 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：自环及不经过根的下游环 |
+| 传参与不传参 | partition 为必传参数 |
+| 等价类/边界值 | 已覆盖：自环及不经过根的下游环；菱形依赖；多分支中的环；边集合保持 |
 | 正常传参场景 | 已覆盖：无环链与返回根分区的环 |
 | 异常传参场景 | 不适用：有效图和元数据输入 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -76,25 +76,63 @@ class TestApi(TestCase):
             partition.recalculate_mem_size()
         return partitions, (source, first, second, last, independent)
 
-
-    def test_check_dependency_acyclic_chain_and_root_cycle(self):
+    def test_acyclic_chain(self):
         partitions, _ = self._partitions()
         first, second, third = partitions
         first.children = {second}
         second.children = {third}
         self.assertFalse(check_dependency(first))
+
+    def test_root_reachable_cycle(self):
+        partitions, _ = self._partitions()
+        first, second, third = partitions
+        first.children = {second}
+        second.children = {third}
         third.children = {first}
         self.assertTrue(check_dependency(first))
 
-    def test_check_dependency_self_cycle_and_cycle_not_reaching_root(self):
+    def test_self_cycle(self):
         partitions, _ = self._partitions()
         first, second, third = partitions
         first.children = {first}
         self.assertTrue(check_dependency(first))
+
+    def test_descendant_cycle_does_not_reach_root(self):
+        partitions, _ = self._partitions()
+        first, second, third = partitions
         first.children = {second}
         second.children = {third}
         third.children = {second}
         self.assertFalse(check_dependency(first))
+
+    def test_diamond_dataflow_does_not_look_like_a_cycle(self):
+        from torch.fx.experimental.accelerator_partitioner import check_dependency as target
+        parts, _ = self._partitions()
+        from torch.fx.experimental.partitioner_utils import Partition
+        tail = Partition(99)
+        first, left, right = parts
+        first.children = {left, right}
+        left.children = {tail}
+        right.children = {tail}
+        self.assertFalse(target(first))
+
+    def test_cycle_on_one_of_multiple_branches_is_detected(self):
+        from torch.fx.experimental.accelerator_partitioner import check_dependency as target
+        parts, _ = self._partitions()
+        first, left, right = parts
+        first.children = {left, right}
+        right.children = {first}
+        self.assertTrue(target(first))
+
+    def test_dependency_check_does_not_change_partition_edges(self):
+        from torch.fx.experimental.accelerator_partitioner import check_dependency as target
+        parts, _ = self._partitions()
+        first, second, third = parts
+        first.children = {second}
+        second.children = {third}
+        before = [set(part.children) for part in parts]
+        target(first)
+        self.assertEqual([part.children for part in parts], before)
 
 
 if __name__ == "__main__":

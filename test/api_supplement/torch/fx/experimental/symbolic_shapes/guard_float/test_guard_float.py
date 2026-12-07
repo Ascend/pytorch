@@ -10,10 +10,10 @@ API 签名：guard_float(a) -> float
 | 空/非空 | 已覆盖：相关场景中的空序列、无绑定或空缓存；其他场景不适用 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：场景所需的 Python 标量、真实 SymInt/SymBool、FX 节点或缓存回调 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：整数不隐式当作 float 接受 |
+| 传参与不传参 | a 为必传参数 |
+| 等价类/边界值 | 已覆盖：整数不隐式当作 float 接受；非有限浮点；负零符号；无提示浮点不能建立具体 guard |
 | 正常传参场景 | 已覆盖：正、负、零浮点值和符号浮点 hint |
-| 异常传参场景 | 已覆盖：int 输入抛出 AssertionError |
+| 异常传参场景 | 已覆盖：AssertionError、GuardOnDataDependentSymNode；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -66,20 +66,42 @@ class TestApi(TestCase):
         self.addCleanup(env.cleanup)
         return env
 
-
     def test_guard_float_positive_negative_and_zero_python_floats(self):
         for value in (0.0, 2.5, -3.25):
             with self.subTest(value=value):
                 self.assertEqual(guard_float(value), value)
                 self.assertIs(type(guard_float(value)), float)
 
-    def test_guard_float_backed_symbolic_float_and_rejected_integer(self):
+    def test_backed_symbolic_float_is_guarded(self):
         env = self._env()
         expression = env.create_unspecified_symbol(2.5, LocalSource("scalar"))
         value = env.create_symfloatnode(expression, hint=2.5)
         self.assertEqual(guard_float(value), 2.5)
+
+    def test_integer_is_not_a_float(self):
         with self.assertRaises(AssertionError):
             guard_float(2)
+
+    def test_nonfinite_python_floats_preserve_their_classification(self):
+        from torch.fx.experimental.symbolic_shapes import guard_float as target
+        import math
+        self.assertTrue(math.isnan(target(float("nan"))))
+        self.assertTrue(target(float("inf")) == float("inf"))
+        self.assertTrue(target(float("-inf")) == float("-inf"))
+
+    def test_negative_zero_retains_its_sign(self):
+        from torch.fx.experimental.symbolic_shapes import guard_float as target
+        import math
+        result = target(-0.0)
+        self.assertEqual(result, 0.0)
+        self.assertEqual(math.copysign(1.0, result), -1.0)
+
+    def test_unbacked_float_cannot_be_used_as_a_concrete_guard(self):
+        from torch.fx.experimental.symbolic_shapes import guard_float as target
+        from torch.fx.experimental.symbolic_shapes import GuardOnDataDependentSymNode
+        env = self._env()
+        with self.assertRaises(GuardOnDataDependentSymNode):
+            target(env.create_unbacked_symfloat())
 
 
 if __name__ == "__main__":

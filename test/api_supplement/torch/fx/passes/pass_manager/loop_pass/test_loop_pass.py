@@ -10,10 +10,10 @@ API 签名：loop_pass(base_pass, n_iter=None, predicate=None) -> collections.ab
 | 空/非空 | 已覆盖：相关场景中的空支持链、初始状态或无迭代边界 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：实际 FX 节点或带可观测状态的 Python pass 回调 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：初始 predicate 为假与非正次数 |
+| 传参与不传参 | n_iter 和 predicate 分别指定，同时指定或均省略验证错误路径 |
+| 等价类/边界值 | 已覆盖：初始 predicate 为假与非正次数；谓词异常；中途 pass 异常；返回对象链式传递 |
 | 正常传参场景 | 已覆盖：固定迭代次数和基于新输出的 predicate 重检 |
-| 异常传参场景 | 已覆盖：未提供/同时提供配置的 AssertionError 及非正次数 RuntimeError |
+| 异常传参场景 | 已覆盖：AssertionError、RuntimeError、ValueError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -60,34 +60,90 @@ class TestApi(TestCase):
         self.device_name = DEVICE_NAME
         self.device = torch.device(self.device_name) if self.device_name else None
 
-    def test_loop_pass_fixed_iterations_and_predicate_recheck(self):
+    def test_fixed_iteration_count(self):
         visited = []
 
         def advance(value):
             visited.append(value)
             return value + 2
-
         self.assertEqual(loop_pass(advance, n_iter=3)(1), 7)
         self.assertEqual(visited, [1, 3, 5])
-        visited.clear()
+
+    def test_predicate_checked_after_each_pass(self):
+        visited = []
+
+        def advance(value):
+            visited.append(value)
+            return value + 2
         self.assertEqual(loop_pass(advance, predicate=lambda value: value < 6)(0), 6)
         self.assertEqual(visited, [0, 2, 4])
-        visited.clear()
+
+    def test_false_initial_predicate_skips_pass(self):
+        visited = []
+
+        def advance(value):
+            visited.append(value)
+            return value + 2
         self.assertEqual(loop_pass(advance, predicate=lambda value: False)(9), 9)
         self.assertEqual(visited, [])
 
-    def test_loop_pass_invalid_loop_configuration(self):
+    def test_missing_loop_control(self):
         def identity(value):
             return value
-
         with self.assertRaises(AssertionError):
             loop_pass(identity)
+
+    def test_mutually_exclusive_loop_controls(self):
+        def identity(value):
+            return value
         with self.assertRaises(AssertionError):
             loop_pass(identity, n_iter=2, predicate=lambda value: False)
+
+    def test_nonpositive_iteration_limit(self):
+        def identity(value):
+            return value
         for count in (0, -1):
             with self.subTest(count=count):
                 with self.assertRaisesRegex(RuntimeError, "positive int"):
                     loop_pass(identity, n_iter=count)(3)
+
+    def test_predicate_error_stops_before_mutating_the_input(self):
+        from torch.fx.passes.pass_manager import loop_pass as target
+        calls = []
+
+        def advance(value):
+            calls.append(value)
+            return value + 1
+
+        def fail(value):
+            raise ValueError("loop predicate")
+        with self.assertRaisesRegex(ValueError, "loop predicate"):
+            target(advance, predicate=fail)(0)
+        self.assertEqual(calls, [])
+
+    def test_base_pass_error_stops_later_iterations(self):
+        from torch.fx.passes.pass_manager import loop_pass as target
+        calls = []
+
+        def advance(value):
+            calls.append(value)
+            if value == 1:
+                raise RuntimeError("second iteration")
+            return value + 1
+        with self.assertRaisesRegex(RuntimeError, "second iteration"):
+            target(advance, n_iter=5)(0)
+        self.assertEqual(calls, [0, 1])
+
+    def test_iterations_chain_returned_objects_instead_of_reusing_the_source(self):
+        from torch.fx.passes.pass_manager import loop_pass as target
+        source = []
+
+        def extend(value):
+            return value + [len(value)]
+        result = target(extend, n_iter=3)(source)
+        self.assertEqual(result, [0, 1, 2])
+        self.assertEqual(source, [])
+        self.assertIsNot(result, source)
 
 
 if __name__ == "__main__":

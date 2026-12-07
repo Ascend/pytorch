@@ -11,9 +11,9 @@ API 签名：guard_scalar(a) -> bool | int | float
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | bool/int/float 和 SymBool/SymInt/SymFloat |
 | 传参与不传参 | 不适用：a 必传 |
-| 等价类/边界值 | 真/假、零/负值、有 hint 符号结果及精确返回类型 |
+| 等价类/边界值 | 真/假、零/负值、有 hint 符号结果及精确返回类型；无提示整数的错误；None 不被当作零 |
 | 正常传参场景 | bool/int/float 值及精确返回类型 |
-| 异常传参场景 | 非法字符串 AssertionError；无 hint 符号值 GuardOnDataDependentSymNode |
+| 异常传参场景 | 已覆盖：AssertionError、GuardOnDataDependentSymNode；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本文件为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -67,7 +67,6 @@ class TestApi(TestCase):
         self.addCleanup(env.cleanup)
         return env
 
-
     def test_guard_scalar_supported_concrete_types_preserve_values_and_types(self):
         for value in (True, False, 0, -7, 2.5, -0.5):
             with self.subTest(value=value):
@@ -75,18 +74,17 @@ class TestApi(TestCase):
                 self.assertEqual(result, value)
                 self.assertIs(type(result), type(value))
 
-    def test_guard_scalar_backed_symbolic_integer_and_invalid_scalar(self):
+    def test_backed_integer_creates_guard(self):
         env = self._env()
         value = env.create_unspecified_symint_and_symbol(7, LocalSource("value"), DimDynamic.DYNAMIC)
         self.assertEqual(guard_scalar(value + 2), 9)
         self.assertTrue(env.guards)
+
+    def test_string_is_not_a_scalar(self):
         with self.assertRaises(AssertionError):
             guard_scalar("7")
 
-
-    def test_parameter_symbolic_boolean_and_float_preserve_concrete_result_types(self):
-        from torch.fx.experimental.symbolic_shapes import GuardOnDataDependentSymNode
-
+    def test_backed_symbolic_values_preserve_their_python_type(self):
         for expected in (False, True, 0.0, -2.5, 3.25):
             with self.subTest(expected=expected):
                 env = self._env()
@@ -100,10 +98,25 @@ class TestApi(TestCase):
                 self.assertEqual(result, expected)
                 self.assertIs(type(result), type(expected))
                 self.assertTrue(env.guards)
+
+    def test_unbacked_symbolic_predicate_or_float_has_no_concrete_value(self):
+        from torch.fx.experimental.symbolic_shapes import GuardOnDataDependentSymNode
         env = self._env()
         for value in (env.create_unbacked_symint() > 3, env.create_unbacked_symfloat()):
             with self.assertRaises(GuardOnDataDependentSymNode):
                 guard_scalar(value)
+
+    def test_unbacked_integer_cannot_be_guarded_to_an_arbitrary_value(self):
+        from torch.fx.experimental.symbolic_shapes import guard_scalar as target
+        from torch.fx.experimental.symbolic_shapes import GuardOnDataDependentSymNode
+        env = self._env()
+        with self.assertRaises(GuardOnDataDependentSymNode):
+            target(env.create_unbacked_symint())
+
+    def test_none_is_not_a_scalar_zero(self):
+        from torch.fx.experimental.symbolic_shapes import guard_scalar as target
+        with self.assertRaises(AssertionError):
+            target(None)
 
 
 if __name__ == "__main__":

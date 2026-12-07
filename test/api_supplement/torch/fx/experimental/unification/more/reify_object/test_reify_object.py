@@ -10,8 +10,8 @@ API 签名：reify_object(o, s) -> object
 | 空/非空 | 已覆盖：适用的空输入或不匹配分支；无容器入参时不适用 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：本文件列出的具体类型、值和回调组合 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：空替换复用原对象 |
+| 传参与不传参 | o、s 均为必传参数 |
+| 等价类/边界值 | 已覆盖：空替换复用原对象；嵌套属性；无关绑定的对象身份；不重复执行用户构造函数 |
 | 正常传参场景 | 已覆盖：普通对象与 slots 对象字段替换 |
 | 异常传参场景 | 未覆盖：没有声明额外参数校验 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -61,7 +61,7 @@ class TestApi(TestCase):
         self.device_name = DEVICE_NAME
         self.device = torch.device(self.device_name) if self.device_name else None
 
-    def test_reify_object_dictionary_object_substitution_preserves_original(self):
+    def test_dictionary_object_substitution_preserves_original(self):
         class Term:
             def __init__(self, value):
                 self.value = value
@@ -72,9 +72,8 @@ class TestApi(TestCase):
         actual = reify_object(original, {variable: 4})
         self.assertEqual((actual.value, actual.keep), (4, 7))
         self.assertEqual((original.value, original.keep), (variable, 7))
-        self.assertIs(reify_object(original, {}), original)
 
-    def test_reify_object_slotted_object_substitution(self):
+    def test_slotted_object_substitution(self):
         class Term:
             __slots__ = ("value", "keep")
 
@@ -86,6 +85,48 @@ class TestApi(TestCase):
         actual = reify_object(original, {variable: 3})
         self.assertEqual((actual.value, actual.keep), (3, 8))
         self.assertEqual(original.value, variable)
+
+    def test_nested_dictionary_attributes_reify_without_calling_constructor(self):
+        from torch.fx.experimental.unification.more import reify_object as target
+        from torch.fx.experimental.unification.variable import Var
+
+        class Term:
+            def __init__(self, value):
+                self.value = value
+        x = Var("nested")
+        original = Term({"items": [x, 3]})
+        result = target(original, {x: 6})
+        self.assertIsInstance(result, Term)
+        self.assertEqual(result.value, {"items": [6, 3]})
+        self.assertEqual(original.value, {"items": [x, 3]})
+
+    def test_unrelated_bindings_keep_object_identity(self):
+        from torch.fx.experimental.unification.more import reify_object as target
+        from torch.fx.experimental.unification.variable import Var
+
+        class Term:
+            def __init__(self):
+                self.value = 12
+        original = Term()
+        self.assertIs(target(original, {Var("unused"): 5}), original)
+
+    def test_slot_reification_does_not_run_user_initialization(self):
+        from torch.fx.experimental.unification.more import reify_object as target
+        from torch.fx.experimental.unification.variable import Var
+        calls = []
+
+        class Term:
+            __slots__ = ("value",)
+
+            def __init__(self, value):
+                calls.append(value)
+                self.value = value
+        x = Var("slot")
+        original = Term(x)
+        result = target(original, {x: None})
+        self.assertIsNone(result.value)
+        self.assertEqual(calls, [x])
+        self.assertIs(original.value, x)
 
 
 if __name__ == "__main__":

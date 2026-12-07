@@ -10,8 +10,8 @@ API 签名：matches_module_pattern(pattern, node, modules) -> bool
 | 空/非空 | 已覆盖：适用的空节点集合或无匹配状态 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：实际 FX 图、模块、schema 及接口默认/显式参数 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：类型次序错误、非模块节点和缺失模块 |
+| 传参与不传参 | pattern、node、modules 均为必传参数 |
+| 等价类/边界值 | 已覆盖：类型次序错误、非模块节点和缺失模块；单元素模式；函数生产者；输入映射保持 |
 | 正常传参场景 | 已覆盖：两模块模式按顺序与精确类型匹配 |
 | 异常传参场景 | 未覆盖：没有稳定的异常契约 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -67,20 +67,54 @@ class TestApi(TestCase):
         nodes = [node for node in module.graph.nodes if node.op == "call_module"]
         return module, nodes
 
-    def test_matches_module_pattern_pair_matches_exact_module_types_and_order(self):
+    def test_producer_and_consumer_match_in_declared_order(self):
         module, nodes = self._fixture()
         modules = dict(module.named_modules())
         self.assertTrue(matches_module_pattern((torch.nn.Linear, torch.nn.ReLU), nodes[1], modules))
+
+    def test_reversed_module_order_is_rejected(self):
+        module, nodes = self._fixture()
+        modules = dict(module.named_modules())
         self.assertFalse(matches_module_pattern((torch.nn.ReLU, torch.nn.Linear), nodes[1], modules))
+
+    def test_a_base_class_does_not_match_its_subclass(self):
+        module, nodes = self._fixture()
+        modules = dict(module.named_modules())
         self.assertFalse(matches_module_pattern((torch.nn.Module, torch.nn.ReLU), nodes[1], modules))
 
-    def test_matches_module_pattern_non_module_and_missing_module_do_not_match(self):
+    def test_placeholder_cannot_match_a_module(self):
         module, nodes = self._fixture()
         modules = dict(module.named_modules())
         pattern = (torch.nn.Linear, torch.nn.ReLU)
         self.assertFalse(matches_module_pattern(pattern, next(iter(module.graph.nodes)), modules))
+
+    def test_missing_submodule_lookup_prevents_match(self):
+        module, nodes = self._fixture()
+        modules = dict(module.named_modules())
+        pattern = (torch.nn.Linear, torch.nn.ReLU)
         modules.pop(nodes[0].target)
         self.assertFalse(matches_module_pattern(pattern, nodes[1], modules))
+
+    def test_one_type_pattern_matches_the_producer_module(self):
+        from torch.fx.experimental.optimization import matches_module_pattern as target
+        module, nodes = self._fixture()
+        self.assertTrue(target((torch.nn.Linear,), nodes[1], dict(module.named_modules())))
+
+    def test_call_function_producer_does_not_match_a_module_pattern(self):
+        from torch.fx.experimental.optimization import matches_module_pattern as target
+        module, nodes = self._fixture()
+        source = next(iter(module.graph.nodes))
+        function = module.graph.call_function(torch.neg, (source,))
+        nodes[1].args = (function,)
+        self.assertFalse(target((torch.nn.Linear, torch.nn.ReLU), nodes[1], dict(module.named_modules())))
+
+    def test_classification_does_not_modify_the_module_lookup(self):
+        from torch.fx.experimental.optimization import matches_module_pattern as target
+        module, nodes = self._fixture()
+        modules = dict(module.named_modules())
+        before = dict(modules)
+        target((torch.nn.Linear, torch.nn.ReLU), nodes[1], modules)
+        self.assertEqual(modules, before)
 
 
 if __name__ == "__main__":

@@ -10,8 +10,8 @@ API 签名：wrap_numpy(fn)
 | 空/非空 | 未覆盖：本批使用非空小张量 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：实际装饰器、默认/显式参数及加速器 Tensor |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：归约标量输出、重复输入更新及 backward |
+| 传参与不传参 | fn 为必传参数 |
+| 等价类/边界值 | 已覆盖：归约标量输出、重复输入更新及 backward；广播；转置；形状变化的梯度 |
 | 正常传参场景 | 已覆盖：NumPy 运算包装后实际 Inductor 加速器执行 |
 | 异常传参场景 | 未覆盖：没有稳定的异常契约 |
 | 混合设备类型 | 未覆盖：单设备小图，无混合设备语义 |
@@ -102,19 +102,37 @@ class TestApi(TestCase):
             self.assertEqual(actual.device.type, self.device_name)
         self.assertEqual(len(captured), 1)
 
-    def test_wrap_numpy_numpy_function_is_lowered_to_accelerator_graph(self):
+    def test_numpy_function_is_lowered_to_accelerator_graph(self):
         @torch.compiler.wrap_numpy
         def function(value):
             return np.sum(value * value + np.sin(value))
 
         self._assert_forward(function, lambda x: (x * x + x.sin()).sum())
 
-    def test_wrap_numpy_compiled_numpy_wrapper_preserves_tensor_gradients(self):
+    def test_compiled_numpy_wrapper_preserves_tensor_gradients(self):
         @torch.compiler.wrap_numpy
         def function(value):
             return np.sum(value * value + np.sin(value))
 
         self._assert_backward(function, lambda x: (x * x + x.sin()).sum())
+
+    def test_numpy_broadcasting_is_lowered_to_device_execution(self):
+        @torch.compiler.wrap_numpy
+        def function(value):
+            return value + np.sum(value, axis=0, keepdims=True)
+        self._assert_forward(function, lambda value: value + value.sum(dim=0, keepdim=True))
+
+    def test_numpy_transpose_keeps_shape_and_logical_axis_order(self):
+        @torch.compiler.wrap_numpy
+        def function(value):
+            return np.transpose(value, (1, 0)) + 1
+        self._assert_forward(function, lambda value: value.transpose(0, 1) + 1)
+
+    def test_numpy_reshape_keeps_gradients_through_the_new_shape(self):
+        @torch.compiler.wrap_numpy
+        def function(value):
+            return np.reshape(value * value, (3, 2))
+        self._assert_backward(function, lambda value: (value * value).reshape(3, 2))
 
 
 if __name__ == "__main__":

@@ -10,8 +10,8 @@ API 签名：validate_partition(partition) -> bool
 | 空/非空 | 已覆盖：相关场景中的空集合、缺失元数据或无依赖节点 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：真实 FX Graph/Node 和相关结构参数 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：离开再进入分区的依赖、单节点和空分区 |
+| 传参与不传参 | partition 为必传参数 |
+| 等价类/边界值 | 已覆盖：离开再进入分区的依赖、单节点和空分区；全部调用节点；关键字重入边；图和分区保持 |
 | 正常传参场景 | 已覆盖：连续分区及独立分支分区 |
 | 异常传参场景 | 不适用：使用有效图或辅助对象 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -60,7 +60,7 @@ class TestApi(TestCase):
         self.device_name = DEVICE_NAME
         self.device = torch.device(self.device_name) if self.device_name else None
 
-    def test_validate_partition_contiguous_and_independent_partitions(self):
+    def test_contiguous_partition_is_valid(self):
         graph = torch.fx.Graph()
         source = graph.placeholder("source")
         first = graph.call_function(torch.neg, (source,))
@@ -68,9 +68,17 @@ class TestApi(TestCase):
         third = graph.call_function(torch.neg, (source,))
         graph.output((second, third))
         self.assertTrue(validate_partition([first, second]))
+
+    def test_independent_nodes_are_valid_partition(self):
+        graph = torch.fx.Graph()
+        source = graph.placeholder("source")
+        first = graph.call_function(torch.neg, (source,))
+        second = graph.call_function(torch.abs, (first,))
+        third = graph.call_function(torch.neg, (source,))
+        graph.output((second, third))
         self.assertTrue(validate_partition([second, third]))
 
-    def test_validate_partition_reentry_dependency_is_rejected(self):
+    def test_reentry_dependency_is_rejected(self):
         graph = torch.fx.Graph()
         source = graph.placeholder("source")
         first = graph.call_function(torch.neg, (source,))
@@ -78,8 +86,40 @@ class TestApi(TestCase):
         last = graph.call_function(torch.neg, (outside,))
         graph.output(last)
         self.assertFalse(validate_partition([first, last]))
+
+    def test_single_node_partition_is_valid(self):
+        graph = torch.fx.Graph()
+        source = graph.placeholder("source")
+        first = graph.call_function(torch.neg, (source,))
         self.assertTrue(validate_partition([first]))
+
+    def test_empty_partition_is_valid(self):
         self.assertTrue(validate_partition([]))
+
+    def test_all_graph_calls_form_a_valid_partition(self):
+        from torch.fx.passes.utils.fuser_utils import validate_partition as target
+        module = torch.fx.symbolic_trace(lambda value: abs(-value) + 1)
+        nodes = [node for node in module.graph.nodes if node.op == "call_function"]
+        self.assertTrue(target(nodes))
+
+    def test_keyword_argument_reentry_dependency_is_detected(self):
+        from torch.fx.passes.utils.fuser_utils import validate_partition as target
+        graph = torch.fx.Graph()
+        source = graph.placeholder("source")
+        first = graph.call_function(abs, (source,))
+        outside = graph.call_function(dict, (), {"value": first})
+        last = graph.call_function(len, (outside,))
+        graph.output(last)
+        self.assertFalse(target([first, last]))
+
+    def test_partition_validation_does_not_modify_membership_or_graph_users(self):
+        from torch.fx.passes.utils.fuser_utils import validate_partition as target
+        module = torch.fx.symbolic_trace(lambda value: -value)
+        nodes = [node for node in module.graph.nodes if node.op == "call_function"]
+        before = [(node, tuple(node.users)) for node in module.graph.nodes]
+        target(nodes)
+        self.assertEqual([(node, tuple(node.users)) for node in module.graph.nodes], before)
+        self.assertEqual(len(nodes), 1)
 
 
 if __name__ == "__main__":

@@ -7,13 +7,13 @@ API 签名：vars() -> Callable[[int], list[Callable[..., Var]]]
 覆盖维度表：
 | 覆盖维度 | 覆盖情况 |
 | --- | --- |
-| 空/非空 | 已覆盖：适用的空输入或不匹配分支；无容器入参时不适用 |
-| 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
-| 参数类型 | 已覆盖：本文件列出的具体类型、值和回调组合 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：零和负数量的 range 语义 |
+| 空/非空 | 接口无入参；空状态按实际场景验证 |
+| 枚举选项 | 接口无枚举入参 |
+| 参数类型 | 接口无入参 |
+| 传参与不传参 | 此接口没有调用参数 |
+| 等价类/边界值 | 已覆盖：零和负数量的 range 语义；匿名变量独立性；数量类型错误；延迟创建变量 |
 | 正常传参场景 | 已覆盖：当前版本返回工厂的变量构造结果 |
-| 异常传参场景 | 未覆盖：没有声明额外参数校验 |
+| 异常传参场景 | 已覆盖：TypeError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -71,6 +71,31 @@ class TestApi(TestCase):
     def test_vars_zero_and_negative_counts(self):
         self.assertEqual(vars()(0), [])
         self.assertEqual(vars()(-1), [])
+
+    def test_factories_produce_independent_anonymous_variables(self):
+        from torch.fx.experimental.unification.variable import vars as target
+        from torch.fx.experimental.unification.variable import Var
+        previous = Var._id
+        self.addCleanup(setattr, Var, "_id", previous)
+        factories = target()(3)
+        values = [factory() for factory in factories]
+        self.assertEqual(len(set(values)), 3)
+        self.assertEqual(Var._id, previous + 3)
+
+    def test_non_integer_factory_count_is_rejected(self):
+        from torch.fx.experimental.unification.variable import vars as target
+        with self.assertRaises(TypeError):
+            target()(2.5)
+
+    def test_creating_factories_does_not_allocate_variable_tokens(self):
+        from torch.fx.experimental.unification.variable import vars as target
+        from torch.fx.experimental.unification.variable import Var
+        previous = Var._id
+        self.addCleanup(setattr, Var, "_id", previous)
+        factories = target()(4)
+        self.assertEqual(len(factories), 4)
+        self.assertEqual(Var._id, previous)
+        self.assertEqual([factory("same") for factory in factories], [Var("same")] * 4)
 
 
 if __name__ == "__main__":

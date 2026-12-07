@@ -10,8 +10,8 @@ API 签名：get_unique_attr_name_in_module(mod_traced, name) -> str
 | 空/非空 | 已覆盖：相关场景中的空集合、缺失元数据或无依赖节点 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：真实 FX Graph/Node 和相关结构参数 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：连续冲突和已有数字后缀 |
+| 传参与不传参 | mod_traced、name 均为必传参数 |
+| 等价类/边界值 | 已覆盖：连续冲突和已有数字后缀；清理后的名称冲突；数字后缀进位；纯标点输入 |
 | 正常传参场景 | 已覆盖：非法字符规范化和数字开头名字 |
 | 异常传参场景 | 不适用：使用有效图或辅助对象 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -60,14 +60,20 @@ class TestApi(TestCase):
         self.device_name = DEVICE_NAME
         self.device = torch.device(self.device_name) if self.device_name else None
 
-    def test_get_unique_attr_name_in_module_sanitizes_identifier_and_leading_digit(self):
+    def test_punctuation_is_replaced_with_underscores(self):
         module = torch.fx.symbolic_trace(torch.nn.Identity())
         self.assertEqual(get_unique_attr_name_in_module(module, "a.b/c"), "a_b_c")
-        self.assertEqual(get_unique_attr_name_in_module(module, "12 value"), "_12_value")
-        self.assertEqual(get_unique_attr_name_in_module(module, "already_valid"), "already_valid")
         self.assertFalse(hasattr(module, "a_b_c"))
 
-    def test_get_unique_attr_name_in_module_collision_suffixes_are_incremented(self):
+    def test_leading_digit_is_prefixed(self):
+        module = torch.fx.symbolic_trace(torch.nn.Identity())
+        self.assertEqual(get_unique_attr_name_in_module(module, "12 value"), "_12_value")
+
+    def test_valid_identifier_is_preserved(self):
+        module = torch.fx.symbolic_trace(torch.nn.Identity())
+        self.assertEqual(get_unique_attr_name_in_module(module, "already_valid"), "already_valid")
+
+    def test_collision_suffixes_are_incremented(self):
         module = torch.fx.symbolic_trace(torch.nn.Identity())
         module.buffer = "occupied"
         module.buffer_1 = "occupied"
@@ -75,6 +81,29 @@ class TestApi(TestCase):
         self.assertEqual(get_unique_attr_name_in_module(module, "buffer"), "buffer_3")
         self.assertEqual(get_unique_attr_name_in_module(module, "buffer_1"), "buffer_3")
         self.assertEqual(module.buffer_2, "occupied")
+
+    def test_sanitized_name_collides_with_registered_submodule(self):
+        from torch.fx.experimental.const_fold import get_unique_attr_name_in_module as target
+        module = torch.fx.symbolic_trace(torch.nn.Identity())
+        module.add_module("a_b", torch.nn.Identity())
+        self.assertEqual(target(module, "a.b"), "a_b_1")
+        self.assertIsInstance(module.a_b, torch.nn.Identity)
+
+    def test_numeric_suffix_advances_across_digit_width_boundary(self):
+        from torch.fx.experimental.const_fold import get_unique_attr_name_in_module as target
+        module = torch.fx.symbolic_trace(torch.nn.Identity())
+        module.value_9 = 9
+        module.value_10 = 10
+        self.assertEqual(target(module, "value_9"), "value_11")
+
+    def test_punctuation_only_name_is_a_usable_python_identifier(self):
+        from torch.fx.experimental.const_fold import get_unique_attr_name_in_module as target
+        module = torch.fx.symbolic_trace(torch.nn.Identity())
+        name = target(module, ".../")
+        self.assertEqual(name, "_")
+        self.assertTrue(name.isidentifier())
+        setattr(module, name, 3)
+        self.assertEqual(target(module, ".../"), "__1")
 
 
 if __name__ == "__main__":

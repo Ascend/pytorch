@@ -10,8 +10,8 @@ API 签名：is_accessor_node(node) -> bool
 | 空/非空 | 已覆盖：相关场景中的空序列、无绑定或空缓存；其他场景不适用 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：场景所需的 Python 标量、真实 SymInt/SymBool、FX 节点或缓存回调 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：无 Tensor 元数据、普通算子和普通方法 |
+| 传参与不传参 | node 为必传参数 |
+| 等价类/边界值 | 已覆盖：无 Tensor 元数据、普通算子和普通方法；所有 Aten 访问器选项；元数据种类；元数据变更 |
 | 正常传参场景 | 已覆盖：size/stride/offset/item 方法和 aten 访问器 |
 | 异常传参场景 | 不适用：有效符号输入的确定结果 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -60,23 +60,55 @@ class TestApi(TestCase):
         self.device_name = DEVICE_NAME
         self.device = torch.device(self.device_name) if self.device_name else None
 
-    def test_is_accessor_node_tensor_accessor_methods_and_aten_targets(self):
+    def test_tensor_accessor_methods_are_recognized(self):
         graph = torch.fx.Graph()
         source = graph.placeholder("source")
         source.meta["example_value"] = torch.empty(2, 3, device="meta")
         for method in ("size", "stride", "storage_offset", "item"):
             with self.subTest(method=method):
                 self.assertTrue(is_accessor_node(graph.call_method(method, (source,))))
-        self.assertTrue(is_accessor_node(graph.call_function(torch.ops.aten.sym_size.int, (source, 0))))
+
+    def test_ordinary_operator_is_not_an_accessor(self):
+        graph = torch.fx.Graph()
+        source = graph.placeholder("source")
+        source.meta["example_value"] = torch.empty(2, 3, device="meta")
         self.assertFalse(is_accessor_node(graph.call_function(torch.neg, (source,))))
 
-    def test_is_accessor_node_missing_tensor_metadata_and_other_methods(self):
+    def test_placeholder_is_not_an_accessor(self):
         graph = torch.fx.Graph()
         source = graph.placeholder("source")
         self.assertFalse(is_accessor_node(source))
-        self.assertFalse(is_accessor_node(graph.call_method("size", (source,))))
+
+    def test_unrelated_tensor_method_is_not_an_accessor(self):
+        graph = torch.fx.Graph()
+        source = graph.placeholder("source")
         source.meta["example_value"] = torch.empty(0, device="meta")
         self.assertFalse(is_accessor_node(graph.call_method("relu", (source,))))
+
+    def test_all_supported_symbolic_aten_accessor_overloads_are_recognized(self):
+        graph = torch.fx.Graph()
+        source = graph.placeholder("value")
+        operations = (torch.ops.aten.sym_size, torch.ops.aten.sym_size.default, torch.ops.aten.sym_size.int,
+                      torch.ops.aten.sym_stride, torch.ops.aten.sym_stride.default, torch.ops.aten.sym_stride.int,
+                      torch.ops.aten.sym_storage_offset, torch.ops.aten.sym_storage_offset.default,
+                      torch.ops.aten.sym_numel.default)
+        for operation in operations:
+            self.assertTrue(is_accessor_node(graph.call_function(operation, (source,))))
+
+    def test_ordinary_shape_field_metadata_is_not_an_example_tensor(self):
+        graph = torch.fx.Graph()
+        source = graph.placeholder("value")
+        source.meta["example_value"] = (2, 3)
+        self.assertFalse(is_accessor_node(graph.call_method("size", (source,))))
+
+    def test_changing_example_metadata_updates_accessor_classification(self):
+        graph = torch.fx.Graph()
+        source = graph.placeholder("value")
+        node = graph.call_method("size", (source,))
+        source.meta["example_value"] = torch.empty((2, 3), device="meta")
+        self.assertTrue(is_accessor_node(node))
+        del source.meta["example_value"]
+        self.assertFalse(is_accessor_node(node))
 
 
 if __name__ == "__main__":

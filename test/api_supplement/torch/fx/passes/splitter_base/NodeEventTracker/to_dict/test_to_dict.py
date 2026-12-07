@@ -7,11 +7,11 @@ API 签名：NodeEventTracker.to_dict(self) -> dict[str, list[str]]
 覆盖维度表：
 | 覆盖维度 | 覆盖情况 |
 | --- | --- |
-| 空/非空 | 已覆盖：相关场景中的无依赖事件、空 tracker 或未知节点 |
-| 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
-| 参数类型 | 已覆盖：真实 FX Node、事件描述和可选依赖节点 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：空 dump 和返回容器的独立性 |
+| 空/非空 | 接口无入参；空状态按实际场景验证 |
+| 枚举选项 | 接口无枚举入参 |
+| 参数类型 | 接口无入参 |
+| 传参与不传参 | 此接口没有调用参数 |
+| 等价类/边界值 | 已覆盖：空 dump 和返回容器的独立性；交错事件索引；Unicode 描述；依赖节点不隐式产生事件 |
 | 正常传参场景 | 已覆盖：节点分组、首次出现顺序与完整事件字符串 |
 | 异常传参场景 | 不适用：使用有效、无环的事件依赖 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -66,8 +66,7 @@ class TestApi(TestCase):
         negative = graph.call_function(torch.neg, (source,))
         return source, negative
 
-
-    def test_to_dict_grouped_dump_contains_all_event_strings(self):
+    def test_grouped_dump_contains_all_event_strings(self):
         source, negative = self._nodes()
         tracker = NodeEventTracker(0, "unused")
         tracker.add(negative, "consume", source)
@@ -80,15 +79,40 @@ class TestApi(TestCase):
             source.name: [f"{source.name}: origin #"],
         })
 
-    def test_to_dict_returned_containers_do_not_mutate_tracker(self):
-        source, _ = self._nodes()
+    def test_empty_tracker_has_empty_dump(self):
         tracker = NodeEventTracker(0, "unused")
         self.assertEqual(tracker.to_dict(), {})
+
+    def test_returned_containers_do_not_mutate_tracker(self):
+        source, _ = self._nodes()
+        tracker = NodeEventTracker(0, "unused")
         tracker.add(source, "origin")
         dump = tracker.to_dict()
         dump[source.name].append("external mutation")
         dump["external"] = ["ignored"]
         self.assertEqual(tracker.to_dict(), {source.name: [f"{source.name}: origin #"]})
+
+    def test_interleaved_events_keep_global_indices_and_per_node_order(self):
+        source, negative = self._nodes()
+        tracker = NodeEventTracker(0, "unused")
+        tracker.add(source, "one")
+        tracker.add(negative, "two", source)
+        tracker.add(source, "three")
+        self.assertEqual(tracker.node_events, {source.name: [0, 2], negative.name: [1]})
+        self.assertEqual(len(tracker.events), 3)
+
+    def test_unicode_description_is_preserved_in_the_public_dump(self):
+        source, _ = self._nodes()
+        tracker = NodeEventTracker(0, "unused")
+        tracker.add(source, "分区候选", dep=None)
+        self.assertEqual(tracker.to_dict(), {source.name: [f"{source.name}: 分区候选 #"]})
+
+    def test_dependency_node_is_not_implicitly_added_as_an_event(self):
+        source, negative = self._nodes()
+        tracker = NodeEventTracker(0, "unused")
+        tracker.add(negative, "consume", source)
+        self.assertEqual(set(tracker.to_dict()), {negative.name})
+        self.assertIs(tracker.events[0].dep, source)
 
 
 if __name__ == "__main__":

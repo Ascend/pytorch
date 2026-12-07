@@ -10,10 +10,10 @@ API 签名：PropagateUnbackedSymInts.fetch_attr(self, target) -> Any
 | 空/非空 | 已覆盖：适用的空环境、缺失参数或无绑定状态 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：实际传播解释器、Node/环境及默认/显式参数 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：缺失叶节点及中间路径 |
+| 传参与不传参 | target 为必传参数 |
+| 等价类/边界值 | 已覆盖：缺失叶节点及中间路径；属性更新；None；缓冲区身份 |
 | 正常传参场景 | 已覆盖：嵌套常量与模块对象身份 |
-| 异常传参场景 | 已覆盖：缺失属性 RuntimeError |
+| 异常传参场景 | 已覆盖：RuntimeError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -79,17 +79,36 @@ class TestApi(TestCase):
         module = torch.fx.GraphModule(root, graph)
         return PropagateUnbackedSymInts(module), source, call, bias
 
-    def test_fetch_attr_nested_attribute_and_module_identity(self):
+    def test_nested_ordinary_attribute_is_returned(self):
         interpreter, _, _, _ = self._fixture()
         self.assertEqual(interpreter.fetch_attr("block.bias"), 7)
+
+    def test_submodule_is_returned_by_identity(self):
+        interpreter, _, _, _ = self._fixture()
         self.assertIs(interpreter.fetch_attr("block.scale"), interpreter.module.block.scale)
 
-    def test_fetch_attr_missing_leaf_and_missing_parent_report_target(self):
+    def test_missing_leaf_and_missing_parent_report_target(self):
         interpreter, _, _, _ = self._fixture()
         for target in ("block.absent", "absent.child"):
             with self.subTest(target=target):
                 with self.assertRaisesRegex(RuntimeError, "nonexistent target"):
                     interpreter.fetch_attr(target)
+
+    def test_attribute_updates_are_visible_without_recreating_the_interpreter(self):
+        interpreter, _, _, _ = self._fixture()
+        interpreter.module.block.bias = 11
+        self.assertEqual(interpreter.fetch_attr("block.bias"), 11)
+
+    def test_explicit_none_attribute_is_distinct_from_a_missing_attribute(self):
+        interpreter, _, _, _ = self._fixture()
+        interpreter.module.block.bias = None
+        self.assertIsNone(interpreter.fetch_attr("block.bias"))
+
+    def test_registered_buffer_is_returned_without_a_copy(self):
+        interpreter, _, _, _ = self._fixture()
+        value = torch.empty((2, 3), device="meta")
+        interpreter.module.block.register_buffer("buffer", value)
+        self.assertIs(interpreter.fetch_attr("block.buffer"), value)
 
 
 if __name__ == "__main__":

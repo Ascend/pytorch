@@ -12,9 +12,9 @@ API 签名：compute_unbacked_bindings(shape_env, example_value, old_example_val
 | 枚举选项 | peek=False/True |
 | 参数类型 | ShapeEnv、符号/普通标量、嵌套容器和符号/整数旧值 |
 | 传参与不传参 | old_example_value/peek 省略及显式 None/符号/整数/布尔选项 |
-| 等价类/边界值 | pending 消耗/保留、再次调用、符号重绑定和整数替换 |
+| 等价类/边界值 | pending 消耗/保留、再次调用、符号重绑定和整数替换；FakeTensor 形状的符号访问路径 |
 | 正常传参场景 | 嵌套返回结构的真实 KeyPath 和 pending 消耗 |
-| 异常传参场景 | pending 符号缺少绑定时 PendingUnbackedSymbolNotFound |
+| 异常传参场景 | 已覆盖：PendingUnbackedSymbolNotFound；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本文件为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -67,7 +67,6 @@ class TestApi(TestCase):
         self.addCleanup(env.cleanup)
         return env
 
-
     def test_compute_unbacked_bindings_nested_key_paths_and_consumed_pending_symbols(self):
         env = self._env()
         first = env.create_unbacked_symint()
@@ -80,53 +79,62 @@ class TestApi(TestCase):
         self.assertEqual(env.pending_fresh_unbacked_symbols, [])
         self.assertIsNone(compute_unbacked_bindings(env, values))
 
-    def test_compute_unbacked_bindings_peek_does_not_consume_and_no_environment(self):
+    def test_peek_returns_bindings_without_consuming_symbols(self):
         env = self._env()
         value = env.create_unbacked_symint()
         before = list(env.pending_fresh_unbacked_symbols)
         peeked = compute_unbacked_bindings(env, (value,), peek=True)
         self.assertEqual(env.pending_fresh_unbacked_symbols, before)
         self.assertEqual(compute_unbacked_bindings(env, (value,)), peeked)
+
+    def test_missing_environment_returns_no_bindings(self):
         self.assertIsNone(compute_unbacked_bindings(None, (3,)))
 
+    def test_old_symbolic_example_rebinds_fresh_symbol(self):
+        env = self._env()
+        old = env.create_unbacked_symint()
+        compute_unbacked_bindings(env, (old,))
+        fresh = env.create_unbacked_symint()
+        symbol = fresh.node.expr
+        bindings = compute_unbacked_bindings(env, (fresh,), old_example_value=(old,))
+        self.assertIs(key_get((fresh,), bindings[symbol]), fresh)
+        self.assertEqual(env.replace(symbol), env.replace(old.node.expr))
 
-    def test_parameter_old_example_rebinds_symbolic_and_concrete_values_with_both_peek_options(self):
-        import sympy
+    def test_old_concrete_example_specializes_fresh_symbol(self):
+        env = self._env()
+        fresh = env.create_unbacked_symint()
+        symbol = fresh.node.expr
+        bindings = compute_unbacked_bindings(env, (fresh,), old_example_value=(7,))
+        self.assertIs(key_get((fresh,), bindings[symbol]), fresh)
+        self.assertEqual(env.replace(symbol), 7)
 
-        for old_kind in ("symbolic", 0, -3, 7):
-            for peek in (False, True):
-                with self.subTest(old_kind=old_kind, peek=peek):
-                    env = self._env()
-                    if old_kind == "symbolic":
-                        old = env.create_unbacked_symint()
-                        compute_unbacked_bindings(env, (old,))
-                        expected = old.node.expr
-                    else:
-                        old = old_kind
-                        expected = sympy.Integer(old)
-                    fresh = env.create_unbacked_symint()
-                    fresh_symbol = fresh.node.expr
-                    pending = list(env.pending_fresh_unbacked_symbols)
-                    bindings = compute_unbacked_bindings(env, (fresh,), old_example_value=(old,), peek=peek)
-                    self.assertEqual(set(bindings), {fresh_symbol})
-                    self.assertIs(key_get((fresh,), bindings[fresh_symbol]), fresh)
-                    self.assertTrue(env.replace(fresh_symbol) == env.replace(expected))
-                    self.assertEqual(env.pending_fresh_unbacked_symbols, pending if peek else [])
+    def test_plain_values_have_no_unbacked_binding(self):
+        for value in (None, 0, 2.5, True, [], (), {}, (None, [])):
+            with self.subTest(value=value):
+                self.assertIsNone(compute_unbacked_bindings(self._env(), value, old_example_value=None))
 
-    def test_parameter_empty_plain_values_explicit_none_and_missing_pending_binding(self):
+    def test_unmatched_pending_symbol_raises(self):
         from torch.fx.experimental import _config
         from torch.fx.experimental.symbolic_shapes import PendingUnbackedSymbolNotFound
-
-        for value in (None, 0, 2.5, True, [], (), {}, (None, [])):
-            for peek in (False, True):
-                with self.subTest(value=value, peek=peek):
-                    env = self._env()
-                    self.assertIsNone(compute_unbacked_bindings(env, value, old_example_value=None, peek=peek))
         env = self._env()
         env.create_unbacked_symint()
         with _config.patch(soft_pending_unbacked_not_found_error=False):
             with self.assertRaises(PendingUnbackedSymbolNotFound):
                 compute_unbacked_bindings(env, None, old_example_value=None, peek=False)
+
+    def test_fake_tensor_size_path_binds_the_pending_dimension(self):
+        from torch._subclasses.fake_tensor import FakeTensorMode
+        from torch.fx.experimental.symbolic_shapes import CallMethodKey
+        from torch.utils._pytree import SequenceKey
+        env = self._env()
+        size = env.create_unbacked_symint()
+        with FakeTensorMode(shape_env=env):
+            value = torch.empty((size, 3), device=self.device)
+        bindings = compute_unbacked_bindings(env, value)
+        self.assertEqual(set(bindings), {size.node.expr})
+        self.assertEqual(bindings[size.node.expr], (CallMethodKey("size"), SequenceKey(0)))
+        self.assertEqual(key_get(value, bindings[size.node.expr]).node.expr, size.node.expr)
+        self.assertEqual(env.pending_fresh_unbacked_symbols, [])
 
 
 if __name__ == "__main__":

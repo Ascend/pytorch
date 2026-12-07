@@ -61,25 +61,27 @@ class TestApi(TestCase):
         self.device_name = DEVICE_NAME
         self.device = torch.device(self.device_name) if self.device_name else None
 
-    def test_update_in_nested_copy_and_callback(self):
+    def test_nested_copy_and_callback(self):
         original = {"a": {"b": 4, "keep": 8}, "keep": 2}
         actual = update_in(original, ["a", "b"], lambda value: value * 3)
         self.assertEqual(actual, {"a": {"b": 12, "keep": 8}, "keep": 2})
         self.assertEqual(original, {"a": {"b": 4, "keep": 8}, "keep": 2})
 
-    def test_update_in_missing_default_and_factory(self):
+    def test_explicit_factory_builds_missing_nested_mappings(self):
         actual = update_in({}, ("a", "b"), lambda value: value + 2, default=5, factory=OrderedDict)
         self.assertIsInstance(actual, OrderedDict)
         self.assertIsInstance(actual["a"], OrderedDict)
         self.assertEqual(actual, {"a": {"b": 7}})
+
+    def test_missing_leaf_receives_none_by_default(self):
         self.assertEqual(update_in({}, ["x"], lambda value: value is None), {"x": True})
 
-    def test_update_in_empty_key_path(self):
+    def test_empty_key_path(self):
         with self.assertRaises(StopIteration):
             update_in({}, [], lambda value: value)
 
 
-    def test_parameter_mapping_protocol_iterable_paths_and_none_leaf(self):
+    def test_iterable_paths_traverse_read_only_mappings(self):
         from types import MappingProxyType
 
         payload = object()
@@ -94,10 +96,12 @@ class TestApi(TestCase):
             self.assertEqual(result[None]["keep"], 2)
             self.assertIsNot(result[None], original[None])
             self.assertEqual(seen, [None])
+
+    def test_noniterable_path_is_rejected(self):
         with self.assertRaises(TypeError):
             update_in({}, None, lambda old: old)
 
-    def test_parameter_default_identity_and_none_callback_failure(self):
+    def test_missing_leaf_receives_the_exact_default(self):
         for default in (None, [], {}, object()):
             seen = []
 
@@ -108,8 +112,12 @@ class TestApi(TestCase):
             result = update_in({}, ["x"], callback, default=default, factory=dict)
             self.assertIs(seen[0], default)
             self.assertIs(result["x"], default)
+
+    def test_noncallable_update_is_rejected(self):
         with self.assertRaises(TypeError):
             update_in({}, ["x"], None)
+
+    def test_noncallable_factory_is_rejected(self):
         with self.assertRaises(TypeError):
             update_in({}, ["x"], lambda value: value, factory=None)
 

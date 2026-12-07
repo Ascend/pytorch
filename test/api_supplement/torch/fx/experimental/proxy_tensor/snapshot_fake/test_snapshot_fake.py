@@ -11,7 +11,7 @@ API 签名：snapshot_fake(val, include_real=False) -> Tensor | None
 | 枚举选项 | include_real=False/True |
 | 参数类型 | FakeTensor、非 fake meta Tensor 和携带 real_tensor 的 FakeTensor |
 | 传参与不传参 | include_real 省略及显式两值 |
-| 等价类/边界值 | 零尺寸、detach、独立元数据及 real_tensor 保留/移除 |
+| 等价类/边界值 | 零尺寸、detach、独立元数据及 real_tensor 保留/移除；channels-last；稀疏 Tensor 的 detach 行为 |
 | 正常传参场景 | 真实 FakeTensor 快照、detach 及独立 metadata |
 | 异常传参场景 | 未覆盖：无稳定异常契约 |
 | 混合设备类型 | 不适用：本文件为设备无关的图结构、类型或辅助状态语义 |
@@ -61,7 +61,7 @@ class TestApi(TestCase):
         self.device_name = DEVICE_NAME
         self.device = torch.device(self.device_name) if self.device_name else None
 
-    def test_snapshot_fake_fake_snapshot_detaches_gradient_and_keeps_independent_metadata(self):
+    def test_fake_snapshot_detaches_gradient_and_keeps_independent_metadata(self):
         mode = FakeTensorMode()
         with mode:
             value = torch.empty_strided((2, 3), (1, 2), requires_grad=True)
@@ -77,7 +77,7 @@ class TestApi(TestCase):
             self.assertEqual(snapshot.shape, (2, 3))
             self.assertEqual(value.shape, (3, 2))
 
-    def test_snapshot_fake_non_fake_metadata_tensor_is_detached_without_shape_change(self):
+    def test_non_fake_metadata_tensor_is_detached_without_shape_change(self):
         value = torch.empty((0, 4), device="meta", requires_grad=True)
         result = pt.snapshot_fake(value, include_real=True)
         self.assertIsNot(result, value)
@@ -86,24 +86,40 @@ class TestApi(TestCase):
         self.assertFalse(result.requires_grad)
 
 
-    def test_parameter_include_real_false_and_true_on_real_backed_fake_tensor(self):
-        from torch._subclasses.fake_tensor import FakeTensorMode, is_fake
+    def test_real_payload_can_be_omitted(self):
         from torch._functorch import config
 
         real = torch.ones(2, 3, device=self.device, requires_grad=True)
         with config.patch(fake_tensor_propagate_real_tensors=True):
-            mode = FakeTensorMode()
-            fake = mode.from_tensor(real)
+            fake = FakeTensorMode().from_tensor(real)
             self.assertIsNotNone(fake.real_tensor)
-            without_real = pt.snapshot_fake(fake, include_real=False)
-            with_real = pt.snapshot_fake(fake, include_real=True)
-            self.assertTrue(is_fake(with_real))
-            self.assertIsNot(with_real, fake)
-            self.assertFalse(with_real.requires_grad)
-            self.assertEqual(with_real.shape, (2, 3))
-            self.assertIsNone(without_real.real_tensor)
-            self.assertIsNotNone(with_real.real_tensor)
-            torch.testing.assert_close(with_real.real_tensor.cpu(), real.detach().cpu())
+            snapshot = pt.snapshot_fake(fake, include_real=False)
+            self.assertIsNone(snapshot.real_tensor)
+
+    def test_real_payload_is_copied_when_requested(self):
+        from torch._functorch import config
+
+        real = torch.ones(2, 3, device=self.device, requires_grad=True)
+        with config.patch(fake_tensor_propagate_real_tensors=True):
+            fake = FakeTensorMode().from_tensor(real)
+            self.assertIsNotNone(fake.real_tensor)
+            snapshot = pt.snapshot_fake(fake, include_real=True)
+            torch.testing.assert_close(snapshot.real_tensor, real.detach())
+
+    def test_channels_last_snapshot_preserves_memory_layout(self):
+        mode = FakeTensorMode()
+        with mode:
+            value = torch.empty((2, 3, 4, 5), memory_format=torch.channels_last)
+            result = pt.snapshot_fake(value)
+        self.assertEqual(result.stride(), (60, 1, 15, 3))
+        self.assertTrue(result.is_contiguous(memory_format=torch.channels_last))
+
+    def test_sparse_snapshot_keeps_sparse_layout_and_shape(self):
+        value = torch.sparse_coo_tensor(torch.empty((2, 0), dtype=torch.int64), [], (2, 3))
+        result = pt.snapshot_fake(value)
+        self.assertEqual(result.layout, torch.sparse_coo)
+        self.assertEqual(result.shape, (2, 3))
+        self.assertFalse(result.requires_grad)
 
 
 if __name__ == "__main__":

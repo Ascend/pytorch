@@ -7,13 +7,13 @@ API 签名：dispatch(*types, **kwargs) -> Callable[[Callable[..., _T]], Callabl
 覆盖维度表：
 | 覆盖维度 | 覆盖情况 |
 | --- | --- |
-| 空/非空 | 已覆盖：适用的空输入或不匹配分支；无容器入参时不适用 |
+| 空/非空 | 已覆盖：零参数签名与非空参数签名 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
-| 参数类型 | 已覆盖：本文件列出的具体类型、值和回调组合 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：无匹配类型与独立命名空间 |
-| 正常传参场景 | 已覆盖：隔离注册和具体类型路由 |
-| 异常传参场景 | 已覆盖：不支持的参数类型触发 NotImplementedError |
+| 参数类型 | 已覆盖：整数、浮点、字符串、列表与子类；普通函数和实例方法 |
+| 传参与不传参 | 默认全局 namespace 和显式传入的独立 namespace |
+| 等价类/边界值 | 已覆盖：无匹配类型、子类优先路由、零参数和二元签名 |
+| 正常传参场景 | 已覆盖：隔离注册、二元类型分派与重载构造方法绑定 |
+| 异常传参场景 | 已覆盖：NotImplementedError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -76,12 +76,91 @@ class TestApi(TestCase):
         self.assertEqual(fn(2.5), 5.0)
         self.assertEqual(set(namespace), {"graph_dispatch"})
 
-    def test_dispatch_unsupported_type_and_independent_namespace(self):
+    def test_unsupported_type_has_no_dispatch(self):
         namespace = {}
         fn = dispatch(int, namespace=namespace)(lambda value: value - 2)
-        self.assertEqual(fn(7), 5)
         with self.assertRaises(NotImplementedError):
             fn("invalid")
+
+    def test_subclass_dispatch_selects_the_more_specific_registered_rule(self):
+        from torch.fx.experimental.unification.multipledispatch.core import dispatch as target
+        namespace = {}
+
+        def parent(value):
+            return "parent"
+
+        def child(value):
+            return "child"
+        parent.__name__ = child.__name__ = "select_rule"
+        rule = target(object, namespace=namespace)(parent)
+        target(int, namespace=namespace)(child)
+        self.assertEqual(rule(True), "child")
+        self.assertEqual(rule("text"), "parent")
+
+    def test_same_function_name_in_different_namespaces_stays_isolated(self):
+        from torch.fx.experimental.unification.multipledispatch.core import dispatch as target
+        left, right = {}, {}
+
+        def rule(value):
+            return value + 1
+        first = target(int, namespace=left)(rule)
+
+        def rule(value):
+            return value * 3
+        second = target(int, namespace=right)(rule)
+        self.assertIsNot(first, second)
+        self.assertEqual(first(4), 5)
+        self.assertEqual(second(4), 12)
+
+    def test_zero_argument_dispatch_uses_empty_signature(self):
+        from torch.fx.experimental.unification.multipledispatch.core import dispatch as target
+        namespace = {}
+
+        def rule():
+            return "empty"
+        dispatched = target(namespace=namespace)(rule)
+        self.assertEqual(dispatched(), "empty")
+        with self.assertRaises(NotImplementedError):
+            dispatched(1)
+
+    def test_default_namespace_dispatches_on_the_second_argument(self):
+        from torch.fx.experimental.unification.multipledispatch.core import global_namespace
+
+        def repeat(text, times):
+            return text * times
+
+        def join(text, suffix):
+            return text + suffix
+
+        key = "graph_ut_binary_dispatch"
+        repeat.__name__ = join.__name__ = key
+        absent = object()
+        previous = global_namespace.pop(key, absent)
+        try:
+            rule = dispatch(str, int)(repeat)
+            dispatch(str, str)(join)
+            self.assertIs(global_namespace[key], rule)
+            self.assertEqual(rule("ab", 2), "abab")
+            self.assertEqual(rule("ab", "cd"), "abcd")
+        finally:
+            if previous is absent:
+                global_namespace.pop(key, None)
+            else:
+                global_namespace[key] = previous
+
+    def test_method_dispatch_binds_the_selected_overload_to_the_instance(self):
+        class Holder:
+            @dispatch(int)
+            def __init__(self, item):
+                self.items = [item]
+
+            @dispatch(list)
+            def __init__(self, items):  # noqa: F811
+                self.items = items
+
+        values = [3, 4]
+        self.assertEqual(Holder(3).items, [3])
+        self.assertIs(Holder(values).items, values)
 
 
 if __name__ == "__main__":

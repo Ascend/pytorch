@@ -10,8 +10,8 @@ API 签名：is_contiguous(sizes, strides) -> SymInt | SymFloat | SymBool | int 
 | 空/非空 | 已覆盖：适用的零尺寸或 rank 不匹配；专用布局不构造无意义的零 rank |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：整数与符号尺寸、步长列表及显式参数 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：零尺寸、零 rank 与符号尺寸 |
+| 传参与不传参 | sizes、strides 均为必传参数 |
+| 等价类/边界值 | 已覆盖：零尺寸、零 rank 与符号尺寸；由真实布局生产者核对扩展、切片和单维转置的连续性 |
 | 正常传参场景 | 已覆盖：连续、转置与单位维度步长 |
 | 异常传参场景 | 不适用：有效尺寸/步长组合以布尔或整数结果表达 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -61,20 +61,43 @@ class TestApi(TestCase):
         self.device_name = DEVICE_NAME
         self.device = torch.device(self.device_name) if self.device_name else None
 
-    def test_is_contiguous_contiguous_transpose_and_size_one(self):
+    def test_row_major_layout_is_contiguous(self):
         self.assertTrue(bool(is_contiguous([2, 3], [3, 1])))
+
+    def test_transposed_non_singleton_axes_are_not_contiguous(self):
         self.assertFalse(bool(is_contiguous([2, 3], [1, 2])))
+
+    def test_singleton_stride_does_not_affect_contiguity(self):
         self.assertTrue(bool(is_contiguous([2, 1, 3], [3, 99, 1])))
 
-    def test_is_contiguous_empty_and_symbolic_sizes(self):
+    def test_empty_tensor_ignores_stride(self):
         self.assertTrue(bool(is_contiguous([0, 3], [99, 4])))
+
+    def test_scalar_is_contiguous(self):
         self.assertTrue(bool(is_contiguous([], [])))
+
+    def test_symbolic_batch_does_not_require_a_guard(self):
         env = ShapeEnv()
         self.addCleanup(env.cleanup)
         symbolic = env.create_unbacked_symint()
         before = list(env.guards)
         self.assertTrue(bool(is_contiguous([symbolic, 3], [3, 1])))
         self.assertEqual(env.guards, before)
+
+    def test_expanded_tensor_producer_exposes_zero_stride_overlap(self):
+        from torch.fx.experimental.sym_node import is_contiguous as target
+        value = torch.empty((1, 3), device="meta").expand(4, 3)
+        sizes, strides = list(value.shape), list(value.stride())
+        self.assertEqual(bool(target(sizes, strides)), False)
+        self.assertEqual(value.is_contiguous(), False)
+
+    def test_sliced_tensor_producer_exposes_storage_gaps(self):
+        from torch.fx.experimental.sym_node import is_contiguous as target
+        value = torch.empty((4, 6), device="meta")[:, ::2]
+        sizes, strides = list(value.shape), list(value.stride())
+        self.assertEqual(bool(target(sizes, strides)), False)
+        self.assertEqual(value.is_contiguous(), False)
+
 
 
 if __name__ == "__main__":

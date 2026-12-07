@@ -11,10 +11,10 @@ API 签名：these_before_those_pass_constraint(these, those) -> collections.abc
 | 空/非空 | 已覆盖：相关场景中的空支持链、初始状态或无迭代边界 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：实际 FX 节点或带可观测状态的 Python pass 回调 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：同一回调及经过 wraps 包装的回调比较 |
+| 传参与不传参 | these、those 均为必传参数 |
+| 等价类/边界值 | 已覆盖：同一回调及经过 wraps 包装的回调比较；多层包装；包装循环错误；仅比较 pass 而不执行 |
 | 正常传参场景 | 已覆盖：合法、反向及不相关 pass 顺序 |
-| 异常传参场景 | 不适用：有效回调的布尔或顺序结果 |
+| 异常传参场景 | 已覆盖：ValueError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -61,7 +61,7 @@ class TestApi(TestCase):
         self.device_name = DEVICE_NAME
         self.device = torch.device(self.device_name) if self.device_name else None
 
-    def test_these_before_those_pass_constraint_constraint_rejects_only_reversed_order(self):
+    def test_constraint_rejects_only_reversed_order(self):
         def first(value):
             return value + 1
 
@@ -78,7 +78,7 @@ class TestApi(TestCase):
         self.assertTrue(constraint(unrelated, second))
         self.assertTrue(constraint(first, first))
 
-    def test_these_before_those_pass_constraint_wrapped_pass_comparison(self):
+    def test_wrapped_pass_comparison(self):
         def first(value):
             return value + 1
 
@@ -90,6 +90,53 @@ class TestApi(TestCase):
         constraint = these_before_those_pass_constraint(first, second)
         self.assertTrue(constraint(wrapped_first, wrapped_second))
         self.assertEqual(constraint(wrapped_second, wrapped_first), False)
+
+    def test_nested_wrappers_follow_the_declared_identity_policy(self):
+        from torch.fx.passes.pass_manager import these_before_those_pass_constraint as target
+        from functools import wraps
+
+        def first(value):
+            return value
+
+        def second(value):
+            return value
+
+        def wrap(fn):
+            @wraps(fn)
+            def wrapped(value):
+                return fn(value)
+            return wrapped
+        constraint = target(first, second)
+        self.assertEqual(constraint(wrap(wrap(second)), wrap(wrap(first))), False)
+
+    def test_a_wrapper_cycle_is_reported_only_by_the_unwrapping_constraint(self):
+        from torch.fx.passes.pass_manager import these_before_those_pass_constraint as target
+
+        def first(value):
+            return value
+
+        def second(value):
+            return value
+
+        def cyclic(value):
+            return value
+        cyclic.__wrapped__ = cyclic
+        constraint = target(first, second)
+
+        with self.assertRaises(ValueError):
+            constraint(cyclic, first)
+
+    def test_constraint_comparison_does_not_execute_either_pass(self):
+        from torch.fx.passes.pass_manager import these_before_those_pass_constraint as target
+
+        def first(value):
+            raise RuntimeError("must not execute")
+
+        def second(value):
+            raise RuntimeError("must not execute")
+        constraint = target(first, second)
+        self.assertTrue(constraint(first, second))
+        self.assertFalse(constraint(second, first))
 
 
 if __name__ == "__main__":

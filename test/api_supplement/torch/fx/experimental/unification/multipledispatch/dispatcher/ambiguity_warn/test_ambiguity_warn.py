@@ -10,8 +10,8 @@ API 签名：ambiguity_warn(dispatcher, ambiguities) -> None
 | 空/非空 | 已覆盖：适用的空输入或不匹配分支；无容器入参时不适用 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：本文件列出的具体类型、值和回调组合 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：空歧义集合 |
+| 传参与不传参 | dispatcher、ambiguities 均为必传参数 |
+| 等价类/边界值 | 已覆盖：空歧义集合；多个歧义对的建议；用户类名称；空分派名称 |
 | 正常传参场景 | 已覆盖：警告类别、文本和注册表不变 |
 | 异常传参场景 | 未覆盖：没有声明额外参数校验 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -63,7 +63,7 @@ class TestApi(TestCase):
         self.device_name = DEVICE_NAME
         self.device = torch.device(self.device_name) if self.device_name else None
 
-    def test_ambiguity_warn_emits_specific_warning_without_changing_dispatch(self):
+    def test_emits_specific_warning_without_changing_dispatch(self):
         dispatcher = Dispatcher("graph_rule")
         dispatcher.add((int,), lambda value: value + 4)
         snapshot = dict(dispatcher.funcs)
@@ -76,12 +76,58 @@ class TestApi(TestCase):
         self.assertEqual(dispatcher.funcs, snapshot)
         self.assertEqual(dispatcher(3), 7)
 
-    def test_ambiguity_warn_empty_ambiguity_warning_keeps_name(self):
+    def test_empty_ambiguity_warning_keeps_name(self):
         with warnings.catch_warnings(record=True) as captured:
             warnings.simplefilter("always")
             ambiguity_warn(Dispatcher("empty_rule"), set())
         self.assertEqual(len(captured), 1)
         self.assertIn("empty_rule", str(captured[0].message))
+
+    def test_multiple_pairs_keep_both_resolution_suggestions(self):
+        from torch.fx.experimental.unification.multipledispatch.dispatcher import ambiguity_warn as target
+        import warnings
+        from torch.fx.experimental.unification.multipledispatch.dispatcher import Dispatcher, AmbiguityWarning
+        with warnings.catch_warnings(record=True) as captured:
+            warnings.simplefilter("always", AmbiguityWarning)
+            target(Dispatcher('multi_rule'), {((int, object), (object, int)), ((str, object), (object, str))})
+        self.assertEqual(len(captured), 1)
+        result = str(captured[0].message)
+
+        self.assertIn("@dispatch(int, int)", result)
+        self.assertIn("@dispatch(str, str)", result)
+        self.assertIn("multi_rule", result)
+
+    def test_custom_classes_are_named_in_ambiguity_details(self):
+        from torch.fx.experimental.unification.multipledispatch.dispatcher import ambiguity_warn as target
+        import warnings
+        from torch.fx.experimental.unification.multipledispatch.dispatcher import Dispatcher, AmbiguityWarning
+
+        class Parent:
+            pass
+
+        class Child(Parent):
+            pass
+        with warnings.catch_warnings(record=True) as captured:
+            warnings.simplefilter("always", AmbiguityWarning)
+            target(Dispatcher('custom_rule'), {((Child, Parent), (Parent, Child))})
+        self.assertEqual(len(captured), 1)
+        result = str(captured[0].message)
+
+        self.assertIn("[Child, Parent]", result)
+        self.assertIn("@dispatch(Child, Child)", result)
+
+    def test_empty_dispatcher_name_still_keeps_signature_details(self):
+        from torch.fx.experimental.unification.multipledispatch.dispatcher import ambiguity_warn as target
+        import warnings
+        from torch.fx.experimental.unification.multipledispatch.dispatcher import Dispatcher, AmbiguityWarning
+        with warnings.catch_warnings(record=True) as captured:
+            warnings.simplefilter("always", AmbiguityWarning)
+            target(Dispatcher(''), {((int, object), (object, int))})
+        self.assertEqual(len(captured), 1)
+        result = str(captured[0].message)
+
+        self.assertIn("[int, object]", result)
+        self.assertIn("@dispatch(int, int)", result)
 
 
 if __name__ == "__main__":

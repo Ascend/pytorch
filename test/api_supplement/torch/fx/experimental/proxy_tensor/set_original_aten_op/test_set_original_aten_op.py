@@ -10,10 +10,10 @@ API 签名：set_original_aten_op(func) -> Generator[None, None, None]
 | 空/非空 | 已覆盖：适用的无 mode、空状态或空参数 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：真实 tracer/mode、Tensor 或符号及默认/显式参数 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：异常恢复及未 preserve 时无操作 |
+| 传参与不传参 | func 为必传参数 |
+| 等价类/边界值 | 已覆盖：异常恢复及未 preserve 时无操作；已有上下文优先；独立范围；其他元数据保持 |
 | 正常传参场景 | 已覆盖：ATen 原始算子上下文、嵌套外层优先 |
-| 异常传参场景 | 已覆盖：受控异常后 ContextVar 恢复 |
+| 异常传参场景 | 验证作用域内异常后的上下文恢复；未断言非法入参 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -79,7 +79,7 @@ class TestApi(TestCase):
             self.assertIsNone(pt.ORIGINAL_ATEN.get())
             self.assertIsNone(fx_traceback.get_current_meta()["original_aten"])
 
-    def test_set_original_aten_op_exception_exit_restores_context_variable_and_no_preserve_is_noop(self):
+    def test_exception_exit_restores_context_variable(self):
         token = pt.ORIGINAL_ATEN.set(None)
         self.addCleanup(pt.ORIGINAL_ATEN.reset, token)
         with fx_traceback.preserve_node_meta():
@@ -88,8 +88,38 @@ class TestApi(TestCase):
                     raise RuntimeError("controlled")
             self.assertIsNone(pt.ORIGINAL_ATEN.get())
             self.assertIsNone(fx_traceback.get_current_meta()["original_aten"])
+
+    def test_metadata_disabled_keeps_original_context(self):
+        token = pt.ORIGINAL_ATEN.set(None)
+        self.addCleanup(pt.ORIGINAL_ATEN.reset, token)
         with pt.set_original_aten_op(torch.ops.aten.add.Tensor):
             self.assertIsNone(pt.ORIGINAL_ATEN.get())
+
+    def test_preexisting_context_value_is_not_replaced(self):
+        token = pt.ORIGINAL_ATEN.set(torch.ops.aten.add.Tensor)
+        self.addCleanup(pt.ORIGINAL_ATEN.reset, token)
+        with fx_traceback.preserve_node_meta():
+            with pt.set_original_aten_op(torch.ops.aten.neg.default):
+                self.assertIs(pt.ORIGINAL_ATEN.get(), torch.ops.aten.add.Tensor)
+        self.assertIs(pt.ORIGINAL_ATEN.get(), torch.ops.aten.add.Tensor)
+
+    def test_independent_scopes_can_record_different_operations(self):
+        token = pt.ORIGINAL_ATEN.set(None)
+        self.addCleanup(pt.ORIGINAL_ATEN.reset, token)
+        with fx_traceback.preserve_node_meta():
+            for operation in (torch.ops.aten.neg.default, torch.ops.aten.add.Tensor):
+                with pt.set_original_aten_op(operation):
+                    self.assertIs(pt.ORIGINAL_ATEN.get(), operation)
+                self.assertIsNone(pt.ORIGINAL_ATEN.get())
+
+    def test_unrelated_trace_metadata_is_preserved(self):
+        token = pt.ORIGINAL_ATEN.set(None)
+        self.addCleanup(pt.ORIGINAL_ATEN.reset, token)
+        with fx_traceback.preserve_node_meta():
+            fx_traceback.current_meta["custom"] = {"stage": "kept"}
+            with pt.set_original_aten_op(torch.ops.aten.neg.default):
+                self.assertEqual(fx_traceback.current_meta["custom"], {"stage": "kept"})
+            self.assertEqual(fx_traceback.current_meta["custom"], {"stage": "kept"})
 
 
 if __name__ == "__main__":

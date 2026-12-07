@@ -10,10 +10,10 @@ API 签名：transform_dimension(dimension, counter, dimension_dict) -> tuple[ty
 | 空/非空 | 已覆盖：适用的空逻辑约束或映射；其他场景不适用 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：真实渐进类型约束、Z3 表达式、静态与动态维度 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：fresh tag 计数与矛盾变量赋值 |
+| 传参与不传参 | dimension、counter、dimension_dict 均为必传参数 |
+| 等价类/边界值 | 已覆盖：fresh tag 计数与矛盾变量赋值；静态零/负整数编码；变量独立；非整数类型 |
 | 正常传参场景 | 已覆盖：静态/动态维度编码和变量重复复用 |
-| 异常传参场景 | 不适用：有效类型或符号表达式 |
+| 异常传参场景 | 已覆盖：NotImplementedError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -71,13 +71,14 @@ class TestApi(TestCase):
         solver.add(formula)
         self.assertEqual(solver.check(), z3.sat if expected else z3.unsat)
 
-
-    def test_transform_dimension_static_and_dynamic_dimension_tags(self):
+    def test_static_dimension_tag_and_value(self):
         static, counter = transform_dimension(7, 20, {})
         self.assertEqual(static.arg(0).as_long(), 1)
         self.assertEqual(static.arg(1).as_long(), 7)
         self.assertEqual(counter, 20)
-        dynamic, counter = transform_dimension(Dyn, counter, {})
+
+    def test_dynamic_dimension_gets_distinct_tag(self):
+        dynamic, counter = transform_dimension(Dyn, 20, {})
         self.assertEqual(dynamic.arg(0).as_long(), 0)
         self.assertEqual(counter, 21)
         self._sat(dynamic == D(1, 7), False)
@@ -91,6 +92,27 @@ class TestApi(TestCase):
         self.assertEqual(later, counter)
         self._sat(z3.And(first == D(1, 7), again == D(1, 8)), False)
         self._sat(first == D(1, 7), True)
+
+    def test_zero_and_negative_integer_dimensions_keep_the_static_tag(self):
+        from torch.fx.experimental.migrate_gradual_types.transform_to_z3 import transform_dimension as target
+        for value in (0, -3):
+            result, counter = target(value, 20, {})
+            self.assertEqual(result.arg(0).as_long(), 1)
+            self.assertEqual(result.arg(1).as_long(), value)
+            self.assertEqual(counter, 20)
+
+    def test_distinct_dimension_variables_get_distinct_tag_identifiers(self):
+        from torch.fx.experimental.migrate_gradual_types.transform_to_z3 import transform_dimension as target
+        dimensions = {}
+        left, counter = target(DVar(3), 20, dimensions)
+        right, counter = target(DVar(4), counter, dimensions)
+        self.assertEqual(dimensions, {3: 21, 4: 22})
+        self._sat(z3.And(left == D(1, 2), right == D(1, 3)), True)
+
+    def test_floating_point_dimension_is_explicitly_unsupported(self):
+        from torch.fx.experimental.migrate_gradual_types.transform_to_z3 import transform_dimension as target
+        with self.assertRaises(NotImplementedError):
+            target(2.5, 20, {})
 
 
 if __name__ == "__main__":

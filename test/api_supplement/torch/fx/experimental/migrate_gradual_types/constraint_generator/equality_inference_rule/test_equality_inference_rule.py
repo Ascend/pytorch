@@ -11,10 +11,10 @@ API 签名：equality_inference_rule(n, symbols, constraints, counter) ->
 | 空/非空 | 已覆盖：非空和零尺寸输出 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：真实 FX Node、输入类型符号及适用的 nn.Module/函数参数 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：tuple 尺寸参数及零尺寸构造 |
+| 传参与不传参 | n、symbols、constraints、counter 均为必传参数 |
+| 等价类/边界值 | 已覆盖：tuple 尺寸参数及零尺寸构造；整个动态类型；独立维度参数；超出支持秩 |
 | 正常传参场景 | 已覆盖：Tensor 恒等形状规则与维度节点构造器 |
-| 异常传参场景 | 未覆盖：本文件证明有效输入的约束及唯一输出形状，不推测参数注解以外的异常验证 |
+| 异常传参场景 | 已覆盖：AssertionError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -64,6 +64,8 @@ from torch.fx.experimental.migrate_gradual_types.constraint_generator import equ
 from torch.fx.experimental.migrate_gradual_types.constraint import BinConstraintD, DVar
 
 
+from torch.fx.tensor_type import Dyn
+
 @unittest.skipUnless(RUN_FLAG, SKIP_REASON)
 class TestApi(TestCase):
     def setUp(self):
@@ -78,21 +80,20 @@ class TestApi(TestCase):
         return graph, nodes, symbols
 
     def _prove_shape(self, nodes, shapes, symbols, output, constraints, counter, expected):
-        bindings = [BinConstraintT(symbols[node], TensorType(shape), op_eq) for node, shape in zip(nodes, shapes)]
+        bindings = [BinConstraintT(symbols[node], self._tensor_type(shape), op_eq)
+                    for node, shape in zip(nodes, shapes)]
         normalized, counter = iterate_till_fixed_point(Conj([*constraints, *bindings]), counter)
         dimension_map = {}
         formula, counter = transform_to_z3(normalized, counter, dimension_map)
         actual, counter = transform_var(symbols[output], counter, dimension_map)
-        encoded_expected, _ = transform_var(TensorType(expected), counter, dimension_map)
         solver = z3.Solver()
         solver.add(formula)
         self.assertEqual(solver.check(), z3.sat, f"Valid input shapes {shapes} should allow output {expected}")
-        solver.add(actual != encoded_expected)
+        solver.add(z3.Not(self._shape_matches(actual, expected)))
         verdict = solver.check()
         details = (f"Expected shape {expected}; counterexample {solver.model().eval(actual, model_completion=True)}"
                    if verdict == z3.sat else solver.reason_unknown() if verdict == z3.unknown else "")
         self.assertEqual(verdict, z3.unsat, details)
-
 
     def test_equality_inference_rule_tensor_identity_rule_preserves_shape(self):
         graph, nodes, symbols = self._inputs([[2, 3]])
@@ -109,6 +110,52 @@ class TestApi(TestCase):
         constraints, counter = equality_inference_rule(node, symbols, [], 50)
         constraints += [BinConstraintD(DVar(1), 0, op_eq), BinConstraintD(DVar(2), 3, op_eq)]
         self._prove_shape([], [], symbols, node, constraints, counter, [0, 3])
+
+    def test_whole_dynamic_input_keeps_the_same_dynamic_shape_type(self):
+        from torch.fx.experimental.migrate_gradual_types.constraint_generator import equality_inference_rule as target
+        graph, nodes, symbols = self._inputs([Dyn])
+        node = graph.call_method("detach", (nodes[0],))
+        constraints, counter = target(node, symbols, [], 50)
+        self._prove_shape(nodes, [Dyn], symbols, node, constraints, counter, Dyn)
+
+    def test_separate_dimension_node_arguments_form_a_constructor_shape(self):
+        from torch.fx.experimental.migrate_gradual_types.constraint_generator import equality_inference_rule as target
+        graph = torch.fx.Graph()
+        left, right = graph.placeholder("left"), graph.placeholder("right")
+        symbols = {left: DVar(1), right: DVar(2)}
+        node = graph.call_function(torch.ones, (left, right))
+        constraints, counter = target(node, symbols, [], 50)
+        constraints += [BinConstraintD(DVar(1), 2, op_eq), BinConstraintD(DVar(2), 3, op_eq)]
+        self._prove_shape([], [], symbols, node, constraints, counter, [2, 3])
+
+    def test_constructor_shape_above_supported_rank_is_rejected(self):
+        from torch.fx.experimental.migrate_gradual_types.constraint_generator import equality_inference_rule as target
+        graph = torch.fx.Graph()
+        nodes = tuple(graph.placeholder(f"dimension_{i}") for i in range(5))
+        node = graph.call_function(torch.ones, (nodes,))
+        with self.assertRaises(AssertionError):
+            target(node, {}, [], 50)
+
+    @staticmethod
+    def _tensor_type(shape):
+        from torch.fx.tensor_type import Dyn
+        return Dyn if shape is Dyn else TensorType(shape)
+
+    @staticmethod
+    def _shape_matches(actual, expected):
+        from torch.fx.tensor_type import Dyn
+        from torch.fx.experimental.migrate_gradual_types.z3_types import dim, tensor_type, z3_dyn
+        if expected is Dyn:
+            return actual == z3_dyn
+        rank = len(expected)
+        matches = [tensor_type.recognizer(rank)(actual)]
+        for index, size in enumerate(expected):
+            actual_dim = tensor_type.accessor(rank, index)(actual)
+            matches.append(dim.accessor(0, 0)(actual_dim) == (0 if size is Dyn else 1))
+            # A dynamic dimension has no fixed numeric payload.
+            if size is not Dyn:
+                matches.append(dim.accessor(0, 1)(actual_dim) == size)
+        return z3.And(matches)
 
 
 if __name__ == "__main__":

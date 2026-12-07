@@ -11,10 +11,10 @@ API 签名：generate_binconstraint_t(constraint, counter) ->
 | 空/非空 | 未覆盖：本文件以非空形状或有效逻辑约束为主 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：对应的实际 Constraint、TensorType、静态/动态维度与计数器 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：precision 相等和维度冲突 |
+| 传参与不传参 | constraint、counter 均为必传参数 |
+| 等价类/边界值 | 已覆盖：precision 相等和维度冲突；秩上限；整个动态类型的精度关系；错误约束类型 |
 | 正常传参场景 | 已覆盖：四维 matching 的具体/Dyn 分支 |
-| 异常传参场景 | 未覆盖：错误约束类的异常；本文件检查正确类型下的 SAT/UNSAT 或唯一结果 |
+| 异常传参场景 | 已覆盖：TypeError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -55,10 +55,12 @@ else:
 
 import z3
 from torch.fx.tensor_type import Dyn, TensorType
-from torch.fx.experimental.migrate_gradual_types.constraint import BinConstraintD, BinConstraintT, Conj, DVar, TVar
+from torch.fx.experimental.migrate_gradual_types.constraint import BinConstraintT, Conj, DVar, TVar
 from torch.fx.experimental.migrate_gradual_types.operation import op_eq
 from torch.fx.experimental.migrate_gradual_types.transform_to_z3 import (
-    iterate_till_fixed_point, transform_dimension, transform_to_z3, transform_var,
+    iterate_till_fixed_point,
+    transform_dimension,
+    transform_to_z3,
 )
 
 from torch.fx.experimental.migrate_gradual_types.constraint_transformation import generate_binconstraint_t
@@ -76,9 +78,6 @@ class TestApi(TestCase):
     def _tensor_binding(self, identifier, shape):
         value = Dyn if shape == Dyn else TensorType(shape)
         return BinConstraintT(TVar(identifier), value, op_eq)
-
-    def _dimension_bindings(self, values):
-        return [BinConstraintD(DVar(identifier), value, op_eq) for identifier, value in values.items()]
 
     def _formula(self, constraint, counter, bindings):
         normalized, counter = iterate_till_fixed_point(Conj([constraint, *bindings]), counter)
@@ -100,29 +99,6 @@ class TestApi(TestCase):
         solver.add(formula)
         self.assertEqual(solver.check(), z3.sat if expected else z3.unsat)
 
-    def _tensor_results(self, constraint, counter, bindings, expected):
-        formula, counter, dimensions = self._formula(constraint, counter, bindings)
-        predicates = []
-        for identifier, shape in expected.items():
-            actual, counter = transform_var(TVar(identifier), counter, dimensions)
-            if shape == Dyn:
-                dynamic, counter = transform_var(Dyn, counter, dimensions)
-                predicates.append(actual == dynamic)
-                continue
-            sort = actual.sort()
-            constructor = next(index for index in range(sort.num_constructors())
-                               if sort.constructor(index).name() == f"tensor{len(shape)}")
-            predicates.append(sort.recognizer(constructor)(actual))
-            for index, dimension in enumerate(shape):
-                encoded = sort.accessor(constructor, index)(actual)
-                dimension_sort = encoded.sort()
-                tag = dimension_sort.accessor(0, 0)(encoded)
-                value = dimension_sort.accessor(0, 1)(encoded)
-                predicates.append(tag == (0 if dimension == Dyn else 1))
-                if dimension != Dyn:
-                    predicates.append(value == dimension)
-        self._check_predicate(formula, z3.And(predicates), f"Expected tensor types {expected}; ")
-
     def _dimension_results(self, constraint, counter, bindings, expected):
         formula, counter, dimensions = self._formula(constraint, counter, bindings)
         predicates = []
@@ -132,7 +108,6 @@ class TestApi(TestCase):
             if value != Dyn:
                 predicates.append(actual.arg(1) == value)
         self._check_predicate(formula, z3.And(predicates), f"Expected dimension types {expected}; ")
-
 
     def test_generate_binconstraint_t_rank_four_matching_preserves_concrete_and_dynamic_dimensions(self):
         dims = [DVar(index) for index in range(2, 6)]
@@ -147,6 +122,31 @@ class TestApi(TestCase):
                 source = BinConstraintT(TensorType([2, 3]), TensorType(right), op_precision)
                 transformed, counter = generate_binconstraint_t(source, 50)
                 self._sat(transformed, counter, [], expected)
+
+    def test_rank_bound_accepts_dynamic_but_rejects_too_many_dimensions(self):
+        from torch.fx.experimental.migrate_gradual_types.constraint_transformation import (
+            generate_binconstraint_t as target,
+        )
+        from torch.fx.experimental.migrate_gradual_types.operation import op_leq
+        result, counter = target(BinConstraintT(TVar(1), 2, op_leq), 50)
+        self._sat(result, counter, [self._tensor_binding(1, Dyn)], True)
+        self._sat(result, counter, [self._tensor_binding(1, [2, 3, 4])], False)
+
+    def test_whole_dynamic_precision_allows_a_static_tensor(self):
+        from torch.fx.experimental.migrate_gradual_types.constraint_transformation import (
+            generate_binconstraint_t as target,
+        )
+        from torch.fx.experimental.migrate_gradual_types.operation import op_precision
+        result, counter = target(BinConstraintT(Dyn, TVar(1), op_precision), 50)
+        self._sat(result, counter, [self._tensor_binding(1, [2, 3])], True)
+
+    def test_unrelated_constraint_class_is_rejected(self):
+        from torch.fx.experimental.migrate_gradual_types.constraint_transformation import (
+            generate_binconstraint_t as target,
+        )
+        from torch.fx.experimental.migrate_gradual_types.constraint import T
+        with self.assertRaises(TypeError):
+            target(T(), 50)
 
 
 if __name__ == "__main__":

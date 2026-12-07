@@ -10,10 +10,10 @@ API 签名：ismethod(func) -> bool
 | 空/非空 | 已覆盖：适用的空输入或不匹配分支；无容器入参时不适用 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：本文件列出的具体类型、值和回调组合 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：零参数函数 |
+| 传参与不传参 | func 为必传参数 |
+| 等价类/边界值 | 已覆盖：零参数函数；未绑定方法声明；静态函数；不可调用输入 |
 | 正常传参场景 | 已覆盖：有 self 参数和普通函数 |
-| 异常传参场景 | 未覆盖：没有声明额外参数校验 |
+| 异常传参场景 | 已覆盖：TypeError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -60,18 +60,36 @@ class TestApi(TestCase):
         self.device_name = DEVICE_NAME
         self.device = torch.device(self.device_name) if self.device_name else None
 
-    def test_ismethod_self_parameter_marks_method(self):
+    def test_self_parameter_marks_a_method(self):
         def method(self, value):
             return value
 
-        def function(value):
-            return value
-
         self.assertTrue(ismethod(method))
-        self.assertFalse(ismethod(function))
 
-    def test_ismethod_parameterless_callable(self):
+    def test_parameterless_callable(self):
         self.assertFalse(ismethod(lambda: 4))
+
+    def test_class_method_declaration_is_recognized_before_binding(self):
+        from torch.fx.experimental.unification.multipledispatch.core import ismethod as target
+
+        class Example:
+            def method(self, value=1):
+                return value
+        self.assertTrue(target(Example.method))
+
+    def test_static_function_without_self_is_not_a_method(self):
+        from torch.fx.experimental.unification.multipledispatch.core import ismethod as target
+
+        class Example:
+            @staticmethod
+            def function(value):
+                return value
+        self.assertFalse(target(Example.function))
+
+    def test_non_callable_input_reports_signature_error(self):
+        from torch.fx.experimental.unification.multipledispatch.core import ismethod as target
+        with self.assertRaises(TypeError):
+            target(42)
 
 
 if __name__ == "__main__":

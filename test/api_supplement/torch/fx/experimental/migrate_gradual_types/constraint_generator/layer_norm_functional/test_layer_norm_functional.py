@@ -12,7 +12,7 @@ API 签名：layer_norm_functional(n, symbols, constraints, counter) ->
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | functional layer_norm FX Node、list/tuple normalized_shape 和符号状态 |
 | 传参与不传参 | 不适用：接口中的 Node、类型/符号状态及计数器形参均必传 |
-| 等价类/边界值 | 零前导尺寸和 list/tuple normalized_shape |
+| 等价类/边界值 | 零前导尺寸和 list/tuple normalized_shape；全部轴标准化；整个动态类型 |
 | 正常传参场景 | 函数形式的单/多规范化轴形状保持 |
 | 异常传参场景 | 未覆盖：本文件证明有效输入的约束及唯一输出形状，不推测参数注解以外的异常验证 |
 | 混合设备类型 | 不适用：本文件为设备无关的图结构、类型或辅助状态语义 |
@@ -63,6 +63,8 @@ from torch.fx.experimental.migrate_gradual_types.transform_to_z3 import (
 from torch.fx.experimental.migrate_gradual_types.constraint_generator import layer_norm_functional
 
 
+from torch.fx.tensor_type import Dyn
+
 @unittest.skipUnless(RUN_FLAG, SKIP_REASON)
 class TestApi(TestCase):
     def setUp(self):
@@ -77,16 +79,16 @@ class TestApi(TestCase):
         return graph, nodes, symbols
 
     def _prove_shape(self, nodes, shapes, symbols, output, constraints, counter, expected):
-        bindings = [BinConstraintT(symbols[node], TensorType(shape), op_eq) for node, shape in zip(nodes, shapes)]
+        bindings = [BinConstraintT(symbols[node], self._tensor_type(shape), op_eq)
+                    for node, shape in zip(nodes, shapes)]
         normalized, counter = iterate_till_fixed_point(Conj([*constraints, *bindings]), counter)
         dimension_map = {}
         formula, counter = transform_to_z3(normalized, counter, dimension_map)
         actual, counter = transform_var(symbols[output], counter, dimension_map)
-        encoded_expected, _ = transform_var(TensorType(expected), counter, dimension_map)
         solver = z3.Solver()
         solver.add(formula)
         self.assertEqual(solver.check(), z3.sat, f"Valid input shapes {shapes} should allow output {expected}")
-        solver.add(actual != encoded_expected)
+        solver.add(z3.Not(self._shape_matches(actual, expected)))
         verdict = solver.check()
         details = (f"Expected shape {expected}; counterexample {solver.model().eval(actual, model_completion=True)}"
                    if verdict == z3.sat else solver.reason_unknown() if verdict == z3.unknown else "")
@@ -99,17 +101,42 @@ class TestApi(TestCase):
         constraints, counter = layer_norm_functional(node, symbols, [], 50)
         self._prove_shape(nodes, [shape], symbols, node, constraints, counter, shape)
 
-    def test_layer_norm_functional_trailing_normalized_dimensions_preserve_input_shape(self):
+    def test_trailing_normalized_dimensions_preserve_input_shape(self):
         self._run([2, 3, 4], (3, 4))
 
-    def test_layer_norm_functional_zero_leading_dimension_with_single_normalized_axis(self):
+    def test_zero_leading_dimension_with_single_normalized_axis(self):
         self._run([2, 0, 3, 4], (4,))
 
 
-    def test_parameter_list_and_tuple_normalized_shape_forms(self):
-        for normalized_shape in ([3, 4], (3, 4)):
-            with self.subTest(normalized_shape=normalized_shape):
-                self._run([1, 2, 3, 4], normalized_shape)
+    def test_list_normalized_shape_is_supported(self):
+        self._run([2, 3, 4], [3, 4])
+
+    def test_all_axes_can_be_normalized_without_changing_shape(self):
+        self._run([2, 3], (2, 3))
+
+    def test_whole_dynamic_input_preserves_a_dynamic_result(self):
+        self._run(Dyn, (3,))
+
+    @staticmethod
+    def _tensor_type(shape):
+        from torch.fx.tensor_type import Dyn
+        return Dyn if shape is Dyn else TensorType(shape)
+
+    @staticmethod
+    def _shape_matches(actual, expected):
+        from torch.fx.tensor_type import Dyn
+        from torch.fx.experimental.migrate_gradual_types.z3_types import dim, tensor_type, z3_dyn
+        if expected is Dyn:
+            return actual == z3_dyn
+        rank = len(expected)
+        matches = [tensor_type.recognizer(rank)(actual)]
+        for index, size in enumerate(expected):
+            actual_dim = tensor_type.accessor(rank, index)(actual)
+            matches.append(dim.accessor(0, 0)(actual_dim) == (0 if size is Dyn else 1))
+            # A dynamic dimension has no fixed numeric payload.
+            if size is not Dyn:
+                matches.append(dim.accessor(0, 1)(actual_dim) == size)
+        return z3.And(matches)
 
 
 if __name__ == "__main__":

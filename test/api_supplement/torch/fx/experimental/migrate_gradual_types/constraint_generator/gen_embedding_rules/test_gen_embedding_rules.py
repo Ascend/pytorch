@@ -12,7 +12,7 @@ API 签名：gen_embedding_rules(n, symbols, embedding_dim, counter) ->
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | FX Node、整数/DVar embedding_dim、符号表和计数器 |
 | 传参与不传参 | 不适用：接口中的 Node、类型/符号状态及计数器形参均必传 |
-| 等价类/边界值 | 零尺寸索引和 DVar/整数等价绑定 |
+| 等价类/边界值 | 零尺寸索引和 DVar/整数等价绑定；最大支持输出秩；整个动态类型；错误 IR 输入 |
 | 正常传参场景 | 整数和符号 embedding_dim 绑定的唯一形状 |
 | 异常传参场景 | 未覆盖：本文件证明有效输入的约束及唯一输出形状，不推测参数注解以外的异常验证 |
 | 混合设备类型 | 不适用：本文件为设备无关的图结构、类型或辅助状态语义 |
@@ -64,6 +64,8 @@ from torch.fx.experimental.migrate_gradual_types.transform_to_z3 import (
 from torch.fx.experimental.migrate_gradual_types.constraint_generator import gen_embedding_rules
 
 
+from torch.fx.tensor_type import Dyn
+
 @unittest.skipUnless(RUN_FLAG, SKIP_REASON)
 class TestApi(TestCase):
     def setUp(self):
@@ -78,16 +80,16 @@ class TestApi(TestCase):
         return graph, nodes, symbols
 
     def _prove_shape(self, nodes, shapes, symbols, output, constraints, counter, expected):
-        bindings = [BinConstraintT(symbols[node], TensorType(shape), op_eq) for node, shape in zip(nodes, shapes)]
+        bindings = [BinConstraintT(symbols[node], self._tensor_type(shape), op_eq)
+                    for node, shape in zip(nodes, shapes)]
         normalized, counter = iterate_till_fixed_point(Conj([*constraints, *bindings]), counter)
         dimension_map = {}
         formula, counter = transform_to_z3(normalized, counter, dimension_map)
         actual, counter = transform_var(symbols[output], counter, dimension_map)
-        encoded_expected, _ = transform_var(TensorType(expected), counter, dimension_map)
         solver = z3.Solver()
         solver.add(formula)
         self.assertEqual(solver.check(), z3.sat, f"Valid input shapes {shapes} should allow output {expected}")
-        solver.add(actual != encoded_expected)
+        solver.add(z3.Not(self._shape_matches(actual, expected)))
         verdict = solver.check()
         details = (f"Expected shape {expected}; counterexample {solver.model().eval(actual, model_completion=True)}"
                    if verdict == z3.sat else solver.reason_unknown() if verdict == z3.unknown else "")
@@ -101,10 +103,10 @@ class TestApi(TestCase):
         constraints, counter = gen_embedding_rules(node, symbols, 4, 50)
         self._prove_shape(nodes, shapes, symbols, node, constraints, counter, expected)
 
-    def test_gen_embedding_rules_embedding_dimension_is_appended(self):
+    def test_embedding_dimension_is_appended(self):
         self._run([2, 3], [2, 3, 4])
 
-    def test_gen_embedding_rules_empty_index_tensor_keeps_embedding_dimension(self):
+    def test_empty_index_tensor_keeps_embedding_dimension(self):
         self._run([0, 2], [0, 2, 4])
 
 
@@ -118,6 +120,33 @@ class TestApi(TestCase):
         constraints, counter = gen_embedding_rules(node, symbols, features, 50)
         constraints.append(BinConstraintD(features, 4, op_eq))
         self._prove_shape(nodes, [shape], symbols, node, constraints, counter, [2, 3, 4])
+
+    def test_rank_three_indices_reach_the_supported_output_rank_limit(self):
+        self._run([2, 3, 5], [2, 3, 5, 4])
+
+    def test_whole_dynamic_indices_keep_a_dynamic_result(self):
+        self._run(Dyn, Dyn)
+
+    @staticmethod
+    def _tensor_type(shape):
+        from torch.fx.tensor_type import Dyn
+        return Dyn if shape is Dyn else TensorType(shape)
+
+    @staticmethod
+    def _shape_matches(actual, expected):
+        from torch.fx.tensor_type import Dyn
+        from torch.fx.experimental.migrate_gradual_types.z3_types import dim, tensor_type, z3_dyn
+        if expected is Dyn:
+            return actual == z3_dyn
+        rank = len(expected)
+        matches = [tensor_type.recognizer(rank)(actual)]
+        for index, size in enumerate(expected):
+            actual_dim = tensor_type.accessor(rank, index)(actual)
+            matches.append(dim.accessor(0, 0)(actual_dim) == (0 if size is Dyn else 1))
+            # A dynamic dimension has no fixed numeric payload.
+            if size is not Dyn:
+                matches.append(dim.accessor(0, 1)(actual_dim) == size)
+        return z3.And(matches)
 
 
 if __name__ == "__main__":

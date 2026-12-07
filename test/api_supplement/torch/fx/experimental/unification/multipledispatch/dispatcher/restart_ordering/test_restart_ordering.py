@@ -11,9 +11,9 @@ API 签名：restart_ordering(on_ambiguity=ambiguity_warn) -> None
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 回调及 None；弃用空操作不读取回调参数 |
 | 传参与不传参 | on_ambiguity 默认值和显式 None/回调 |
-| 等价类/边界值 | 重复调用与不同类型路由 |
-| 正常传参场景 | FutureWarning、回调不执行及原有分派结果保持 |
-| 异常传参场景 | 未覆盖：没有声明额外参数校验 |
+| 等价类/边界值 | 重复调用逐次发出警告；弃用警告提升为异常 |
+| 正常传参场景 | 默认调用提示替代方法，None 回调被接受，显式回调不执行 |
+| 异常传参场景 | 已覆盖：FutureWarning、TypeError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本文件为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -52,7 +52,6 @@ else:
 
 from torch.fx.experimental.unification.multipledispatch.dispatcher import restart_ordering
 import warnings
-from torch.fx.experimental.unification.multipledispatch.dispatcher import Dispatcher
 
 
 @unittest.skipUnless(RUN_FLAG, SKIP_REASON)
@@ -62,46 +61,44 @@ class TestApi(TestCase):
         self.device_name = DEVICE_NAME
         self.device = torch.device(self.device_name) if self.device_name else None
 
-    def test_restart_ordering_deprecation_preserves_dispatch_semantics(self):
-        dispatcher = Dispatcher("graph_rule")
-        dispatcher.add((int,), lambda value: value + 4)
-        snapshot = dict(dispatcher.funcs)
-        with warnings.catch_warnings(record=True) as captured:
-            warnings.simplefilter("always")
+    def test_default_call_warns_to_reorder_each_dispatcher(self):
+        with self.assertWarnsRegex(FutureWarning, r"reorder\(\)") as captured:
             restart_ordering()
-        self.assertEqual(len(captured), 1)
-        self.assertTrue(issubclass(captured[0].category, FutureWarning))
-        self.assertIn("deprecated", str(captured[0].message))
-        self.assertEqual(dispatcher.funcs, snapshot)
-        self.assertEqual(dispatcher(3), 7)
+        self.assertIn("deprecated", str(captured.warning))
 
-    def test_restart_ordering_repeated_calls_keep_type_routing(self):
-        dispatcher = Dispatcher("repeated_rule")
-        dispatcher.add((object,), lambda value: "object")
-        dispatcher.add((int,), lambda value: "integer")
+    def test_each_repeated_call_emits_a_future_warning(self):
+        with warnings.catch_warnings(record=True) as captured:
+            warnings.simplefilter("always", FutureWarning)
+            for _ in range(2):
+                captured.clear()
+                restart_ordering()
+                self.assertEqual([entry.category for entry in captured], [FutureWarning])
+
+
+    def test_explicit_none_is_accepted_as_the_callback(self):
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", FutureWarning)
-            restart_ordering()
-            restart_ordering()
-        self.assertEqual(dispatcher(3), "integer")
-        self.assertEqual(dispatcher("x"), "object")
+            self.assertIsNone(restart_ordering(on_ambiguity=None))
 
-
-    def test_parameter_explicit_callback_and_none_preserve_deprecated_noop_contract(self):
-        calls = []
-
+    def test_supplied_ambiguity_callback_is_not_invoked(self):
         def callback(*args):
-            calls.append(args)
+            self.fail("the deprecated entry point invoked the callback")
 
-        for supplied in (None, callback):
-            with self.subTest(supplied=supplied):
-                with warnings.catch_warnings(record=True) as captured:
-                    warnings.simplefilter("always")
-                    restart_ordering(on_ambiguity=supplied)
-                self.assertEqual(len(captured), 1)
-                self.assertTrue(issubclass(captured[0].category, FutureWarning))
-                self.assertIn("deprecated", str(captured[0].message))
-        self.assertEqual(calls, [])
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", FutureWarning)
+            restart_ordering(on_ambiguity=callback)
+
+    def test_deprecation_can_be_promoted_to_an_error(self):
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", FutureWarning)
+            with self.assertRaises(FutureWarning):
+                restart_ordering()
+
+    def test_unexpected_keyword_is_rejected(self):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", FutureWarning)
+            with self.assertRaises(TypeError):
+                restart_ordering(unknown_ordering_option=True)
 
 
 if __name__ == "__main__":

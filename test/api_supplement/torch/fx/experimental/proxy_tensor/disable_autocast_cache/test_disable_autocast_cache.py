@@ -7,13 +7,13 @@ API 签名：disable_autocast_cache() -> Generator[None, None, None]
 覆盖维度表：
 | 覆盖维度 | 覆盖情况 |
 | --- | --- |
-| 空/非空 | 已覆盖：适用的无 mode、空状态或空参数 |
-| 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
-| 参数类型 | 已覆盖：真实 tracer/mode、Tensor 或符号及默认/显式参数 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：正常/异常退出恢复 |
+| 空/非空 | 接口无入参；空状态按实际场景验证 |
+| 枚举选项 | 接口无枚举入参 |
+| 参数类型 | 接口无入参 |
+| 传参与不传参 | 此接口没有调用参数 |
+| 等价类/边界值 | 已覆盖：正常/异常退出恢复；原本关闭的缓存；autocast 开关独立；调用协议 |
 | 正常传参场景 | 已覆盖：真实 autocast 缓存状态与嵌套作用域 |
-| 异常传参场景 | 已覆盖：受控异常后缓存恢复 |
+| 异常传参场景 | 传入多余参数触发 TypeError；另测异常退出后缓存恢复 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -60,7 +60,7 @@ class TestApi(TestCase):
         self.device_name = DEVICE_NAME
         self.device = torch.device(self.device_name) if self.device_name else None
 
-    def test_disable_autocast_cache_nested_context_disables_cache_and_restores_original(self):
+    def test_nested_context_restores_original_cache_setting(self):
         original = torch.is_autocast_cache_enabled()
         self.addCleanup(torch.set_autocast_cache_enabled, original)
         torch.set_autocast_cache_enabled(True)
@@ -70,16 +70,34 @@ class TestApi(TestCase):
                 self.assertFalse(torch.is_autocast_cache_enabled())
             self.assertFalse(torch.is_autocast_cache_enabled())
         self.assertTrue(torch.is_autocast_cache_enabled())
-        torch.set_autocast_cache_enabled(original)
-        self.assertEqual(torch.is_autocast_cache_enabled(), original)
 
-    def test_disable_autocast_cache_exception_exit_restores_cache(self):
+    def test_exception_exit_restores_cache(self):
         original = torch.is_autocast_cache_enabled()
         with self.assertRaisesRegex(RuntimeError, "controlled"):
             with pt.disable_autocast_cache():
                 self.assertFalse(torch.is_autocast_cache_enabled())
                 raise RuntimeError("controlled")
         self.assertEqual(torch.is_autocast_cache_enabled(), original)
+
+    def test_already_disabled_cache_remains_disabled_after_exit(self):
+        original = torch.is_autocast_cache_enabled()
+        self.addCleanup(torch.set_autocast_cache_enabled, original)
+        torch.set_autocast_cache_enabled(False)
+        with pt.disable_autocast_cache():
+            self.assertFalse(torch.is_autocast_cache_enabled())
+        self.assertFalse(torch.is_autocast_cache_enabled())
+
+    def test_autocast_enablement_is_independent_of_its_cache(self):
+        with torch.autocast(device_type=self.device_name, dtype=torch.float16):
+            self.assertTrue(torch.is_autocast_enabled(self.device_name))
+            with pt.disable_autocast_cache():
+                self.assertTrue(torch.is_autocast_enabled(self.device_name))
+                self.assertFalse(torch.is_autocast_cache_enabled())
+
+    def test_unexpected_argument_is_rejected(self):
+        with self.assertRaises(TypeError):
+            with pt.disable_autocast_cache(True):
+                pass
 
 
 if __name__ == "__main__":

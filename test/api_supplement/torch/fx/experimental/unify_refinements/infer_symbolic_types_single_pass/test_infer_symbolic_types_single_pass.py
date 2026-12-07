@@ -10,8 +10,8 @@ API 签名：infer_symbolic_types_single_pass(traced) -> None
 | 空/非空 | 已覆盖：适用的空图、空约束或无依赖状态 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：实际 FX Graph/Node、类型对象及对应接口参数 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：已具体化类型及重复单遍推导 |
+| 传参与不传参 | traced 为必传参数 |
+| 等价类/边界值 | 已覆盖：已具体化类型及重复单遍推导；零 batch；高秩维度精化；数据流保持 |
 | 正常传参场景 | 已覆盖：真实 ReLU 图中输出维度变量求解 |
 | 异常传参场景 | 不适用：有效图和元数据输入 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -86,6 +86,28 @@ class TestApi(TestCase):
         infer_symbolic_types_single_pass(module)
         infer_symbolic_types_single_pass(module)
         self.assertEqual((source.type, result.type), (TensorType((2, 3)), TensorType((2, 3))))
+
+    def test_zero_batch_dimension_is_refined_without_becoming_dynamic(self):
+        from torch.fx.experimental.unify_refinements import infer_symbolic_types_single_pass as target
+        module, source, result = self._module(TensorType((Var("batch"), Var("features"))))
+        source.type = TensorType((0, 3))
+        target(module)
+        self.assertEqual(result.type, TensorType((0, 3)))
+
+    def test_higher_rank_relu_refinement_binds_every_output_axis(self):
+        from torch.fx.experimental.unify_refinements import infer_symbolic_types_single_pass as target
+        module, source, result = self._module(TensorType(tuple(Var(str(i)) for i in range(4))))
+        source.type = TensorType((2, 3, 4, 5))
+        target(module)
+        self.assertEqual(result.type, TensorType((2, 3, 4, 5)))
+
+    def test_inference_updates_types_without_changing_graph_dataflow(self):
+        from torch.fx.experimental.unify_refinements import infer_symbolic_types_single_pass as target
+        module, source, result = self._module(TensorType((Var("batch"), Var("features"))))
+        before = [(node.op, node.target, node.args) for node in module.graph.nodes]
+        self.assertIsNone(target(module))
+        self.assertEqual([(node.op, node.target, node.args) for node in module.graph.nodes], before)
+        self.assertEqual(result.type, TensorType((2, 3)))
 
 
 if __name__ == "__main__":

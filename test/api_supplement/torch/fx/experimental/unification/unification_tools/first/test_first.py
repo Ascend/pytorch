@@ -11,9 +11,9 @@ API 签名：first(seq) -> _T
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | list/tuple/字符串/字典/迭代器及 None 首元素 |
 | 传参与不传参 | 不适用：seq 必传 |
-| 等价类/边界值 | 空迭代器、单元素和消费位置 |
+| 等价类/边界值 | 空迭代器、单元素和消费位置；迭代器仅消费首项；首项身份和假值；迭代协议错误传播 |
 | 正常传参场景 | 序列和迭代器的首元素与消费位置 |
-| 异常传参场景 | 空迭代器 StopIteration；None/非迭代输入 TypeError |
+| 异常传参场景 | 已覆盖：RuntimeError、StopIteration、TypeError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本文件为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -60,24 +60,44 @@ class TestApi(TestCase):
         self.device_name = DEVICE_NAME
         self.device = torch.device(self.device_name) if self.device_name else None
 
-    def test_first_iterators_and_sequences(self):
-        values = iter([7, 9, 11])
-        self.assertEqual(first(values), 7)
-        self.assertEqual(next(values), 9)
+    def test_string_is_iterated_in_character_order(self):
         self.assertEqual(first("abc"), "a")
-        self.assertIsNone(first([None, 3]))
 
-    def test_first_empty_iterator(self):
+    def test_empty_iterator(self):
         with self.assertRaises(StopIteration):
             first(iter([]))
 
 
-    def test_parameter_none_noniterable_and_single_element_iterables(self):
+    def test_singleton_iterables_can_start_with_none(self):
         for sequence in ((None,), [None], iter([None]), {None: 1}):
             self.assertIsNone(first(sequence))
+
+    def test_noniterable_argument_raises_type_error(self):
         for sequence in (None, 0):
             with self.assertRaises(TypeError):
                 first(sequence)
+
+    def test_iterator_consumption_stops_after_one_element(self):
+        from torch.fx.experimental.unification.unification_tools import first as target
+        items = iter([3, 5, 7])
+        self.assertEqual(target(items), 3)
+        self.assertEqual(list(items), [5, 7])
+
+    def test_element_identity_and_false_values_are_preserved(self):
+        from torch.fx.experimental.unification.unification_tools import first as target
+        token = []
+        self.assertIs(target([token, object()]), token)
+        self.assertIsNone(target((None, 1)))
+        self.assertIs(target(iter([False, True])), False)
+
+    def test_iterable_failure_is_not_replaced_with_stop_iteration(self):
+        from torch.fx.experimental.unification.unification_tools import first as target
+
+        class BrokenIterable:
+            def __iter__(self):
+                raise RuntimeError("cannot start iteration")
+        with self.assertRaisesRegex(RuntimeError, "cannot start iteration"):
+            target(BrokenIterable())
 
 
 if __name__ == "__main__":

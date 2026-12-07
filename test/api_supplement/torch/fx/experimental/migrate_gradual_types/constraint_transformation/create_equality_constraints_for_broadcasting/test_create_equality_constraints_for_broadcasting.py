@@ -13,8 +13,8 @@ API 签名：create_equality_constraints_for_broadcasting(e1, e2, e11, e12, d1, 
 | 空/非空 | 已覆盖：非空和零尺寸形状 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：对应的实际 Constraint、TensorType、静态/动态维度与计数器 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：rank=1 和零尺寸 |
+| 传参与不传参 | e1、e2、e11、e12、d1、d2、d11、d12 均为必传参数 |
+| 等价类/边界值 | 已覆盖：rank=1 和零尺寸；各操作数不同秩；动态维度；共享维度变量 |
 | 正常传参场景 | 已覆盖：四个输入/结果 TVar 各自对应的维度向量 |
 | 异常传参场景 | 未覆盖：错误约束类的异常；本文件检查正确类型下的 SAT/UNSAT 或唯一结果 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -55,11 +55,13 @@ else:
         unittest.main()
 
 import z3
-from torch.fx.tensor_type import Dyn, TensorType
-from torch.fx.experimental.migrate_gradual_types.constraint import BinConstraintD, BinConstraintT, Conj, DVar, TVar
+from torch.fx.tensor_type import Dyn
+from torch.fx.experimental.migrate_gradual_types.constraint import BinConstraintD, Conj, DVar, TVar
 from torch.fx.experimental.migrate_gradual_types.operation import op_eq
 from torch.fx.experimental.migrate_gradual_types.transform_to_z3 import (
-    iterate_till_fixed_point, transform_dimension, transform_to_z3, transform_var,
+    iterate_till_fixed_point,
+    transform_to_z3,
+    transform_var,
 )
 
 from torch.fx.experimental.migrate_gradual_types.constraint_transformation import create_equality_constraints_for_broadcasting
@@ -71,10 +73,6 @@ class TestApi(TestCase):
         super().setUp()
         self.device_name = DEVICE_NAME
         self.device = torch.device(self.device_name) if self.device_name else None
-
-    def _tensor_binding(self, identifier, shape):
-        value = Dyn if shape == Dyn else TensorType(shape)
-        return BinConstraintT(TVar(identifier), value, op_eq)
 
     def _dimension_bindings(self, values):
         return [BinConstraintD(DVar(identifier), value, op_eq) for identifier, value in values.items()]
@@ -92,12 +90,6 @@ class TestApi(TestCase):
         solver.add(z3.Not(predicate))
         verdict = solver.check()
         self.assertEqual(verdict, z3.unsat, details + (str(solver.model()) if verdict == z3.sat else ""))
-
-    def _sat(self, constraint, counter, bindings, expected):
-        formula, _, _ = self._formula(constraint, counter, bindings)
-        solver = z3.Solver()
-        solver.add(formula)
-        self.assertEqual(solver.check(), z3.sat if expected else z3.unsat)
 
     def _tensor_results(self, constraint, counter, bindings, expected):
         formula, counter, dimensions = self._formula(constraint, counter, bindings)
@@ -122,16 +114,6 @@ class TestApi(TestCase):
                     predicates.append(value == dimension)
         self._check_predicate(formula, z3.And(predicates), f"Expected tensor types {expected}; ")
 
-    def _dimension_results(self, constraint, counter, bindings, expected):
-        formula, counter, dimensions = self._formula(constraint, counter, bindings)
-        predicates = []
-        for identifier, value in expected.items():
-            actual, counter = transform_dimension(DVar(identifier), counter, dimensions)
-            predicates.append(actual.arg(0) == (0 if value == Dyn else 1))
-            if value != Dyn:
-                predicates.append(actual.arg(1) == value)
-        self._check_predicate(formula, z3.And(predicates), f"Expected dimension types {expected}; ")
-
 
     def _run(self, shapes):
         groups = [[DVar(10 * (index + 1) + offset) for offset in range(len(shape))]
@@ -147,6 +129,22 @@ class TestApi(TestCase):
 
     def test_create_equality_constraints_for_broadcasting_rank_one_and_zero_dimensions_are_not_mixed_up(self):
         self._run([[0], [3], [0], [3]])
+
+    def test_different_ranks_keep_each_tensor_dimension_list_separate(self):
+        self._run([[2], [3, 4], [5, 6, 7], [8, 9, 10, 11]])
+
+    def test_dynamic_dimensions_are_not_replaced_by_static_values(self):
+        self._run([[Dyn, 3], [2, Dyn], [Dyn, Dyn], [2, 3]])
+
+    def test_repeated_dimension_variables_keep_their_alias_relationship(self):
+        from torch.fx.experimental.migrate_gradual_types.constraint_transformation import (
+            create_equality_constraints_for_broadcasting as target,
+        )
+        dimension = DVar(10)
+        constraints = target(TVar(1), TVar(2), TVar(3), TVar(4),
+                             [dimension], [dimension], [dimension], [dimension])
+        self._tensor_results(Conj(constraints), 50, self._dimension_bindings({10: 7}),
+                             {1: [7], 2: [7], 3: [7], 4: [7]})
 
 
 if __name__ == "__main__":

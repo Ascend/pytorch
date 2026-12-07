@@ -11,9 +11,9 @@ API 签名：Node.insert_arg(self, idx, arg) -> None
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | Node、容器、Tensor、符号标量、数值/字符串、range/slice、dtype/device/layout 等 Argument |
 | 传参与不传参 | 不适用：idx 和 arg 均必传 |
-| 等价类/边界值 | 头/尾插入、重复依赖、值/身份保持及非法索引 |
+| 等价类/边界值 | 头/尾插入、重复依赖、值/身份保持及非法索引；重复引用的用户去重；位置参数修改保留关键字依赖 |
 | 正常传参场景 | 头/尾插入、嵌套 Node 参数和 users 更新 |
-| 异常传参场景 | 负索引及越界索引不修改原参数 |
+| 异常传参场景 | 已覆盖：AssertionError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本文件为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -60,7 +60,7 @@ class TestApi(TestCase):
         self.device_name = DEVICE_NAME
         self.device = torch.device(self.device_name) if self.device_name else None
 
-    def test_insert_arg_positions_and_user_bookkeeping(self):
+    def test_appended_node_is_registered_as_an_input(self):
         graph = torch.fx.Graph()
         left = graph.placeholder("left")
         right = graph.placeholder("right")
@@ -70,18 +70,26 @@ class TestApi(TestCase):
         self.assertIn(node, right.users)
         self.assertIn(node, left.users)
         self.assertEqual(node.all_input_nodes, [left, right])
-        node.insert_arg(0, 7)
-        node.insert_arg(len(node.args), {"nested": [right, left]})
-        self.assertEqual(node.args, (7, left, right, {"nested": [right, left]}))
-        self.assertEqual(len(left.users), 1)
-        self.assertEqual(len(right.users), 1)
 
-    def test_insert_arg_empty_arguments_and_invalid_index_leave_state_intact(self):
+    def test_literal_is_inserted_at_the_front(self):
+        graph = torch.fx.Graph()
+        source = graph.placeholder("value")
+        node = graph.call_function(tuple, (source,))
+        node.insert_arg(0, 7)
+        self.assertEqual(node.args, (7, source))
+
+    def test_first_argument_may_contain_a_node(self):
         graph = torch.fx.Graph()
         source = graph.placeholder("source")
         node = graph.call_function(tuple, ())
         node.insert_arg(0, [source])
         self.assertEqual(node.args, ([source],))
+
+    def test_invalid_insertion_keeps_existing_arguments_and_users(self):
+        graph = torch.fx.Graph()
+        source = graph.placeholder("source")
+        node = graph.call_function(tuple, ())
+        node.insert_arg(0, [source])
         before = node.args
         for index in (-1, 2):
             with self.subTest(index=index):
@@ -91,33 +99,72 @@ class TestApi(TestCase):
                 self.assertEqual(list(source.users), [node])
 
 
-    def test_parameter_all_argument_families_preserve_values_and_nested_node_users(self):
+    def test_inserting_scalar_or_metadata_preserves_object_identity(self):
+        graph = torch.fx.Graph()
+        for value in (None, False, -2, 0.5, 1 + 2j, "", torch.float32, self.device, torch.strided,
+                      torch.contiguous_format, torch.ops.aten.neg.default, range(3)):
+            with self.subTest(value=value):
+                node = graph.call_function(tuple, ())
+                node.insert_arg(0, value)
+                self.assertIs(node.args[0], value)
+
+    def test_tensor_argument_retains_identity(self):
+        graph = torch.fx.Graph()
+        node = graph.call_function(tuple, ())
+        value = torch.ones(1, device=self.device)
+        node.insert_arg(0, value)
+        self.assertIs(node.args[0], value)
+
+    def test_symbolic_arguments_are_not_concretized(self):
         from torch.fx.experimental.symbolic_shapes import ShapeEnv
 
         env = ShapeEnv()
         self.addCleanup(env.cleanup)
+        size = env.create_unbacked_symint()
         graph = torch.fx.Graph()
-        source = graph.placeholder("value")
-        symint = env.create_unbacked_symint()
-        symfloat = env.create_unbacked_symfloat()
-        symbool = symint > 0
-        tensor = torch.ones(1, device=self.device)
-        values = (None, False, 0, -2, 0.5, 1 + 2j, "", "name", torch.float32, self.device,
-                  torch.contiguous_format, torch.strided, torch.ops.aten.neg.default, tensor,
-                  symint, symfloat, symbool, (), [], {}, range(3), slice(0, 2), source,
-                  (source,), [source], {"value": source})
-        for value in values:
-            with self.subTest(value_type=type(value).__name__):
+        for value in (size, env.create_unbacked_symfloat(), size > 0):
+            with self.subTest(wrapper=type(value).__name__):
                 node = graph.call_function(tuple, ())
                 node.insert_arg(0, value)
-                self.assertEqual(len(node.args), 1)
-                observed = node.args[0]
-                if isinstance(value, (list, tuple, dict)):
-                    self.assertEqual(observed, value)
-                else:
-                    self.assertIs(observed, value)
-                contains_node = value is source or isinstance(value, (tuple, list, dict)) and bool(value)
-                self.assertEqual(node in source.users, contains_node)
+                self.assertIs(node.args[0], value)
+
+    def test_nested_node_registers_its_consumer(self):
+        for wrap in (lambda x: (x,), lambda x: [x], lambda x: {"value": x}, lambda x: slice(None, x)):
+            graph = torch.fx.Graph()
+            source = graph.placeholder("value")
+            node = graph.call_function(tuple, ())
+            value = wrap(source)
+            node.insert_arg(0, value)
+            self.assertEqual(node.args, (value,))
+            self.assertEqual(list(source.users), [node])
+
+    def test_empty_containers_remain_empty(self):
+        graph = torch.fx.Graph()
+        for value in ((), [], {}):
+            with self.subTest(kind=type(value).__name__):
+                node = graph.call_function(tuple, ())
+                node.insert_arg(0, value)
+                self.assertEqual(node.args[0], value)
+                self.assertEqual(node.all_input_nodes, [])
+
+    def test_repeated_reference_does_not_duplicate_the_user_registration(self):
+        graph = torch.fx.Graph()
+        source = graph.placeholder("value")
+        node = graph.call_function(tuple, (source,))
+        node.insert_arg(1, source)
+        self.assertEqual(node.args, (source, source))
+        self.assertEqual(list(source.users), [node])
+        self.assertEqual(node.all_input_nodes, [source])
+
+    def test_inserting_between_arguments_preserves_keyword_dependencies(self):
+        graph = torch.fx.Graph()
+        left, right = graph.placeholder("left"), graph.placeholder("right")
+        node = graph.call_function(dict, (left,), {"named": right})
+        node.insert_arg(1, {"nested": left})
+        self.assertEqual(node.args, (left, {"nested": left}))
+        self.assertEqual(node.kwargs, {"named": right})
+        self.assertIn(node, left.users)
+        self.assertIn(node, right.users)
 
 
 if __name__ == "__main__":

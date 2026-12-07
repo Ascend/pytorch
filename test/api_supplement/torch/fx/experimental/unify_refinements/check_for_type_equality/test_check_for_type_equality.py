@@ -10,8 +10,8 @@ API 签名：check_for_type_equality(g1, g2) -> bool
 | 空/非空 | 已覆盖：适用的空图、空约束或无依赖状态 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：实际 FX Graph/Node、类型对象及对应接口参数 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：不同算子但相同类型，以及空图 |
+| 传参与不传参 | g1、g2 均为必传参数 |
+| 等价类/边界值 | 已覆盖：不同算子但相同类型，以及空图；占位符注解；嵌套输出注解；比较不变性 |
 | 正常传参场景 | 已覆盖：节点类型相等/改变的判定 |
 | 异常传参场景 | 不适用：有效图和元数据输入 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -71,18 +71,46 @@ class TestApi(TestCase):
         graph.output(result)
         return graph
 
-    def test_check_for_type_equality_equal_types_and_changed_node_type(self):
+    def test_matching_graph_node_types_are_equal(self):
         first = self._graph(torch.neg, TensorType((2, 3)))
         same = self._graph(torch.neg, TensorType((2, 3)))
-        changed = self._graph(torch.neg, TensorType((2, 4)))
         self.assertTrue(check_for_type_equality(first, same))
+
+    def test_different_node_shape_is_not_equal(self):
+        first = self._graph(torch.neg, TensorType((2, 3)))
+        changed = self._graph(torch.neg, TensorType((2, 4)))
         self.assertFalse(check_for_type_equality(first, changed))
 
-    def test_check_for_type_equality_operator_identity_is_ignored_and_empty_graphs_are_equal(self):
+    def test_operators_do_not_participate_in_type_comparison(self):
         first = self._graph(torch.neg, TensorType((2, 3)))
         other = self._graph(torch.abs, TensorType((2, 3)))
         self.assertTrue(check_for_type_equality(first, other))
+
+    def test_empty_graphs_have_equal_types(self):
         self.assertTrue(check_for_type_equality(torch.fx.Graph(), torch.fx.Graph()))
+
+    def test_placeholder_type_changes_are_detected(self):
+        from torch.fx.experimental.unify_refinements import check_for_type_equality as target
+        left = self._graph(torch.neg, TensorType((2, 3)))
+        right = self._graph(torch.neg, TensorType((2, 3)))
+        next(iter(right.nodes)).type = TensorType((4, 3))
+        self.assertFalse(target(left, right))
+
+    def test_nested_output_annotations_are_compared_structurally(self):
+        from torch.fx.experimental.unify_refinements import check_for_type_equality as target
+        left = self._graph(torch.neg, TensorType((2, 3)))
+        right = self._graph(torch.neg, TensorType((2, 3)))
+        left.output_node().type = (TensorType((2, 3)), int)
+        right.output_node().type = (TensorType((2, 3)), float)
+        self.assertFalse(target(left, right))
+
+    def test_comparison_does_not_modify_either_graph_annotation(self):
+        from torch.fx.experimental.unify_refinements import check_for_type_equality as target
+        left = self._graph(torch.neg, TensorType((2, 3)))
+        right = self._graph(torch.abs, TensorType((2, 3)))
+        before = [[node.type for node in graph.nodes] for graph in (left, right)]
+        self.assertTrue(target(left, right))
+        self.assertEqual([[node.type for node in graph.nodes] for graph in (left, right)], before)
 
 
 if __name__ == "__main__":

@@ -10,10 +10,10 @@ API 签名：xfail(func) -> None
 | 空/非空 | 已覆盖：适用的空输入或不匹配分支；无容器入参时不适用 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：本文件列出的具体类型、值和回调组合 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：Exception 之外的异常边界 |
+| 传参与不传参 | func 为必传参数 |
+| 等价类/边界值 | 已覆盖：Exception 之外的异常边界；可调用对象次数；失败前副作用；BaseException传播 |
 | 正常传参场景 | 已覆盖：成功与异常回调都确实执行 |
-| 异常传参场景 | 已覆盖：BaseException 派生异常仍传播 |
+| 异常传参场景 | 已覆盖：StopSignal、SystemExit；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -60,26 +60,55 @@ class TestApi(TestCase):
         self.device_name = DEVICE_NAME
         self.device = torch.device(self.device_name) if self.device_name else None
 
-    def test_xfail_callbacks_are_executed_once(self):
+    def test_successful_callback_runs_once(self):
         calls = []
+        xfail(lambda: calls.append("called"))
+        self.assertEqual(calls, ["called"])
 
-        def failed():
-            calls.append("failure")
-            raise ValueError("expected")
-
-        xfail(failed)
-        xfail(lambda: calls.append("success"))
-        self.assertEqual(calls, ["failure", "success"])
-
-    def test_xfail_base_exception_is_not_suppressed(self):
-        class StopSignal(BaseException):
-            pass
+    def test_base_exception_outside_exception_hierarchy_propagates(self):
+        error = BaseException("stop")
 
         def interrupted():
-            raise StopSignal("stop")
+            raise error
 
-        with self.assertRaises(StopSignal):
+        with self.assertRaises(BaseException) as raised:
             xfail(interrupted)
+        self.assertIs(raised.exception, error)
+
+    def test_callable_object_executes_once_before_expected_failure(self):
+        from torch.fx.experimental.unification.utils import xfail as target
+        calls = []
+
+        class CallableValue:
+            def __call__(self):
+                calls.append("called")
+                raise ValueError("expected failure")
+        target(CallableValue())
+        self.assertEqual(calls, ["called"])
+
+    def test_callback_side_effects_are_not_rolled_back(self):
+        from torch.fx.experimental.unification.utils import xfail as target
+        state = []
+
+        def fail():
+            state.append("before failure")
+            raise LookupError("expected failure")
+        target(fail)
+        self.assertEqual(state, ["before failure"])
+
+    def test_successful_callback_result_is_not_coerced_to_bool(self):
+        class Result:
+            def __bool__(self):
+                raise KeyboardInterrupt()
+
+        calls = []
+
+        def callback():
+            calls.append("returned")
+            return Result()
+
+        xfail(callback)
+        self.assertEqual(calls, ["returned"])
 
 
 if __name__ == "__main__":

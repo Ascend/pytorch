@@ -10,8 +10,8 @@ API 签名：isvariadic(obj) -> bool
 | 空/非空 | 已覆盖：适用的空输入或不匹配分支；无容器入参时不适用 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：本文件列出的具体类型、值和回调组合 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：普通实例与 None |
+| 传参与不传参 | obj 为必传参数 |
+| 等价类/边界值 | 已覆盖：普通实例与 None；用户类；类型容器；联合可变签名的类型约束 |
 | 正常传参场景 | 已覆盖：可变参数类型与具体类型 |
 | 异常传参场景 | 未覆盖：没有声明额外参数校验 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -61,14 +61,37 @@ class TestApi(TestCase):
         self.device_name = DEVICE_NAME
         self.device = torch.device(self.device_name) if self.device_name else None
 
-    def test_isvariadic_variadic_and_concrete_types(self):
+    def test_variadic_signature_is_recognized(self):
         self.assertTrue(isvariadic(Variadic[int]))
-        self.assertTrue(isvariadic(Variadic[(int, float)]))
+
+    def test_ordinary_type_is_not_variadic(self):
         self.assertFalse(isvariadic(int))
 
     def test_isvariadic_instances_are_not_variadic_types(self):
         self.assertFalse(isvariadic(3))
         self.assertFalse(isvariadic(None))
+
+    def test_user_defined_class_is_not_a_variadic_signature(self):
+        from torch.fx.experimental.unification.multipledispatch.variadic import isvariadic as target
+
+        class Example:
+            pass
+        self.assertFalse(target(Example))
+
+    def test_container_of_types_is_not_itself_a_variadic_type(self):
+        from torch.fx.experimental.unification.multipledispatch.variadic import isvariadic as target
+        from torch.fx.experimental.unification.multipledispatch.variadic import Variadic
+        self.assertFalse(target((int, str)))
+        self.assertFalse(target([Variadic[int]]))
+
+    def test_nested_union_variadic_marker_remains_a_variadic_type(self):
+        from torch.fx.experimental.unification.multipledispatch.variadic import isvariadic as target
+        from torch.fx.experimental.unification.multipledispatch.variadic import Variadic
+        marker = Variadic[int, str]
+        self.assertTrue(target(marker))
+        self.assertTrue(issubclass(int, marker))
+        self.assertTrue(issubclass(str, marker))
+        self.assertFalse(issubclass(bytes, marker))
 
 
 if __name__ == "__main__":

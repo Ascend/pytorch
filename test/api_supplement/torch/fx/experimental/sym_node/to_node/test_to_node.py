@@ -10,8 +10,8 @@ API 签名：to_node(self, num) -> SymNode
 | 空/非空 | 已覆盖：适用的零尺寸或 rank 不匹配；专用布局不构造无意义的零 rank |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：整数与符号尺寸、步长列表及显式参数 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：已有符号节点和不支持对象 |
+| 传参与不传参 | num 为必传参数 |
+| 等价类/边界值 | 已覆盖：已有符号节点和不支持对象；符号布尔类型；符号浮点的环境身份；整数子类的运算分派 |
 | 正常传参场景 | 已覆盖：整数、浮点和布尔节点转换及上下文 |
 | 异常传参场景 | 不适用：不支持的对象显式返回 NotImplemented |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -62,7 +62,7 @@ class TestApi(TestCase):
         self.device_name = DEVICE_NAME
         self.device = torch.device(self.device_name) if self.device_name else None
 
-    def test_to_node_concrete_values_keep_type_and_shape_environment(self):
+    def test_concrete_values_keep_type_and_shape_environment(self):
         env = ShapeEnv()
         self.addCleanup(env.cleanup)
         node = env.create_unbacked_symint().node
@@ -72,12 +72,49 @@ class TestApi(TestCase):
                 self.assertEqual(actual.expr, expression)
                 self.assertIs(actual.shape_env, env)
 
-    def test_to_node_existing_symbolic_node_and_unsupported_value(self):
+    def test_existing_symbolic_integer_node_is_reused(self):
         env = ShapeEnv()
         self.addCleanup(env.cleanup)
         value = env.create_unbacked_symint()
         self.assertIs(to_node(value.node, value), value.node)
+
+    def test_unsupported_object_defers_conversion(self):
+        env = ShapeEnv()
+        self.addCleanup(env.cleanup)
+        value = env.create_unbacked_symint()
         self.assertIs(to_node(value.node, object()), NotImplemented)
+
+    def test_symbolic_boolean_is_not_rewrapped_as_an_integer(self):
+        from torch.fx.experimental.sym_node import to_node as target
+        from torch.fx.experimental.symbolic_shapes import ShapeEnv
+        env = ShapeEnv()
+        self.addCleanup(env.cleanup)
+        integer = env.create_unbacked_symint()
+        predicate = integer > 1
+        result = target(integer.node, predicate)
+        self.assertIs(result, predicate.node)
+        self.assertIs(result.pytype, bool)
+
+    def test_symbolic_float_keeps_its_existing_environment(self):
+        from torch.fx.experimental.sym_node import to_node as target
+        from torch.fx.experimental.symbolic_shapes import ShapeEnv
+        left, right = ShapeEnv(), ShapeEnv()
+        self.addCleanup(left.cleanup)
+        self.addCleanup(right.cleanup)
+        floating = right.create_unbacked_symfloat()
+        result = target(left.create_unbacked_symint().node, floating)
+        self.assertIs(result, floating.node)
+        self.assertIs(result.shape_env, right)
+
+    def test_integer_subclass_defers_to_python_reflected_operation(self):
+        from torch.fx.experimental.sym_node import to_node as target
+        from torch.fx.experimental.symbolic_shapes import ShapeEnv
+        env = ShapeEnv()
+        self.addCleanup(env.cleanup)
+
+        class IntegerSubclass(int):
+            pass
+        self.assertIs(target(env.create_unbacked_symint().node, IntegerSubclass(3)), NotImplemented)
 
 
 if __name__ == "__main__":

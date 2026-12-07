@@ -11,10 +11,10 @@ API 签名：broadcasting_inference_rule(n, symbols, constraints, counter) ->
 | 空/非空 | 已覆盖：非空和零尺寸输入 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：真实 FX Node、输入类型符号及适用的 nn.Module/函数参数 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：int/float 标量和零尺寸 |
-| 正常传参场景 | 已覆盖：非平凡 Tensor 广播及标量两侧操作数 |
-| 异常传参场景 | 未覆盖：本文件证明有效输入的约束及唯一输出形状，不推测参数注解以外的异常验证 |
+| 传参与不传参 | n、symbols、constraints、counter 均为必传参数 |
+| 等价类/边界值 | 已覆盖：左右标量位置和零尺寸；标量维度整数加法和乘法；补秩广播；不支持的符号种类混用 |
+| 正常传参场景 | 已覆盖：非平凡 Tensor 广播、整型和浮点型标量两侧操作数 |
+| 异常传参场景 | 已覆盖：NotImplementedError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -23,7 +23,6 @@ API 签名：broadcasting_inference_rule(n, symbols, constraints, counter) ->
 - autograd：本接口场景不计算梯度。
 - RNG：本文件使用确定输入，不依赖随机流。
 - Z3 同时证明约束可满足及输出不可能为其他形状；不声明数值算子或 NPU codegen 覆盖。
-- 未覆盖：输入为 DVar 的运行时整数算术分支；本文件证明 Tensor 输出形状。
 """
 import os
 import unittest
@@ -65,6 +64,9 @@ from torch.fx.experimental.migrate_gradual_types.constraint_generator import bro
 import operator
 
 
+from torch.fx.experimental.migrate_gradual_types.constraint import BinConstraintD
+from torch.fx.experimental.migrate_gradual_types.constraint import DVar
+
 @unittest.skipUnless(RUN_FLAG, SKIP_REASON)
 class TestApi(TestCase):
     def setUp(self):
@@ -79,37 +81,110 @@ class TestApi(TestCase):
         return graph, nodes, symbols
 
     def _prove_shape(self, nodes, shapes, symbols, output, constraints, counter, expected):
-        bindings = [BinConstraintT(symbols[node], TensorType(shape), op_eq) for node, shape in zip(nodes, shapes)]
+        bindings = [BinConstraintT(symbols[node], self._tensor_type(shape), op_eq)
+                    for node, shape in zip(nodes, shapes)]
         normalized, counter = iterate_till_fixed_point(Conj([*constraints, *bindings]), counter)
         dimension_map = {}
         formula, counter = transform_to_z3(normalized, counter, dimension_map)
         actual, counter = transform_var(symbols[output], counter, dimension_map)
-        encoded_expected, _ = transform_var(TensorType(expected), counter, dimension_map)
         solver = z3.Solver()
         solver.add(formula)
         self.assertEqual(solver.check(), z3.sat, f"Valid input shapes {shapes} should allow output {expected}")
-        solver.add(actual != encoded_expected)
+        solver.add(z3.Not(self._shape_matches(actual, expected)))
         verdict = solver.check()
         details = (f"Expected shape {expected}; counterexample {solver.model().eval(actual, model_completion=True)}"
                    if verdict == z3.sat else solver.reason_unknown() if verdict == z3.unknown else "")
         self.assertEqual(verdict, z3.unsat, details)
 
 
-    def test_broadcasting_inference_rule_two_tensor_shapes_broadcast_to_nontrivial_output(self):
+    def test_two_tensor_shapes_broadcast_to_nontrivial_output(self):
         shapes = [[2, 1, 3], [1, 4, 3]]
         graph, nodes, symbols = self._inputs(shapes)
         node = graph.call_function(torch.add, tuple(nodes))
         constraints, counter = broadcasting_inference_rule(node, symbols, [], 50)
         self._prove_shape(nodes, shapes, symbols, node, constraints, counter, [2, 4, 3])
 
-    def test_broadcasting_inference_rule_tensor_scalar_both_operand_orders_preserve_shape(self):
-        for left_scalar, scalar in ((False, 3), (True, -2.5)):
-            with self.subTest(left_scalar=left_scalar, scalar=scalar):
+    def test_scalar_left_keeps_right_tensor_shape(self):
+        for scalar in (3, -2.5):
+            with self.subTest(scalar=scalar):
                 graph, nodes, symbols = self._inputs([[0, 3]])
-                args = (scalar, nodes[0]) if left_scalar else (nodes[0], scalar)
-                node = graph.call_function(operator.mul, args)
+                node = graph.call_function(operator.mul, (scalar, nodes[0]))
                 constraints, counter = broadcasting_inference_rule(node, symbols, [], 50)
                 self._prove_shape(nodes, [[0, 3]], symbols, node, constraints, counter, [0, 3])
+
+    def test_scalar_right_keeps_left_tensor_shape(self):
+        for scalar in (3, -2.5):
+            with self.subTest(scalar=scalar):
+                graph, nodes, symbols = self._inputs([[0, 3]])
+                node = graph.call_function(operator.mul, (nodes[0], scalar))
+                constraints, counter = broadcasting_inference_rule(node, symbols, [], 50)
+                self._prove_shape(nodes, [[0, 3]], symbols, node, constraints, counter, [0, 3])
+
+    def _prove_dimension_arithmetic(self, operation, expected):
+        from torch.fx.experimental.migrate_gradual_types.transform_to_z3 import transform_algebraic_expression
+
+        graph = torch.fx.Graph()
+        size = graph.placeholder("size")
+        symbols = {size: DVar(1)}
+        node = graph.call_function(operation, (size, 3))
+        constraints, counter = broadcasting_inference_rule(node, symbols, [], 50)
+        binding = BinConstraintD(symbols[size], 4, op_eq)
+        normalized, counter = iterate_till_fixed_point(Conj([*constraints, binding]), counter)
+        dimensions = {}
+        formula, counter = transform_to_z3(normalized, counter, dimensions)
+        actual, _ = transform_algebraic_expression(symbols[node], counter, dimensions)
+        solver = z3.Solver()
+        solver.add(formula)
+        self.assertEqual(solver.check(), z3.sat)
+        solver.add(actual != expected)
+        self.assertEqual(solver.check(), z3.unsat)
+
+    def test_scalar_addition_constraints_preserve_the_runtime_value(self):
+        self._prove_dimension_arithmetic(operator.add, 7)
+
+    def test_scalar_multiplication_constraints_preserve_the_product(self):
+        self._prove_dimension_arithmetic(operator.mul, 12)
+
+    def test_rank_padding_is_reflected_in_the_output_shape(self):
+        from torch.fx.experimental.migrate_gradual_types.constraint_generator import (
+            broadcasting_inference_rule as target,
+        )
+        shapes = [[3], [2, 1]]
+        graph, nodes, symbols = self._inputs(shapes)
+        node = graph.call_function(torch.add, tuple(nodes))
+        constraints, counter = target(node, symbols, [], 50)
+        self._prove_shape(nodes, shapes, symbols, node, constraints, counter, [2, 3])
+
+    def test_mixed_tensor_and_dimension_symbols_are_not_silently_broadcast(self):
+        from torch.fx.experimental.migrate_gradual_types.constraint_generator import (
+            broadcasting_inference_rule as target,
+        )
+        graph, nodes, symbols = self._inputs([[2, 3], [3]])
+        symbols[nodes[1]] = DVar(2)
+        node = graph.call_function(torch.add, tuple(nodes))
+        with self.assertRaises(NotImplementedError):
+            target(node, symbols, [], 50)
+
+    @staticmethod
+    def _tensor_type(shape):
+        from torch.fx.tensor_type import Dyn
+        return Dyn if shape is Dyn else TensorType(shape)
+
+    @staticmethod
+    def _shape_matches(actual, expected):
+        from torch.fx.tensor_type import Dyn
+        from torch.fx.experimental.migrate_gradual_types.z3_types import dim, tensor_type, z3_dyn
+        if expected is Dyn:
+            return actual == z3_dyn
+        rank = len(expected)
+        matches = [tensor_type.recognizer(rank)(actual)]
+        for index, size in enumerate(expected):
+            actual_dim = tensor_type.accessor(rank, index)(actual)
+            matches.append(dim.accessor(0, 0)(actual_dim) == (0 if size is Dyn else 1))
+            # A dynamic dimension has no fixed numeric payload.
+            if size is not Dyn:
+                matches.append(dim.accessor(0, 1)(actual_dim) == size)
+        return z3.And(matches)
 
 
 if __name__ == "__main__":

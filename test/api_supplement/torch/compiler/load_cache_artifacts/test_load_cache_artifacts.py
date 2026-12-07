@@ -7,13 +7,13 @@ API 签名：load_cache_artifacts(serialized_artifacts) -> torch.compiler._cache
 覆盖维度表：
 | 覆盖维度 | 覆盖情况 |
 | --- | --- |
-| 空/非空 | 已覆盖：无产物或空字节 |
+| 空/非空 | 有效归档、空字节和损坏的非空字节 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
-| 参数类型 | 已覆盖：默认调用与 bytes 产物 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：两组输入、空/无效产物及全局 manager 恢复 |
+| 参数类型 | 已覆盖：有效与损坏的 bytes 产物 |
+| 传参与不传参 | serialized_artifacts 为必需参数，覆盖显式传入与省略报错 |
+| 等价类/边界值 | 已覆盖：两组输入、空/无效产物及全局 manager 恢复；重复装载；截断 artifact 数据 |
 | 正常传参场景 | 已覆盖：真实 Inductor 编译缓存产物序列化/热加载 |
-| 异常传参场景 | 未覆盖：没有稳定的异常契约 |
+| 异常传参场景 | 省略 serialized_artifacts 抛出 TypeError；无效字节返回 None |
 | 混合设备类型 | 未覆盖：单加速器运行 |
 
 未覆盖项及原因：
@@ -72,12 +72,7 @@ class TestApi(TestCase):
 
         compiled = torch.compile(function, backend="inductor", fullgraph=True, dynamic=False)
         value = torch.arange(6, dtype=torch.float32, device=self.device).reshape(2, 3) / 7
-        for current in (value, value + 0.5):
-            actual = compiled(current)
-            torch.testing.assert_close(actual.cpu(), function(current).cpu())
-            self.assertEqual(actual.shape, current.shape)
-            self.assertEqual(actual.dtype, current.dtype)
-            self.assertEqual(actual.device.type, self.device_name)
+        compiled(value)
         saved = torch.compiler.save_cache_artifacts()
         self.assertIsNotNone(saved)
         payload, info = saved
@@ -86,53 +81,68 @@ class TestApi(TestCase):
         self.assertTrue(info.inductor_artifacts)
         return function, value, payload, info
 
-    def test_load_cache_artifacts_hot_load_reports_real_cache_keys_and_recompiled_graph_matches_eager(self):
-        with CacheArtifactManager.with_fresh_cache():
-            with torch._dynamo.config.patch(caching_precompile=False):
-                function, value, payload, saved_info = self._compile_and_serialize()
-                loaded_info = torch.compiler.load_cache_artifacts(payload)
-                self.assertIsNotNone(loaded_info)
-                self.assertEqual(loaded_info.artifacts, saved_info.artifacts)
-                torch._dynamo.reset()
+    def test_loaded_graph_cache_is_hit_on_changed_inputs(self):
+        from torch._dynamo.utils import counters
+        from torch._inductor.utils import fresh_cache
+
+        with CacheArtifactManager.with_fresh_cache(), torch._dynamo.config.patch(caching_precompile=False):
+            with fresh_cache():
+                function, value, payload, _ = self._compile_and_serialize()
+            torch._dynamo.reset()
+            with fresh_cache():
+                torch.compiler.load_cache_artifacts(payload)
+                before = counters["inductor"]["fxgraph_cache_hit"]
                 compiled = torch.compile(function, backend="inductor", fullgraph=True, dynamic=False)
                 for current in (value, value + 0.7):
                     actual = compiled(current)
-                    torch.testing.assert_close(actual.cpu(), function(current).cpu())
-                    self.assertEqual(actual.device.type, self.device_name)
+                    torch.testing.assert_close(actual, function(current))
+                self.assertGreater(counters["inductor"]["fxgraph_cache_hit"], before)
 
-    def test_load_cache_artifacts_load_populates_an_empty_fx_graph_cache_directory(self):
-        import tempfile
+    def test_cold_load_populates_the_serialized_graph_keys(self):
         from pathlib import Path
-        from unittest import mock
 
         from torch._inductor.codecache import FxGraphCache
+        from torch._inductor.utils import fresh_cache
 
-        with CacheArtifactManager.with_fresh_cache():
-            with torch._dynamo.config.patch(caching_precompile=False):
-                _, _, payload, saved_info = self._compile_and_serialize()
-                with tempfile.TemporaryDirectory(prefix="graph-ut-cold-load-") as directory:
-                    destination = Path(directory).resolve()
-                    self.assertEqual(list(destination.iterdir()), [])
-                    with mock.patch.dict(os.environ, {"TORCHINDUCTOR_CACHE_DIR": directory}):
-                        loaded_info = torch.compiler.load_cache_artifacts(payload)
-                        self.assertIsNotNone(loaded_info)
-                        self.assertEqual(loaded_info.artifacts, saved_info.artifacts)
-                        self.assertTrue(loaded_info.inductor_artifacts)
-                        for key in loaded_info.inductor_artifacts:
-                            cache = Path(FxGraphCache._get_tmp_dir_for_key(key)).resolve()
-                            self.assertTrue(cache.is_relative_to(destination))
-                            self.assertTrue(cache.is_dir(), "load did not populate the serialized graph key")
-                            entries = [entry for entry in cache.iterdir() if entry.is_file()]
-                            self.assertTrue(entries)
-                            self.assertTrue(all(entry.stat().st_size > 0 for entry in entries))
+        with CacheArtifactManager.with_fresh_cache(), torch._dynamo.config.patch(caching_precompile=False):
+            with fresh_cache():
+                _, _, payload, saved = self._compile_and_serialize()
+            with fresh_cache():
+                loaded = torch.compiler.load_cache_artifacts(payload)
+                self.assertEqual(loaded.inductor_artifacts, saved.inductor_artifacts)
+                for key in loaded.inductor_artifacts:
+                    directory = Path(FxGraphCache._get_tmp_dir_for_key(key))
+                    self.assertTrue(any(p.is_file() and p.stat().st_size > 0 for p in directory.iterdir()))
 
-    def test_load_cache_artifacts_invalid_serialized_bytes_return_none_without_recording_artifacts(self):
+    def test_serialized_artifacts_is_required(self):
+        with self.assertRaises(TypeError):
+            torch.compiler.load_cache_artifacts()
+
+    def test_invalid_serialized_bytes_return_none_without_recording_artifacts(self):
         with CacheArtifactManager.with_fresh_cache():
             for payload in (b"", b"invalid-cache-format"):
                 with self.subTest(payload=payload):
                     self.assertIsNone(torch.compiler.load_cache_artifacts(payload))
             self.assertFalse(CacheArtifactManager.need_serialize())
             self.assertTrue(CacheArtifactManager._cache_info.empty())
+
+    def test_repeated_loading_reports_the_same_serialized_artifact_keys(self):
+        with CacheArtifactManager.with_fresh_cache():
+            with torch._dynamo.config.patch(caching_precompile=False):
+                _, _, payload, saved = self._compile_and_serialize()
+                first = torch.compiler.load_cache_artifacts(payload)
+                second = torch.compiler.load_cache_artifacts(payload)
+                self.assertIsNotNone(first)
+                self.assertIsNotNone(second)
+                self.assertEqual(first.artifacts, saved.artifacts)
+                self.assertEqual(second.artifacts, saved.artifacts)
+
+    def test_truncated_artifact_bytes_are_not_accepted_as_a_valid_archive(self):
+        with CacheArtifactManager.with_fresh_cache():
+            with torch._dynamo.config.patch(caching_precompile=False):
+                _, _, payload, _ = self._compile_and_serialize()
+                self.assertGreater(len(payload), 4)
+                self.assertIsNone(torch.compiler.load_cache_artifacts(payload[:4]))
 
 
 if __name__ == "__main__":

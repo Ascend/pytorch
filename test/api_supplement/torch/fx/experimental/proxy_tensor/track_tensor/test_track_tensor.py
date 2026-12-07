@@ -10,8 +10,8 @@ API 签名：track_tensor(tensor, proxy, *, constant, tracer) -> None
 | 空/非空 | 已覆盖：适用的无 mode、空状态或空参数 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：真实 tracer/mode、Tensor 或符号及默认/显式参数 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：无常量及延迟 size proxy 强制执行 |
+| 传参与不传参 | tensor、proxy、constant、tracer 均为必传参数 |
+| 等价类/边界值 | 已覆盖：无常量及延迟 size proxy 强制执行；tracer 隔离；空 Tensor；符号转置步长 |
 | 正常传参场景 | 已覆盖：Tensor/常量记录、覆盖更新与真实符号 size 绑定 |
 | 异常传参场景 | 未覆盖：无稳定异常契约 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -68,19 +68,23 @@ class TestApi(TestCase):
         tracer.graph = torch.fx.Graph()
         return tracer
 
-    def _mode(self):
-        return pt.ProxyTorchDispatchMode(self._tracer(), "real")
+    def test_tracking_records_proxy_and_constant(self):
+        tracer = self._tracer()
+        tensor = torch.empty(2, 3, device="meta")
+        constant = torch.empty_like(tensor)
+        first = tracer.create_proxy("placeholder", "first", (), {})
+        pt.track_tensor(tensor, first, constant=constant, tracer=tracer)
+        slot = pt.fetch_object_proxy(tracer, tensor)
+        self.assertIs(slot.proxy, first)
+        self.assertIs(slot.constant, constant)
 
-    def test_track_tensor_tensor_record_contains_proxy_and_constant_and_can_be_updated(self):
+    def test_tracking_again_replaces_proxy_and_constant(self):
         tracer = self._tracer()
         tensor = torch.empty(2, 3, device="meta")
         constant = torch.empty_like(tensor)
         first = tracer.create_proxy("placeholder", "first", (), {})
         second = tracer.create_proxy("placeholder", "second", (), {})
         pt.track_tensor(tensor, first, constant=constant, tracer=tracer)
-        slot = pt.fetch_object_proxy(tracer, tensor)
-        self.assertIs(slot.proxy, first)
-        self.assertIs(slot.constant, constant)
         pt.track_tensor(tensor, second, constant=None, tracer=tracer)
         self.assertIs(pt.fetch_object_proxy(tracer, tensor).proxy, second)
         self.assertIsNone(pt.fetch_object_proxy(tracer, tensor).constant)
@@ -99,6 +103,36 @@ class TestApi(TestCase):
         self.assertIs(size_proxy.node.args[0], proxy.node)
         self.assertEqual(size_proxy.node.args[1], 0)
         self.assertFalse(tracer.enable_thunkify)
+
+    def test_different_tracers_can_track_the_same_tensor_independently(self):
+        value = torch.empty((2, 3), device="meta")
+        left, right = self._tracer(), self._tracer()
+        left_proxy = left.create_proxy("placeholder", "left", (), {})
+        right_proxy = right.create_proxy("placeholder", "right", (), {})
+        pt.track_tensor(value, left_proxy, constant=None, tracer=left)
+        pt.track_tensor(value, right_proxy, constant=None, tracer=right)
+        self.assertIs(pt.fetch_object_proxy(left, value).proxy, left_proxy)
+        self.assertIs(pt.fetch_object_proxy(right, value).proxy, right_proxy)
+
+    def test_empty_tensor_receives_a_valid_proxy_record(self):
+        value = torch.empty((0, 3), device="meta")
+        tracer = self._tracer()
+        proxy = tracer.create_proxy("placeholder", "empty", (), {})
+        pt.track_tensor(value, proxy, constant=None, tracer=tracer)
+        self.assertTrue(pt.has_proxy_slot(value, tracer))
+        self.assertIs(pt.fetch_object_proxy(tracer, value).proxy, proxy)
+
+    def test_symbolic_transposed_strides_receive_lazy_proxy_bindings(self):
+        env = ShapeEnv()
+        self.addCleanup(env.cleanup)
+        mode = FakeTensorMode(shape_env=env)
+        value = mode.from_tensor(torch.empty((2, 3)).transpose(0, 1), static_shapes=False)
+        tracer = self._tracer()
+        proxy = tracer.create_proxy("placeholder", "value", (), {})
+        pt.track_tensor(value, proxy, constant=None, tracer=tracer)
+        stride_proxy = pt.fetch_sym_proxy(tracer)(value.stride()[1])
+        self.assertIs(stride_proxy.node.target, torch.ops.aten.sym_stride.int)
+        self.assertEqual(stride_proxy.node.args, (proxy.node, 1))
 
 
 if __name__ == "__main__":

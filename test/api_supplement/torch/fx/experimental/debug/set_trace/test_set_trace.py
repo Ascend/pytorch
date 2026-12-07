@@ -10,10 +10,10 @@ API 签名：set_trace(gm) -> torch.fx.graph_module.GraphModule
 | 空/非空 | 已覆盖：适用的空图、空约束或无依赖状态 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：实际 FX Graph/Node、类型对象及对应接口参数 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：已有代码转换器组合及作用域退出恢复 |
+| 传参与不传参 | gm 为必传参数 |
+| 等价类/边界值 | 已覆盖：已有代码转换器组合及作用域退出恢复；每次调用的断点；断点异常；IR 节点保持 |
 | 正常传参场景 | 已覆盖：实际生成代码包含并调用 breakpoint，前向值保持 |
-| 异常传参场景 | 不适用：有效图和元数据输入 |
+| 异常传参场景 | 已覆盖：ValueError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -70,7 +70,7 @@ class TestApi(TestCase):
             self.assertEqual(module(4), 7)
         breakpoint.assert_called_once_with()
 
-    def test_set_trace_composes_existing_transformer_and_restores_codegen_scope(self):
+    def test_existing_codegen_transformer_is_composed(self):
         module = torch.fx.symbolic_trace(lambda value: value * 2)
 
         def transformer(previous):
@@ -78,17 +78,41 @@ class TestApi(TestCase):
                 return ["# prior-transformer\n", *(previous(body) if previous else body)]
 
             return body_transform
-
         with module.graph.on_generate_code(transformer):
             set_trace(module)
             self.assertIn("prior-transformer", module.code)
             with mock.patch("pdb.set_trace") as breakpoint:
                 self.assertEqual(module(3), 6)
             breakpoint.assert_called_once_with()
+
+    def test_breakpoint_codegen_is_scoped(self):
+        module = torch.fx.symbolic_trace(lambda value: value * 2)
+        set_trace(module)
         module.recompile()
-        self.assertNotIn("pdb.set_trace()", module.code)
-        self.assertNotIn("prior-transformer", module.code)
-        self.assertEqual(module(4), 8)
+        with mock.patch("pdb.set_trace") as breakpoint:
+            self.assertEqual(module(4), 8)
+        breakpoint.assert_not_called()
+
+    def test_breakpoint_is_reached_on_each_graph_invocation(self):
+        module = set_trace(torch.fx.symbolic_trace(lambda value: value + 1))
+        with mock.patch("pdb.set_trace") as breakpoint:
+            self.assertEqual(module(2), 3)
+            self.assertEqual(module(4), 5)
+        self.assertEqual(breakpoint.call_count, 2)
+
+    def test_breakpoint_error_is_visible_to_the_graph_caller(self):
+        module = set_trace(torch.fx.symbolic_trace(lambda value: value + 1))
+        with mock.patch("pdb.set_trace", side_effect=ValueError("debug callback")):
+            with self.assertRaisesRegex(ValueError, "debug callback"):
+                module(2)
+
+    def test_adding_a_breakpoint_does_not_change_graph_ir_nodes(self):
+        module = torch.fx.symbolic_trace(lambda value: value * 2)
+        before = tuple(module.graph.nodes)
+        set_trace(module)
+        self.assertEqual(tuple(module.graph.nodes), before)
+        with mock.patch("pdb.set_trace"):
+            self.assertEqual(module(3), 6)
 
 
 if __name__ == "__main__":

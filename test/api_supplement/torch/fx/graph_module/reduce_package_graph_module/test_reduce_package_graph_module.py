@@ -10,8 +10,8 @@ API 签名：reduce_package_graph_module(importer, body, generated_module_name) 
 | 空/非空 | 已覆盖：适用的空匹配、空节点或无注解状态 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：实际 GraphModule/Node、模块与默认/显式参数 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：有/无节点栈和额外属性 |
+| 传参与不传参 | importer、body、generated_module_name 均为必传参数 |
+| 等价类/边界值 | 已覆盖：有/无节点栈和额外属性；设备 Tensor；梯度；独立重建实例 |
 | 正常传参场景 | 已覆盖：真实内存包导出/导入后重建及执行 |
 | 异常传参场景 | 未覆盖：无稳定异常契约 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -83,20 +83,39 @@ class TestApi(TestCase):
         restored = reduce_package_graph_module(PackageImporter(buffer), body, generated_module)
         return restored
 
-    def test_reduce_package_graph_module_real_package_importer_reconstructs_executable_graph(self):
+    def test_real_package_importer_reconstructs_executable_graph(self):
         restored = self._roundtrip(False)
         self.assertEqual(restored(4), 10)
         self.assertEqual(restored(-1), -5)
         self.assertEqual(restored.user_tag, "packaged")
         restored.graph.lint()
 
-    def test_reduce_package_graph_module_recorded_node_stack_traces_survive_package_reconstruction(self):
+    def test_recorded_node_stack_traces_survive_package_reconstruction(self):
         restored = self._roundtrip(True)
         nodes = [node for node in restored.graph.nodes if node.op == "call_function"]
         self.assertTrue(nodes)
         for node in nodes:
             self.assertEqual(node.meta["stack_trace"], "ut original graph source")
         self.assertEqual(restored(0), -2)
+
+    def test_reconstructed_graph_executes_real_device_tensor_inputs(self):
+        restored = self._roundtrip(False)
+        value = torch.arange(6, device=self.device, dtype=torch.float16)
+        for current in (value, value + 1):
+            torch.testing.assert_close(restored(current).cpu(), (current * 3 - 2).cpu())
+
+    def test_reconstructed_graph_preserves_autograd_execution(self):
+        restored = self._roundtrip(False)
+        value = torch.ones((2, 3), device=self.device, requires_grad=True)
+        restored(value).sum().backward()
+        torch.testing.assert_close(value.grad.cpu(), torch.full((2, 3), 3.0))
+
+    def test_separate_reconstructions_keep_user_attributes_independent(self):
+        left, right = self._roundtrip(False), self._roundtrip(False)
+        left.user_tag = "changed"
+        self.assertEqual(right.user_tag, "packaged")
+        self.assertIsNot(left.graph, right.graph)
+        self.assertEqual(right(3), 7)
 
 
 if __name__ == "__main__":

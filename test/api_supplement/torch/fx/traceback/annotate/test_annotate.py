@@ -7,14 +7,14 @@ API 签名：annotate(annotation_dict) -> collections.abc.Iterator[None]
 覆盖维度表：
 | 覆盖维度 | 覆盖情况 |
 | --- | --- |
-| 空/非空 | 已覆盖：适用的空匹配、空节点或无注解状态 |
-| 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
-| 参数类型 | 已覆盖：实际 GraphModule/Node、模块与默认/显式参数 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：嵌套覆盖、异常恢复和两组输入 |
-| 正常传参场景 | 已覆盖：PT2 export 节点注解和设备图执行 |
-| 异常传参场景 | 已覆盖：受控异常后原注解恢复 |
-| 混合设备类型 | 未覆盖：单 Tensor 无混合设备语义 |
+| 空/非空 | 空字典沿用外层注解；非空字典添加或覆盖键；None 触发 TypeError |
+| 枚举选项 | 不适用：annotation_dict 无枚举选项 |
+| 参数类型 | annotation_dict 接收字符串键字典，用例中的值包含字符串与整数 |
+| 传参与不传参 | annotation_dict 为必填参数 |
+| 等价类/边界值 | 嵌套时覆盖同名键、退出时恢复；输入字典与上下文元数据独立 |
+| 正常传参场景 | 严格导出后，作用域内的 sin 节点携带注解，退出后的 cos 节点没有该键 |
+| 异常传参场景 | 非法注解映射触发 TypeError；用户代码抛错另测退出后注解恢复 |
+| 混合设备类型 | 不适用：接口接收注解字典 |
 
 未覆盖项及原因：
 - 图执行方式：torch.export.export(strict=True) 捕获真实 ATen 图；未覆盖 Inductor codegen。
@@ -62,42 +62,65 @@ class TestApi(TestCase):
         self.device_name = DEVICE_NAME
         self.device = torch.device(self.device_name) if self.device_name else None
 
-    def test_annotate_nested_annotations_and_exception_restore_context(self):
+    def test_nested_annotation_temporarily_overrides_a_matching_key(self):
+        with fx_traceback.preserve_node_meta():
+            with fx_traceback.annotate({"tag": "outer", "stage": 7}):
+                with fx_traceback.annotate({"tag": "inner"}):
+                    self.assertEqual(fx_traceback.get_current_meta()["custom"], {"tag": "inner", "stage": 7})
+                self.assertEqual(fx_traceback.get_current_meta()["custom"], {"tag": "outer", "stage": 7})
+
+    def test_exception_restores_the_previous_annotation(self):
         with fx_traceback.preserve_node_meta():
             original = copy.deepcopy(fx_traceback.get_current_meta())
-            with fx_traceback.annotate({"tag": "outer", "number": 7}):
-                self.assertEqual(fx_traceback.get_current_meta()["custom"]["tag"], "outer")
-                with self.assertRaisesRegex(RuntimeError, "controlled"):
-                    with fx_traceback.annotate({"tag": "inner"}):
-                        self.assertEqual(fx_traceback.get_current_meta()["custom"]["tag"], "inner")
-                        self.assertEqual(fx_traceback.get_current_meta()["custom"]["number"], 7)
-                        raise RuntimeError("controlled")
-                self.assertEqual(fx_traceback.get_current_meta()["custom"]["tag"], "outer")
+            with self.assertRaisesRegex(RuntimeError, "body"):
+                with fx_traceback.annotate({"tag": "temporary"}):
+                    raise RuntimeError("body")
             self.assertEqual(fx_traceback.get_current_meta(), original)
 
-    def test_annotate_export_nodes_carry_annotations_and_execute_on_selected_device(self):
+    def test_exported_annotation_only_covers_operations_inside_its_scope(self):
         self.assertIsNotNone(self.device)
         self.addCleanup(torch._dynamo.reset)
 
         class Annotated(torch.nn.Module):
             def forward(self, value):
-                with fx_traceback.annotate({"tag": "ut_export", "stage": 7}):
-                    return value.sin() + 2
+                with fx_traceback.annotate({"ut_scope": "inner"}):
+                    inner = value.sin()
+                return inner.cos()
 
         model = Annotated()
-        value = torch.arange(6, dtype=torch.float32, device=self.device).reshape(2, 3) / 5
+        value = torch.arange(6, dtype=torch.float32, device=self.device)
         program = torch.export.export(model, (value,), strict=True)
-        calls = [node for node in program.graph_module.graph.nodes if node.op == "call_function"]
-        self.assertTrue(calls)
-        for node in calls:
-            self.assertEqual(node.meta["custom"], {"tag": "ut_export", "stage": 7})
-        executable = program.module()
+        calls = {node.target: node for node in program.graph_module.graph.nodes if node.op == "call_function"}
+        self.assertEqual(calls[torch.ops.aten.sin.default].meta["custom"]["ut_scope"], "inner")
+        self.assertNotIn("ut_scope", calls[torch.ops.aten.cos.default].meta.get("custom", {}))
         for current in (value, value + 0.4):
-            result = executable(current)
-            torch.testing.assert_close(result.cpu(), model(current).cpu())
-            self.assertEqual(result.shape, current.shape)
-            self.assertEqual(result.dtype, current.dtype)
-            self.assertEqual(result.device.type, self.device_name)
+            torch.testing.assert_close(program.module()(current), model(current))
+
+    def test_empty_annotation_preserves_existing_custom_metadata(self):
+        from torch.fx import traceback as fx_traceback
+        with fx_traceback.preserve_node_meta():
+            with fx_traceback.annotate({"stage": "outer"}):
+                with fx_traceback.annotate({}):
+                    self.assertEqual(fx_traceback.get_current_meta()["custom"], {"stage": "outer"})
+                self.assertEqual(fx_traceback.get_current_meta()["custom"], {"stage": "outer"})
+
+    def test_annotation_mapping_is_not_modified_by_context_updates(self):
+        from torch.fx import traceback as fx_traceback
+        annotation = {"stage": "original"}
+        with fx_traceback.preserve_node_meta():
+            with fx_traceback.annotate(annotation):
+                fx_traceback.get_current_meta()["custom"]["stage"] = "changed"
+        self.assertEqual(annotation, {"stage": "original"})
+
+    def test_invalid_annotation_mapping_restores_context_on_entry_failure(self):
+        import copy
+        from torch.fx import traceback as fx_traceback
+        with fx_traceback.preserve_node_meta():
+            before = copy.deepcopy(fx_traceback.get_current_meta())
+            with self.assertRaises(TypeError):
+                with fx_traceback.annotate(None):
+                    self.fail("invalid annotation mapping")
+            self.assertEqual(fx_traceback.get_current_meta(), before)
 
 
 if __name__ == "__main__":

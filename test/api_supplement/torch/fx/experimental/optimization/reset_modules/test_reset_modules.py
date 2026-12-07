@@ -10,8 +10,8 @@ API 签名：reset_modules(nodes, modules, old_modules) -> None
 | 空/非空 | 已覆盖：适用的空节点集合或无匹配状态 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：实际 FX 图、模块、schema 及接口默认/显式参数 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：未映射模块、非模块节点与空列表 |
+| 传参与不传参 | nodes、modules、old_modules 均为必传参数 |
+| 等价类/边界值 | 已覆盖：未映射模块、非模块节点与空列表；嵌套路径；未选择替换保持；一次性节点迭代器 |
 | 正常传参场景 | 已覆盖：仅恢复映射中的被替换模块 |
 | 异常传参场景 | 未覆盖：没有稳定的异常契约 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -61,7 +61,7 @@ class TestApi(TestCase):
         self.device_name = DEVICE_NAME
         self.device = torch.device(self.device_name) if self.device_name else None
 
-    def test_reset_modules_changed_module_is_restored_in_root_and_lookup(self):
+    def test_changed_module_is_restored_in_root_and_lookup(self):
         original = torch.nn.ReLU()
         replacement = torch.nn.Sigmoid()
         root = torch.nn.Sequential(replacement, torch.nn.Identity())
@@ -75,7 +75,7 @@ class TestApi(TestCase):
         self.assertIs(modules["0"], original)
         self.assertIs(modules["1"], root[1])
 
-    def test_reset_modules_empty_mapping_and_non_module_nodes_leave_root_unchanged(self):
+    def test_empty_mapping_leaves_modules_untouched(self):
         root = torch.nn.Sequential(torch.nn.ReLU())
         modules = dict(root.named_modules())
         before = modules.copy()
@@ -85,8 +85,39 @@ class TestApi(TestCase):
         function = graph.call_function(operator.neg, (value,))
         reset_modules([value, function, call], modules, {})
         self.assertEqual(modules, before)
-        reset_modules([], modules, {})
-        self.assertIs(root[0], before["0"])
+
+    def test_empty_node_sequence_does_not_replace_modules(self):
+        root = torch.nn.Sequential(torch.nn.ReLU())
+        modules = dict(root.named_modules())
+        original = root[0]
+        reset_modules([], modules, {original: torch.nn.Sigmoid()})
+        self.assertIs(root[0], original)
+
+    def test_nested_module_is_restored_to_its_original_instance(self):
+        from torch.fx.experimental.optimization import reset_modules as target
+        original, replacement = torch.nn.ReLU(), torch.nn.Identity()
+        root = torch.nn.Sequential(torch.nn.Sequential(replacement))
+        node = torch.fx.Graph().call_module("0.0", ())
+        modules = dict(root.named_modules())
+        target([node], modules, {replacement: original})
+        self.assertIs(root[0][0], original)
+
+    def test_unselected_replacements_are_not_restored(self):
+        from torch.fx.experimental.optimization import reset_modules as target
+        left, right = torch.nn.Identity(), torch.nn.Identity()
+        root = torch.nn.Sequential(left, right)
+        node = torch.fx.Graph().call_module("0", ())
+        target([node], dict(root.named_modules()), {right: torch.nn.ReLU()})
+        self.assertIs(root[0], left)
+        self.assertIs(root[1], right)
+
+    def test_single_pass_node_iterator_is_supported(self):
+        from torch.fx.experimental.optimization import reset_modules as target
+        replacement, original = torch.nn.Identity(), torch.nn.ReLU()
+        root = torch.nn.Sequential(replacement)
+        node = torch.fx.Graph().call_module("0", ())
+        target(iter([node]), dict(root.named_modules()), {replacement: original})
+        self.assertIs(root[0], original)
 
 
 if __name__ == "__main__":

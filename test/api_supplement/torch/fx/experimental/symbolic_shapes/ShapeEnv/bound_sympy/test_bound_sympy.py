@@ -11,7 +11,7 @@ API 签名：ShapeEnv.bound_sympy(self, expr, size_oblivious=False) -> ValueRang
 | 枚举选项 | size_oblivious=False/True |
 | 参数类型 | SymPy 常量、受约束符号、仿射表达式和 size-like 符号 |
 | 传参与不传参 | size_oblivious 默认值和显式两值 |
-| 等价类/边界值 | 负系数反转、oblivious 区间及原范围保持 |
+| 等价类/边界值 | 负系数反转、oblivious 区间及原范围保持；双区间乘积；单点零区间 |
 | 正常传参场景 | 常量与受约束仿射表达式区间 |
 | 异常传参场景 | 不适用：有效符号状态操作 |
 | 混合设备类型 | 不适用：本文件为设备无关的图结构、类型或辅助状态语义 |
@@ -51,8 +51,7 @@ else:
         unittest.main()
 
 import sympy
-from torch._dynamo.source import LocalSource
-from torch.fx.experimental.symbolic_shapes import ShapeEnv, DimDynamic
+from torch.fx.experimental.symbolic_shapes import ShapeEnv
 
 
 @unittest.skipUnless(RUN_FLAG, SKIP_REASON)
@@ -67,20 +66,19 @@ class TestApi(TestCase):
         self.addCleanup(env.cleanup)
         return env
 
-    def _backed(self, env, value=7, name="value"):
-        return env.create_unspecified_symint_and_symbol(value, LocalSource(name), DimDynamic.DYNAMIC)
-
-
-    def test_bound_sympy_constant_and_constrained_affine_expression_bounds(self):
+    def test_affine_expression_uses_constrained_symbol_bounds(self):
         env = self._env()
         symbol = env.create_unbacked_symint().node.expr
         env.constrain_symbol_range(symbol, 2, 5)
         bound = env.bound_sympy(3 * symbol + 1)
         self.assertEqual((bound.lower, bound.upper), (7, 16))
+
+    def test_constant_has_a_singleton_bound(self):
+        env = self._env()
         constant = env.bound_sympy(sympy.Integer(4))
         self.assertEqual((constant.lower, constant.upper), (4, 4))
 
-    def test_bound_sympy_negative_coefficient_reverses_interval_endpoints(self):
+    def test_negative_coefficient_reverses_interval_endpoints(self):
         env = self._env()
         symbol = env.create_unbacked_symint().node.expr
         env.constrain_symbol_range(symbol, -2, 5)
@@ -88,8 +86,7 @@ class TestApi(TestCase):
         self.assertEqual((bound.lower, bound.upper), (-7, 7))
         self.assertEqual(env.guards, [])
 
-
-    def test_parameter_size_oblivious_true_changes_size_like_bounds(self):
+    def test_size_oblivious_true_changes_size_like_bounds(self):
         from torch.utils._sympy.numbers import int_oo
 
         env = self._env()
@@ -101,6 +98,22 @@ class TestApi(TestCase):
         self.assertEqual(oblivious.lower, 2)
         self.assertTrue(oblivious.upper == int_oo)
         self.assertEqual((env.var_to_range[symbol].lower, env.var_to_range[symbol].upper), (0, 5))
+
+    def test_product_of_two_positive_intervals_has_correct_extreme_bounds(self):
+        env = self._env()
+        left, right = env.create_unbacked_symint().node.expr, env.create_unbacked_symint().node.expr
+        env.constrain_symbol_range(left, 2, 4)
+        env.constrain_symbol_range(right, 3, 5)
+        bound = env.bound_sympy(left * right)
+        self.assertEqual((bound.lower, bound.upper), (6, 20))
+
+    def test_single_value_interval_produces_a_constant_bound(self):
+        env = self._env()
+        symbol = env.create_unbacked_symint().node.expr
+        env.constrain_symbol_range(symbol, 0, 0)
+        bound = env.bound_sympy(symbol + 2)
+        self.assertEqual((bound.lower, bound.upper), (2, 2))
+        self.assertEqual(env.guards, [])
 
 
 if __name__ == "__main__":

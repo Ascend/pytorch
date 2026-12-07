@@ -10,8 +10,8 @@ API 签名：use_mkl_length(graph) -> bool
 | 空/非空 | 已覆盖：适用的空节点集合或无匹配状态 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：实际 FX 图、模块、schema 及接口默认/显式参数 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：0、2、3、4 节点；不声明 MKL 执行能力 |
+| 传参与不传参 | graph 为必传参数 |
+| 等价类/边界值 | 已覆盖：0、2、3、4 节点；不声明 MKL 执行能力；单节点边界；输入变化；成员保持 |
 | 正常传参场景 | 已覆盖：MKL 节点数启发式的布尔结果 |
 | 异常传参场景 | 未覆盖：没有稳定的异常契约 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -61,16 +61,29 @@ class TestApi(TestCase):
         self.device_name = DEVICE_NAME
         self.device = torch.device(self.device_name) if self.device_name else None
 
-    def test_use_mkl_length_zero_and_two_nodes_are_below_threshold(self):
+    def test_empty_subgraph_is_below_threshold(self):
+        graph = torch.fx.Graph()
+        subgraph = MklSubgraph(graph)
+        self.assertFalse(use_mkl_length(subgraph))
+
+    def test_two_nodes_are_below_threshold(self):
         graph = torch.fx.Graph()
         value = graph.placeholder("x")
         negative = graph.call_function(operator.neg, (value,))
         subgraph = MklSubgraph(graph)
-        self.assertFalse(use_mkl_length(subgraph))
         subgraph.nodes = [value, negative]
         self.assertFalse(use_mkl_length(subgraph))
 
-    def test_use_mkl_length_three_and_four_nodes_cross_threshold(self):
+    def test_three_nodes_reach_threshold(self):
+        graph = torch.fx.Graph()
+        value = graph.placeholder("x")
+        negative = graph.call_function(operator.neg, (value,))
+        absolute = graph.call_function(operator.abs, (negative,))
+        subgraph = MklSubgraph(graph)
+        subgraph.nodes = [value, negative, absolute]
+        self.assertTrue(use_mkl_length(subgraph))
+
+    def test_four_nodes_exceed_threshold(self):
         graph = torch.fx.Graph()
         value = graph.placeholder("x")
         negative = graph.call_function(operator.neg, (value,))
@@ -78,9 +91,32 @@ class TestApi(TestCase):
         output = graph.output(absolute)
         subgraph = MklSubgraph(graph)
         subgraph.nodes = [value, negative, absolute]
-        self.assertTrue(use_mkl_length(subgraph))
         subgraph.nodes.append(output)
         self.assertTrue(use_mkl_length(subgraph))
+
+    def test_changing_the_subgraph_is_observed_on_the_next_query(self):
+        from torch.fx.experimental.optimization import use_mkl_length as target
+        graph = torch.fx.Graph()
+        source = graph.placeholder("value")
+        first = graph.call_function(operator.neg, (source,))
+        last = graph.call_function(operator.abs, (first,))
+        subgraph = MklSubgraph(graph)
+        subgraph.nodes = [source, first]
+        self.assertFalse(target(subgraph))
+        subgraph.nodes.append(last)
+        self.assertTrue(target(subgraph))
+        subgraph.nodes.pop()
+        self.assertFalse(target(subgraph))
+
+    def test_threshold_query_does_not_modify_subgraph_membership(self):
+        from torch.fx.experimental.optimization import use_mkl_length as target
+        graph = torch.fx.Graph()
+        source = graph.placeholder("value")
+        subgraph = MklSubgraph(graph)
+        subgraph.nodes = [source]
+        before = list(subgraph.nodes)
+        target(subgraph)
+        self.assertEqual(subgraph.nodes, before)
 
 
 if __name__ == "__main__":

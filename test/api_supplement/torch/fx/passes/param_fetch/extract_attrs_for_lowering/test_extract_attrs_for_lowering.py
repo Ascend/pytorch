@@ -10,10 +10,10 @@ API 签名：extract_attrs_for_lowering(mod) -> dict[str, typing.Any]
 | 空/非空 | 已覆盖：适用的空节点集合或无匹配状态 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：实际 FX 图、模块、schema 及接口默认/显式参数 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：未知模块及版本过新的拒绝 |
+| 传参与不传参 | mod 为必传参数 |
+| 等价类/边界值 | 已覆盖：未知模块及版本过新的拒绝；存在 bias 的卷积；默认激活配置；返回字典隔离 |
 | 正常传参场景 | 已覆盖：Conv2d 参数对象和离散配置、ReLU 属性 |
-| 异常传参场景 | 已覆盖：未登记模块与版本不兼容的 RuntimeError |
+| 异常传参场景 | 已覆盖：RuntimeError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -69,14 +69,41 @@ class TestApi(TestCase):
         for name in ("kernel_size", "stride", "padding", "dilation", "groups", "padding_mode"):
             self.assertEqual(attrs[name], getattr(module, name))
 
-    def test_extract_attrs_for_lowering_activation_and_unsupported_or_newer_module_versions(self):
+    def test_activation_configuration_keeps_inplace_flag(self):
         activation = torch.nn.ReLU(inplace=True)
         self.assertTrue(extract_attrs_for_lowering(activation)["inplace"])
+
+    def test_unregistered_module_type_is_rejected(self):
         with self.assertRaisesRegex(RuntimeError, "not in the module_fetch_book"):
             extract_attrs_for_lowering(torch.nn.Identity())
+
+    def test_unsupported_module_version_is_rejected(self):
+        activation = torch.nn.ReLU(inplace=True)
         activation._version = 99
         with self.assertRaisesRegex(RuntimeError, "Fetcher version"):
             extract_attrs_for_lowering(activation)
+
+    def test_convolution_bias_parameter_is_preserved_when_present(self):
+        from torch.fx.passes.param_fetch import extract_attrs_for_lowering as target
+        module = torch.nn.Conv2d(3, 5, 3, bias=True, device="meta")
+        attrs = target(module)
+        self.assertIs(attrs["bias"], module.bias)
+        self.assertIs(attrs["weight"], module.weight)
+
+    def test_default_activation_configuration_is_extracted(self):
+        from torch.fx.passes.param_fetch import extract_attrs_for_lowering as target
+        module = torch.nn.ReLU(inplace=False)
+        attrs = target(module)
+        self.assertFalse(attrs["inplace"])
+        self.assertEqual(attrs["name"], torch.typename(module))
+
+    def test_returned_attribute_dictionary_does_not_mutate_the_module(self):
+        from torch.fx.passes.param_fetch import extract_attrs_for_lowering as target
+        module = torch.nn.ReLU(inplace=False)
+        attrs = target(module)
+        attrs["inplace"] = True
+        self.assertFalse(module.inplace)
+        self.assertFalse(target(module)["inplace"])
 
 
 if __name__ == "__main__":

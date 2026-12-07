@@ -8,13 +8,13 @@ API 签名：calc_last_two_dims(constraint, d) -> tuple[torch.fx.experimental.mi
 覆盖维度表：
 | 覆盖维度 | 覆盖情况 |
 | --- | --- |
-| 空/非空 | 未覆盖：本文件以非空形状或有效逻辑约束为主 |
+| 空/非空 | 已覆盖：膨胀有效卷积核；保持空间尺寸的填充；错误约束类型 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：对应的实际 Constraint、TensorType、静态/动态维度与计数器 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：池化及不等轴的 kernel/stride/padding |
+| 传参与不传参 | constraint、d 均为必传参数 |
+| 等价类/边界值 | 已覆盖：池化及不等轴的 kernel/stride/padding；膨胀有效卷积核；保持空间尺寸的填充；错误约束类型 |
 | 正常传参场景 | 已覆盖：卷积最后两维的公式约束 |
-| 异常传参场景 | 未覆盖：错误约束类的异常；本文件检查正确类型下的 SAT/UNSAT 或唯一结果 |
+| 异常传参场景 | 已覆盖：AssertionError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -53,11 +53,13 @@ else:
         unittest.main()
 
 import z3
-from torch.fx.tensor_type import Dyn, TensorType
-from torch.fx.experimental.migrate_gradual_types.constraint import BinConstraintD, BinConstraintT, Conj, DVar, TVar
+from torch.fx.tensor_type import Dyn
+from torch.fx.experimental.migrate_gradual_types.constraint import BinConstraintD, Conj, DVar, TVar
 from torch.fx.experimental.migrate_gradual_types.operation import op_eq
 from torch.fx.experimental.migrate_gradual_types.transform_to_z3 import (
-    iterate_till_fixed_point, transform_dimension, transform_to_z3, transform_var,
+    iterate_till_fixed_point,
+    transform_dimension,
+    transform_to_z3,
 )
 
 from torch.fx.experimental.migrate_gradual_types.constraint_transformation import calc_last_two_dims
@@ -71,10 +73,6 @@ class TestApi(TestCase):
         super().setUp()
         self.device_name = DEVICE_NAME
         self.device = torch.device(self.device_name) if self.device_name else None
-
-    def _tensor_binding(self, identifier, shape):
-        value = Dyn if shape == Dyn else TensorType(shape)
-        return BinConstraintT(TVar(identifier), value, op_eq)
 
     def _dimension_bindings(self, values):
         return [BinConstraintD(DVar(identifier), value, op_eq) for identifier, value in values.items()]
@@ -93,35 +91,6 @@ class TestApi(TestCase):
         verdict = solver.check()
         self.assertEqual(verdict, z3.unsat, details + (str(solver.model()) if verdict == z3.sat else ""))
 
-    def _sat(self, constraint, counter, bindings, expected):
-        formula, _, _ = self._formula(constraint, counter, bindings)
-        solver = z3.Solver()
-        solver.add(formula)
-        self.assertEqual(solver.check(), z3.sat if expected else z3.unsat)
-
-    def _tensor_results(self, constraint, counter, bindings, expected):
-        formula, counter, dimensions = self._formula(constraint, counter, bindings)
-        predicates = []
-        for identifier, shape in expected.items():
-            actual, counter = transform_var(TVar(identifier), counter, dimensions)
-            if shape == Dyn:
-                dynamic, counter = transform_var(Dyn, counter, dimensions)
-                predicates.append(actual == dynamic)
-                continue
-            sort = actual.sort()
-            constructor = next(index for index in range(sort.num_constructors())
-                               if sort.constructor(index).name() == f"tensor{len(shape)}")
-            predicates.append(sort.recognizer(constructor)(actual))
-            for index, dimension in enumerate(shape):
-                encoded = sort.accessor(constructor, index)(actual)
-                dimension_sort = encoded.sort()
-                tag = dimension_sort.accessor(0, 0)(encoded)
-                value = dimension_sort.accessor(0, 1)(encoded)
-                predicates.append(tag == (0 if dimension == Dyn else 1))
-                if dimension != Dyn:
-                    predicates.append(value == dimension)
-        self._check_predicate(formula, z3.And(predicates), f"Expected tensor types {expected}; ")
-
     def _dimension_results(self, constraint, counter, bindings, expected):
         formula, counter, dimensions = self._formula(constraint, counter, bindings)
         predicates = []
@@ -132,20 +101,33 @@ class TestApi(TestCase):
                 predicates.append(actual.arg(1) == value)
         self._check_predicate(formula, z3.And(predicates), f"Expected dimension types {expected}; ")
 
-
     def _run(self, constraint, expected):
         output_dims = [DVar(index) for index in range(7, 11)]
         height, width = calc_last_two_dims(constraint, output_dims)
         bindings = self._dimension_bindings({5: 9, 6: 11})
         self._dimension_results(Conj([height, width]), 50, bindings, expected)
 
-    def test_calc_last_two_dims_convolution_spatial_formula(self):
+    def test_convolution_spatial_formula(self):
         dims = [DVar(index) for index in range(3, 7)]
         self._run(CalcConv(TVar(2), TVar(1), 5, 3, 0, 1, 1, dims), {9: 7, 10: 9})
 
-    def test_calc_last_two_dims_maxpool_nonuniform_spatial_formula(self):
+    def test_maxpool_nonuniform_spatial_formula(self):
         dims = [DVar(index) for index in range(3, 7)]
         self._run(CalcMaxPool(TVar(2), TVar(1), (2, 3), (0, 1), (2, 3), 1, dims), {9: 4, 10: 4})
+
+    def test_dilation_changes_effective_kernel_size(self):
+        dims = [DVar(index) for index in range(3, 7)]
+        self._run(CalcConv(TVar(2), TVar(1), 5, 3, 0, 1, 2, dims), {9: 5, 10: 7})
+
+    def test_padding_preserves_spatial_extent_for_an_odd_kernel(self):
+        dims = [DVar(index) for index in range(3, 7)]
+        self._run(CalcConv(TVar(2), TVar(1), 5, 3, 1, 1, 1, dims), {9: 9, 10: 11})
+
+    def test_unrelated_constraint_cannot_supply_spatial_parameters(self):
+        from torch.fx.experimental.migrate_gradual_types.constraint_transformation import calc_last_two_dims as target
+        from torch.fx.experimental.migrate_gradual_types.constraint import T
+        with self.assertRaises(AssertionError):
+            target(T(), [DVar(index) for index in range(4)])
 
 
 if __name__ == "__main__":

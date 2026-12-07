@@ -10,8 +10,8 @@ API 签名：valid_index_tensor(index, dims) -> torch.fx.experimental.migrate_gr
 | 空/非空 | 已覆盖：相关场景中的空维度、空分支或空约束 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：维度变量、静态维度、动态类型或真实回调 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：切片数过多、空索引和标量新增轴 |
+| 传参与不传参 | index、dims 均为必传参数 |
+| 等价类/边界值 | 已覆盖：切片数过多、空索引和标量新增轴；新增轴不消耗原秩；切片个数校验；输入不变 |
 | 正常传参场景 | 已覆盖：不超过 rank 的切片与 None 新增轴 |
 | 异常传参场景 | 不适用：有效约束或索引场景 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -62,16 +62,38 @@ class TestApi(TestCase):
         self.device_name = DEVICE_NAME
         self.device = torch.device(self.device_name) if self.device_name else None
 
-    def test_valid_index_tensor_slices_within_rank_and_inserted_axes(self):
+    def test_slicing_existing_axes_is_valid(self):
         dimensions = [DVar(1), DVar(2)]
         self.assertIsInstance(valid_index_tensor((slice(None), slice(None)), dimensions), T)
+
+    def test_new_axes_do_not_consume_source_dimensions(self):
+        dimensions = [DVar(1), DVar(2)]
         self.assertIsInstance(valid_index_tensor((None, slice(None), None), dimensions), T)
 
-    def test_valid_index_tensor_too_many_slices_and_scalar_axis_insertion(self):
+    def test_too_many_slices_are_invalid(self):
         self.assertIsInstance(valid_index_tensor((slice(None), slice(None)), [DVar(1)]), F)
+
+    def test_scalar_accepts_empty_index(self):
         self.assertIsInstance(valid_index_tensor((), []), T)
+
+    def test_scalar_can_gain_new_axes(self):
         self.assertIsInstance(valid_index_tensor((None, None), []), T)
+
+    def test_scalar_has_no_axis_to_slice(self):
         self.assertIsInstance(valid_index_tensor((slice(None),), []), F)
+
+
+    def test_slice_bounds_do_not_change_the_number_of_consumed_axes(self):
+        from torch.fx.experimental.migrate_gradual_types.constraint_transformation import valid_index_tensor as target
+        self.assertIsInstance(target((slice(0, 4, 2),), [DVar(1)]), T)
+        self.assertIsInstance(target((slice(0, 4, 2), slice(None)), [DVar(1)]), F)
+
+    def test_validation_does_not_change_source_dimension_objects(self):
+        from torch.fx.experimental.migrate_gradual_types.constraint_transformation import valid_index_tensor as target
+        dimensions = [DVar(1), DVar(2)]
+        before = list(dimensions)
+        target((None, slice(None)), dimensions)
+        self.assertEqual(dimensions, before)
 
 
 if __name__ == "__main__":

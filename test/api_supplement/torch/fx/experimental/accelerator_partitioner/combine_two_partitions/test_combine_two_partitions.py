@@ -10,8 +10,8 @@ API 签名：combine_two_partitions(partition_0, partition_1, partitions) -> Non
 | 空/非空 | 已覆盖：适用的空图、空约束或无依赖状态 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：实际 FX Graph/Node、类型对象及对应接口参数 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：共享输入去重计数 |
+| 传参与不传参 | partition_0、partition_1、partitions 均为必传参数 |
+| 等价类/边界值 | 已覆盖：共享输入去重计数；合并参数顺序；空分区；未合并分区保持 |
 | 正常传参场景 | 已覆盖：节点合并、内存重算和后继依赖保留 |
 | 异常传参场景 | 不适用：有效图和元数据输入 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -77,7 +77,7 @@ class TestApi(TestCase):
         return partitions, (source, first, second, last, independent)
 
 
-    def test_combine_two_partitions_merge_recalculates_memory_ids_and_tail_dependency(self):
+    def test_merge_recalculates_memory_ids_and_tail_dependency(self):
         partitions, nodes = self._partitions()
         first, second, tail = partitions
         combine_two_partitions(first, second, partitions)
@@ -89,7 +89,7 @@ class TestApi(TestCase):
         self.assertEqual(tail.parents, {merged})
         self.assertEqual([partition.partition_id for partition in partitions], [0, 1])
 
-    def test_combine_two_partitions_shared_input_is_counted_once_in_merged_partition(self):
+    def test_shared_input_is_counted_once_in_merged_partition(self):
         partitions, nodes = self._partitions()
         source, first, _, _, independent = nodes
         left, right = partitions[:2]
@@ -100,6 +100,34 @@ class TestApi(TestCase):
         self.assertEqual(len(selected), 1)
         self.assertEqual(selected[0].nodes, {source, first, independent})
         self.assertEqual(selected[0].used_mem_bytes, 48)
+
+    def test_merging_in_reverse_argument_order_keeps_the_same_node_union(self):
+        from torch.fx.experimental.accelerator_partitioner import combine_two_partitions as target
+        parts, nodes = self._partitions()
+        first, second, tail = parts
+        target(second, first, parts)
+        merged = next(part for part in parts if part is not tail)
+        self.assertEqual(merged.nodes, set(nodes[:3]))
+        self.assertEqual(tail.parents, {merged})
+
+    def test_empty_partition_can_be_merged_without_losing_the_other_nodes(self):
+        from torch.fx.experimental.accelerator_partitioner import combine_two_partitions as target
+        parts, _ = self._partitions()
+        first, second, tail = parts
+        second.nodes.clear()
+        expected = set(first.nodes)
+        target(first, second, parts)
+        merged = next(part for part in parts if part is not tail)
+        self.assertEqual(merged.nodes, expected)
+        self.assertEqual(len(parts), 2)
+
+    def test_unselected_partition_nodes_and_memory_are_preserved(self):
+        from torch.fx.experimental.accelerator_partitioner import combine_two_partitions as target
+        parts, _ = self._partitions()
+        tail = parts[-1]
+        before = (set(tail.nodes), tail.used_mem_bytes)
+        target(parts[0], parts[1], parts)
+        self.assertEqual((tail.nodes, tail.used_mem_bytes), before)
 
 
 if __name__ == "__main__":

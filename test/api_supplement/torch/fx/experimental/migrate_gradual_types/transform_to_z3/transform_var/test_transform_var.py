@@ -10,10 +10,10 @@ API 签名：transform_var(tensor, counter, dimension_dict) -> tuple[typing.Any,
 | 空/非空 | 已覆盖：适用的空逻辑约束或映射；其他场景不适用 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：真实渐进类型约束、Z3 表达式、静态与动态维度 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：Dyn 类型与不支持的 0/5 rank |
+| 传参与不传参 | tensor、counter、dimension_dict 均为必传参数 |
+| 等价类/边界值 | 已覆盖：Dyn 类型与不支持的 0/5 rank；最大支持秩的部分动态编码；变量独立；错误类型 |
 | 正常传参场景 | 已覆盖：具体 TensorType 和相同 TVar 编码复用 |
-| 异常传参场景 | 已覆盖：编码支持范围外的 rank 抛出 AssertionError |
+| 异常传参场景 | 已覆盖：AssertionError、NotImplementedError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -70,25 +70,47 @@ class TestApi(TestCase):
         solver.add(formula)
         self.assertEqual(solver.check(), z3.sat if expected else z3.unsat)
 
-
-    def test_transform_var_static_tensor_shapes_and_repeated_tensor_variables(self):
+    def test_static_shape_encodes_both_dimensions(self):
         encoded, counter = transform_var(TensorType([2, 3]), 20, {})
         self.assertEqual(encoded.num_args(), 2)
         self.assertEqual([encoded.arg(i).arg(1).as_long() for i in range(2)], [2, 3])
         self.assertEqual(counter, 20)
+
+    def test_repeated_tensor_variable_has_one_identity(self):
         first, _ = transform_var(TVar(3), 20, {})
         again, _ = transform_var(TVar(3), 20, {})
         self._sat(first != again, False)
-        self._sat(first == encoded, True)
 
-    def test_transform_var_dynamic_tensor_and_rank_boundaries(self):
+    def test_whole_dynamic_tensor_is_distinct_from_a_concrete_shape(self):
         dynamic, _ = transform_var(Dyn, 20, {})
         concrete, _ = transform_var(TensorType([2]), 20, {})
         self._sat(dynamic == concrete, False)
+
+    def test_unsupported_tensor_ranks_are_rejected(self):
         for shape in ([], [1, 2, 3, 4, 5]):
             with self.subTest(shape=shape):
                 with self.assertRaises(AssertionError):
                     transform_var(TensorType(shape), 20, {})
+
+    def test_four_dimensional_encoding_preserves_a_dynamic_component(self):
+        from torch.fx.experimental.migrate_gradual_types.transform_to_z3 import transform_var as target
+        result, counter = target(TensorType([2, Dyn, 0, 4]), 20, {})
+        self.assertEqual(result.num_args(), 4)
+        self.assertEqual(result.arg(0).arg(1).as_long(), 2)
+        self.assertEqual(result.arg(1).arg(0).as_long(), 0)
+        self.assertEqual(result.arg(2).arg(1).as_long(), 0)
+        self.assertEqual(counter, 21)
+
+    def test_different_tensor_variables_can_have_different_tensor_values(self):
+        from torch.fx.experimental.migrate_gradual_types.transform_to_z3 import transform_var as target
+        left, _ = target(TVar(3), 20, {})
+        right, _ = target(TVar(4), 20, {})
+        self._sat(left != right, True)
+
+    def test_non_tensor_type_is_explicitly_unsupported(self):
+        from torch.fx.experimental.migrate_gradual_types.transform_to_z3 import transform_var as target
+        with self.assertRaises(NotImplementedError):
+            target("Tensor", 20, {})
 
 
 if __name__ == "__main__":

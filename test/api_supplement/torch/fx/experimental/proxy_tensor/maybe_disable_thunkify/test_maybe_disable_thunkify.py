@@ -7,13 +7,13 @@ API 签名：maybe_disable_thunkify() -> Generator[None, None, None]
 覆盖维度表：
 | 覆盖维度 | 覆盖情况 |
 | --- | --- |
-| 空/非空 | 已覆盖：适用的无 mode、空状态或空参数 |
-| 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
-| 参数类型 | 已覆盖：真实 tracer/mode、Tensor 或符号及默认/显式参数 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：相反初值、异常恢复和无 mode |
+| 空/非空 | 接口无入参；空状态按实际场景验证 |
+| 枚举选项 | 接口无枚举入参 |
+| 参数类型 | 接口无入参 |
+| 传参与不传参 | 此接口没有调用参数 |
+| 等价类/边界值 | 已覆盖：相反初值、异常恢复和无 mode；相反策略嵌套；当前 tracer 隔离；原有策略保持 |
 | 正常传参场景 | 已覆盖：实际 tracer 的 thunkify 开关 |
-| 异常传参场景 | 已覆盖：受控异常后原开关恢复 |
+| 异常传参场景 | 验证作用域内异常后的 thunkify 标志恢复；未断言非法入参 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -69,7 +69,7 @@ class TestApi(TestCase):
     def _mode(self):
         return pt.ProxyTorchDispatchMode(self._tracer(), "real")
 
-    def test_maybe_disable_thunkify_active_tracer_flag_is_scoped_and_restored(self):
+    def test_active_tracer_flag_is_scoped_and_restored(self):
         mode = self._mode()
         mode.tracer.enable_thunkify = True
         with mode:
@@ -77,7 +77,7 @@ class TestApi(TestCase):
                 self.assertIs(mode.tracer.enable_thunkify, False)
             self.assertIs(mode.tracer.enable_thunkify, True)
 
-    def test_maybe_disable_thunkify_exception_restores_flag_and_absent_mode_is_a_noop(self):
+    def test_thunkify_flag_restored_after_exception(self):
         mode = self._mode()
         mode.tracer.enable_thunkify = True
         with mode:
@@ -86,9 +86,40 @@ class TestApi(TestCase):
                     self.assertIs(mode.tracer.enable_thunkify, False)
                     raise RuntimeError("controlled")
             self.assertIs(mode.tracer.enable_thunkify, True)
+
+    def test_absent_proxy_mode_is_a_noop(self):
         original = pt.get_proxy_mode()
         with pt.maybe_disable_thunkify():
             self.assertIs(pt.get_proxy_mode(), original)
+
+    def test_opposite_nested_policy_restores_the_outer_thunkify_flag(self):
+        mode = self._mode()
+        mode.tracer.enable_thunkify = True
+        with mode:
+            with pt.maybe_disable_thunkify():
+                self.assertIs(mode.tracer.enable_thunkify, False)
+                with pt.maybe_enable_thunkify():
+                    self.assertIs(mode.tracer.enable_thunkify, True)
+                self.assertIs(mode.tracer.enable_thunkify, False)
+        self.assertIs(mode.tracer.enable_thunkify, True)
+
+    def test_only_the_current_tracer_policy_is_changed(self):
+        outer, inner = self._mode(), self._mode()
+        outer.tracer.enable_thunkify = True
+        inner.tracer.enable_thunkify = True
+        with outer:
+            with inner:
+                with pt.maybe_disable_thunkify():
+                    self.assertIs(inner.tracer.enable_thunkify, False)
+                    self.assertIs(outer.tracer.enable_thunkify, True)
+
+    def test_already_selected_policy_is_preserved_after_scope_exit(self):
+        mode = self._mode()
+        mode.tracer.enable_thunkify = False
+        with mode:
+            with pt.maybe_disable_thunkify():
+                self.assertIs(mode.tracer.enable_thunkify, False)
+        self.assertIs(mode.tracer.enable_thunkify, False)
 
 
 if __name__ == "__main__":

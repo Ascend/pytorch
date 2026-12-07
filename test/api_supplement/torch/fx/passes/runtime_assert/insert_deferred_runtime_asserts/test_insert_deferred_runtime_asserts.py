@@ -10,10 +10,10 @@ API 签名：insert_deferred_runtime_asserts(gm, shape_env, name, export=False) 
 | 空/非空 | 未覆盖：本文件使用非空约束图 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：实际 ShapeEnv/GraphModule、name 和 export 参数 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：export 开/关、合法/非法输入和用户消息去重 |
+| 传参与不传参 | export 取两个布尔值，检查插入的断言在生成图上的行为 |
+| 等价类/边界值 | 已覆盖：export 开/关、合法/非法输入和用户消息去重；上边界；多个独立断言；无延迟断言 |
 | 正常传参场景 | 已覆盖：真实未绑定符号延迟断言插入及执行 |
-| 异常传参场景 | 已覆盖：运行时违反约束的 RuntimeError |
+| 异常传参场景 | 已覆盖：RuntimeError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 未覆盖：单输入张量，无混合设备语义 |
 
 未覆盖项及原因：
@@ -86,7 +86,7 @@ class TestApi(TestCase):
         graph.output(result)
         return torch.fx.GraphModule(root, graph), size
 
-    def test_insert_deferred_runtime_asserts_deferred_evenness_assert_is_inserted_and_executed(self):
+    def test_deferred_evenness_assert_is_inserted_and_executed(self):
         self.assertIsNotNone(self.device)
         for export in (False, True):
             with self.subTest(export=export):
@@ -110,7 +110,7 @@ class TestApi(TestCase):
                 with self.assertRaises(RuntimeError):
                     module(torch.tensor(3, device=self.device))
 
-    def test_insert_deferred_runtime_asserts_user_assert_message_is_preserved_without_duplicate_bound_check(self):
+    def test_user_assert_message_is_preserved_without_duplicate_bound_check(self):
         self.assertIsNotNone(self.device)
         env = ShapeEnv()
         self.addCleanup(env.cleanup)
@@ -128,6 +128,44 @@ class TestApi(TestCase):
             self.assertEqual(module(torch.tensor(value, device=self.device)), value + 1)
         with self.assertRaisesRegex(RuntimeError, "minimum value is two"):
             module(torch.tensor(1, device=self.device))
+
+    def test_upper_bound_assertion_is_inserted_and_enforced(self):
+        env = ShapeEnv()
+        self.addCleanup(env.cleanup)
+        module, size = self._graph(env)
+        env.guard_or_defer_runtime_assert(size.node.expr <= 5, "maximum value")
+        with FakeTensorMode(shape_env=env):
+            insert_deferred_runtime_asserts(module, env, "ut_upper")
+        module.graph.lint()
+        module.recompile()
+        self.assertEqual(module(torch.tensor(5, device=self.device)), 6)
+        with self.assertRaises(RuntimeError):
+            module(torch.tensor(6, device=self.device))
+
+    def test_independent_bounds_and_evenness_are_both_enforced(self):
+        env = ShapeEnv()
+        self.addCleanup(env.cleanup)
+        module, size = self._graph(env)
+        env.guard_or_defer_runtime_assert(size.node.expr >= 2, "minimum value")
+        env.guard_or_defer_runtime_assert((size % 2 == 0).node.expr, "even value")
+        with FakeTensorMode(shape_env=env):
+            insert_deferred_runtime_asserts(module, env, "ut_multiple")
+        module.graph.lint()
+        module.recompile()
+        self.assertEqual(module(torch.tensor(4, device=self.device)), 5)
+        for value in (0, 3):
+            with self.assertRaises(RuntimeError):
+                module(torch.tensor(value, device=self.device))
+
+    def test_graph_without_deferred_assertions_still_executes_its_original_result(self):
+        env = ShapeEnv()
+        self.addCleanup(env.cleanup)
+        module, _ = self._graph(env)
+        with FakeTensorMode(shape_env=env):
+            insert_deferred_runtime_asserts(module, env, "ut_no_assertions", export=False)
+        module.graph.lint()
+        module.recompile()
+        self.assertEqual(module(torch.tensor(3, device=self.device)), 4)
 
 
 if __name__ == "__main__":

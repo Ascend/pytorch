@@ -11,9 +11,9 @@ API 签名：guarding_hint_or_throw(a) -> int | bool
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | int/bool、SymInt/SymBool 和直接 SymNode |
 | 传参与不传参 | 不适用：a 必传 |
-| 等价类/边界值 | hint 缓存、真/假、无 hint 和无新增 guard |
+| 等价类/边界值 | hint 缓存、真/假、无 hint 和无新增 guard；假值提示；无环境但有缓存提示的 SymNode |
 | 正常传参场景 | 具体整数/布尔值及带 hint 的符号表达式 |
-| 异常传参场景 | 数据相关无 hint 错误及不支持类型的 AssertionError |
+| 异常传参场景 | 已覆盖：AssertionError、GuardOnDataDependentSymNode；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本文件为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -55,6 +55,8 @@ from torch._dynamo.source import LocalSource
 from torch.fx.experimental.symbolic_shapes import DimDynamic, GuardOnDataDependentSymNode
 
 
+import sympy
+
 @unittest.skipUnless(RUN_FLAG, SKIP_REASON)
 class TestApi(TestCase):
     def setUp(self):
@@ -67,24 +69,30 @@ class TestApi(TestCase):
         self.addCleanup(env.cleanup)
         return env
 
-
-    def test_guarding_hint_or_throw_python_and_backed_symbolic_hints(self):
+    def test_python_integer_and_boolean_values_are_preserved(self):
         self.assertEqual(guarding_hint_or_throw(-2), -2)
         self.assertIs(guarding_hint_or_throw(False), False)
+
+    def test_backed_integer_expression_uses_hint(self):
         env = self._env()
         value = env.create_unspecified_symint_and_symbol(6, LocalSource("value"), DimDynamic.DYNAMIC)
         self.assertEqual(guarding_hint_or_throw(value + 2), 8)
+
+    def test_backed_boolean_expression_uses_hint(self):
+        env = self._env()
+        value = env.create_unspecified_symint_and_symbol(6, LocalSource("value"), DimDynamic.DYNAMIC)
         self.assertTrue(guarding_hint_or_throw(value > 3))
 
-    def test_guarding_hint_or_throw_unhinted_symbol_and_invalid_type_raise(self):
+    def test_unhinted_symbol_is_data_dependent(self):
         env = self._env()
         with self.assertRaises(GuardOnDataDependentSymNode):
             guarding_hint_or_throw(env.create_unbacked_symint())
+
+    def test_unsupported_value_type_is_rejected(self):
         with self.assertRaises(AssertionError):
             guarding_hint_or_throw(2.5)
 
-
-    def test_parameter_direct_symnode_input_and_hint_caching_without_guards(self):
+    def test_symnode_hint_lookup_is_unguarded(self):
         env = self._env()
         integer = env.create_unspecified_symint_and_symbol(6, LocalSource("value"), DimDynamic.DYNAMIC)
         for value, expected in ((integer + 2, 8), (integer > 3, True), (integer < 3, False)):
@@ -94,8 +102,26 @@ class TestApi(TestCase):
                 self.assertIs(type(result), type(expected))
                 self.assertEqual(guarding_hint_or_throw(value.node), expected)
         self.assertEqual(env.guards, [])
+
+    def test_unhinted_symnode_reports_data_dependency(self):
+        env = self._env()
         with self.assertRaises(GuardOnDataDependentSymNode):
             guarding_hint_or_throw(env.create_unbacked_symint().node)
+
+    def test_cached_false_hint_does_not_get_treated_as_missing(self):
+        from torch.fx.experimental.symbolic_shapes import guarding_hint_or_throw as target
+        env = self._env()
+        integer = env.create_unspecified_symint_and_symbol(5, LocalSource("size"), DimDynamic.DYNAMIC)
+        predicate = integer < 3
+        self.assertIs(target(predicate), False)
+        self.assertIs(target(predicate.node), False)
+        self.assertEqual(env.guards, [])
+
+    def test_constant_symnode_with_a_hint_does_not_require_a_shape_environment(self):
+        from torch.fx.experimental.symbolic_shapes import guarding_hint_or_throw as target
+        from torch.fx.experimental.sym_node import SymNode
+        node = SymNode(sympy.Integer(7), None, int, 7)
+        self.assertEqual(target(node), 7)
 
 
 if __name__ == "__main__":

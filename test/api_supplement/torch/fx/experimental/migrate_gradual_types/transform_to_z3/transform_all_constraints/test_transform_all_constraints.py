@@ -10,8 +10,8 @@ API 签名：transform_all_constraints(traced, counter=0) -> Any
 | 空/非空 | 已覆盖：适用的空逻辑约束或映射；其他场景不适用 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：真实渐进类型约束、Z3 表达式、静态与动态维度 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：不满足 in_features 的输入约束 |
+| 传参与不传参 | counter 缺省和显式起始偏移均生成可求解的约束 |
+| 等价类/边界值 | 已覆盖：不满足 in_features 的输入约束；空 batch；无 batch 输入；默认与显式计数器 |
 | 正常传参场景 | 已覆盖：实际 FX Linear 图端到端转换并证明输出形状 |
 | 异常传参场景 | 不适用：有效类型或符号表达式 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -81,7 +81,7 @@ class TestApi(TestCase):
         graph.output(result)
         return torch.fx.GraphModule(root, graph), result
 
-    def test_transform_all_constraints_linear_graph_has_provable_output_shape(self):
+    def test_linear_graph_has_provable_output_shape(self):
         module, node = self._module([2, 3])
         formula = transform_all_constraints(module, counter=20)
         generator = ConstraintGenerator(module)
@@ -91,9 +91,25 @@ class TestApi(TestCase):
         self._sat(formula, True)
         self._sat(z3.And(formula, output != expected), False)
 
-    def test_transform_all_constraints_incompatible_linear_input_features_are_unsatisfiable(self):
+    def test_incompatible_linear_input_features_are_unsatisfiable(self):
         module, _ = self._module([2, 5])
         self._sat(transform_all_constraints(module, counter=20), False)
+
+    def test_zero_batch_linear_graph_has_satisfiable_constraints(self):
+        from torch.fx.experimental.migrate_gradual_types.transform_to_z3 import transform_all_constraints as target
+        module, _ = self._module([0, 3])
+        self._sat(target(module, counter=20), True)
+
+    def test_feature_only_linear_input_is_supported(self):
+        from torch.fx.experimental.migrate_gradual_types.transform_to_z3 import transform_all_constraints as target
+        module, _ = self._module([3])
+        self._sat(target(module), True)
+
+    def test_different_fresh_counter_offsets_preserve_satisfiability(self):
+        from torch.fx.experimental.migrate_gradual_types.transform_to_z3 import transform_all_constraints as target
+        module, _ = self._module([2, 3])
+        self._sat(target(module, counter=0), True)
+        self._sat(target(module, counter=100), True)
 
 
 if __name__ == "__main__":

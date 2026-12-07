@@ -10,8 +10,8 @@ API 签名：EqualityConstraint(warn_only, source_pairs, derived_equalities, pha
 | 空/非空 | 已覆盖：适用的空状态、约束或记录 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：实际 ShapeEnv、SymPy 表达式及对应默认/显式参数 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：phantom 根、宽松源与空约束 |
+| 传参与不传参 | warn_only、source_pairs、derived_equalities、phantom_symbols、relaxed_sources 均为必传参数 |
+| 等价类/边界值 | 已覆盖：phantom 根、宽松源与空约束；自环与重复等价对；独立分量；整数派生根 |
 | 正常传参场景 | 已覆盖：并查集传递相等与派生表达式 |
 | 异常传参场景 | 未覆盖：无稳定异常契约 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -62,7 +62,7 @@ class TestApi(TestCase):
         self.device_name = DEVICE_NAME
         self.device = torch.device(self.device_name) if self.device_name else None
 
-    def test_equalityconstraint_transitive_sources_and_derived_equalities(self):
+    def test_transitive_sources_and_derived_equalities(self):
         a, b, c, d, e, independent = [LocalSource(name) for name in ("a", "b", "c", "d", "e", "other")]
         constraint = EqualityConstraint(
             warn_only=False, source_pairs=[(a, b), (b, c)],
@@ -75,7 +75,7 @@ class TestApi(TestCase):
         self.assertFalse(constraint.is_equal(d, a))
         self.assertFalse(constraint.is_equal(a, independent))
 
-    def test_equalityconstraint_phantom_roots_relaxed_sources_and_empty_constraints(self):
+    def test_phantom_root_with_relaxed_source(self):
         a, b = LocalSource("a"), LocalSource("b")
         phantom = sympy.Symbol("phantom", integer=True)
         constraint = EqualityConstraint(
@@ -84,11 +84,33 @@ class TestApi(TestCase):
         )
         self.assertTrue(constraint.is_equal(a, b))
         self.assertEqual(constraint._rewrite(a), 2 * phantom + 1)
+
+    def test_empty_constraint_only_equates_identical_sources(self):
+        a, b = LocalSource("a"), LocalSource("b")
         empty = EqualityConstraint(
             warn_only=False, source_pairs=[], derived_equalities=[], phantom_symbols=[], relaxed_sources=set(),
         )
         self.assertTrue(empty.is_equal(a, a))
         self.assertFalse(empty.is_equal(a, b))
+
+    def test_duplicate_and_self_source_pairs_do_not_break_equivalence_classes(self):
+        a, b = LocalSource("a"), LocalSource("b")
+        constraint = EqualityConstraint(False, [(a, a), (a, b), (a, b)], [], [], set())
+        self.assertTrue(constraint.is_equal(a, b))
+        self.assertTrue(constraint.is_equal(b, a))
+
+    def test_two_independent_source_components_stay_distinct(self):
+        a, b, c, d = [LocalSource(name) for name in ("a", "b", "c", "d")]
+        constraint = EqualityConstraint(False, [(a, b), (c, d)], [], [], set())
+        self.assertTrue(constraint.is_equal(a, b))
+        self.assertTrue(constraint.is_equal(c, d))
+        self.assertFalse(constraint.is_equal(a, d))
+
+    def test_derived_equalities_can_be_rooted_at_an_integer_constant(self):
+        source, other = LocalSource("source"), LocalSource("other")
+        constraint = EqualityConstraint(False, [], [(source, sympy.Integer(3), lambda x: 2 * x)], [], set())
+        self.assertEqual(constraint._rewrite(source), 6)
+        self.assertTrue(constraint.is_derived(source, other, lambda x: sympy.Integer(6)))
 
 
 if __name__ == "__main__":

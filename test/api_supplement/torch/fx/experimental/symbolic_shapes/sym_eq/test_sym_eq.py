@@ -10,10 +10,10 @@ API 签名：sym_eq(x, y) -> BoolLikeType
 | 空/非空 | 已覆盖：相关场景中的空序列、无绑定或空缓存；其他场景不适用 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：场景所需的 Python 标量、真实 SymInt/SymBool、FX 节点或缓存回调 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：长度不等、空序列与无 guard 构造 |
+| 传参与不传参 | x、y 均为必传参数 |
+| 等价类/边界值 | 已覆盖：长度不等、空序列与无 guard 构造；多个符号叶子；嵌套长度不符；标量与序列类型边界 |
 | 正常传参场景 | 已覆盖：嵌套 list/tuple 和符号相等表达式 |
-| 异常传参场景 | 已覆盖：不支持的浮点比较抛出 AssertionError |
+| 异常传参场景 | 已覆盖：AssertionError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -66,14 +66,19 @@ class TestApi(TestCase):
         self.addCleanup(env.cleanup)
         return env
 
-
-    def test_sym_eq_nested_sequences_and_mismatched_lengths(self):
+    def test_list_and_tuple_with_equal_contents_match(self):
         self.assertTrue(sym_eq([2, (3, 4)], (2, [3, 4])))
+
+    def test_unequal_leaf_breaks_equality(self):
         self.assertFalse(sym_eq([2, 3], [2, 4]))
+
+    def test_different_sequence_lengths_do_not_match(self):
         self.assertFalse(sym_eq([2], [2, 3]))
+
+    def test_empty_sequences_are_equal(self):
         self.assertTrue(sym_eq([], ()))
 
-    def test_sym_eq_symbolic_comparison_is_unguarded(self):
+    def test_symbolic_sequence_comparison_is_unguarded(self):
         env = self._env()
         value = env.create_unbacked_symint()
         before = list(env.guards)
@@ -82,8 +87,31 @@ class TestApi(TestCase):
         self.assertEqual(result.node.expr.subs(value.node.expr, 5), sympy.true)
         self.assertEqual(result.node.expr.subs(value.node.expr, 6), sympy.false)
         self.assertEqual(env.guards, before)
+
+    def test_floating_point_comparison_is_rejected(self):
         with self.assertRaises(AssertionError):
             sym_eq(2.0, 2.0)
+
+    def test_multiple_symbolic_leaves_form_an_unguarded_conjunction(self):
+        from torch.fx.experimental.symbolic_shapes import sym_eq as target
+        env = self._env()
+        left, right = env.create_unbacked_symint(), env.create_unbacked_symint()
+        result = target([left, (right,)], [2, (3,)])
+        self.assertEqual(result.node.expr.subs({left.node.expr: 2, right.node.expr: 3}), sympy.true)
+        self.assertEqual(result.node.expr.subs({left.node.expr: 2, right.node.expr: 4}), sympy.false)
+        self.assertEqual(env.guards, [])
+
+    def test_nested_length_mismatch_is_false_without_guarding_a_symbol(self):
+        from torch.fx.experimental.symbolic_shapes import sym_eq as target
+        env = self._env()
+        value = env.create_unbacked_symint()
+        self.assertFalse(target([value, (1,)], [value, (1, 2)]))
+        self.assertEqual(env.guards, [])
+
+    def test_scalar_and_sequence_inputs_are_not_interchangeable(self):
+        from torch.fx.experimental.symbolic_shapes import sym_eq as target
+        with self.assertRaises(AssertionError):
+            target(3, [3])
 
 
 if __name__ == "__main__":

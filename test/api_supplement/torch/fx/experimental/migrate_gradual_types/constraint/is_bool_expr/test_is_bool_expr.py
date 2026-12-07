@@ -10,8 +10,8 @@ API 签名：is_bool_expr(constraint) -> bool
 | 空/非空 | 已覆盖：相关场景中的空维度、空分支或空约束 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：维度变量、静态维度、动态类型或真实回调 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：空合取/析取和非布尔对象 |
+| 传参与不传参 | constraint 为必传参数 |
+| 等价类/边界值 | 已覆盖：空合取/析取和非布尔对象；嵌套约束与原子种类边界；不把名称或 Python 值当作逻辑节点 |
 | 正常传参场景 | 已覆盖：支持的四种比较及布尔变量/合取/析取 |
 | 异常传参场景 | 不适用：有效约束或索引场景 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -62,18 +62,40 @@ class TestApi(TestCase):
         self.device_name = DEVICE_NAME
         self.device = torch.device(self.device_name) if self.device_name else None
 
-    def test_is_bool_expr_comparisons_and_composite_boolean_expressions(self):
+    def test_comparison_constraints_are_boolean(self):
         for operation in (op_gt, op_lt, op_neq, op_eq):
             with self.subTest(operation=operation):
                 self.assertTrue(is_bool_expr(BinConstraintD(2, 3, operation)))
+
+    def test_boolean_variable_is_recognized(self):
         self.assertTrue(is_bool_expr(BVar(1)))
+
+    def test_empty_conjunction_is_boolean(self):
         self.assertTrue(is_bool_expr(Conj([])))
+
+    def test_empty_disjunction_is_boolean(self):
         self.assertTrue(is_bool_expr(Disj([])))
 
-    def test_is_bool_expr_arithmetic_and_plain_objects_are_not_boolean_constraints(self):
+    def test_arithmetic_constraint_is_not_boolean(self):
         self.assertFalse(is_bool_expr(BinConstraintD(2, 3, op_add)))
+
+    def test_non_constraint_values_are_not_boolean(self):
         self.assertFalse(is_bool_expr(3))
         self.assertFalse(is_bool_expr(None))
+
+    def test_nested_boolean_connectives_are_recognized(self):
+        from torch.fx.experimental.migrate_gradual_types.constraint import is_bool_expr as target
+        from torch.fx.experimental.migrate_gradual_types.constraint import Conj, Disj, BVar
+        self.assertTrue(target(Conj([Disj([BVar(1), BVar(2)])])))
+
+    def test_python_boolean_is_not_a_boolean_constraint_node(self):
+        from torch.fx.experimental.migrate_gradual_types.constraint import is_bool_expr as target
+        self.assertFalse(target(True))
+
+    def test_product_expression_is_not_a_boolean_constraint(self):
+        from torch.fx.experimental.migrate_gradual_types.constraint import is_bool_expr as target
+        from torch.fx.experimental.migrate_gradual_types.constraint import Prod, DVar
+        self.assertFalse(target(Prod([DVar(1), 3])))
 
 
 if __name__ == "__main__":

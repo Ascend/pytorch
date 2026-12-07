@@ -11,8 +11,8 @@ API 签名：add_layer_norm_constraints(input_dim, normalized_dim) ->
 | 空/非空 | 已覆盖：相关场景中的空维度、空分支或空约束 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：维度变量、静态维度、动态类型或真实回调 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：规范化 rank 超限和空规范化维度 |
+| 传参与不传参 | input_dim、normalized_dim 均为必传参数 |
+| 等价类/边界值 | 已覆盖：规范化 rank 超限和空规范化维度；零标准化维度；全部轴标准化；输入顺序不变 |
 | 正常传参场景 | 已覆盖：尾维匹配且前导 batch 不受约束 |
 | 异常传参场景 | 不适用：有效约束或索引场景 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -81,16 +81,45 @@ class TestApi(TestCase):
         self.assertEqual(solver.check(), z3.sat if expected else z3.unsat)
 
 
-    def test_add_layer_norm_constraints_trailing_dimensions_match_normalized_shape(self):
+    def test_trailing_dimensions_match_normalized_shape(self):
         constraints = add_layer_norm_constraints([DVar(1), DVar(2), DVar(3)], [5, 7])
         self._check(constraints, {1: 2, 2: 5, 3: 7}, True)
         self._check(constraints, {1: 9, 2: 5, 3: 7}, True)
         self._check(constraints, {1: 2, 2: 4, 3: 7}, False)
 
-    def test_add_layer_norm_constraints_normalized_rank_overflow_and_empty_normalization(self):
+    def test_normalized_rank_cannot_exceed_input_rank(self):
         self._check(add_layer_norm_constraints([DVar(1)], [2, 3]), {1: 2}, False)
+
+    def test_empty_normalized_shape_imposes_no_constraints(self):
         self._check(add_layer_norm_constraints([DVar(1)], []), {1: 2}, True)
+
+    def test_scalar_input_accepts_empty_normalization(self):
         self._check(add_layer_norm_constraints([], []), {}, True)
+
+    def test_zero_normalized_extent_is_compared_as_a_real_dimension(self):
+        from torch.fx.experimental.migrate_gradual_types.constraint_generator import (
+            add_layer_norm_constraints as target,
+        )
+        constraints = target([DVar(1), DVar(2)], [0])
+        self._check(constraints, {1: 3, 2: 0}, True)
+        self._check(constraints, {1: 3, 2: 1}, False)
+
+    def test_all_input_axes_can_be_normalized(self):
+        from torch.fx.experimental.migrate_gradual_types.constraint_generator import (
+            add_layer_norm_constraints as target,
+        )
+        constraints = target([DVar(1), DVar(2)], [2, 3])
+        self._check(constraints, {1: 2, 2: 3}, True)
+        self._check(constraints, {1: 4, 2: 3}, False)
+
+    def test_constraint_generation_does_not_reorder_input_dimensions(self):
+        from torch.fx.experimental.migrate_gradual_types.constraint_generator import (
+            add_layer_norm_constraints as target,
+        )
+        dimensions, normalized = [DVar(1), DVar(2)], [2, 3]
+        target(dimensions, normalized)
+        self.assertEqual(dimensions, [DVar(1), DVar(2)])
+        self.assertEqual(normalized, [2, 3])
 
 
 if __name__ == "__main__":

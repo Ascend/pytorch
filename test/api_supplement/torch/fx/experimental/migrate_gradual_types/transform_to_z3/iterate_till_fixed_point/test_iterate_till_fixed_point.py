@@ -11,8 +11,8 @@ API 签名：iterate_till_fixed_point(constraints, counter) ->
 | 空/非空 | 已覆盖：适用的空逻辑约束或映射；其他场景不适用 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：真实渐进类型约束、Z3 表达式、静态与动态维度 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：重复固定点不再分配变量以及静态维度冲突 |
+| 传参与不传参 | constraints、counter 均为必传参数 |
+| 等价类/边界值 | 已覆盖：重复固定点不再分配变量以及静态维度冲突；原始真值；嵌套布尔固定点；空约束集合 |
 | 正常传参场景 | 已覆盖：类型一致性转换到稳定且可满足的形式 |
 | 异常传参场景 | 不适用：有效类型或符号表达式 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -73,8 +73,7 @@ class TestApi(TestCase):
         solver.add(formula)
         self.assertEqual(solver.check(), z3.sat if expected else z3.unsat)
 
-
-    def test_iterate_till_fixed_point_compatible_type_reaches_stable_satisfiable_constraints(self):
+    def test_compatible_type_reaches_stable_satisfiable_constraints(self):
         constraint = BinConstraintT(TensorType([2, 3]), TensorType([2, 3]), op_consistency)
         stable, counter = iterate_till_fixed_point(constraint, 20)
         again, later = iterate_till_fixed_point(stable, counter)
@@ -83,11 +82,34 @@ class TestApi(TestCase):
         formula, _ = transform_to_z3(stable, counter, {})
         self._sat(formula, True)
 
-    def test_iterate_till_fixed_point_incompatible_static_dimension_is_unsatisfiable(self):
+    def test_incompatible_static_dimension_is_unsatisfiable(self):
         constraint = BinConstraintT(TensorType([2, 3]), TensorType([2, 4]), op_consistency)
         stable, counter = iterate_till_fixed_point(constraint, 20)
         formula, _ = transform_to_z3(stable, counter, {})
         self._sat(formula, False)
+
+    def test_already_primitive_true_constraint_does_not_allocate_variables(self):
+        from torch.fx.experimental.migrate_gradual_types.transform_to_z3 import iterate_till_fixed_point as target
+        from torch.fx.experimental.migrate_gradual_types.constraint import T
+        result, counter = target(T(), 17)
+        self.assertEqual(result, T())
+        self.assertEqual(counter, 17)
+
+    def test_nested_boolean_constraint_reaches_a_stable_fixed_point(self):
+        from torch.fx.experimental.migrate_gradual_types.transform_to_z3 import iterate_till_fixed_point as target
+        from torch.fx.experimental.migrate_gradual_types.constraint import T, F, Conj, Disj
+        result, counter = target(Conj([T(), Disj([F(), T()])]), 20)
+        formula, _ = transform_to_z3(result, counter, {})
+        self._sat(formula, True)
+        self.assertEqual(target(result, counter), (result, counter))
+
+    def test_empty_conjunction_reaches_a_fixed_point_without_new_variables(self):
+        from torch.fx.experimental.migrate_gradual_types.transform_to_z3 import iterate_till_fixed_point as target
+        from torch.fx.experimental.migrate_gradual_types.constraint import Conj
+        constraints = Conj([])
+        result, counter = target(constraints, 20)
+        self.assertEqual(result, Conj([]))
+        self.assertEqual(counter, 20)
 
 
 if __name__ == "__main__":

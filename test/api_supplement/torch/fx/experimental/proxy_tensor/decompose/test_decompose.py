@@ -10,10 +10,10 @@ API 签名：decompose(decomposition_table) -> Generator[Mapping[OpOverload, Cal
 | 空/非空 | 已覆盖：适用的无 mode、空状态或空参数 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：真实 tracer/mode、Tensor 或符号及默认/显式参数 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：None/空表、异常退出和无 mode |
+| 传参与不传参 | decomposition_table 为必传参数 |
+| 等价类/边界值 | 已覆盖：None/空表、异常退出和无 mode；真实算子分解；输入映射保持；嵌套异常恢复 |
 | 正常传参场景 | 已覆盖：实际 proxy mode 的分解表替换与嵌套恢复 |
-| 异常传参场景 | 已覆盖：无 mode AssertionError 与异常恢复 |
+| 异常传参场景 | 缺少运行模式触发 AssertionError；作用域内抛错另外验证分解表恢复 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -85,7 +85,7 @@ class TestApi(TestCase):
                 self.assertIs(mode.decomposition_table, table)
             self.assertIs(mode.decomposition_table, original)
 
-    def test_decompose_exception_restores_table_and_absent_mode_is_rejected(self):
+    def test_exception_restores_table(self):
         mode = self._mode()
         original = mode.decomposition_table
         with mode:
@@ -93,9 +93,45 @@ class TestApi(TestCase):
                 with pt.decompose({torch.ops.aten.neg.default: lambda value: -value}):
                     raise RuntimeError("controlled")
             self.assertIs(mode.decomposition_table, original)
+
+    def test_decomposition_without_mode_is_rejected(self):
         with self.assertRaisesRegex(AssertionError, "Expected proxy mode"):
             with pt.decompose({}):
                 pass
+
+    def test_active_decomposition_changes_the_recorded_operation(self):
+        mode = self._mode()
+        tensor = torch.empty((2, 3), device="meta")
+        proxy = mode.tracer.create_proxy("placeholder", "value", (), {})
+        pt.track_tensor(tensor, proxy, constant=None, tracer=mode.tracer)
+
+        def negate(value):
+            return torch.ops.aten.mul.Tensor(value, -1)
+        with mode:
+            with pt.decompose({torch.ops.aten.neg.default: negate}):
+                result = torch.ops.aten.neg.default(tensor)
+        slot = pt.fetch_object_proxy(mode.tracer, result)
+        self.assertIs(slot.proxy.node.target, torch.ops.aten.mul.Tensor)
+
+    def test_user_decomposition_mapping_is_not_modified(self):
+        mode = self._mode()
+
+        def negate(value):
+            return value
+        mapping = {torch.ops.aten.neg.default: negate}
+        with mode:
+            with pt.decompose(mapping):
+                self.assertIs(mode.decomposition_table[torch.ops.aten.neg.default], negate)
+        self.assertEqual(mapping, {torch.ops.aten.neg.default: negate})
+
+    def test_inner_exception_restores_the_outer_decomposition_table(self):
+        mode = self._mode()
+        with mode:
+            with pt.decompose({torch.ops.aten.neg.default: lambda value: value}) as outer:
+                with self.assertRaises(ValueError):
+                    with pt.decompose({}):
+                        raise ValueError("inner table")
+                self.assertIs(mode.decomposition_table, outer)
 
 
 if __name__ == "__main__":

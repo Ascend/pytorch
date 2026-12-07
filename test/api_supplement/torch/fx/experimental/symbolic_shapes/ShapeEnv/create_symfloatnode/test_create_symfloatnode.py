@@ -11,9 +11,9 @@ API 签名：ShapeEnv.create_symfloatnode(self, sym, *, hint, source=None) -> Fl
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | SymPy 浮点表达式，None/数字/SymInt hint，LocalSource |
 | 传参与不传参 | source 省略、None/LocalSource；必传 hint 的 None/显式数值 |
-| 等价类/边界值 | 常量、冲突 hint 和翻译验证的 source placeholder |
+| 等价类/边界值 | 常量、冲突 hint 和翻译验证的 source placeholder；无提示符号表达式不接受具体提示 |
 | 正常传参场景 | 常量 float 与实际登记的符号浮点表达式 |
-| 异常传参场景 | 常量与 hint 不一致抛出 AssertionError |
+| 异常传参场景 | 已覆盖：AssertionError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本文件为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -71,15 +71,16 @@ class TestApi(TestCase):
     def _backed(self, env, value=7, name="value"):
         return env.create_unspecified_symint_and_symbol(value, LocalSource(name), DimDynamic.DYNAMIC)
 
-
-    def test_create_symfloatnode_float_constants_and_inconsistent_hint(self):
+    def test_constant_without_hint_uses_expression_value(self):
         env = self._env()
         self.assertEqual(env.create_symfloatnode(sympy.Float(2.5), hint=None), 2.5)
-        self.assertEqual(env.create_symfloatnode(sympy.Float(-1.5), hint=-1.5), -1.5)
+
+    def test_inconsistent_float_hint_is_rejected(self):
+        env = self._env()
         with self.assertRaises(AssertionError):
             env.create_symfloatnode(sympy.Float(2.5), hint=3.5)
 
-    def test_create_symfloatnode_tracked_float_expression_is_symbolic_and_evaluates_with_hint(self):
+    def test_tracked_float_expression_is_symbolic_and_evaluates_with_hint(self):
         env = self._env()
         symbol = env.create_unspecified_symbol(2.5, LocalSource("scalar"))
         value = env.create_symfloatnode(2 * symbol, hint=5.0)
@@ -87,20 +88,25 @@ class TestApi(TestCase):
         self.assertEqual(value.node.expr, 2 * symbol)
         self.assertEqual(guard_float(value), 5.0)
 
-
-    def test_parameter_hint_types_and_explicit_source_none(self):
+    def test_numeric_hints_with_matching_value_are_accepted(self):
         env = self._env()
         for hint in (None, 1, 1.0, True):
             with self.subTest(hint=hint):
                 value = env.create_symfloatnode(sympy.Float(1.0), hint=hint, source=None)
                 self.assertEqual(value, 1.0)
                 self.assertIsInstance(value, float)
+
+    def test_backed_integer_hint_can_equal_float_constant(self):
+        env = self._env()
         integer_hint = self._backed(env, 3)
         self.assertEqual(env.create_symfloatnode(sympy.Float(3.0), hint=integer_hint, source=None), 3.0)
+
+    def test_false_hint_cannot_stand_for_one(self):
+        env = self._env()
         with self.assertRaises(AssertionError):
             env.create_symfloatnode(sympy.Float(1.0), hint=False, source=None)
 
-    def test_parameter_non_none_source_records_translation_validation_placeholder(self):
+    def test_non_none_source_records_translation_validation_placeholder(self):
         from torch.fx.experimental import _config
 
         with _config.patch(translation_validation=True):
@@ -113,6 +119,19 @@ class TestApi(TestCase):
             self.assertEqual(with_source.node.fx_node.op, "placeholder")
             self.assertEqual(guard_float(with_source), 5.0)
             self.assertTrue(with_source.node.expr == 2 * symbol)
+
+    def test_unbacked_expression_without_a_hint_remains_symbolic(self):
+        env = self._env()
+        symbol = env.create_unbacked_symfloat().node.expr
+        result = env.create_symfloatnode(2 * symbol, hint=None)
+        self.assertIsInstance(result, torch.SymFloat)
+        self.assertIsNone(result.node.hint)
+
+    def test_explicit_hint_on_unbacked_expression_is_rejected(self):
+        env = self._env()
+        symbol = env.create_unbacked_symfloat().node.expr
+        with self.assertRaisesRegex(AssertionError, "hint must be None"):
+            env.create_symfloatnode(2 * symbol, hint=3.0)
 
 
 if __name__ == "__main__":

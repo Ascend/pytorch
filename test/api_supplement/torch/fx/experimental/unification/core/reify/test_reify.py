@@ -11,9 +11,9 @@ API 签名：reify(e, s) -> object
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | Var、dict/list/tuple、惰性迭代器和普通对象 |
 | 传参与不传参 | 不适用：e 和 s 均必传 |
-| 等价类/边界值 | 传递替换、未绑定变量、惰性消费和普通值身份 |
+| 等价类/边界值 | 传递替换、未绑定变量、惰性消费和普通值身份；替换值中的嵌套结构递归替换；部分绑定保留未绑定变量 |
 | 正常传参场景 | 嵌套和传递替换的具体值 |
-| 异常传参场景 | None 替换表 NotImplementedError |
+| 异常传参场景 | 已覆盖：NotImplementedError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本文件为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -67,14 +67,14 @@ class TestApi(TestCase):
         self.assertEqual(reify(original, {x: y, y: 4}), {"a": (4, [4, 9])})
         self.assertEqual(original, {"a": (x, [y, 9])})
 
-    def test_reify_unbound_variables_and_empty_mapping(self):
+    def test_unbound_variable_remains_unchanged(self):
         x = Var("x")
         self.assertIs(reify(x, {}), x)
+
+    def test_empty_container_remains_empty(self):
         self.assertEqual(reify([], {}), [])
-        self.assertEqual(reify({"x": x}, {}), {"x": x})
 
-
-    def test_parameter_iterator_is_lazy_and_ordinary_values_keep_identity(self):
+    def test_iterator_reifies_each_value_on_demand(self):
         variable = Var("iterator_value")
         visited = []
 
@@ -82,16 +82,35 @@ class TestApi(TestCase):
             for value in (variable, [variable], None):
                 visited.append(value)
                 yield value
-
         result = reify(values(), {variable: 7})
         self.assertEqual(visited, [])
         self.assertEqual(next(result), 7)
         self.assertEqual(len(visited), 1)
         self.assertEqual(list(result), [[7], None])
+
+    def test_ground_values_retain_identity(self):
         for value in (None, True, 0, 0.5, "", frozenset({1}), object()):
             self.assertIs(reify(value, {}), value)
+
+    def test_missing_mapping_is_rejected(self):
         with self.assertRaises(NotImplementedError):
             reify([], None)
+
+    def test_structured_substitutions_are_reified_recursively(self):
+        from torch.fx.experimental.unification.core import reify as target
+        from torch.fx.experimental.unification.variable import Var
+        x, y = Var("outer"), Var("inner")
+        substitutions = {x: {"values": [y]}, y: 9}
+        self.assertEqual(target((x, x), substitutions), ({"values": [9]}, {"values": [9]}))
+        self.assertEqual(substitutions[x], {"values": [y]})
+
+    def test_partially_bound_tuple_retains_unbound_variable(self):
+        from torch.fx.experimental.unification.core import reify as target
+        from torch.fx.experimental.unification.variable import Var
+        x, y = Var("bound"), Var("unbound")
+        result = target((x, y, None), {x: 0})
+        self.assertEqual(result, (0, y, None))
+        self.assertIs(result[1], y)
 
 
 if __name__ == "__main__":

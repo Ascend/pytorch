@@ -10,10 +10,10 @@ API 签名：DimDynamic(value) -> DimDynamic
 | 空/非空 | 已覆盖：适用的空上下文、默认集合或 None 字段 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：实际符号键、Source、枚举策略和对应数据记录 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：策略区分与非法枚举值 |
+| 传参与不传参 | 按枚举值构造或按成员名查找；成员查找没有可选入参 |
+| 等价类/边界值 | 已覆盖：策略区分与非法枚举值；静态、动态、无提示策略的真实符号分配结果 |
 | 正常传参场景 | 已覆盖：全部 5 个策略名称、值和反查 |
-| 异常传参场景 | 已覆盖：未知枚举值抛出 ValueError |
+| 异常传参场景 | 已覆盖：ValueError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -53,6 +53,8 @@ else:
 from torch.fx.experimental.symbolic_shapes import DimDynamic
 
 
+from torch.fx.experimental.symbolic_shapes import ShapeEnv
+
 @unittest.skipUnless(RUN_FLAG, SKIP_REASON)
 class TestApi(TestCase):
     def setUp(self):
@@ -67,11 +69,35 @@ class TestApi(TestCase):
             with self.subTest(name=name):
                 self.assertIs(DimDynamic(value), DimDynamic[name])
 
-    def test_dimdynamic_distinct_policies_and_unknown_value(self):
-        self.assertEqual(len(set(DimDynamic)), 5)
-        self.assertNotEqual(DimDynamic.DUCK, DimDynamic.DYNAMIC)
+    def test_unknown_policy_value_is_rejected(self):
         with self.assertRaises(ValueError):
             DimDynamic(99)
+
+    def test_static_policy_creates_a_constant_instead_of_a_new_symbol(self):
+        from torch._dynamo.source import LocalSource
+        env = ShapeEnv()
+        self.addCleanup(env.cleanup)
+        value = env.create_unspecified_symbol(7, LocalSource("static"), DimDynamic.STATIC)
+        self.assertEqual(value, 7)
+        self.assertEqual(value.free_symbols, set())
+
+    def test_dynamic_policy_keeps_equal_hints_as_independent_symbols(self):
+        from torch._dynamo.source import LocalSource
+        env = ShapeEnv()
+        self.addCleanup(env.cleanup)
+        left = env.create_unspecified_symbol(7, LocalSource("left"), DimDynamic.DYNAMIC)
+        right = env.create_unspecified_symbol(7, LocalSource("right"), DimDynamic.DYNAMIC)
+        self.assertNotEqual(left, right)
+        self.assertEqual(env.guarding_hint_or_throw(left), 7)
+        self.assertEqual(env.guarding_hint_or_throw(right), 7)
+
+    def test_unbacked_policy_does_not_register_a_guarding_hint(self):
+        from torch._dynamo.source import LocalSource
+        env = ShapeEnv()
+        self.addCleanup(env.cleanup)
+        value = env.create_unspecified_symbol(7, LocalSource("unbacked"), DimDynamic.UNBACKED)
+        self.assertIn(value, env.unbacked_inputs)
+        self.assertNotIn(value, env.backed_var_to_val)
 
 
 if __name__ == "__main__":

@@ -10,10 +10,10 @@ API 签名：thunkify(tracer, f, *args, **kwargs) -> Thunk[R]
 | 空/非空 | 已覆盖：适用的无 mode、空状态或空参数 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：真实 tracer/mode、Tensor 或符号及默认/显式参数 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：关闭 thunkify 时立即执行和 None 缓存 |
+| 传参与不传参 | 位置参数和关键字参数传给延迟回调；执行时机与缓存分开验证 |
+| 等价类/边界值 | 已覆盖：关闭 thunkify 时立即执行和 None 缓存；延迟与立即异常；关键字参数及对象身份 |
 | 正常传参场景 | 已覆盖：延迟执行、参数转发及结果缓存 |
-| 异常传参场景 | 未覆盖：无稳定异常契约 |
+| 异常传参场景 | 已覆盖：ValueError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -66,10 +66,7 @@ class TestApi(TestCase):
         tracer.graph = torch.fx.Graph()
         return tracer
 
-    def _mode(self):
-        return pt.ProxyTorchDispatchMode(self._tracer(), "real")
-
-    def test_thunkify_enabled_computation_is_lazy_and_forced_once(self):
+    def test_enabled_computation_is_lazy_and_forced_once(self):
         tracer = self._tracer()
         tracer.enable_thunkify = True
         calls = []
@@ -85,7 +82,7 @@ class TestApi(TestCase):
         self.assertIs(thunk.force(), first)
         self.assertEqual(calls, [3])
 
-    def test_thunkify_disabled_computation_is_eager_but_result_still_cached(self):
+    def test_disabled_computation_is_eager_but_result_still_cached(self):
         tracer = self._tracer()
         calls = []
 
@@ -98,6 +95,42 @@ class TestApi(TestCase):
         self.assertIsNone(thunk.force())
         self.assertIsNone(thunk.force())
         self.assertEqual(calls, ["called"])
+
+    def test_lazy_callback_exception_is_raised_only_when_forced(self):
+        tracer = self._tracer()
+        tracer.enable_thunkify = True
+        calls = []
+
+        def fail():
+            calls.append(1)
+            raise ValueError("lazy callback")
+        thunk = pt.thunkify(tracer, fail)
+        self.assertEqual(calls, [])
+        with self.assertRaisesRegex(ValueError, "lazy callback"):
+            thunk.force()
+        self.assertEqual(calls, [1])
+
+    def test_eager_callback_exception_is_raised_during_thunk_creation(self):
+        tracer = self._tracer()
+        tracer.enable_thunkify = False
+
+        def fail():
+            raise ValueError("eager callback")
+        with self.assertRaisesRegex(ValueError, "eager callback"):
+            pt.thunkify(tracer, fail)
+
+    def test_lazy_keyword_arguments_are_forwarded_without_copying_objects(self):
+        tracer = self._tracer()
+        tracer.enable_thunkify = True
+        value = []
+
+        def compute(*, item):
+            item.append(3)
+            return item
+        thunk = pt.thunkify(tracer, compute, item=value)
+        self.assertEqual(value, [])
+        self.assertIs(thunk.force(), value)
+        self.assertEqual(value, [3])
 
 
 if __name__ == "__main__":

@@ -10,8 +10,8 @@ API 签名：torch_nn_relu_override(self, x) -> torch.Tensor
 | 空/非空 | 已覆盖：相关场景中的零尺寸或标量输入 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：meta Tensor、对应 nn.Module 或真实 FX Proxy |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：零尺寸和非连续 meta 输入 |
+| 传参与不传参 | x 为必传参数 |
+| 等价类/边界值 | 已覆盖：零尺寸和非连续 meta 输入；channels-last；非叶梯度元数据；扩展后的零步长；仅验证分析行为 |
 | 正常传参场景 | 已覆盖：meta 分析的原 Tensor、dtype 和梯度标志保持 |
 | 异常传参场景 | 不适用：有效 meta 分析输入 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -61,7 +61,7 @@ class TestApi(TestCase):
         self.device_name = DEVICE_NAME
         self.device = torch.device(self.device_name) if self.device_name else None
 
-    def test_torch_nn_relu_override_preserves_meta_analysis_tensor_and_grad_metadata(self):
+    def test_preserves_meta_analysis_tensor_and_grad_metadata(self):
         module = torch.nn.ReLU()
         value = torch.empty(2, 3, dtype=torch.float16, device="meta", requires_grad=True)
         result = torch_nn_relu_override(module, value)
@@ -70,15 +70,47 @@ class TestApi(TestCase):
         self.assertEqual(result.dtype, torch.float16)
         self.assertTrue(result.requires_grad)
 
-    def test_torch_nn_relu_override_empty_and_strided_meta_inputs(self):
+    def test_empty_analysis_tensor_is_preserved(self):
         module = torch.nn.ReLU()
         value = torch.empty(0, 3, device="meta")
         self.assertIs(torch_nn_relu_override(module, value), value)
+
+    def test_transposed_analysis_tensor_keeps_its_strides(self):
+        module = torch.nn.ReLU()
         value = torch.empty(3, 2, device="meta").transpose(0, 1)
         result = torch_nn_relu_override(module, value)
         self.assertIs(result, value)
         self.assertEqual(result.shape, torch.Size([2, 3]))
         self.assertEqual(result.stride(), (1, 2))
+
+    def test_channels_last_metadata_is_preserved_during_analysis(self):
+        from torch.fx.experimental.meta_tracer import torch_nn_relu_override as target
+        value = torch.empty((2, 3, 4, 5), device="meta", memory_format=torch.channels_last)
+        module = torch.nn.ReLU()
+
+        result = target(module, value)
+        self.assertIs(result, value)
+        self.assertEqual(result.stride(), (60, 1, 15, 3))
+
+    def test_non_leaf_autograd_metadata_is_not_detached_by_the_override(self):
+        from torch.fx.experimental.meta_tracer import torch_nn_relu_override as target
+        leaf = torch.empty((2, 3, 4), dtype=torch.float64, device="meta", requires_grad=True)
+        value = leaf + 1
+        module = torch.nn.ReLU()
+
+        result = target(module, value)
+        self.assertIs(result, value)
+        self.assertTrue(result.requires_grad)
+        self.assertIs(result.grad_fn, value.grad_fn)
+
+    def test_expanded_zero_stride_metadata_is_preserved(self):
+        from torch.fx.experimental.meta_tracer import torch_nn_relu_override as target
+        value = torch.empty((1, 3, 4), device="meta").expand(2, 3, 4)
+        module = torch.nn.ReLU()
+
+        result = target(module, value)
+        self.assertIs(result, value)
+        self.assertEqual(result.stride(), (0, 4, 1))
 
 
 if __name__ == "__main__":

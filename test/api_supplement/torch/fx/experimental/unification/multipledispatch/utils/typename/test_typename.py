@@ -10,8 +10,8 @@ API 签名：typename(type) -> str
 | 空/非空 | 已覆盖：适用的空输入或不匹配分支；无容器入参时不适用 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：本文件列出的具体类型、值和回调组合 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：单元素和空元组 |
+| 传参与不传参 | type 为必传参数 |
+| 等价类/边界值 | 已覆盖：单元素和空元组；空类型元组；嵌套备选；用户类名称 |
 | 正常传参场景 | 已覆盖：单个、联合和自定义类型名称 |
 | 异常传参场景 | 未覆盖：没有声明额外参数校验 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -60,17 +60,29 @@ class TestApi(TestCase):
         self.device_name = DEVICE_NAME
         self.device = torch.device(self.device_name) if self.device_name else None
 
-    def test_typename_types_and_union_names(self):
+    def test_single_type_name(self):
         self.assertEqual(typename(int), "int")
+
+    def test_union_type_names_are_parenthesized(self):
         self.assertEqual(typename((int, str)), "(int, str)")
+
+    def test_singleton_union_omits_parentheses(self):
         self.assertEqual(typename((bool,)), "bool")
 
-    def test_typename_empty_tuple_and_custom_type(self):
-        class GraphValue:
-            pass
+    def test_empty_type_alternatives_have_parenthesized_representation(self):
+        from torch.fx.experimental.unification.multipledispatch.utils import typename as target
+        self.assertEqual(target(()), "()")
 
-        self.assertEqual(typename(()), "()")
-        self.assertEqual(typename(GraphValue), "GraphValue")
+    def test_nested_type_alternatives_are_formatted_recursively(self):
+        from torch.fx.experimental.unification.multipledispatch.utils import typename as target
+        self.assertEqual(target(((int, str), float)), "((int, str), float)")
+
+    def test_user_defined_class_name_is_not_module_qualified(self):
+        from torch.fx.experimental.unification.multipledispatch.utils import typename as target
+
+        class LocalValue:
+            pass
+        self.assertEqual(target(LocalValue), "LocalValue")
 
 
 if __name__ == "__main__":

@@ -10,8 +10,8 @@ API 签名：is_symbol_binding_fx_node(node) -> sympy.Symbol | None
 | 空/非空 | 已覆盖：相关场景中的空序列、无绑定或空缓存；其他场景不适用 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：场景所需的 Python 标量、真实 SymInt/SymBool、FX 节点或缓存回调 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：缺失值、常量、复合表达式与无绑定节点 |
+| 传参与不传参 | node 为必传参数 |
+| 等价类/边界值 | 已覆盖：缺失值、常量、复合表达式与无绑定节点；空绑定；无关绑定；符号浮点种类边界 |
 | 正常传参场景 | 已覆盖：符号 placeholder 和显式 unbacked 绑定节点 |
 | 异常传参场景 | 不适用：有效符号输入的确定结果 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -65,31 +65,73 @@ class TestApi(TestCase):
         self.addCleanup(env.cleanup)
         return env
 
-
-    def test_is_symbol_binding_fx_node_symbol_placeholder_and_explicit_unbacked_binding(self):
+    def test_symbolic_placeholder_binds_its_symbol(self):
         env = self._env()
         symbol = env.create_unbacked_symint()
         graph = torch.fx.Graph()
         source = graph.placeholder("symbol")
         source.meta["val"] = symbol
         self.assertEqual(is_symbol_binding_fx_node(source), symbol.node.expr)
+
+    def test_call_node_binds_explicit_unbacked_symbol(self):
+        env = self._env()
+        symbol = env.create_unbacked_symint()
+        graph = torch.fx.Graph()
+        source = graph.placeholder("symbol")
+        source.meta["val"] = symbol
         result = graph.call_function(abs, (source,))
         result.meta["val"] = symbol
         result.meta["unbacked_bindings"] = {symbol.node.expr: ()}
         self.assertEqual(is_symbol_binding_fx_node(result), symbol.node.expr)
 
-    def test_is_symbol_binding_fx_node_missing_non_symbol_and_non_binding_nodes(self):
-        env = self._env()
+    def test_missing_placeholder_metadata_has_no_binding(self):
         graph = torch.fx.Graph()
         source = graph.placeholder("value")
         self.assertIsNone(is_symbol_binding_fx_node(source))
+
+    def test_concrete_value_has_no_symbol_binding(self):
+        graph = torch.fx.Graph()
+        source = graph.placeholder("value")
         source.meta["val"] = 4
         self.assertIsNone(is_symbol_binding_fx_node(source))
+
+    def test_compound_expression_is_not_a_binding(self):
+        env = self._env()
+        graph = torch.fx.Graph()
+        source = graph.placeholder("value")
         source.meta["val"] = env.create_unbacked_symint() + 1
         self.assertIsNone(is_symbol_binding_fx_node(source))
+
+    def test_call_node_requires_explicit_binding_metadata(self):
+        env = self._env()
+        graph = torch.fx.Graph()
+        source = graph.placeholder("value")
         result = graph.call_function(abs, (source,))
         result.meta["val"] = env.create_unbacked_symint()
         self.assertIsNone(is_symbol_binding_fx_node(result))
+
+    def test_empty_explicit_binding_map_does_not_bind_a_call_node(self):
+        env = self._env()
+        graph = torch.fx.Graph()
+        source = graph.placeholder("value")
+        node = graph.call_function(abs, (source,))
+        node.meta.update(val=env.create_unbacked_symint(), unbacked_bindings={})
+        self.assertIsNone(is_symbol_binding_fx_node(node))
+
+    def test_unrelated_symbol_binding_does_not_bind_the_node_value(self):
+        env = self._env()
+        value, other = env.create_unbacked_symint(), env.create_unbacked_symint()
+        graph = torch.fx.Graph()
+        node = graph.call_function(abs, (graph.placeholder("source"),))
+        node.meta.update(val=value, unbacked_bindings={other.node.expr: ()})
+        self.assertIsNone(is_symbol_binding_fx_node(node))
+
+    def test_symbolic_float_metadata_is_not_an_integer_shape_binding(self):
+        env = self._env()
+        graph = torch.fx.Graph()
+        source = graph.placeholder("value")
+        source.meta["val"] = env.create_unbacked_symfloat()
+        self.assertIsNone(is_symbol_binding_fx_node(source))
 
 
 if __name__ == "__main__":

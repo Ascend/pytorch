@@ -10,10 +10,10 @@ API 签名：PropagateUnbackedSymInts.output(self, target, args, kwargs) -> Any
 | 空/非空 | 已覆盖：适用的空环境、缺失参数或无绑定状态 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：实际传播解释器、Node/环境及默认/显式参数 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：零标量与真实解释器不同输入执行 |
+| 传参与不传参 | target、args、kwargs 均为必传参数 |
+| 等价类/边界值 | 已覆盖：零标量与真实解释器不同输入执行；None；Tensor 身份；缺失输出参数 |
 | 正常传参场景 | 已覆盖：输出结构和对象身份 |
-| 异常传参场景 | 未覆盖：无稳定异常契约 |
+| 异常传参场景 | 已覆盖：IndexError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -80,19 +80,36 @@ class TestApi(TestCase):
         module = torch.fx.GraphModule(root, graph)
         return PropagateUnbackedSymInts(module), source, call, bias
 
-    def test_output_nested_output_is_returned_by_identity(self):
+    def test_nested_output_is_returned_by_identity(self):
         interpreter, _, _, _ = self._fixture()
         value = {"first": [2, 3], "other": (None, 7)}
         self.assertIs(interpreter.output("output", (value,), {}), value)
+
+    def test_zero_scalar_is_returned_as_output(self):
+        interpreter, _, _, _ = self._fixture()
         self.assertEqual(interpreter.output("output", (0,), {}), 0)
 
-    def test_output_interpreter_run_returns_the_declared_nested_output(self):
+    def test_interpreter_run_returns_the_declared_nested_output(self):
         interpreter, _, _, _ = self._fixture()
         env = ShapeEnv()
         self.addCleanup(env.cleanup)
         with FakeTensorMode(shape_env=env):
             self.assertEqual(interpreter.run(4), {"result": 19, "input": 4})
             self.assertEqual(interpreter.run(-2), {"result": 1, "input": -2})
+
+    def test_none_is_a_valid_declared_output(self):
+        interpreter, _, _, _ = self._fixture()
+        self.assertIsNone(interpreter.output("output", (None,), {}))
+
+    def test_tensor_output_is_returned_by_identity(self):
+        interpreter, _, _, _ = self._fixture()
+        value = torch.empty((2, 3), device="meta")
+        self.assertIs(interpreter.output("output", (value,), {}), value)
+
+    def test_missing_output_argument_reports_invalid_ir(self):
+        interpreter, _, _, _ = self._fixture()
+        with self.assertRaises(IndexError):
+            interpreter.output("output", (), {})
 
 
 if __name__ == "__main__":

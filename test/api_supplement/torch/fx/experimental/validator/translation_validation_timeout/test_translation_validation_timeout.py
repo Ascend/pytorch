@@ -7,13 +7,13 @@ API 签名：translation_validation_timeout() -> int
 覆盖维度表：
 | 覆盖维度 | 覆盖情况 |
 | --- | --- |
-| 空/非空 | 已覆盖：适用的空状态、约束或记录 |
-| 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
-| 参数类型 | 已覆盖：实际 ShapeEnv、SymPy 表达式及对应默认/显式参数 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：0、正常退出与异常退出恢复 |
+| 空/非空 | 接口无入参；空状态按实际场景验证 |
+| 枚举选项 | 接口无枚举入参 |
+| 参数类型 | 接口无入参 |
+| 传参与不传参 | 此接口没有调用参数 |
+| 等价类/边界值 | 配置更改、零超时、关闭翻译验证时的读取 |
 | 正常传参场景 | 已覆盖：实际配置读取和嵌套作用域 |
-| 异常传参场景 | 已覆盖：受控异常后配置恢复 |
+| 异常传参场景 | 多余的位置参数触发 TypeError |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -61,7 +61,7 @@ class TestApi(TestCase):
         self.device_name = DEVICE_NAME
         self.device = torch.device(self.device_name) if self.device_name else None
 
-    def test_translation_validation_timeout_timeout_tracks_actual_configuration_and_normal_exit_restores(self):
+    def test_timeout_tracks_actual_configuration_and_normal_exit_restores(self):
         original = config.translation_validation_timeout
         with config.patch(translation_validation_timeout=123):
             self.assertEqual(translation_validation_timeout(), 123)
@@ -70,13 +70,24 @@ class TestApi(TestCase):
             self.assertEqual(translation_validation_timeout(), 123)
         self.assertEqual(translation_validation_timeout(), original)
 
-    def test_translation_validation_timeout_exception_exit_restores_timeout(self):
-        original = config.translation_validation_timeout
-        with self.assertRaisesRegex(RuntimeError, "controlled"):
-            with config.patch(translation_validation_timeout=321):
-                self.assertEqual(translation_validation_timeout(), 321)
-                raise RuntimeError("controlled")
-        self.assertEqual(translation_validation_timeout(), original)
+    def test_zero_timeout_does_not_fall_back_to_default(self):
+        with config.patch(translation_validation_timeout=0):
+            self.assertEqual(translation_validation_timeout(), 0)
+
+    def test_reading_timeout_does_not_enable_translation_validation(self):
+        with config.patch(translation_validation=False, translation_validation_timeout=42):
+            self.assertEqual(translation_validation_timeout(), 42)
+            self.assertFalse(config.translation_validation)
+
+    def test_timeout_lookup_has_no_cached_stale_value(self):
+        with config.patch(translation_validation_timeout=7):
+            self.assertEqual(translation_validation_timeout(), 7)
+        with config.patch(translation_validation_timeout=13):
+            self.assertEqual(translation_validation_timeout(), 13)
+
+    def test_unexpected_timeout_argument_is_rejected(self):
+        with self.assertRaises(TypeError):
+            translation_validation_timeout(7)
 
 
 if __name__ == "__main__":

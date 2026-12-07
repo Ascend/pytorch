@@ -7,13 +7,13 @@ API 签名：ShapeEnv.var_to_val: dict[sympy.Symbol, sympy.Integer]（只读属�
 覆盖维度表：
 | 覆盖维度 | 覆盖情况 |
 | --- | --- |
-| 空/非空 | 已覆盖：相关场景的空 guard、空参数或无替换状态 |
-| 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
-| 参数类型 | 已覆盖：实际 ShapeEnv、Source、符号表达式和具体 hint；详见本文件场景 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：后续符号登记在旧视图中可见 |
+| 空/非空 | 读取时无调用参数 |
+| 枚举选项 | 接口无枚举入参 |
+| 参数类型 | 属性读取不接收参数 |
+| 传参与不传参 | 只读属性，读取时无调用参数 |
+| 等价类/边界值 | 已覆盖：后续符号登记在旧视图中可见；排除无提示符号；环境视图独立；弃用警告控制 |
 | 正常传参场景 | 已覆盖：兼容属性与 backing map 的同一视图 |
-| 异常传参场景 | 不适用：有效符号状态操作 |
+| 异常传参场景 | 已覆盖：FutureWarning；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -70,7 +70,6 @@ class TestApi(TestCase):
     def _backed(self, env, value=7, name="value"):
         return env.create_unspecified_symint_and_symbol(value, LocalSource(name), DimDynamic.DYNAMIC)
 
-
     def test_var_to_val_deprecated_view_exposes_backed_value_map(self):
         env = self._env()
         value = self._backed(env, 7)
@@ -87,6 +86,32 @@ class TestApi(TestCase):
         value = self._backed(env, -3)
         self.assertEqual(len(values), before + 1)
         self.assertEqual(values[value.node.expr], sympy.Integer(-3))
+
+    def test_unbacked_symbols_are_not_reported_as_backed_values(self):
+        import warnings
+        env = self._env()
+        value = env.create_unbacked_symint()
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", FutureWarning)
+            values = env.var_to_val
+        self.assertNotIn(value.node.expr, values)
+
+    def test_separate_environments_do_not_share_the_deprecated_value_view(self):
+        import warnings
+        left, right = self._env(), self._env()
+        self._backed(left, 7)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", FutureWarning)
+            self.assertIsNot(left.var_to_val, right.var_to_val)
+            self.assertEqual(right.var_to_val, {})
+
+    def test_deprecation_warning_can_be_promoted_to_an_error(self):
+        import warnings
+        env = self._env()
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", FutureWarning)
+            with self.assertRaises(FutureWarning):
+                _ = env.var_to_val
 
 
 if __name__ == "__main__":

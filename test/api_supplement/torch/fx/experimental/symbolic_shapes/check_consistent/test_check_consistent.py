@@ -10,10 +10,10 @@ API 签名：check_consistent(new, old) -> None
 | 空/非空 | 已覆盖：相关场景中的空序列、无绑定或空缓存；其他场景不适用 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：场景所需的 Python 标量、真实 SymInt/SymBool、FX 节点或缓存回调 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：形状/数值不同及 Tensor-标量类型冲突 |
+| 传参与不传参 | new、old 均为必传参数 |
+| 等价类/边界值 | 已覆盖：形状/数值不同及 Tensor-标量类型冲突；秩差异；零元素形状；布尔/数值种类边界 |
 | 正常传参场景 | 已覆盖：相同 Tensor 形状和相同数值，dtype 不参与该检查 |
-| 异常传参场景 | 已覆盖：不一致的 RuntimeError 和类型不匹配的 AssertionError |
+| 异常传参场景 | 已覆盖：AssertionError、RuntimeError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -60,21 +60,41 @@ class TestApi(TestCase):
         self.device_name = DEVICE_NAME
         self.device = torch.device(self.device_name) if self.device_name else None
 
-    def test_check_consistent_matching_tensor_shapes_and_scalar_values(self):
+    def test_equal_shapes_are_consistent_across_dtypes(self):
         first = torch.empty(2, 3, device="meta", dtype=torch.float32)
         second = torch.empty(2, 3, device="meta", dtype=torch.int64)
         self.assertIsNone(check_consistent(first, second))
+
+    def test_equal_scalar_values_are_consistent(self):
         self.assertIsNone(check_consistent(4, 4))
         self.assertIsNone(check_consistent(2.5, 2.5))
 
-    def test_check_consistent_shape_and_scalar_mismatch_raise(self):
+    def test_shape_mismatch_is_rejected(self):
         first = torch.empty(2, 3, device="meta")
         with self.assertRaises(RuntimeError):
             check_consistent(first, torch.empty(3, 2, device="meta"))
+
+    def test_scalar_value_mismatch_is_rejected(self):
         with self.assertRaises(RuntimeError):
             check_consistent(4, 5)
+
+    def test_tensor_and_scalar_are_incompatible(self):
+        first = torch.empty(2, 3, device="meta")
         with self.assertRaises(AssertionError):
             check_consistent(first, 6)
+
+    def test_tensor_rank_mismatch_is_not_just_a_numel_comparison(self):
+        with self.assertRaises(RuntimeError):
+            check_consistent(torch.empty((2, 3), device="meta"), torch.empty((6,), device="meta"))
+
+    def test_zero_sized_shapes_are_compared_axis_by_axis(self):
+        self.assertIsNone(check_consistent(torch.empty((0, 3), device="meta"), torch.empty((0, 3), device="meta")))
+        with self.assertRaises(RuntimeError):
+            check_consistent(torch.empty((0, 3), device="meta"), torch.empty((0, 4), device="meta"))
+
+    def test_boolean_old_value_cannot_replace_a_numeric_scalar(self):
+        with self.assertRaises(AssertionError):
+            check_consistent(1, True)
 
 
 if __name__ == "__main__":

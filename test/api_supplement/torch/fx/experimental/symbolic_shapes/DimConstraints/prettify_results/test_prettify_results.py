@@ -11,8 +11,8 @@ API 签名：DimConstraints.prettify_results(self, original_signature, dynamic_s
 | 空/非空 | 已覆盖：适用的空状态、约束或记录 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：实际 ShapeEnv、SymPy 表达式及对应默认/显式参数 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：上下界与无调试映射返回空字符串 |
+| 传参与不传参 | 签名中的 4 个形参均为必传参数 |
+| 等价类/边界值 | 已覆盖：上下界与无调试映射返回空字符串；元组/列表形式的动态形状；结果格式化不消耗状态 |
 | 正常传参场景 | 已覆盖：范围建议与特化错误消息的真实求解输入 |
 | 异常传参场景 | 未覆盖：无稳定异常契约 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -72,7 +72,7 @@ class TestApi(TestCase):
                                      {symbol} if dynamic else set(), {source.name: "batch"} if debug else {})
         return constraints, symbol, source
 
-    def test_prettify_results_range_suggestions_name_and_bounds_are_preserved(self):
+    def test_range_suggestions_name_and_bounds_are_preserved(self):
         constraints, symbol, _ = self._constraints()
         constraints.add(symbol >= 3)
         constraints.add(symbol <= 8)
@@ -82,7 +82,7 @@ class TestApi(TestCase):
         self.assertIn("Suggested fixes", result)
         self.assertIn("batch = Dim('batch', min=3, max=8)", result)
 
-    def test_prettify_results_specialization_message_and_absent_debug_mapping(self):
+    def test_specialization_names_constrained_dimension(self):
         constraints, symbol, _ = self._constraints()
         constraints.add(sympy.Eq(symbol, 6))
         constraints.solve()
@@ -91,8 +91,39 @@ class TestApi(TestCase):
         result = constraints.prettify_results(inspect.signature(lambda value: value), shapes, None, forced)
         self.assertIn("Specializations unexpectedly required (batch)", result)
         self.assertIn("batch = 6", result)
+
+    def test_absent_debug_mapping_produces_no_suggestion(self):
         other, _, _ = self._constraints(debug=False)
         self.assertEqual(other.prettify_results(inspect.signature(lambda value: value), None, None, {}), "")
+
+    def test_tuple_dynamic_shape_spec_retains_the_dimension_name(self):
+        constraints, symbol, _ = self._constraints()
+        constraints.add(symbol >= 3)
+        constraints.add(symbol <= 8)
+        constraints.solve()
+        shapes = ({0: torch.export.Dim("batch", min=2, max=20)},)
+        result = constraints.prettify_results(inspect.signature(lambda value: value), shapes, None, {})
+        self.assertIn("batch = Dim('batch', min=3, max=8)", result)
+
+    def test_list_dynamic_shape_spec_retains_the_dimension_name(self):
+        constraints, symbol, _ = self._constraints()
+        constraints.add(symbol >= 3)
+        constraints.add(symbol <= 8)
+        constraints.solve()
+        shapes = [{0: torch.export.Dim("batch", min=2, max=20)}]
+        result = constraints.prettify_results(inspect.signature(lambda value: value), shapes, None, {})
+        self.assertIn("batch = Dim('batch', min=3, max=8)", result)
+
+    def test_formatting_does_not_consume_solver_results(self):
+        constraints, symbol, _ = self._constraints()
+        constraints.add(sympy.Eq(symbol, 6))
+        constraints.solve()
+        shapes = {"value": {0: torch.export.Dim("batch")}}
+        forced = constraints.forced_specializations()
+        before = dict(forced)
+        constraints.prettify_results(inspect.signature(lambda value: value), shapes, None, forced)
+        self.assertEqual(forced, before)
+        self.assertEqual(constraints.forced_specializations(), before)
 
 
 if __name__ == "__main__":

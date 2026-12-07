@@ -10,8 +10,8 @@ API 签名：element_wise_eq(n) -> list[typing.Any]
 | 空/非空 | 不适用：接口接受 FX Node 或类型注解；未知类型分支按场景覆盖 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：FX Node、TensorType、Dyn 及对应模块参数 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：非 Node 操作数 |
+| 传参与不传参 | n 为必传参数 |
+| 等价类/边界值 | 已覆盖：非 Node 操作数；补秩；未知输出；共享符号维度 |
 | 正常传参场景 | 已覆盖：广播后输入维度绑定输出符号 |
 | 异常传参场景 | 不适用：不满足前置类型条件时返回空约束 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -74,7 +74,6 @@ class TestApi(TestCase):
         graph.output(node)
         return argument, node
 
-
     def test_element_wise_eq_broadcasted_dimensions_bind_output_symbols(self):
         graph = torch.fx.Graph()
         first = graph.placeholder("first", type_expr=TensorType((2, 1)))
@@ -88,6 +87,36 @@ class TestApi(TestCase):
         _, node = self._node(TensorType((2, 3)), target=torch.add, arguments=(1,))
         node.type = TensorType((2, 3))
         self.assertEqual(element_wise_eq(node), [])
+
+    def test_rank_padding_binds_the_new_leading_dimension(self):
+        from torch.fx.experimental.graph_gradual_typechecker import element_wise_eq as target
+        graph = torch.fx.Graph()
+        left = graph.placeholder("left", type_expr=TensorType((3,)))
+        right = graph.placeholder("right", type_expr=TensorType((2, 3)))
+        node = graph.call_function(torch.add, (left, right))
+        batch, feature = Symbol("batch"), Symbol("feature")
+        node.type = TensorType((batch, feature))
+        self.assertEqual(target(node), [Equality(2, batch), Equality(3, feature)])
+
+    def test_unknown_output_type_produces_no_equalities(self):
+        from torch.fx.experimental.graph_gradual_typechecker import element_wise_eq as target
+        graph = torch.fx.Graph()
+        left = graph.placeholder("left", type_expr=TensorType((2, 3)))
+        right = graph.placeholder("right", type_expr=TensorType((2, 3)))
+        node = graph.call_function(torch.add, (left, right))
+        node.type = Dyn
+        self.assertEqual(target(node), [])
+
+    def test_two_symbolic_operands_keep_only_shared_dimension_equalities(self):
+        from torch.fx.experimental.graph_gradual_typechecker import element_wise_eq as target
+        graph = torch.fx.Graph()
+        shared = Symbol("shared")
+        left = graph.placeholder("left", type_expr=TensorType((shared, 3)))
+        right = graph.placeholder("right", type_expr=TensorType((shared, 3)))
+        node = graph.call_function(torch.add, (left, right))
+        out = Symbol("out")
+        node.type = TensorType((out, 3))
+        self.assertEqual(target(node), [Equality(shared, out), Equality(3, 3)])
 
 
 if __name__ == "__main__":

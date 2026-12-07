@@ -10,10 +10,10 @@ API 签名：proxys_to_metas(v) -> Any
 | 空/非空 | 已覆盖：相关场景中的零尺寸或标量输入 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：meta Tensor、对应 nn.Module 或真实 FX Proxy |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：普通对象、普通 Proxy 和无元数据 MetaProxy |
+| 传参与不传参 | v 为必传参数 |
+| 等价类/边界值 | 已覆盖：普通对象、普通 Proxy 和无元数据 MetaProxy；标量元数据；叶子映射不递归容器；元数据更新 |
 | 正常传参场景 | 已覆盖：真实 MetaProxy 的已安装元数据及 device 属性 |
-| 异常传参场景 | 已覆盖：非 MetaProxy 与无关联元数据的 AssertionError |
+| 异常传参场景 | 已覆盖：AssertionError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -63,24 +63,60 @@ class TestApi(TestCase):
         self.device_name = DEVICE_NAME
         self.device = torch.device(self.device_name) if self.device_name else None
 
-    def test_proxys_to_metas_meta_proxy_and_device_attribute_map_to_meta_values(self):
+    def test_tensor_metadata_is_returned_by_identity(self):
         graph = torch.fx.Graph()
         proxy = MetaProxy(graph.placeholder("value"), GraphAppendingTracer(graph))
         value = torch.empty(2, 3, device="meta")
         proxy.install_tensor_meta(value)
         self.assertIs(proxys_to_metas(proxy), value)
+
+    def test_device_attribute_maps_to_meta(self):
+        graph = torch.fx.Graph()
+        proxy = MetaProxy(graph.placeholder("value"), GraphAppendingTracer(graph))
+        value = torch.empty(2, 3, device="meta")
+        proxy.install_tensor_meta(value)
         self.assertEqual(proxys_to_metas(proxy.device), "meta")
 
-    def test_proxys_to_metas_plain_values_pass_through_and_unsupported_proxy_is_rejected(self):
-        ordinary = [1, 2]
-        self.assertIs(proxys_to_metas(ordinary), ordinary)
+    def test_none_is_passed_through(self):
         self.assertIsNone(proxys_to_metas(None))
+
+    def test_ordinary_proxy_is_rejected(self):
         graph = torch.fx.Graph()
         node = graph.placeholder("value")
         with self.assertRaisesRegex(AssertionError, "Expected MetaProxy"):
             proxys_to_metas(torch.fx.Proxy(node, GraphAppendingTracer(graph)))
+
+    def test_proxy_without_tensor_metadata_is_rejected(self):
+        graph = torch.fx.Graph()
+        node = graph.placeholder("value")
         with self.assertRaisesRegex(AssertionError, "associated meta"):
             proxys_to_metas(MetaProxy(node, GraphAppendingTracer(graph)))
+
+    def test_installed_scalar_metadata_is_returned_without_tensor_coercion(self):
+        from torch.fx.experimental.meta_tracer import proxys_to_metas as target
+        graph = torch.fx.Graph()
+        proxy = MetaProxy(graph.placeholder("value"), GraphAppendingTracer(graph))
+        proxy.install_tensor_meta(7)
+        self.assertEqual(target(proxy), 7)
+
+    def test_nested_container_is_not_recursively_converted_by_a_leaf_mapper(self):
+        from torch.fx.experimental.meta_tracer import proxys_to_metas as target
+        graph = torch.fx.Graph()
+        proxy = MetaProxy(graph.placeholder("value"), GraphAppendingTracer(graph))
+        proxy.install_tensor_meta(torch.empty((2, 3), device="meta"))
+        values = [proxy]
+        self.assertIs(target(values), values)
+        self.assertIs(values[0], proxy)
+
+    def test_replacing_installed_metadata_is_visible_on_the_next_lookup(self):
+        from torch.fx.experimental.meta_tracer import proxys_to_metas as target
+        graph = torch.fx.Graph()
+        proxy = MetaProxy(graph.placeholder("value"), GraphAppendingTracer(graph))
+        first, second = torch.empty((2,), device="meta"), torch.empty((3,), device="meta")
+        proxy.install_tensor_meta(first)
+        self.assertIs(target(proxy), first)
+        proxy.install_tensor_meta(second)
+        self.assertIs(target(proxy), second)
 
 
 if __name__ == "__main__":

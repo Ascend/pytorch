@@ -10,10 +10,10 @@ API 签名：is_concrete_bool(a) -> bool
 | 空/非空 | 已覆盖：相关场景中的空序列、无绑定或空缓存；其他场景不适用 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：场景所需的 Python 标量、真实 SymInt/SymBool、FX 节点或缓存回调 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：未知符号谓词与非法整数 |
+| 传参与不传参 | a 为必传参数 |
+| 等价类/边界值 | 已覆盖：未知符号谓词与非法整数；提示与具体值的区别；代数化简；符号整数类型错误 |
 | 正常传参场景 | 已覆盖：Python bool 与 SymPy 真/假常量 |
-| 异常传参场景 | 已覆盖：非 bool/SymBool 输入抛出 AssertionError |
+| 异常传参场景 | 已覆盖：AssertionError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -54,6 +54,9 @@ from torch.fx.experimental.symbolic_shapes import is_concrete_bool, ShapeEnv
 import sympy
 
 
+from torch._dynamo.source import LocalSource
+from torch.fx.experimental.symbolic_shapes import DimDynamic
+
 @unittest.skipUnless(RUN_FLAG, SKIP_REASON)
 class TestApi(TestCase):
     def setUp(self):
@@ -66,21 +69,44 @@ class TestApi(TestCase):
         self.addCleanup(env.cleanup)
         return env
 
-
-    def test_is_concrete_bool_python_and_symbolic_boolean_constants(self):
+    def test_python_boolean_is_concrete(self):
         self.assertTrue(is_concrete_bool(True))
         self.assertTrue(is_concrete_bool(False))
+
+    def test_symbolic_boolean_constant_is_concrete(self):
         env = self._env()
         self.assertTrue(is_concrete_bool(env.create_symboolnode(sympy.true)))
         self.assertTrue(is_concrete_bool(env.create_symboolnode(sympy.false)))
 
-    def test_is_concrete_bool_symbolic_predicate_is_not_concrete_and_integer_is_invalid(self):
+    def test_unbacked_predicate_is_not_concrete(self):
         env = self._env()
         value = env.create_unbacked_symint()
         self.assertFalse(is_concrete_bool(value > 3))
         self.assertEqual(env.guards, [])
+
+    def test_integer_is_not_a_boolean(self):
         with self.assertRaises(AssertionError):
             is_concrete_bool(1)
+
+    def test_backed_hint_does_not_make_a_symbolic_predicate_concrete(self):
+        from torch.fx.experimental.symbolic_shapes import is_concrete_bool as target
+        env = self._env()
+        value = env.create_unspecified_symint_and_symbol(5, LocalSource("size"), DimDynamic.DYNAMIC)
+        self.assertFalse(target(value > 3))
+        self.assertEqual(env.guards, [])
+
+    def test_algebraically_reduced_predicate_is_concrete(self):
+        from torch.fx.experimental.symbolic_shapes import is_concrete_bool as target
+        env = self._env()
+        value = env.create_unbacked_symint()
+        self.assertTrue(target(value + 1 > value))
+        self.assertEqual(env.guards, [])
+
+    def test_symbolic_integer_is_not_a_boolean_input(self):
+        from torch.fx.experimental.symbolic_shapes import is_concrete_bool as target
+        env = self._env()
+        with self.assertRaises(AssertionError):
+            target(env.create_unbacked_symint())
 
 
 if __name__ == "__main__":

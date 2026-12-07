@@ -11,7 +11,7 @@ API 签名：ShapeEnv.create_unbacked_symint(self, source=None) -> SymInt
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | None/LocalSource 和无 hint SymInt |
 | 传参与不传参 | source 省略及显式 None/LocalSource |
-| 等价类/边界值 | 分配唯一性、pending 登记和符号替换不安装 guard |
+| 等价类/边界值 | 分配唯一性、pending 登记和符号替换不安装 guard；忽略新符号的局部作用域；独立分配计数器 |
 | 正常传参场景 | 新符号唯一性、无 hint 和 pending 登记 |
 | 异常传参场景 | 不适用：有效符号状态操作 |
 | 混合设备类型 | 不适用：本文件为设备无关的图结构、类型或辅助状态语义 |
@@ -51,7 +51,7 @@ else:
         unittest.main()
 
 from torch._dynamo.source import LocalSource
-from torch.fx.experimental.symbolic_shapes import ShapeEnv, DimDynamic
+from torch.fx.experimental.symbolic_shapes import ShapeEnv
 
 
 @unittest.skipUnless(RUN_FLAG, SKIP_REASON)
@@ -65,10 +65,6 @@ class TestApi(TestCase):
         env = ShapeEnv(**kwargs)
         self.addCleanup(env.cleanup)
         return env
-
-    def _backed(self, env, value=7, name="value"):
-        return env.create_unspecified_symint_and_symbol(value, LocalSource(name), DimDynamic.DYNAMIC)
-
 
     def test_create_unbacked_symint_fresh_symbols_have_no_hint_and_are_registered(self):
         env = self._env()
@@ -88,7 +84,6 @@ class TestApi(TestCase):
         self.assertEqual(expression.node.expr.subs(value.node.expr, 0), 2)
         self.assertEqual(env.guards, [])
 
-
     def test_parameter_explicit_none_source_is_registered_without_hint(self):
         env = self._env()
         value = env.create_unbacked_symint(source=None)
@@ -96,6 +91,25 @@ class TestApi(TestCase):
         self.assertIsNone(value.node.hint)
         self.assertIn(value.node.expr, env.pending_fresh_unbacked_symbols)
         self.assertEqual(env.guards, [])
+
+    def test_ignoring_fresh_symbols_does_not_add_to_the_pending_binding_list(self):
+        env = self._env()
+        with env.ignore_fresh_unbacked_symbols():
+            value = env.create_unbacked_symint()
+        self.assertNotIn(value.node.expr, env.pending_fresh_unbacked_symbols)
+        self.assertIn(value.node.expr, env.var_to_range)
+        next_value = env.create_unbacked_symint()
+        self.assertEqual(env.pending_fresh_unbacked_symbols, [next_value.node.expr])
+
+    def test_separate_environments_keep_independent_allocation_counters(self):
+        left, right = self._env(), self._env()
+        first = left.create_unbacked_symint()
+        left.create_unbacked_symint()
+        other = right.create_unbacked_symint()
+        self.assertEqual(first.node.expr, other.node.expr)
+        self.assertIs(first.node.shape_env, left)
+        self.assertIs(other.node.shape_env, right)
+        self.assertNotEqual(left.unbacked_symint_counter, right.unbacked_symint_counter)
 
 
 if __name__ == "__main__":

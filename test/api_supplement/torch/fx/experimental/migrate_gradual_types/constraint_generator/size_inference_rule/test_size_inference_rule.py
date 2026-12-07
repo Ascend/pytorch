@@ -11,10 +11,10 @@ API 签名：size_inference_rule(n, symbols, constraints, counter) ->
 | 空/非空 | 已覆盖：非空和零尺寸输入 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：真实 FX Node、输入类型符号及适用的 nn.Module/函数参数 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：负轴和零尺寸值 |
+| 传参与不传参 | n、symbols、constraints、counter 均为必传参数 |
+| 等价类/边界值 | 已覆盖：负轴和零尺寸值；动态输入；维度参数类型；过多位置参数 |
 | 正常传参场景 | 已覆盖：整个 size 容器与单维度的不同类型表示 |
-| 异常传参场景 | 未覆盖：本文件证明有效输入的约束及唯一输出形状，不推测参数注解以外的异常验证 |
+| 异常传参场景 | 已覆盖：NotImplementedError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -64,6 +64,8 @@ from torch.fx.experimental.migrate_gradual_types.constraint_generator import siz
 from torch.fx.experimental.migrate_gradual_types.transform_to_z3 import transform_dimension
 
 
+from torch.fx.tensor_type import Dyn
+
 @unittest.skipUnless(RUN_FLAG, SKIP_REASON)
 class TestApi(TestCase):
     def setUp(self):
@@ -78,16 +80,16 @@ class TestApi(TestCase):
         return graph, nodes, symbols
 
     def _prove_shape(self, nodes, shapes, symbols, output, constraints, counter, expected):
-        bindings = [BinConstraintT(symbols[node], TensorType(shape), op_eq) for node, shape in zip(nodes, shapes)]
+        bindings = [BinConstraintT(symbols[node], self._tensor_type(shape), op_eq)
+                    for node, shape in zip(nodes, shapes)]
         normalized, counter = iterate_till_fixed_point(Conj([*constraints, *bindings]), counter)
         dimension_map = {}
         formula, counter = transform_to_z3(normalized, counter, dimension_map)
         actual, counter = transform_var(symbols[output], counter, dimension_map)
-        encoded_expected, _ = transform_var(TensorType(expected), counter, dimension_map)
         solver = z3.Solver()
         solver.add(formula)
         self.assertEqual(solver.check(), z3.sat, f"Valid input shapes {shapes} should allow output {expected}")
-        solver.add(actual != encoded_expected)
+        solver.add(z3.Not(self._shape_matches(actual, expected)))
         verdict = solver.check()
         details = (f"Expected shape {expected}; counterexample {solver.model().eval(actual, model_completion=True)}"
                    if verdict == z3.sat else solver.reason_unknown() if verdict == z3.unknown else "")
@@ -95,16 +97,23 @@ class TestApi(TestCase):
 
 
     def _prove_dimension(self, nodes, shapes, symbols, output, constraints, counter, expected):
-        bindings = [BinConstraintT(symbols[node], TensorType(shape), op_eq) for node, shape in zip(nodes, shapes)]
+        from torch.fx.tensor_type import Dyn
+        from torch.fx.experimental.migrate_gradual_types.z3_types import dim
+        bindings = [BinConstraintT(symbols[node], self._tensor_type(shape), op_eq)
+                    for node, shape in zip(nodes, shapes)]
         normalized, counter = iterate_till_fixed_point(Conj([*constraints, *bindings]), counter)
         dimensions = {}
         formula, counter = transform_to_z3(normalized, counter, dimensions)
         actual, counter = transform_dimension(symbols[output], counter, dimensions)
-        encoded_expected, _ = transform_dimension(expected, counter, dimensions)
+        if expected is Dyn:
+            matches = dim.accessor(0, 0)(actual) == 0
+        else:
+            encoded_expected, _ = transform_dimension(expected, counter, dimensions)
+            matches = actual == encoded_expected
         solver = z3.Solver()
         solver.add(formula)
         self.assertEqual(solver.check(), z3.sat)
-        solver.add(actual != encoded_expected)
+        solver.add(z3.Not(matches))
         self.assertEqual(solver.check(), z3.unsat)
 
     def test_size_inference_rule_whole_size_retains_shape_container_type(self):
@@ -120,6 +129,48 @@ class TestApi(TestCase):
                 node = graph.call_method("size", (nodes[0], index))
                 constraints, counter = size_inference_rule(node, symbols, [], 50)
                 self._prove_dimension(nodes, [shape], symbols, node, constraints, counter, expected)
+
+    def test_dynamic_input_produces_a_dynamic_indexed_size(self):
+        from torch.fx.experimental.migrate_gradual_types.constraint_generator import size_inference_rule as target
+        graph, nodes, symbols = self._inputs([Dyn])
+        node = graph.call_method("size", (nodes[0], 0))
+        constraints, counter = target(node, symbols, [], 50)
+        self._prove_dimension(nodes, [Dyn], symbols, node, constraints, counter, Dyn)
+
+    def test_non_integer_dimension_argument_is_unsupported(self):
+        from torch.fx.experimental.migrate_gradual_types.constraint_generator import size_inference_rule as target
+        graph, nodes, symbols = self._inputs([[2, 3]])
+        node = graph.call_method("size", (nodes[0], "axis"))
+        with self.assertRaises(NotImplementedError):
+            target(node, symbols, [], 50)
+
+    def test_excess_positional_arguments_are_unsupported(self):
+        from torch.fx.experimental.migrate_gradual_types.constraint_generator import size_inference_rule as target
+        graph, nodes, symbols = self._inputs([[2, 3]])
+        node = graph.call_method("size", (nodes[0], 0, 1))
+        with self.assertRaises(NotImplementedError):
+            target(node, symbols, [], 50)
+
+    @staticmethod
+    def _tensor_type(shape):
+        from torch.fx.tensor_type import Dyn
+        return Dyn if shape is Dyn else TensorType(shape)
+
+    @staticmethod
+    def _shape_matches(actual, expected):
+        from torch.fx.tensor_type import Dyn
+        from torch.fx.experimental.migrate_gradual_types.z3_types import dim, tensor_type, z3_dyn
+        if expected is Dyn:
+            return actual == z3_dyn
+        rank = len(expected)
+        matches = [tensor_type.recognizer(rank)(actual)]
+        for index, size in enumerate(expected):
+            actual_dim = tensor_type.accessor(rank, index)(actual)
+            matches.append(dim.accessor(0, 0)(actual_dim) == (0 if size is Dyn else 1))
+            # A dynamic dimension has no fixed numeric payload.
+            if size is not Dyn:
+                matches.append(dim.accessor(0, 1)(actual_dim) == size)
+        return z3.And(matches)
 
 
 if __name__ == "__main__":

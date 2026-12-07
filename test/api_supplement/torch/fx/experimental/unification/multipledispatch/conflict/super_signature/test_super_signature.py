@@ -10,10 +10,10 @@ API 签名：super_signature(signatures) -> list[type]
 | 空/非空 | 已覆盖：适用的空输入或不匹配分支；无容器入参时不适用 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：本文件列出的具体类型、值和回调组合 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：零参数和不等长签名 |
+| 传参与不传参 | signatures 为必传参数 |
+| 等价类/边界值 | 已覆盖：零参数和不等长签名；三个签名逐项求解；自定义继承；输入不变性 |
 | 正常传参场景 | 已覆盖：逐位置最具体的消歧签名 |
-| 异常传参场景 | 已覆盖：不同长度签名触发 AssertionError |
+| 异常传参场景 | 已覆盖：AssertionError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -60,14 +60,37 @@ class TestApi(TestCase):
         self.device_name = DEVICE_NAME
         self.device = torch.device(self.device_name) if self.device_name else None
 
-    def test_super_signature_resolution_uses_most_specific_component(self):
+    def test_resolution_uses_most_specific_component(self):
         self.assertEqual(super_signature([(int, object), (object, int)]), [int, int])
         self.assertEqual(super_signature([(object,), (bool,)]), [bool])
 
-    def test_super_signature_zero_arity_and_mismatched_arity(self):
+    def test_zero_arity_signatures_unify(self):
         self.assertEqual(super_signature([(), ()]), [])
+
+    def test_mixed_arity_is_rejected(self):
         with self.assertRaises(AssertionError):
             super_signature([(int,), (int, str)])
+
+    def test_three_signatures_resolve_each_argument_independently(self):
+        from torch.fx.experimental.unification.multipledispatch.conflict import super_signature as target
+        self.assertEqual(target([(int, object), (object, str), (bool, object)]), [bool, str])
+
+    def test_custom_inheritance_chooses_deepest_component(self):
+        from torch.fx.experimental.unification.multipledispatch.conflict import super_signature as target
+
+        class Parent:
+            pass
+
+        class Child(Parent):
+            pass
+        self.assertEqual(target([(object, Child), (Parent, Parent), (Child, object)]), [Child, Child])
+
+    def test_input_signature_sequence_is_not_mutated(self):
+        from torch.fx.experimental.unification.multipledispatch.conflict import super_signature as target
+        signatures = [[int, object], [object, str]]
+        result = target(signatures)
+        self.assertEqual(result, [int, str])
+        self.assertEqual(signatures, [[int, object], [object, str]])
 
 
 if __name__ == "__main__":

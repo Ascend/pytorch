@@ -10,10 +10,10 @@ API 签名：guard_size_oblivious(expr) -> bool
 | 空/非空 | 已覆盖：相关场景中的空序列、无绑定或空缓存；其他场景不适用 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：场景所需的 Python 标量、真实 SymInt/SymBool、FX 节点或缓存回调 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：非布尔输入 |
+| 传参与不传参 | expr 为必传参数 |
+| 等价类/边界值 | 已覆盖：非布尔输入；有提示符号条件；静态矛盾；弃用警告控制 |
 | 正常传参场景 | 已覆盖：具体和符号布尔常量结果及弃用提醒 |
-| 异常传参场景 | 已覆盖：整数输入的 AssertionError 与 FutureWarning |
+| 异常传参场景 | 已覆盖：AssertionError、FutureWarning；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -54,6 +54,9 @@ from torch.fx.experimental.symbolic_shapes import guard_size_oblivious, ShapeEnv
 import sympy
 
 
+from torch._dynamo.source import LocalSource
+from torch.fx.experimental.symbolic_shapes import DimDynamic
+
 @unittest.skipUnless(RUN_FLAG, SKIP_REASON)
 class TestApi(TestCase):
     def setUp(self):
@@ -67,19 +70,48 @@ class TestApi(TestCase):
         return env
 
 
-    def test_guard_size_oblivious_deprecated_concrete_boolean_results(self):
+    def test_deprecated_concrete_boolean_results(self):
         with unittest.TestCase.assertWarns(self, FutureWarning):
             self.assertTrue(guard_size_oblivious(True))
         with unittest.TestCase.assertWarns(self, FutureWarning):
             self.assertFalse(guard_size_oblivious(False))
 
-    def test_guard_size_oblivious_symbolic_constant_and_invalid_input(self):
+    def test_symbolic_constant_is_evaluated(self):
         env = self._env()
         with unittest.TestCase.assertWarns(self, FutureWarning):
             self.assertTrue(guard_size_oblivious(env.create_symboolnode(sympy.true)))
+
+    def test_invalid_input_is_rejected(self):
         with unittest.TestCase.assertWarns(self, FutureWarning):
             with self.assertRaises(AssertionError):
                 guard_size_oblivious(1)
+
+    def test_backed_predicate_uses_its_concrete_truth_value(self):
+        from torch.fx.experimental.symbolic_shapes import guard_size_oblivious as target
+        import warnings
+        env = self._env()
+        value = env.create_unspecified_symint_and_symbol(5, LocalSource("size"), DimDynamic.DYNAMIC)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", FutureWarning)
+            self.assertTrue(target(value > 3))
+
+    def test_static_contradiction_remains_false(self):
+        from torch.fx.experimental.symbolic_shapes import guard_size_oblivious as target
+        import warnings
+        env = self._env()
+        value = env.create_unbacked_symint()
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", FutureWarning)
+            self.assertFalse(target(value < value))
+        self.assertEqual(env.guards, [])
+
+    def test_deprecation_warning_can_be_promoted_to_an_error(self):
+        from torch.fx.experimental.symbolic_shapes import guard_size_oblivious as target
+        import warnings
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", FutureWarning)
+            with self.assertRaises(FutureWarning):
+                target(True)
 
 
 if __name__ == "__main__":

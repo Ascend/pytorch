@@ -10,10 +10,10 @@ API 签名：NodeEventTracker.print_all(self, writer=None) -> None
 | 空/非空 | 已覆盖：相关场景中的无依赖事件、空 tracker 或未知节点 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：真实 FX Node、事件描述和可选依赖节点 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：空 tracker 和默认 stdout writer |
+| 传参与不传参 | writer 缺省写入默认输出，显式 writer 接收输出或传播错误 |
+| 等价类/边界值 | 已覆盖：空 tracker 和默认 stdout writer；实例默认 writer；writer 异常；显式 writer 覆盖 |
 | 正常传参场景 | 已覆盖：所有节点分组、事件顺序与自定义 writer |
-| 异常传参场景 | 不适用：使用有效、无环的事件依赖 |
+| 异常传参场景 | 已覆盖：ValueError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -68,8 +68,7 @@ class TestApi(TestCase):
         negative = graph.call_function(torch.neg, (source,))
         return source, negative
 
-
-    def test_print_all_custom_writer_groups_nodes_and_preserves_events(self):
+    def test_custom_writer_groups_nodes_and_preserves_events(self):
         source, negative = self._nodes()
         tracker = NodeEventTracker(0, "unused")
         tracker.add(source, "first")
@@ -81,16 +80,54 @@ class TestApi(TestCase):
                                  f"  {source.name}: second #", f"Node: {negative.name}:",
                                  f"  {negative.name}: consume {source.name}"])
 
-    def test_print_all_empty_and_default_writer(self):
+    def test_empty_tracker_writes_no_output(self):
+        tracker = NodeEventTracker(0, "unused")
+        lines = []
+        tracker.print_all(lines.append)
+        self.assertEqual(lines, [])
+
+    def test_omitted_writer_outputs_events_to_stdout(self):
         source, _ = self._nodes()
         tracker = NodeEventTracker(0, "unused")
+        tracker.add(source, "created")
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
             tracker.print_all()
-            self.assertEqual(output.getvalue(), "")
-            tracker.add(source, "created")
-            tracker.print_all()
         self.assertEqual(output.getvalue(), f"Node: {source.name}:\n  {source.name}: created #\n")
+
+    def test_configured_default_writer_is_used_without_an_explicit_writer(self):
+        source, _ = self._nodes()
+        tracker = NodeEventTracker(0, "unused")
+        tracker.add(source, "origin")
+        lines = []
+        tracker.writer = lines.append
+        tracker.print_all()
+        self.assertTrue(any(f"{source.name}: origin #" in line for line in lines))
+
+    def test_writer_failure_is_visible_without_removing_events(self):
+        source, _ = self._nodes()
+        tracker = NodeEventTracker(0, "unused")
+        tracker.add(source, "origin")
+
+        def fail(line):
+            raise ValueError("event writer")
+        tracker.writer = fail
+        with self.assertRaisesRegex(ValueError, "event writer"):
+            tracker.print_all()
+        self.assertEqual(len(tracker.events), 1)
+
+    def test_explicit_writer_overrides_the_configured_default(self):
+        source, _ = self._nodes()
+        tracker = NodeEventTracker(0, "unused")
+        tracker.add(source, "origin")
+
+        def fail(line):
+            raise ValueError("default writer must not run")
+        tracker.writer = fail
+        lines = []
+        tracker.print_all(writer=lines.append)
+
+        self.assertTrue(lines)
 
 
 if __name__ == "__main__":

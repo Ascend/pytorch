@@ -7,13 +7,13 @@ API 签名：get_proxy_mode() -> ProxyTorchDispatchMode | None
 覆盖维度表：
 | 覆盖维度 | 覆盖情况 |
 | --- | --- |
-| 空/非空 | 已覆盖：适用的无 mode、空状态或空参数 |
-| 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
-| 参数类型 | 已覆盖：真实 tracer/mode、Tensor 或符号及默认/显式参数 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：pre-dispatch、异常和初始状态恢复 |
+| 空/非空 | 接口无入参；空状态按实际场景验证 |
+| 枚举选项 | 接口无枚举入参 |
+| 参数类型 | 接口无入参 |
+| 传参与不传参 | 此接口没有调用参数 |
+| 等价类/边界值 | 已覆盖：pre-dispatch、异常和初始状态恢复；暂时禁用模式；内层异常恢复；无参数调用协议 |
 | 正常传参场景 | 已覆盖：普通及嵌套 mode 选择 |
-| 异常传参场景 | 已覆盖：受控异常退出恢复 |
+| 异常传参场景 | 多余参数触发 TypeError；另测内层 mode 异常退出后的查询结果 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -87,6 +87,25 @@ class TestApi(TestCase):
                 self.assertIs(pt.get_proxy_mode(), mode)
                 raise RuntimeError("controlled")
         self.assertIs(pt.get_proxy_mode(), original)
+
+    def test_temporarily_disabled_proxy_mode_is_not_reported_as_active(self):
+        mode = self._mode()
+        with mode:
+            with pt.disable_proxy_modes_tracing():
+                self.assertIsNone(pt.get_proxy_mode())
+            self.assertIs(pt.get_proxy_mode(), mode)
+
+    def test_exception_in_inner_mode_restores_the_outer_mode(self):
+        outer, inner = self._mode(), self._mode()
+        with outer:
+            with self.assertRaisesRegex(ValueError, "inner mode"):
+                with inner:
+                    raise ValueError("inner mode")
+            self.assertIs(pt.get_proxy_mode(), outer)
+
+    def test_unexpected_mode_argument_is_rejected(self):
+        with self.assertRaises(TypeError):
+            pt.get_proxy_mode(self._mode())
 
 
 if __name__ == "__main__":

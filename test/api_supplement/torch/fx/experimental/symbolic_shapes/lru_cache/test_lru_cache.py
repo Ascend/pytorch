@@ -11,9 +11,9 @@ API 签名：lru_cache(maxsize) -> Callable[[Callable[..., _T]], functools._lru_
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | None/int 容量及实际计算回调 |
 | 传参与不传参 | 不适用：maxsize 必传，显式取 None/整数 |
-| 等价类/边界值 | 容量 -1/0/1/2/None、禁用/淘汰/无上限及累计统计 |
+| 等价类/边界值 | 容量 -1/0/1/2/None、禁用/淘汰/无上限及累计统计；回调异常不缓存；关键字参数缓存键 |
 | 正常传参场景 | 缓存复用、清空后的累计命中/未命中 |
-| 异常传参场景 | 非法容量类型在应用装饰器时抛 TypeError |
+| 异常传参场景 | 已覆盖：TypeError、ValueError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本文件为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -60,24 +60,20 @@ class TestApi(TestCase):
         self.device_name = DEVICE_NAME
         self.device = torch.device(self.device_name) if self.device_name else None
 
-    def test_lru_cache_reuse_eviction_and_cumulative_counts_after_clear(self):
-        calls = []
-
+    def test_cumulative_counts_survive_cache_clear(self):
         @lru_cache(2)
         def compute(value):
-            calls.append(value)
-            return value * value + 1
+            return value + 1
 
-        self.assertEqual([compute(2), compute(2), compute(3)], [5, 5, 10])
-        self.assertEqual(calls, [2, 3])
-        self.assertEqual(compute.cumulative_cache_info()[:2], (1, 2))
+        compute(2)
+        compute(2)
         compute.cache_clear()
         self.assertEqual(compute.cache_info()[:2], (0, 0))
+        self.assertEqual(compute.cumulative_cache_info()[:2], (1, 1))
+        compute(2)
         self.assertEqual(compute.cumulative_cache_info()[:2], (1, 2))
-        self.assertEqual(compute(2), 5)
-        self.assertEqual(compute.cumulative_cache_info()[:2], (1, 3))
 
-    def test_lru_cache_disabled_cache_and_bound_capacity(self):
+    def test_zero_capacity_disables_caching(self):
         calls = []
 
         @lru_cache(0)
@@ -88,6 +84,7 @@ class TestApi(TestCase):
         self.assertEqual([uncached(2), uncached(2)], [3, 3])
         self.assertEqual(calls, [2, 2])
 
+    def test_bounded_cache_evicts_the_oldest_key(self):
         @lru_cache(1)
         def bounded(value):
             return value + 1
@@ -98,21 +95,55 @@ class TestApi(TestCase):
         self.assertEqual(bounded.cumulative_cache_info().misses, 3)
 
 
-    def test_parameter_none_capacity_retains_all_keys_and_negative_capacity_disables_cache(self):
-        for capacity in (None, -1):
-            calls = []
+    def test_unlimited_capacity_retains_each_key(self):
+        @lru_cache(None)
+        def compute(value):
+            return value + 1
 
-            @lru_cache(capacity)
-            def compute(value):
-                calls.append(value)
-                return value + 1
+        for value in (1, 2, 3, 1):
+            compute(value)
+        info = compute.cache_info()
+        self.assertEqual((info.hits, info.misses, info.currsize), (1, 3, 3))
 
-            self.assertEqual([compute(value) for value in (1, 2, 3, 1)], [2, 3, 4, 2])
-            self.assertEqual(calls, [1, 2, 3] if capacity is None else [1, 2, 3, 1])
-            self.assertEqual(compute.cache_info().currsize, 3 if capacity is None else 0)
-            compute.cache_clear()
+    def test_negative_capacity_disables_caching(self):
+        @lru_cache(-1)
+        def compute(value):
+            return value
+
+        compute(2)
+        compute(2)
+        info = compute.cache_info()
+        self.assertEqual((info.hits, info.misses, info.currsize), (0, 2, 0))
+
+    def test_non_integer_capacity_is_rejected(self):
         with self.assertRaises(TypeError):
             lru_cache("invalid")(lambda value: value)
+
+    def test_callback_exceptions_are_not_cached_as_values(self):
+        calls = []
+
+        @lru_cache(2)
+        def fail(value):
+            calls.append(value)
+            raise ValueError("cached callback")
+        for _ in range(2):
+            with self.assertRaisesRegex(ValueError, "cached callback"):
+                fail(3)
+        self.assertEqual(calls, [3, 3])
+        self.assertEqual(fail.cache_info().currsize, 0)
+
+    def test_keyword_arguments_participate_in_the_cache_key(self):
+        calls = []
+
+        @lru_cache(2)
+        def compute(value, *, offset):
+            calls.append((value, offset))
+            return value + offset
+        self.assertEqual(compute(3, offset=1), 4)
+        self.assertEqual(compute(3, offset=2), 5)
+        self.assertEqual(compute(3, offset=1), 4)
+        self.assertEqual(calls, [(3, 1), (3, 2)])
+        self.assertEqual(compute.cache_info().hits, 1)
 
 
 if __name__ == "__main__":

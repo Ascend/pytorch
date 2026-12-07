@@ -10,10 +10,10 @@ API 签名：transform_to_z3(constraint, counter, dimension_dict) -> tuple[typin
 | 空/非空 | 已覆盖：适用的空逻辑约束或映射；其他场景不适用 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：真实渐进类型约束、Z3 表达式、静态与动态维度 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：真/假常量、空合取/析取及混合分支 |
+| 传参与不传参 | constraint、counter、dimension_dict 均为必传参数 |
+| 等价类/边界值 | 已覆盖：真/假常量、空合取/析取及混合分支；维度冲突；秩不等；未降低约束的错误 |
 | 正常传参场景 | 已覆盖：维度相等和嵌套算术约束的 SAT/UNSAT |
-| 异常传参场景 | 不适用：有效类型或符号表达式 |
+| 异常传参场景 | 已覆盖：NotImplementedError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -58,6 +58,10 @@ from torch.fx.experimental.migrate_gradual_types.constraint import BinConstraint
 from torch.fx.experimental.migrate_gradual_types.operation import op_add, op_eq
 
 
+from torch.fx.experimental.migrate_gradual_types.constraint import BinConstraintT
+from torch.fx.experimental.migrate_gradual_types.constraint import TVar
+from torch.fx.tensor_type import TensorType
+
 @unittest.skipUnless(RUN_FLAG, SKIP_REASON)
 class TestApi(TestCase):
     def setUp(self):
@@ -71,7 +75,7 @@ class TestApi(TestCase):
         self.assertEqual(solver.check(), z3.sat if expected else z3.unsat)
 
 
-    def test_transform_to_z3_dimension_equality_and_arithmetic_constraints(self):
+    def test_dimension_equality_and_arithmetic_constraints(self):
         variable = DVar(3)
         constraint = Conj([BinConstraintD(variable, 3, op_eq),
                            BinConstraintD(BinConstraintD(variable, 2, op_add), 5, op_eq)])
@@ -80,13 +84,48 @@ class TestApi(TestCase):
         self._sat(z3.And(formula, z3.Int(3) == 4), False)
         self.assertGreaterEqual(counter, 21)
 
-    def test_transform_to_z3_boolean_constants_empty_conjunction_and_disjunction(self):
-        cases = [(T(), True), (F(), False), (Conj([]), True), (Disj([]), False), (Disj([F(), T()]), True)]
-        for constraint, expected in cases:
-            with self.subTest(constraint=constraint):
-                formula, counter = transform_to_z3(constraint, 20, {})
-                self._sat(formula, expected)
-                self.assertEqual(counter, 20)
+    def test_constant_truth_is_satisfiable(self):
+        formula, counter = transform_to_z3(T(), 20, {})
+        self._sat(formula, True)
+        self.assertEqual(counter, 20)
+
+    def test_constant_false_is_unsatisfiable(self):
+        formula, counter = transform_to_z3(F(), 20, {})
+        self._sat(formula, False)
+        self.assertEqual(counter, 20)
+
+    def test_empty_conjunction_is_true(self):
+        formula, counter = transform_to_z3(Conj([]), 20, {})
+        self._sat(formula, True)
+        self.assertEqual(counter, 20)
+
+    def test_empty_disjunction_is_false(self):
+        formula, counter = transform_to_z3(Disj([]), 20, {})
+        self._sat(formula, False)
+        self.assertEqual(counter, 20)
+
+    def test_mixed_disjunction_accepts_a_true_child(self):
+        formula, counter = transform_to_z3(Disj([F(), T()]), 20, {})
+        self._sat(formula, True)
+        self.assertEqual(counter, 20)
+
+    def test_contradictory_dimension_bindings_are_unsatisfiable(self):
+        from torch.fx.experimental.migrate_gradual_types.transform_to_z3 import transform_to_z3 as target
+        source = Conj([BinConstraintD(DVar(3), 2, op_eq), BinConstraintD(DVar(3), 3, op_eq)])
+        formula, _ = target(source, 20, {})
+        self._sat(formula, False)
+
+    def test_tensor_equality_keeps_rank_and_dimension_values(self):
+        from torch.fx.experimental.migrate_gradual_types.transform_to_z3 import transform_to_z3 as target
+        source = BinConstraintT(TensorType([2, 3]), TensorType([2, 3, 1]), op_eq)
+        formula, _ = target(source, 20, {})
+        self._sat(formula, False)
+
+    def test_unlowered_consistency_constraint_must_be_transformed_first(self):
+        from torch.fx.experimental.migrate_gradual_types.transform_to_z3 import transform_to_z3 as target
+        from torch.fx.experimental.migrate_gradual_types.operation import op_consistency
+        with self.assertRaises(NotImplementedError):
+            target(BinConstraintT(TVar(1), TVar(2), op_consistency), 20, {})
 
 
 if __name__ == "__main__":

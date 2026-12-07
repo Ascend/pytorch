@@ -10,8 +10,8 @@ API 签名：supercedes(a, b) -> bool
 | 空/非空 | 已覆盖：适用的空输入或不匹配分支；无容器入参时不适用 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：本文件列出的具体类型、值和回调组合 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：空签名和可变参数 |
+| 传参与不传参 | a、b 均为必传参数 |
+| 等价类/边界值 | 已覆盖：空签名和可变参数；零参数可变尾部；必需前缀；尾部所有类型约束 |
 | 正常传参场景 | 已覆盖：子类特异性与相同签名 |
 | 异常传参场景 | 未覆盖：没有声明额外参数校验 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -61,15 +61,38 @@ class TestApi(TestCase):
         self.device_name = DEVICE_NAME
         self.device = torch.device(self.device_name) if self.device_name else None
 
-    def test_supercedes_subclass_specificity(self):
+    def test_subclasses_specialize_a_fixed_signature(self):
         self.assertTrue(supercedes((bool, int), (int, object)))
         self.assertFalse(supercedes((object, int), (int, object)))
+
+    def test_identical_nonempty_signatures_specialize_each_other(self):
         self.assertTrue(supercedes((int,), (int,)))
 
-    def test_supercedes_empty_and_variadic_signatures(self):
+    def test_empty_signatures_specialize_each_other(self):
         self.assertTrue(supercedes((), ()))
+
+    def test_variadic_integer_signature_accepts_integer_tail(self):
         self.assertTrue(supercedes((int, int), (Variadic[int],)))
+
+    def test_variadic_integer_signature_rejects_string(self):
         self.assertFalse(supercedes((str,), (Variadic[int],)))
+
+    def test_empty_actual_signature_only_specializes_a_variadic_tail(self):
+        from torch.fx.experimental.unification.multipledispatch.conflict import supercedes as target
+        from torch.fx.experimental.unification.multipledispatch.variadic import Variadic
+        self.assertTrue(target((), (Variadic[int],)))
+        self.assertFalse(target((), (int,)))
+
+    def test_required_prefix_prevents_shorter_signature_specialization(self):
+        from torch.fx.experimental.unification.multipledispatch.conflict import supercedes as target
+        from torch.fx.experimental.unification.multipledispatch.variadic import Variadic
+        self.assertFalse(target((str,), (str, Variadic[int])))
+
+    def test_variadic_prefix_checks_every_tail_component(self):
+        from torch.fx.experimental.unification.multipledispatch.conflict import supercedes as target
+        from torch.fx.experimental.unification.multipledispatch.variadic import Variadic
+        self.assertTrue(target((str, bool, int), (str, Variadic[int])))
+        self.assertFalse(target((str, int, bytes), (str, Variadic[int])))
 
 
 if __name__ == "__main__":

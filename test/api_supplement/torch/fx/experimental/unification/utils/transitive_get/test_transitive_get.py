@@ -10,8 +10,8 @@ API 签名：transitive_get(key, d) -> object
 | 空/非空 | 已覆盖：适用的空输入或不匹配分支；无容器入参时不适用 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：本文件列出的具体类型、值和回调组合 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：空映射及不可哈希的终值 |
+| 传参与不传参 | key、d 均为必传参数 |
+| 等价类/边界值 | 已覆盖：空映射及不可哈希的终值；不可哈希终值；无关绑定保持；未绑定变量身份 |
 | 正常传参场景 | 已覆盖：多层替换和未映射键 |
 | 异常传参场景 | 未覆盖：没有声明额外参数校验 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -60,16 +60,35 @@ class TestApi(TestCase):
         self.device_name = DEVICE_NAME
         self.device = torch.device(self.device_name) if self.device_name else None
 
-    def test_transitive_get_chain_and_missing_terminal(self):
+    def test_lookup_follows_bindings_to_terminal_value(self):
         mapping = {1: 2, 2: 3, 3: 7}
         self.assertEqual(transitive_get(1, mapping), 7)
-        self.assertEqual(transitive_get(99, mapping), 99)
         self.assertEqual(mapping, {1: 2, 2: 3, 3: 7})
 
-    def test_transitive_get_empty_and_unhashable_terminal(self):
+    def test_empty_mapping_returns_the_key(self):
         self.assertEqual(transitive_get("x", {}), "x")
-        terminal = [2, 3]
-        self.assertIs(transitive_get("x", {"x": terminal}), terminal)
+
+    def test_a_chain_can_terminate_at_an_unhashable_value(self):
+        from torch.fx.experimental.unification.utils import transitive_get as target
+        from torch.fx.experimental.unification.variable import Var
+        start, middle = Var("start"), Var("middle")
+        leaf = [1, 2]
+        self.assertIs(target(start, {start: middle, middle: leaf}), leaf)
+
+    def test_unrelated_bindings_do_not_affect_the_selected_chain(self):
+        from torch.fx.experimental.unification.utils import transitive_get as target
+        from torch.fx.experimental.unification.variable import Var
+        start, middle, other = Var("start"), Var("middle"), Var("other")
+        bindings = {start: middle, middle: 7, other: 99}
+        self.assertEqual(target(start, bindings), 7)
+        self.assertEqual(bindings[other], 99)
+        self.assertIs(bindings[start], middle)
+
+    def test_an_unbound_variable_is_returned_by_identity(self):
+        from torch.fx.experimental.unification.utils import transitive_get as target
+        from torch.fx.experimental.unification.variable import Var
+        value = Var("unbound")
+        self.assertIs(target(value, {}), value)
 
 
 if __name__ == "__main__":

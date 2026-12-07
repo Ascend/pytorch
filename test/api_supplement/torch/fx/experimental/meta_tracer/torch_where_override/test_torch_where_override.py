@@ -10,10 +10,10 @@ API 签名：torch_where_override(condition, x, y) -> torch.Tensor
 | 空/非空 | 已覆盖：相关场景中的零尺寸或标量输入 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：meta Tensor、对应 nn.Module 或真实 FX Proxy |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：零尺寸广播与不兼容形状 |
+| 传参与不传参 | condition、x、y 均为必传参数 |
+| 等价类/边界值 | 已覆盖：零尺寸广播与不兼容形状；标量条件；前导补秩；梯度元数据 |
 | 正常传参场景 | 已覆盖：三输入广播形状、dtype 提升和 meta 设备 |
-| 异常传参场景 | 已覆盖：不兼容广播形状抛出 RuntimeError |
+| 异常传参场景 | 已覆盖：RuntimeError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -70,15 +70,42 @@ class TestApi(TestCase):
         self.assertEqual(result.dtype, torch.float32)
         self.assertEqual(result.device.type, "meta")
 
-    def test_torch_where_override_empty_broadcast_and_incompatible_shapes(self):
+    def test_empty_dimension_survives_broadcast(self):
         condition = torch.empty(0, 1, dtype=torch.bool, device="meta")
         result = torch_where_override(
             condition, torch.empty(1, 3, device="meta"), torch.empty(0, 3, device="meta"))
         self.assertEqual(result.shape, torch.Size([0, 3]))
+
+    def test_incompatible_shapes_are_rejected(self):
         with self.assertRaises(RuntimeError):
             torch_where_override(
                 torch.empty(2, 3, dtype=torch.bool, device="meta"),
                 torch.empty(4, 5, device="meta"), torch.empty(2, 3, device="meta"))
+
+    def test_scalar_condition_broadcasts_over_both_value_tensors(self):
+        from torch.fx.experimental.meta_tracer import torch_where_override as target
+        condition = torch.empty((), dtype=torch.bool, device="meta")
+        left = torch.empty((2, 1), dtype=torch.float64, device="meta")
+        right = torch.empty((1, 3), dtype=torch.float64, device="meta")
+        result = target(condition, left, right)
+        self.assertEqual(result.shape, (2, 3))
+        self.assertEqual(result.dtype, torch.float64)
+
+    def test_leading_rank_padding_preserves_the_broadcasted_axes(self):
+        from torch.fx.experimental.meta_tracer import torch_where_override as target
+        condition = torch.empty((2, 1, 1), dtype=torch.bool, device="meta")
+        left = torch.empty((3,), device="meta")
+        right = torch.empty((4, 3), device="meta")
+        self.assertEqual(target(condition, left, right).shape, (2, 4, 3))
+
+    def test_metadata_analysis_preserves_a_value_gradient_dependency(self):
+        from torch.fx.experimental.meta_tracer import torch_where_override as target
+        condition = torch.empty((2, 3), dtype=torch.bool, device="meta")
+        left = torch.empty((2, 3), device="meta", requires_grad=True)
+        right = torch.empty((2, 3), device="meta")
+        result = target(condition, left, right)
+        self.assertTrue(result.requires_grad)
+        self.assertIsNotNone(result.grad_fn)
 
 
 if __name__ == "__main__":

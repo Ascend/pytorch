@@ -10,8 +10,8 @@ API 签名：are_nodes_independent(nodes) -> bool
 | 空/非空 | 已覆盖：相关场景中的空集合、缺失元数据或无依赖节点 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：真实 FX Graph/Node 和相关结构参数 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：空集、单节点及重复节点 |
+| 传参与不传参 | nodes 为必传参数 |
+| 等价类/边界值 | 已覆盖：空集、单节点及重复节点；共享输入；关键字依赖；输入顺序 |
 | 正常传参场景 | 已覆盖：独立分支和存在数据依赖的节点集 |
 | 异常传参场景 | 不适用：使用有效图或辅助对象 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -69,18 +69,53 @@ class TestApi(TestCase):
         independent = graph.call_function(torch.neg, (right,))
         return left, right, first, second, independent
 
-    def test_are_nodes_independent_independent_and_dependent_sets(self):
+    def test_disjoint_branches_are_independent(self):
         left, _, first, second, independent = self._graph_nodes()
         self.assertTrue(are_nodes_independent([first, independent]))
+
+    def test_direct_input_dependency(self):
+        left, _, first, second, independent = self._graph_nodes()
         self.assertFalse(are_nodes_independent([left, first]))
+
+    def test_transitive_dependency(self):
+        left, _, first, second, independent = self._graph_nodes()
         self.assertFalse(are_nodes_independent([second, left]))
+
+    def test_one_dependency_disqualifies_a_group(self):
+        left, _, first, second, independent = self._graph_nodes()
         self.assertFalse(are_nodes_independent([first, independent, second]))
 
-    def test_are_nodes_independent_empty_singleton_and_repeated_node(self):
-        left, _, _, _, _ = self._graph_nodes()
+    def test_empty_node_list(self):
         self.assertTrue(are_nodes_independent([]))
+
+    def test_singleton_node(self):
+        left, _, _, _, _ = self._graph_nodes()
         self.assertTrue(are_nodes_independent([left]))
+
+    def test_repeated_node_is_dependent(self):
+        left, _, _, _, _ = self._graph_nodes()
         self.assertFalse(are_nodes_independent([left, left]))
+
+    def test_independent_nodes_can_share_a_common_input(self):
+        from torch.fx.experimental.merge_matmul import are_nodes_independent as target
+        graph = torch.fx.Graph()
+        source = graph.placeholder("source")
+        left = graph.call_function(torch.neg, (source,))
+        right = graph.call_function(torch.abs, (source,))
+        self.assertTrue(target([left, right]))
+
+    def test_dependency_in_keyword_arguments_is_not_missed(self):
+        from torch.fx.experimental.merge_matmul import are_nodes_independent as target
+        graph = torch.fx.Graph()
+        source = graph.placeholder("source")
+        node = graph.call_function(dict, (), {"value": source})
+        self.assertFalse(target([source, node]))
+
+    def test_input_order_does_not_change_pairwise_dependence(self):
+        from torch.fx.experimental.merge_matmul import are_nodes_independent as target
+        left, right, first, second, independent = self._graph_nodes()
+        self.assertFalse(target([second, independent, first]))
+        self.assertTrue(target([independent, first]))
 
 
 if __name__ == "__main__":

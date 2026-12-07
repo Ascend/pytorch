@@ -10,10 +10,10 @@ API 签名：handle_sym_dispatch(func, args, kwargs) -> R
 | 空/非空 | 已覆盖：适用的无 mode、空状态或空参数 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：真实 tracer/mode、Tensor 或符号及默认/显式参数 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：乘一优化、缺失 mode 和 kwargs 拒绝 |
+| 传参与不传参 | func、args、kwargs 均为必传参数 |
+| 等价类/边界值 | 已覆盖：乘一优化、缺失 mode 和 kwargs 拒绝；布尔比较；整数乘法；向下整除；可执行符号图 |
 | 正常传参场景 | 已覆盖：符号调度创建 proxy 并执行表达式 |
-| 异常传参场景 | 已覆盖：明确不支持状态的 AssertionError |
+| 异常传参场景 | 已覆盖：AssertionError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -71,7 +71,7 @@ class TestApi(TestCase):
     def _mode(self):
         return pt.ProxyTorchDispatchMode(self._tracer(), "real")
 
-    def test_handle_sym_dispatch_symbolic_dispatch_creates_executable_proxy_expression(self):
+    def test_symbolic_dispatch_creates_executable_proxy_expression(self):
         env = ShapeEnv()
         self.addCleanup(env.cleanup)
         value = env.create_unbacked_symint()
@@ -90,14 +90,73 @@ class TestApi(TestCase):
         self.assertEqual(module(3), 5)
         self.assertEqual(module(7), 9)
 
-    def test_handle_sym_dispatch_absent_mode_and_keyword_arguments_are_rejected(self):
+    def test_absent_proxy_mode_is_rejected(self):
         with self.assertRaisesRegex(AssertionError, "Expected proxy mode"):
             pt.handle_sym_dispatch(operator.add, (2, 3), {})
+
+    def test_keyword_arguments_are_rejected(self):
         mode = self._mode()
         with mode:
             with self.assertRaisesRegex(AssertionError, "Expected no keyword arguments"):
                 pt.handle_sym_dispatch(operator.add, (2, 3), {"unexpected": 1})
             self.assertIs(pt.get_proxy_mode(), mode)
+
+    def test_boolean_comparison_proxy_is_executable_with_changed_scalar_inputs(self):
+        import operator
+        from torch.fx.experimental.symbolic_shapes import ShapeEnv
+        env = ShapeEnv()
+        self.addCleanup(env.cleanup)
+        value = env.create_unbacked_symint()
+        tracer = self._tracer()
+        proxy = tracer.create_proxy("placeholder", "size", (), {})
+        pt.set_proxy_slot(value, tracer, pt.Thunk(lambda: proxy))
+        mode = pt.ProxyTorchDispatchMode(tracer, "real")
+        with mode:
+            result = pt.handle_sym_dispatch(operator.gt, (value, 3), {})
+            result_proxy = pt.fetch_sym_proxy(tracer)(result)
+        tracer.graph.output(result_proxy.node)
+        module = torch.fx.GraphModule(tracer.root, tracer.graph)
+        self.assertEqual(module(2), False)
+        self.assertEqual(module(5), True)
+        self.assertEqual(env.guards, [])
+
+    def test_integer_multiplication_proxy_is_executable_with_changed_scalar_inputs(self):
+        import operator
+        from torch.fx.experimental.symbolic_shapes import ShapeEnv
+        env = ShapeEnv()
+        self.addCleanup(env.cleanup)
+        value = env.create_unbacked_symint()
+        tracer = self._tracer()
+        proxy = tracer.create_proxy("placeholder", "size", (), {})
+        pt.set_proxy_slot(value, tracer, pt.Thunk(lambda: proxy))
+        mode = pt.ProxyTorchDispatchMode(tracer, "real")
+        with mode:
+            result = pt.handle_sym_dispatch(operator.mul, (value, 2), {})
+            result_proxy = pt.fetch_sym_proxy(tracer)(result)
+        tracer.graph.output(result_proxy.node)
+        module = torch.fx.GraphModule(tracer.root, tracer.graph)
+        self.assertEqual(module(2), 4)
+        self.assertEqual(module(5), 10)
+        self.assertEqual(env.guards, [])
+
+    def test_integer_floor_division_proxy_is_executable_with_changed_scalar_inputs(self):
+        import operator
+        from torch.fx.experimental.symbolic_shapes import ShapeEnv
+        env = ShapeEnv()
+        self.addCleanup(env.cleanup)
+        value = env.create_unbacked_symint()
+        tracer = self._tracer()
+        proxy = tracer.create_proxy("placeholder", "size", (), {})
+        pt.set_proxy_slot(value, tracer, pt.Thunk(lambda: proxy))
+        mode = pt.ProxyTorchDispatchMode(tracer, "real")
+        with mode:
+            result = pt.handle_sym_dispatch(operator.floordiv, (value, 2), {})
+            result_proxy = pt.fetch_sym_proxy(tracer)(result)
+        tracer.graph.output(result_proxy.node)
+        module = torch.fx.GraphModule(tracer.root, tracer.graph)
+        self.assertEqual(module(2), 1)
+        self.assertEqual(module(5), 2)
+        self.assertEqual(env.guards, [])
 
 
 if __name__ == "__main__":

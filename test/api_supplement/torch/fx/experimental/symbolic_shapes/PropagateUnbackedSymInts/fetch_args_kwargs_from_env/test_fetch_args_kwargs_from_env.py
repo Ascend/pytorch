@@ -11,10 +11,10 @@ API 签名：PropagateUnbackedSymInts.fetch_args_kwargs_from_env(self, n) -> tup
 | 空/非空 | 已覆盖：适用的空环境、缺失参数或无绑定状态 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：实际传播解释器、Node/环境及默认/显式参数 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：更新值、空参数与缺失依赖 |
+| 传参与不传参 | n 为必传参数 |
+| 等价类/边界值 | 已覆盖：更新值、空参数与缺失依赖；关键字中的 Node；嵌套参数；None 环境值 |
 | 正常传参场景 | 已覆盖：Node 参数映射与字面量 kwargs |
-| 异常传参场景 | 已覆盖：缺失环境值 RuntimeError |
+| 异常传参场景 | 已覆盖：RuntimeError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -87,11 +87,31 @@ class TestApi(TestCase):
         interpreter.env[source] = -2
         self.assertEqual(interpreter.fetch_args_kwargs_from_env(call), ((-2,), {"factor": 3}))
 
-    def test_fetch_args_kwargs_from_env_missing_value_raises_and_argument_free_node_returns_empty_structures(self):
+    def test_argument_free_node_resolves_to_empty_args_and_kwargs(self):
         interpreter, _, call, bias = self._fixture()
         self.assertEqual(interpreter.fetch_args_kwargs_from_env(bias), ((), {}))
+
+    def test_missing_environment_value(self):
+        interpreter, _, call, bias = self._fixture()
         with self.assertRaisesRegex(RuntimeError, "nonexistent value"):
             interpreter.fetch_args_kwargs_from_env(call)
+
+    def test_node_in_keyword_argument_is_resolved_from_the_environment(self):
+        interpreter, source, call, _ = self._fixture()
+        call.kwargs = {"factor": source}
+        interpreter.env[source] = 4
+        self.assertEqual(interpreter.fetch_args_kwargs_from_env(call), ((4,), {"factor": 4}))
+
+    def test_nested_arguments_keep_their_container_structure(self):
+        interpreter, source, call, _ = self._fixture()
+        call.args = ({"nested": [source, (None,)]},)
+        interpreter.env[source] = 7
+        self.assertEqual(interpreter.fetch_args_kwargs_from_env(call), (({"nested": [7, (None,)]},), {"factor": 3}))
+
+    def test_none_environment_value_is_not_treated_as_missing(self):
+        interpreter, source, call, _ = self._fixture()
+        interpreter.env[source] = None
+        self.assertEqual(interpreter.fetch_args_kwargs_from_env(call), ((None,), {"factor": 3}))
 
 
 if __name__ == "__main__":

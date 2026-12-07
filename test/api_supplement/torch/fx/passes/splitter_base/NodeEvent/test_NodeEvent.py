@@ -10,8 +10,8 @@ API 签名：NodeEvent(source, desc, dep=None)
 | 空/非空 | 已覆盖：相关场景中的无依赖事件、空 tracker 或未知节点 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：真实 FX Node、事件描述和可选依赖节点 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：空描述和依赖节点重命名 |
+| 传参与不传参 | dep 缺省、显式 None、指定依赖节点 |
+| 等价类/边界值 | 已覆盖：空描述和依赖节点重命名；显式 None；Unicode 描述；事件实例独立 |
 | 正常传参场景 | 已覆盖：有/无依赖的事件内容和字符串序列化 |
 | 异常传参场景 | 不适用：使用有效、无环的事件依赖 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -66,22 +66,41 @@ class TestApi(TestCase):
         negative = graph.call_function(torch.neg, (source,))
         return source, negative
 
-
-    def test_nodeevent_default_and_explicit_dependency(self):
+    def test_omitted_dependency_uses_origin_marker(self):
         source, negative = self._nodes()
         root = NodeEvent(source, "create|input")
-        dependent = NodeEvent(negative, "move|consumer", source)
         self.assertEqual(root.to_str(), f"{source.name}: create|input #")
+
+    def test_explicit_dependency_is_named_in_event(self):
+        source, negative = self._nodes()
+        dependent = NodeEvent(negative, "move|consumer", source)
         self.assertEqual(dependent.to_str(), f"{negative.name}: move|consumer {source.name}")
         self.assertIs(dependent.source, negative)
         self.assertIs(dependent.dep, source)
 
-    def test_nodeevent_empty_description_and_current_dependency_name(self):
+    def test_empty_description_and_current_dependency_name(self):
         source, negative = self._nodes()
         event = NodeEvent(negative, "", source)
         source.name = "renamed_input"
         self.assertEqual(event.to_str(), f"{negative.name}:  renamed_input")
         self.assertEqual(event.desc, "")
+
+    def test_explicit_none_dependency_uses_the_origin_marker(self):
+        source, _ = self._nodes()
+        event = NodeEvent(source=source, desc="created", dep=None)
+        self.assertEqual(event.to_str(), f"{source.name}: created #")
+
+    def test_unicode_event_description_is_preserved(self):
+        source, negative = self._nodes()
+        event = NodeEvent(negative, "移动|候选分区", source)
+        self.assertEqual(event.to_str(), f"{negative.name}: 移动|候选分区 {source.name}")
+
+    def test_separate_event_instances_keep_independent_descriptions(self):
+        source, _ = self._nodes()
+        first, second = NodeEvent(source, "first"), NodeEvent(source, "second")
+        first.desc = "updated"
+        self.assertEqual(second.desc, "second")
+        self.assertIn("updated", first.to_str())
 
 
 if __name__ == "__main__":

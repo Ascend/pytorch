@@ -10,8 +10,8 @@ API 签名：ambiguous(a, b) -> bool
 | 空/非空 | 已覆盖：适用的空输入或不匹配分支；无容器入参时不适用 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：本文件列出的具体类型、值和回调组合 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：严格优先、不兼容与空签名 |
+| 传参与不传参 | a、b 均为必传参数 |
+| 等价类/边界值 | 已覆盖：严格优先、不兼容与空签名；相同签名；不兼容分量；自定义继承层级的交叉特化 |
 | 正常传参场景 | 已覆盖：交叉特异性产生歧义 |
 | 异常传参场景 | 未覆盖：没有声明额外参数校验 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -64,10 +64,23 @@ class TestApi(TestCase):
         self.assertTrue(ambiguous((int, object), (object, int)))
         self.assertTrue(ambiguous((object, int), (int, object)))
 
-    def test_ambiguous_specific_incompatible_and_empty_signatures(self):
+    def test_strictly_ordered_signatures_are_not_ambiguous(self):
         self.assertFalse(ambiguous((int,), (object,)))
+
+    def test_incompatible_signatures_are_not_ambiguous(self):
         self.assertFalse(ambiguous((int,), (str,)))
+
+    def test_empty_signatures_are_not_ambiguous(self):
         self.assertFalse(ambiguous((), ()))
+
+    def test_equal_signatures_are_not_ambiguous(self):
+        from torch.fx.experimental.unification.multipledispatch.conflict import ambiguous as target
+        self.assertFalse(target((int, str), (int, str)))
+
+    def test_one_incompatible_position_prevents_ambiguity(self):
+        from torch.fx.experimental.unification.multipledispatch.conflict import ambiguous as target
+        self.assertFalse(target((int, object, bytes), (object, int, str)))
+
 
 
 if __name__ == "__main__":

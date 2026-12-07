@@ -10,10 +10,10 @@ API 签名：CallMethodKey.get(self, o) -> Any
 | 空/非空 | 已覆盖：适用的空上下文、默认集合或 None 字段 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：实际符号键、Source、枚举策略和对应数据记录 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：每次重新调用有状态方法及缺失属性 |
+| 传参与不传参 | o 为必传参数 |
+| 等价类/边界值 | 已覆盖：每次重新调用有状态方法及缺失属性；方法必需参数；非可调用属性；方法内部异常 |
 | 正常传参场景 | 已覆盖：调用真实 Tensor 元数据方法 |
-| 异常传参场景 | 已覆盖：缺失方法抛出 AttributeError |
+| 异常传参场景 | 已覆盖：AttributeError、TypeError、ValueError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -66,7 +66,7 @@ class TestApi(TestCase):
         self.assertEqual(CallMethodKey("numel").get(value), 6)
         self.assertEqual(CallMethodKey("stride").get(value), (3, 1))
 
-    def test_get_current_object_method_and_missing_method(self):
+    def test_method_is_resolved_on_each_call(self):
         class Counter:
             def __init__(self):
                 self.value = 0
@@ -74,13 +74,34 @@ class TestApi(TestCase):
             def advance(self):
                 self.value += 1
                 return self.value
-
         counter = Counter()
         key = CallMethodKey("advance")
         self.assertEqual(key.get(counter), 1)
         self.assertEqual(key.get(counter), 2)
+
+    def test_missing_method(self):
         with self.assertRaises(AttributeError):
-            CallMethodKey("missing").get(counter)
+            CallMethodKey("missing").get(object())
+
+    def test_a_method_requiring_arguments_reports_a_type_error(self):
+        class Value:
+            def method(self, required):
+                return required
+        with self.assertRaises(TypeError):
+            CallMethodKey("method").get(Value())
+
+    def test_a_non_callable_attribute_is_not_returned_as_a_method_result(self):
+        class Value:
+            method = 3
+        with self.assertRaises(TypeError):
+            CallMethodKey("method").get(Value())
+
+    def test_exceptions_from_the_selected_method_are_visible(self):
+        class Value:
+            def method(self):
+                raise ValueError("selected method")
+        with self.assertRaisesRegex(ValueError, "selected method"):
+            CallMethodKey("method").get(Value())
 
 
 if __name__ == "__main__":

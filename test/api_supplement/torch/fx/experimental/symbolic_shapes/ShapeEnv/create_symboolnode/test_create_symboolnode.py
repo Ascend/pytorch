@@ -10,8 +10,8 @@ API 签名：ShapeEnv.create_symboolnode(self, sym) -> SymBool
 | 空/非空 | 已覆盖：相关场景的空 guard、空参数或无替换状态 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：实际 ShapeEnv、Source、符号表达式和具体 hint；详见本文件场景 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：无 guard 构造与环境绑定 |
+| 传参与不传参 | sym 为必传参数 |
+| 等价类/边界值 | 已覆盖：无 guard 构造与环境绑定；复合布尔；无提示类型；独立包装且不添加 guard |
 | 正常传参场景 | 已覆盖：真/假常量和未知符号谓词节点 |
 | 异常传参场景 | 不适用：有效符号状态操作 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -51,8 +51,7 @@ else:
         unittest.main()
 
 import sympy
-from torch._dynamo.source import LocalSource
-from torch.fx.experimental.symbolic_shapes import ShapeEnv, DimDynamic
+from torch.fx.experimental.symbolic_shapes import ShapeEnv
 
 
 @unittest.skipUnless(RUN_FLAG, SKIP_REASON)
@@ -67,16 +66,13 @@ class TestApi(TestCase):
         self.addCleanup(env.cleanup)
         return env
 
-    def _backed(self, env, value=7, name="value"):
-        return env.create_unspecified_symint_and_symbol(value, LocalSource(name), DimDynamic.DYNAMIC)
 
-
-    def test_create_symboolnode_symbolic_true_and_false_constants(self):
+    def test_symbolic_true_and_false_constants(self):
         env = self._env()
         self.assertTrue(bool(env.create_symboolnode(sympy.true)))
         self.assertFalse(bool(env.create_symboolnode(sympy.false)))
 
-    def test_create_symboolnode_predicate_preserves_symbol_and_environment_without_guard(self):
+    def test_predicate_preserves_symbol_and_environment_without_guard(self):
         env = self._env()
         symbol = env.create_unbacked_symint().node.expr
         value = env.create_symboolnode(sympy.Gt(symbol, 3))
@@ -84,6 +80,31 @@ class TestApi(TestCase):
         self.assertIs(value.node.shape_env, env)
         self.assertEqual(value.node.expr.subs(symbol, 5), sympy.true)
         self.assertEqual(value.node.expr.subs(symbol, 2), sympy.false)
+        self.assertEqual(env.guards, [])
+
+    def test_compound_expression_preserves_multiple_symbol_dependencies(self):
+        env = self._env()
+        left, right = env.create_unbacked_symint().node.expr, env.create_unbacked_symint().node.expr
+        expression = sympy.And(left > 2, right < 5)
+        result = env.create_symboolnode(expression)
+        self.assertEqual(result.node.expr.subs({left: 3, right: 4}), sympy.true)
+        self.assertEqual(result.node.expr.subs({left: 1, right: 4}), sympy.false)
+        self.assertEqual(env.guards, [])
+
+    def test_symbolic_boolean_node_is_not_given_an_arbitrary_hint(self):
+        env = self._env()
+        symbol = env.create_unbacked_symint().node.expr
+        result = env.create_symboolnode(sympy.Eq(symbol, 3))
+        self.assertIsNone(result.node.hint)
+        self.assertIs(result.node.pytype, bool)
+
+    def test_equivalent_expressions_can_be_wrapped_without_mutating_environment_guards(self):
+        env = self._env()
+        symbol = env.create_unbacked_symint().node.expr
+        first = env.create_symboolnode(symbol > 2)
+        second = env.create_symboolnode(symbol > 2)
+        self.assertIsNot(first.node, second.node)
+        self.assertEqual(first.node.expr, second.node.expr)
         self.assertEqual(env.guards, [])
 
 

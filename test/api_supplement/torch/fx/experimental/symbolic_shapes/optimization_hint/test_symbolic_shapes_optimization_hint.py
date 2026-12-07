@@ -10,10 +10,10 @@ API 签名：optimization_hint(a, fallback=None) -> int
 | 空/非空 | 已覆盖：相关场景中的空序列、无绑定或空缓存；其他场景不适用 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：场景所需的 Python 标量、真实 SymInt/SymBool、FX 节点或缓存回调 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：无 hint fallback 不安装 guard |
+| 传参与不传参 | fallback 省略、显式 None、零及非零值 |
+| 等价类/边界值 | 已覆盖：无 hint fallback 不安装 guard；提示优先；零回退值；显式 None 使用配置估计值 |
 | 正常传参场景 | 已覆盖：具体和带 hint 的表达式优化提示 |
-| 异常传参场景 | 已覆盖：bool 不当作整数优化提示接受 |
+| 异常传参场景 | 已覆盖：AssertionError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -67,21 +67,45 @@ class TestApi(TestCase):
         self.addCleanup(env.cleanup)
         return env
 
-
-    def test_optimization_hint_concrete_and_backed_expression_hints(self):
+    def test_concrete_integer_is_its_own_hint(self):
         self.assertEqual(optimization_hint(-3), -3)
+
+    def test_backed_expression_uses_its_hint_without_guards(self):
         env = self._env()
         value = env.create_unspecified_symint_and_symbol(5, LocalSource("value"), DimDynamic.DYNAMIC)
         self.assertEqual(optimization_hint(value + 2), 7)
         self.assertEqual(env.guards, [])
 
-    def test_optimization_hint_unbacked_fallback_is_non_guarding(self):
+    def test_unbacked_expression_uses_explicit_fallback(self):
         env = self._env()
         value = env.create_unbacked_symint()
         self.assertEqual(optimization_hint(value, fallback=11), 11)
         self.assertEqual(env.guards, [])
+
+    def test_boolean_is_not_an_optimization_size(self):
         with self.assertRaises(AssertionError):
             optimization_hint(True)
+
+    def test_backed_hint_takes_precedence_over_explicit_fallback(self):
+        from torch.fx.experimental.symbolic_shapes import optimization_hint as target
+        env = self._env()
+        value = env.create_unspecified_symint_and_symbol(5, LocalSource("size"), DimDynamic.DYNAMIC)
+        self.assertEqual(target(value + 2, fallback=99), 7)
+        self.assertEqual(env.guards, [])
+
+    def test_zero_fallback_is_a_valid_optimization_estimate(self):
+        from torch.fx.experimental.symbolic_shapes import optimization_hint as target
+        env = self._env()
+        self.assertEqual(target(env.create_unbacked_symint(), fallback=0), 0)
+        self.assertEqual(env.guards, [])
+
+    def test_explicit_none_uses_the_configured_optimization_fallback(self):
+        from torch.fx.experimental.symbolic_shapes import optimization_hint as target
+        from torch._inductor import config
+        env = self._env()
+        with config.patch(unbacked_symint_fallback=23):
+            self.assertEqual(target(env.create_unbacked_symint(), fallback=None), 23)
+        self.assertEqual(env.guards, [])
 
 
 if __name__ == "__main__":

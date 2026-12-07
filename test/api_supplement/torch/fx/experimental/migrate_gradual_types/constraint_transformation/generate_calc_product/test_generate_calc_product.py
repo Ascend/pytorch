@@ -11,10 +11,10 @@ API 签名：generate_calc_product(constraint, counter) ->
 | 空/非空 | 已覆盖：非空/零尺寸输入及空轴区间的不可满足结果 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：对应的实际 Constraint、TensorType、静态/动态维度与计数器 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：零尺寸乘积和空轴区间 |
+| 传参与不传参 | constraint、counter 均为必传参数 |
+| 等价类/边界值 | 已覆盖：零尺寸乘积和空轴区间；动态乘数；所有轴展平；错误约束类型 |
 | 正常传参场景 | 已覆盖：只合并指定区间内的维度乘积 |
-| 异常传参场景 | 未覆盖：错误约束类的异常；本文件检查正确类型下的 SAT/UNSAT 或唯一结果 |
+| 异常传参场景 | 已覆盖：TypeError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -53,11 +53,13 @@ else:
         unittest.main()
 
 import z3
-from torch.fx.tensor_type import Dyn, TensorType
-from torch.fx.experimental.migrate_gradual_types.constraint import BinConstraintD, BinConstraintT, Conj, DVar, TVar
+from torch.fx.tensor_type import Dyn
+from torch.fx.experimental.migrate_gradual_types.constraint import BinConstraintD, Conj, DVar, TVar
 from torch.fx.experimental.migrate_gradual_types.operation import op_eq
 from torch.fx.experimental.migrate_gradual_types.transform_to_z3 import (
-    iterate_till_fixed_point, transform_dimension, transform_to_z3, transform_var,
+    iterate_till_fixed_point,
+    transform_to_z3,
+    transform_var,
 )
 
 from torch.fx.experimental.migrate_gradual_types.constraint_transformation import generate_calc_product
@@ -71,10 +73,6 @@ class TestApi(TestCase):
         super().setUp()
         self.device_name = DEVICE_NAME
         self.device = torch.device(self.device_name) if self.device_name else None
-
-    def _tensor_binding(self, identifier, shape):
-        value = Dyn if shape == Dyn else TensorType(shape)
-        return BinConstraintT(TVar(identifier), value, op_eq)
 
     def _dimension_bindings(self, values):
         return [BinConstraintD(DVar(identifier), value, op_eq) for identifier, value in values.items()]
@@ -122,16 +120,6 @@ class TestApi(TestCase):
                     predicates.append(value == dimension)
         self._check_predicate(formula, z3.And(predicates), f"Expected tensor types {expected}; ")
 
-    def _dimension_results(self, constraint, counter, bindings, expected):
-        formula, counter, dimensions = self._formula(constraint, counter, bindings)
-        predicates = []
-        for identifier, value in expected.items():
-            actual, counter = transform_dimension(DVar(identifier), counter, dimensions)
-            predicates.append(actual.arg(0) == (0 if value == Dyn else 1))
-            if value != Dyn:
-                predicates.append(actual.arg(1) == value)
-        self._check_predicate(formula, z3.And(predicates), f"Expected dimension types {expected}; ")
-
 
     def _run(self, shape, start, end, expected):
         dims = [DVar(index) for index in range(3, 6)]
@@ -139,14 +127,30 @@ class TestApi(TestCase):
         bindings = self._dimension_bindings(dict(zip(range(3, 6), shape)))
         self._tensor_results(transformed, counter, bindings, {2: expected})
 
-    def test_generate_calc_product_partial_flatten_multiplies_only_selected_dimensions(self):
+    def test_partial_flatten_multiplies_only_selected_dimensions(self):
         self._run([2, 3, 4], 1, 3, [2, 12])
 
-    def test_generate_calc_product_zero_product_and_invalid_empty_axis_interval(self):
+    def test_zero_factor_produces_zero_extent(self):
         self._run([2, 0, 4], 1, 3, [2, 0])
+
+    def test_empty_axis_interval_is_unsatisfiable(self):
         dims = [DVar(index) for index in range(3, 6)]
         transformed, counter = generate_calc_product(CalcProduct(3, 3, TVar(2), dims), 50)
         self._sat(transformed, counter, [], False)
+
+    def test_dynamic_factor_makes_the_flattened_dimension_dynamic(self):
+        self._run([2, Dyn, 4], 1, 3, [2, Dyn])
+
+    def test_flattening_all_axes_produces_a_single_dimension(self):
+        self._run([2, 3, 4], 0, 3, [24])
+
+    def test_unrelated_constraint_class_is_rejected(self):
+        from torch.fx.experimental.migrate_gradual_types.constraint_transformation import (
+            generate_calc_product as target,
+        )
+        from torch.fx.experimental.migrate_gradual_types.constraint import T
+        with self.assertRaises(TypeError):
+            target(T(), 50)
 
 
 if __name__ == "__main__":

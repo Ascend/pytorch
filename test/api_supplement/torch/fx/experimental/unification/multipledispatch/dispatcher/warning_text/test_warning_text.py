@@ -10,8 +10,8 @@ API 签名：warning_text(name, amb) -> str
 | 空/非空 | 已覆盖：适用的空输入或不匹配分支；无容器入参时不适用 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：本文件列出的具体类型、值和回调组合 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：空歧义集合 |
+| 传参与不传参 | name、amb 均为必传参数 |
+| 等价类/边界值 | 已覆盖：空歧义集合；多个歧义对的建议；用户类名称；空分派名称 |
 | 正常传参场景 | 已覆盖：警告对象、歧义类型及消歧建议 |
 | 异常传参场景 | 未覆盖：没有声明额外参数校验 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -71,6 +71,34 @@ class TestApi(TestCase):
         result = warning_text("empty_rule", set())
         self.assertIn("empty_rule", result)
         self.assertNotIn("@dispatch(", result)
+
+    def test_multiple_pairs_keep_both_resolution_suggestions(self):
+        from torch.fx.experimental.unification.multipledispatch.dispatcher import warning_text as target
+        result = target('multi_rule', {((int, object), (object, int)), ((str, object), (object, str))})
+
+        self.assertIn("@dispatch(int, int)", result)
+        self.assertIn("@dispatch(str, str)", result)
+        self.assertIn("multi_rule", result)
+
+    def test_custom_classes_are_named_in_ambiguity_details(self):
+        from torch.fx.experimental.unification.multipledispatch.dispatcher import warning_text as target
+
+        class Parent:
+            pass
+
+        class Child(Parent):
+            pass
+        result = target('custom_rule', {((Child, Parent), (Parent, Child))})
+
+        self.assertIn("[Child, Parent]", result)
+        self.assertIn("@dispatch(Child, Child)", result)
+
+    def test_empty_dispatcher_name_still_keeps_signature_details(self):
+        from torch.fx.experimental.unification.multipledispatch.dispatcher import warning_text as target
+        result = target('', {((int, object), (object, int))})
+
+        self.assertIn("[int, object]", result)
+        self.assertIn("@dispatch(int, int)", result)
 
 
 if __name__ == "__main__":

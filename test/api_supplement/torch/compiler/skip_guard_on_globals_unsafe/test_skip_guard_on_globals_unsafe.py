@@ -10,8 +10,8 @@ API 签名：skip_guard_on_globals_unsafe(guard_entries)
 | 空/非空 | 已覆盖：空 guard 列表 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：guard 类型/来源；keep_parameters 见适用文件 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：空列表、局部/全局 Tensor、Parameter、内置/用户模块 |
+| 传参与不传参 | guard_entries 为必传参数 |
+| 等价类/边界值 | 已覆盖：空列表、局部/全局 Tensor、Parameter、内置/用户模块；一次性输入；guard 输入保持 |
 | 正常传参场景 | 已覆盖：真实 GuardFilterEntry 分类及实际 Inductor guard_filter_fn 接入 |
 | 异常传参场景 | 未覆盖：这些策略函数没有独立异常参数契约 |
 | 混合设备类型 | 未覆盖：同设备输入；本 API 不迁移设备 |
@@ -111,17 +111,36 @@ class TestApi(TestCase):
         self.assertTrue(observed)
         self.assertTrue(any("TENSOR_MATCH" in guards for guards in observed))
 
-    def test_skip_guard_on_globals_unsafe_guard_kinds_sources_and_empty_entries(self):
+    def test_guard_kinds_and_sources(self):
         entries = self._entries()
         function = torch.compiler.skip_guard_on_globals_unsafe
         self.assertEqual(function(entries), [True, False, True, False, True, True, True, True])
+
+    def test_empty_guard_sequence(self):
+        function = torch.compiler.skip_guard_on_globals_unsafe
         self.assertEqual(function([]), [])
-        self.assertEqual([entry.guard_type for entry in entries],
-                         ["TENSOR_MATCH", "TENSOR_MATCH", "TENSOR_MATCH", "GLOBAL_STATE", "SHAPE_ENV",
-                          "EQUALS_MATCH", "TYPE_MATCH", "TYPE_MATCH"])
 
     def test_skip_guard_on_globals_unsafe_actual_guard_filter_option_compiles_and_executes_changed_device_inputs(self):
         self._compile_with_filter(torch.compiler.skip_guard_on_globals_unsafe)
+
+    def test_single_pass_guard_iterator_preserves_order_and_cardinality(self):
+        from torch.compiler import skip_guard_on_globals_unsafe as target
+        entries = self._entries()
+        visited = []
+
+        def values():
+            for entry in entries:
+                visited.append(entry.name)
+                yield entry
+        self.assertEqual(target(values()), [True, False, True, False, True, True, True, True])
+        self.assertEqual(visited, [entry.name for entry in entries])
+
+    def test_filtering_keeps_guard_objects_and_input_order_unchanged(self):
+        from torch.compiler import skip_guard_on_globals_unsafe as target
+        entries = self._entries()
+        before = [(id(entry), entry.name, entry.guard_type, entry.is_global) for entry in entries]
+        target(entries)
+        self.assertEqual([(id(entry), entry.name, entry.guard_type, entry.is_global) for entry in entries], before)
 
 
 if __name__ == "__main__":

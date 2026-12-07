@@ -11,10 +11,10 @@ API 签名：index_select_inference_rule(n, symbols, constraints, counter) ->
 | 空/非空 | 已覆盖：非空和零长度索引向量 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：真实 FX Node、输入类型符号及适用的 nn.Module/函数参数 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：负轴和零长度索引向量 |
+| 传参与不传参 | n、symbols、constraints、counter 均为必传参数 |
+| 等价类/边界值 | 已覆盖：负轴和零长度索引向量；首轴替换；未选择的动态轴；错误 IR 输入 |
 | 正常传参场景 | 已覆盖：向量长度替代选定维度 |
-| 异常传参场景 | 未覆盖：本文件证明有效输入的约束及唯一输出形状，不推测参数注解以外的异常验证 |
+| 异常传参场景 | 已覆盖：AssertionError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -63,6 +63,8 @@ from torch.fx.experimental.migrate_gradual_types.transform_to_z3 import (
 from torch.fx.experimental.migrate_gradual_types.constraint_generator import index_select_inference_rule
 
 
+from torch.fx.tensor_type import Dyn
+
 @unittest.skipUnless(RUN_FLAG, SKIP_REASON)
 class TestApi(TestCase):
     def setUp(self):
@@ -77,16 +79,16 @@ class TestApi(TestCase):
         return graph, nodes, symbols
 
     def _prove_shape(self, nodes, shapes, symbols, output, constraints, counter, expected):
-        bindings = [BinConstraintT(symbols[node], TensorType(shape), op_eq) for node, shape in zip(nodes, shapes)]
+        bindings = [BinConstraintT(symbols[node], self._tensor_type(shape), op_eq)
+                    for node, shape in zip(nodes, shapes)]
         normalized, counter = iterate_till_fixed_point(Conj([*constraints, *bindings]), counter)
         dimension_map = {}
         formula, counter = transform_to_z3(normalized, counter, dimension_map)
         actual, counter = transform_var(symbols[output], counter, dimension_map)
-        encoded_expected, _ = transform_var(TensorType(expected), counter, dimension_map)
         solver = z3.Solver()
         solver.add(formula)
         self.assertEqual(solver.check(), z3.sat, f"Valid input shapes {shapes} should allow output {expected}")
-        solver.add(actual != encoded_expected)
+        solver.add(z3.Not(self._shape_matches(actual, expected)))
         verdict = solver.check()
         details = (f"Expected shape {expected}; counterexample {solver.model().eval(actual, model_completion=True)}"
                    if verdict == z3.sat else solver.reason_unknown() if verdict == z3.unknown else "")
@@ -103,8 +105,48 @@ class TestApi(TestCase):
     def test_index_select_inference_rule_index_vector_length_replaces_selected_dimension(self):
         self._run([2, 3, 5], 1, 4, [2, 4, 5])
 
-    def test_index_select_inference_rule_negative_dimension_and_empty_index_vector(self):
-        self._run([2, 3, 5], -1, 0, [2, 3, 0])
+    def test_negative_axis_counts_from_end(self):
+        self._run([2, 3, 5], -1, 4, [2, 3, 4])
+
+    def test_empty_index_vector_makes_selected_axis_empty(self):
+        self._run([2, 3, 5], 1, 0, [2, 0, 5])
+
+    def test_first_axis_uses_the_index_vector_length(self):
+        self._run([2, 3, 5], 0, 7, [7, 3, 5])
+
+    def test_unselected_dynamic_dimension_is_preserved(self):
+        self._run([Dyn, 3, 5], 1, 4, [Dyn, 4, 5])
+
+    def test_literal_in_place_of_a_required_input_node_is_rejected(self):
+        from torch.fx.experimental.migrate_gradual_types.constraint_generator import (
+            index_select_inference_rule as target,
+        )
+        graph = torch.fx.Graph()
+        node = graph.call_function(tuple, (7, 0, 9))
+        symbols = {}
+        with self.assertRaises(AssertionError):
+            target(node, symbols, [], 50)
+
+    @staticmethod
+    def _tensor_type(shape):
+        from torch.fx.tensor_type import Dyn
+        return Dyn if shape is Dyn else TensorType(shape)
+
+    @staticmethod
+    def _shape_matches(actual, expected):
+        from torch.fx.tensor_type import Dyn
+        from torch.fx.experimental.migrate_gradual_types.z3_types import dim, tensor_type, z3_dyn
+        if expected is Dyn:
+            return actual == z3_dyn
+        rank = len(expected)
+        matches = [tensor_type.recognizer(rank)(actual)]
+        for index, size in enumerate(expected):
+            actual_dim = tensor_type.accessor(rank, index)(actual)
+            matches.append(dim.accessor(0, 0)(actual_dim) == (0 if size is Dyn else 1))
+            # A dynamic dimension has no fixed numeric payload.
+            if size is not Dyn:
+                matches.append(dim.accessor(0, 1)(actual_dim) == size)
+        return z3.And(matches)
 
 
 if __name__ == "__main__":

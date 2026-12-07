@@ -10,8 +10,8 @@ API 签名：reset_partition_device(partitions) -> None
 | 空/非空 | 已覆盖：适用的空图、空约束或无依赖状态 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：实际 FX Graph/Node、类型对象及对应接口参数 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：重复清空、独立空列表与空输入 |
+| 传参与不传参 | partitions 为必传参数 |
+| 等价类/边界值 | 已覆盖：重复清空、独立空列表与空输入；标识与内存保持；子集重置；空节点分区 |
 | 正常传参场景 | 已覆盖：多个分区的全部设备分配清空 |
 | 异常传参场景 | 不适用：有效图和元数据输入 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -76,7 +76,6 @@ class TestApi(TestCase):
             partition.recalculate_mem_size()
         return partitions, (source, first, second, last, independent)
 
-
     def test_reset_partition_device_clears_all_device_assignments_without_changing_nodes(self):
         partitions, _ = self._partitions()
         before = [set(partition.nodes) for partition in partitions]
@@ -86,13 +85,43 @@ class TestApi(TestCase):
         self.assertTrue(all(partition.logical_device_ids == [] for partition in partitions))
         self.assertEqual([partition.nodes for partition in partitions], before)
 
-    def test_reset_partition_device_repeated_reset_and_empty_input(self):
+    def test_repeated_reset_keeps_assignments_empty(self):
         partitions, _ = self._partitions()
         reset_partition_device(partitions)
         reset_partition_device(partitions)
         self.assertTrue(all(partition.logical_device_ids == [] for partition in partitions))
+
+    def test_reset_lists_are_independent(self):
+        partitions, _ = self._partitions()
+        reset_partition_device(partitions)
         self.assertIsNot(partitions[0].logical_device_ids, partitions[1].logical_device_ids)
-        self.assertIsNone(reset_partition_device([]))
+
+    def test_partition_identifiers_and_memory_do_not_change_when_devices_are_reset(self):
+        from torch.fx.experimental.accelerator_partitioner import reset_partition_device as target
+        parts, _ = self._partitions()
+        before = [(part.partition_id, part.used_mem_bytes) for part in parts]
+        for part in parts:
+            part.logical_device_ids = [7]
+        target(parts)
+        self.assertEqual([(part.partition_id, part.used_mem_bytes) for part in parts], before)
+
+    def test_resetting_a_subset_does_not_change_unselected_assignments(self):
+        from torch.fx.experimental.accelerator_partitioner import reset_partition_device as target
+        parts, _ = self._partitions()
+        for part in parts:
+            part.logical_device_ids = [7]
+        target(parts[:1])
+        self.assertEqual(parts[0].logical_device_ids, [])
+        self.assertEqual(parts[1].logical_device_ids, [7])
+
+    def test_empty_node_partition_can_have_its_device_assignment_reset(self):
+        from torch.fx.experimental.accelerator_partitioner import reset_partition_device as target
+        from torch.fx.experimental.partitioner_utils import Partition
+        part = Partition(7)
+        part.logical_device_ids = [0, 1]
+        target([part])
+        self.assertEqual(part.logical_device_ids, [])
+        self.assertEqual(part.nodes, set())
 
 
 if __name__ == "__main__":

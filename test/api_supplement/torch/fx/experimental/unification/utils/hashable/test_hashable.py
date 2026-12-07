@@ -10,10 +10,10 @@ API 签名：hashable(x) -> bool
 | 空/非空 | 已覆盖：适用的空输入或不匹配分支；无容器入参时不适用 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：本文件列出的具体类型、值和回调组合 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：嵌套可变元素及自定义哈希失败 |
+| 传参与不传参 | x 为必传参数 |
+| 等价类/边界值 | 已覆盖：嵌套可变元素及自定义哈希失败；禁用哈希协议；元组成员递归可哈希性；非TypeError错误传播 |
 | 正常传参场景 | 已覆盖：可哈希与不可哈希的不同类型 |
-| 异常传参场景 | 已覆盖：仅 TypeError 转换为 False，其他异常传播 |
+| 异常传参场景 | 已覆盖：RuntimeError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -60,21 +60,39 @@ class TestApi(TestCase):
         self.device_name = DEVICE_NAME
         self.device = torch.device(self.device_name) if self.device_name else None
 
-    def test_hashable_hashable_and_mutable_inputs(self):
-        for value in (0, "x", None, (1, 2), frozenset({1, 2})):
+    def test_immutable_builtin_values_are_hashable(self):
+        for value in (0, "x", None, frozenset({1, 2})):
             with self.subTest(value=value):
                 self.assertTrue(hashable(value))
-        for value in ([], {}, set(), ([1],)):
+
+    def test_mutable_builtin_containers_are_unhashable(self):
+        for value in ([], {}, set()):
             with self.subTest(value=value):
                 self.assertFalse(hashable(value))
 
-    def test_hashable_non_type_error_is_not_swallowed(self):
+    def test_hash_disabled_by_class_protocol_is_reported_false(self):
+        from torch.fx.experimental.unification.utils import hashable as target
+
+        class UnhashableValue:
+            __hash__ = None
+        self.assertFalse(target(UnhashableValue()))
+
+    def test_nested_hashable_and_unhashable_tuple_members_are_distinguished(self):
+        from torch.fx.experimental.unification.utils import hashable as target
+        self.assertTrue(target((1, frozenset({2, 3}), None)))
+        self.assertFalse(target((1, [2, 3])))
+
+    def test_unexpected_hash_failure_is_visible_and_hash_runs_once(self):
+        from torch.fx.experimental.unification.utils import hashable as target
+        calls = []
+
         class BrokenHash:
             def __hash__(self):
-                raise RuntimeError("hash failure")
-
-        with self.assertRaisesRegex(RuntimeError, "hash failure"):
-            hashable(BrokenHash())
+                calls.append(1)
+                raise RuntimeError("hash operation failed")
+        with self.assertRaisesRegex(RuntimeError, "hash operation failed"):
+            target(BrokenHash())
+        self.assertEqual(calls, [1])
 
 
 if __name__ == "__main__":

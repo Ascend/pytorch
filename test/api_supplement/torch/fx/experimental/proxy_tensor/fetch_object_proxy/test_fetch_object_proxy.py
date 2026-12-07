@@ -10,8 +10,8 @@ API 签名：fetch_object_proxy(tracer, t) -> object
 | 空/非空 | 已覆盖：适用的无 mode、空状态或空参数 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：真实 tracer/mode、Tensor 或符号及默认/显式参数 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：无记录、空 Tensor 与 tracer 隔离 |
+| 传参与不传参 | tracer、t 均为必传参数 |
+| 等价类/边界值 | 已覆盖：无记录、空 Tensor 与 tracer 隔离；常量引用；slot 更新；同 Tensor 的 tracer 隔离 |
 | 正常传参场景 | 已覆盖：按 tracer 获取真实 Tensor proxy 记录 |
 | 异常传参场景 | 未覆盖：无稳定异常契约 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -66,9 +66,6 @@ class TestApi(TestCase):
         tracer.graph = torch.fx.Graph()
         return tracer
 
-    def _mode(self):
-        return pt.ProxyTorchDispatchMode(self._tracer(), "real")
-
     def test_fetch_object_proxy_tracked_tensor_returns_proxy_record_with_original_proxy(self):
         tracer = self._tracer()
         tensor = torch.empty(2, 3, device="meta")
@@ -78,13 +75,44 @@ class TestApi(TestCase):
         self.assertIs(slot.proxy, proxy)
         self.assertIsNone(slot.constant)
 
-    def test_fetch_object_proxy_untracked_tensor_and_different_tracer_return_original_object(self):
+    def test_untracked_tensor_returns_original(self):
+        tracer = self._tracer()
+        tensor = torch.empty(0, device="meta")
+        self.assertIs(pt.fetch_object_proxy(tracer, tensor), tensor)
+
+    def test_tracked_tensor_from_another_tracer_returns_original(self):
         first, second = self._tracer(), self._tracer()
         tensor = torch.empty(0, device="meta")
-        self.assertIs(pt.fetch_object_proxy(first, tensor), tensor)
         proxy = first.create_proxy("placeholder", "value", (), {})
         pt.track_tensor(tensor, proxy, constant=None, tracer=first)
         self.assertIs(pt.fetch_object_proxy(second, tensor), tensor)
+
+    def test_constant_tensor_reference_is_preserved_in_the_proxy_record(self):
+        tracer = self._tracer()
+        value = torch.empty((2, 3), device="meta")
+        constant = torch.empty_like(value)
+        proxy = tracer.create_proxy("placeholder", "value", (), {})
+        pt.track_tensor(value, proxy, constant=constant, tracer=tracer)
+        self.assertIs(pt.fetch_object_proxy(tracer, value).constant, constant)
+
+    def test_lookup_observes_the_latest_proxy_slot_registration(self):
+        tracer = self._tracer()
+        value = torch.empty((2, 3), device="meta")
+        first = tracer.create_proxy("placeholder", "first", (), {})
+        second = tracer.create_proxy("placeholder", "second", (), {})
+        pt.track_tensor(value, first, constant=None, tracer=tracer)
+        pt.track_tensor(value, second, constant=None, tracer=tracer)
+        self.assertIs(pt.fetch_object_proxy(tracer, value).proxy, second)
+
+    def test_same_tensor_can_have_independent_records_for_two_tracers(self):
+        left, right = self._tracer(), self._tracer()
+        value = torch.empty((2, 3), device="meta")
+        left_proxy = left.create_proxy("placeholder", "left", (), {})
+        right_proxy = right.create_proxy("placeholder", "right", (), {})
+        pt.track_tensor(value, left_proxy, constant=None, tracer=left)
+        pt.track_tensor(value, right_proxy, constant=None, tracer=right)
+        self.assertIs(pt.fetch_object_proxy(left, value).proxy, left_proxy)
+        self.assertIs(pt.fetch_object_proxy(right, value).proxy, right_proxy)
 
 
 if __name__ == "__main__":

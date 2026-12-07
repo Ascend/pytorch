@@ -11,8 +11,8 @@ API 签名：apply_padding(e1_var, e11, e2, e12, d2, d11, d12, counter) ->
 | 空/非空 | 已覆盖：非空和零尺寸输入/输出 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：对应的实际 Constraint、TensorType、静态/动态维度与计数器 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：补两个前导维度及零尺寸 |
+| 传参与不传参 | e1_var、e11、e2、e12、d2、d11、d12、counter 均为必传参数 |
+| 等价类/边界值 | 已覆盖：补两个前导维度及零尺寸；动态短操作数；最大支持秩；无可补齐轴的分支 |
 | 正常传参场景 | 已覆盖：短输入补一个前导维度再广播 |
 | 异常传参场景 | 未覆盖：错误约束类的异常；本文件检查正确类型下的 SAT/UNSAT 或唯一结果 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -54,10 +54,12 @@ else:
 
 import z3
 from torch.fx.tensor_type import Dyn, TensorType
-from torch.fx.experimental.migrate_gradual_types.constraint import BinConstraintD, BinConstraintT, Conj, DVar, TVar
+from torch.fx.experimental.migrate_gradual_types.constraint import BinConstraintT, Conj, DVar, TVar
 from torch.fx.experimental.migrate_gradual_types.operation import op_eq
 from torch.fx.experimental.migrate_gradual_types.transform_to_z3 import (
-    iterate_till_fixed_point, transform_dimension, transform_to_z3, transform_var,
+    iterate_till_fixed_point,
+    transform_to_z3,
+    transform_var,
 )
 
 from torch.fx.experimental.migrate_gradual_types.constraint_transformation import apply_padding
@@ -74,9 +76,6 @@ class TestApi(TestCase):
         value = Dyn if shape == Dyn else TensorType(shape)
         return BinConstraintT(TVar(identifier), value, op_eq)
 
-    def _dimension_bindings(self, values):
-        return [BinConstraintD(DVar(identifier), value, op_eq) for identifier, value in values.items()]
-
     def _formula(self, constraint, counter, bindings):
         normalized, counter = iterate_till_fixed_point(Conj([constraint, *bindings]), counter)
         dimensions = {}
@@ -90,12 +89,6 @@ class TestApi(TestCase):
         solver.add(z3.Not(predicate))
         verdict = solver.check()
         self.assertEqual(verdict, z3.unsat, details + (str(solver.model()) if verdict == z3.sat else ""))
-
-    def _sat(self, constraint, counter, bindings, expected):
-        formula, _, _ = self._formula(constraint, counter, bindings)
-        solver = z3.Solver()
-        solver.add(formula)
-        self.assertEqual(solver.check(), z3.sat if expected else z3.unsat)
 
     def _tensor_results(self, constraint, counter, bindings, expected):
         formula, counter, dimensions = self._formula(constraint, counter, bindings)
@@ -120,16 +113,6 @@ class TestApi(TestCase):
                     predicates.append(value == dimension)
         self._check_predicate(formula, z3.And(predicates), f"Expected tensor types {expected}; ")
 
-    def _dimension_results(self, constraint, counter, bindings, expected):
-        formula, counter, dimensions = self._formula(constraint, counter, bindings)
-        predicates = []
-        for identifier, value in expected.items():
-            actual, counter = transform_dimension(DVar(identifier), counter, dimensions)
-            predicates.append(actual.arg(0) == (0 if value == Dyn else 1))
-            if value != Dyn:
-                predicates.append(actual.arg(1) == value)
-        self._check_predicate(formula, z3.And(predicates), f"Expected dimension types {expected}; ")
-
 
     def _run(self, short_shape, long_shape, expected):
         rank = len(long_shape)
@@ -148,6 +131,19 @@ class TestApi(TestCase):
 
     def test_apply_padding_two_padding_dimensions_and_zero_length(self):
         self._run([0], [2, 4, 1], [2, 4, 0])
+
+    def test_padding_preserves_dynamic_dimensions_in_the_short_operand(self):
+        self._run([Dyn], [2, 1], [2, Dyn])
+
+    def test_three_leading_axes_are_padded_at_the_supported_rank_limit(self):
+        self._run([3], [2, 4, 5, 1], [2, 4, 5, 3])
+
+    def test_equal_rank_has_no_padding_branch(self):
+        from torch.fx.experimental.migrate_gradual_types.constraint_transformation import apply_padding as target
+        from torch.fx.experimental.migrate_gradual_types.constraint import Disj
+        result, counter = target(TVar(1), None, None, None, [DVar(2)], [DVar(3)], [DVar(4)], 50)
+        self.assertEqual(result, Disj([]))
+        self.assertEqual(counter, 50)
 
 
 if __name__ == "__main__":

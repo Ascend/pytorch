@@ -7,13 +7,13 @@ API 签名：get_kernel_py_stacks() -> Mapping[int, str]
 覆盖维度表：
 | 覆盖维度 | 覆盖情况 |
 | --- | --- |
-| 空/非空 | 已覆盖：适用的空状态、约束或记录 |
-| 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
-| 参数类型 | 已覆盖：实际 ShapeEnv、SymPy 表达式及对应默认/显式参数 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：新增/删除、空视图和不存在的 ID |
+| 空/非空 | 接口无入参；空状态按实际场景验证 |
+| 枚举选项 | 接口无枚举入参 |
+| 参数类型 | 接口无入参 |
+| 传参与不传参 | 不适用：该函数无形参 |
+| 等价类/边界值 | 已覆盖：新增/删除、空视图和不存在的 ID；不同图的相同节点 ID；快照与实时视图；成员查询 |
 | 正常传参场景 | 已覆盖：实际记录对象的只读实时视图及 ID 组合 |
-| 异常传参场景 | 已覆盖：禁止赋值 TypeError 与缺失 ID KeyError |
+| 异常传参场景 | 已覆盖：KeyError、TypeError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -72,17 +72,20 @@ class TestApi(TestCase):
         annotations._GRAPH_ANNOTATIONS[3] = record
         return record, (3 << 32) | 7
 
-    def test_get_kernel_py_stacks_mapping_is_live_read_only_and_uses_composite_node_ids(self):
-        record, key = self._registry()
+    def test_live_view_exposes_new_stacks(self):
+        record, _ = self._registry()
         view = get_kernel_py_stacks()
-        self.assertEqual(dict(view), {key: record.py_stacks[7]})
-        with self.assertRaises(TypeError):
-            view[key] = "forbidden"
         record.py_stacks[8] = "next.py:2:launch"
         self.assertEqual(view[(3 << 32) | 8], "next.py:2:launch")
         self.assertEqual(len(view), 2)
 
-    def test_get_kernel_py_stacks_removed_entries_disappear_and_missing_ids_raise(self):
+    def test_stack_view_rejects_writes(self):
+        _, key = self._registry()
+        view = get_kernel_py_stacks()
+        with self.assertRaises(TypeError):
+            view[key] = "changed"
+
+    def test_removed_entries_disappear_and_missing_ids_raise(self):
         record, key = self._registry()
         view = get_kernel_py_stacks()
         record.py_stacks.clear()
@@ -91,6 +94,31 @@ class TestApi(TestCase):
             _ = view[key]
         annotations._GRAPH_ANNOTATIONS.clear()
         self.assertEqual(len(view), 0)
+
+    def test_same_node_id_in_different_graphs_uses_distinct_composite_keys(self):
+        record, key = self._registry()
+        second = annotations._GraphAnnotations()
+        second.py_stacks[7] = "second.py:1:launch"
+        annotations._GRAPH_ANNOTATIONS[4] = second
+        view = get_kernel_py_stacks()
+        self.assertEqual(view[key], record.py_stacks[7])
+        self.assertEqual(view[4 << 32 | 7], "second.py:1:launch")
+        self.assertEqual(len(view), 2)
+
+    def test_copied_snapshot_remains_stable_when_live_entries_disappear(self):
+        record, key = self._registry()
+        view = get_kernel_py_stacks()
+        snapshot = dict(view)
+        record.py_stacks.clear()
+        self.assertIn(key, snapshot)
+        self.assertNotIn(key, view)
+
+    def test_membership_does_not_add_missing_graph_entries(self):
+        _, key = self._registry()
+        view = get_kernel_py_stacks()
+        self.assertIn(key, view)
+        self.assertNotIn(99 << 32 | 7, view)
+        self.assertEqual(set(annotations._GRAPH_ANNOTATIONS), {3})
 
 
 if __name__ == "__main__":

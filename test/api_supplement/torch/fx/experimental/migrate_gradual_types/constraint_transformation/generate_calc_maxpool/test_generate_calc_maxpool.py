@@ -11,10 +11,10 @@ API 签名：generate_calc_maxpool(constraint, counter) ->
 | 空/非空 | 未覆盖：本文件以非空形状或有效逻辑约束为主 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：对应的实际 Constraint、TensorType、静态/动态维度与计数器 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：int/tuple 参数及不同轴的配置 |
+| 传参与不传参 | constraint、counter 均为必传参数 |
+| 等价类/边界值 | 已覆盖：int/tuple 参数及不同轴的配置；膨胀卷积核；单位卷积核；错误约束类型 |
 | 正常传参场景 | 已覆盖：N/C 与空间尺寸的确定结果 |
-| 异常传参场景 | 未覆盖：错误约束类的异常；本文件检查正确类型下的 SAT/UNSAT 或唯一结果 |
+| 异常传参场景 | 已覆盖：TypeError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -57,7 +57,9 @@ from torch.fx.tensor_type import Dyn, TensorType
 from torch.fx.experimental.migrate_gradual_types.constraint import BinConstraintD, BinConstraintT, Conj, DVar, TVar
 from torch.fx.experimental.migrate_gradual_types.operation import op_eq
 from torch.fx.experimental.migrate_gradual_types.transform_to_z3 import (
-    iterate_till_fixed_point, transform_dimension, transform_to_z3, transform_var,
+    iterate_till_fixed_point,
+    transform_to_z3,
+    transform_var,
 )
 
 from torch.fx.experimental.migrate_gradual_types.constraint_transformation import generate_calc_maxpool
@@ -92,12 +94,6 @@ class TestApi(TestCase):
         verdict = solver.check()
         self.assertEqual(verdict, z3.unsat, details + (str(solver.model()) if verdict == z3.sat else ""))
 
-    def _sat(self, constraint, counter, bindings, expected):
-        formula, _, _ = self._formula(constraint, counter, bindings)
-        solver = z3.Solver()
-        solver.add(formula)
-        self.assertEqual(solver.check(), z3.sat if expected else z3.unsat)
-
     def _tensor_results(self, constraint, counter, bindings, expected):
         formula, counter, dimensions = self._formula(constraint, counter, bindings)
         predicates = []
@@ -121,16 +117,6 @@ class TestApi(TestCase):
                     predicates.append(value == dimension)
         self._check_predicate(formula, z3.And(predicates), f"Expected tensor types {expected}; ")
 
-    def _dimension_results(self, constraint, counter, bindings, expected):
-        formula, counter, dimensions = self._formula(constraint, counter, bindings)
-        predicates = []
-        for identifier, value in expected.items():
-            actual, counter = transform_dimension(DVar(identifier), counter, dimensions)
-            predicates.append(actual.arg(0) == (0 if value == Dyn else 1))
-            if value != Dyn:
-                predicates.append(actual.arg(1) == value)
-        self._check_predicate(formula, z3.And(predicates), f"Expected dimension types {expected}; ")
-
 
     def _run(self, constraint, expected):
         transformed, counter = generate_calc_maxpool(constraint, 50)
@@ -145,6 +131,22 @@ class TestApi(TestCase):
     def test_generate_calc_maxpool_nonuniform_spatial_parameters(self):
         dims = [DVar(index) for index in range(3, 7)]
         self._run(CalcMaxPool(TVar(2), TVar(1), (2, 3), (0, 1), (2, 3), 1, dims), [2, 3, 4, 4])
+
+    def test_dilation_expands_the_effective_kernel(self):
+        dims = [DVar(index) for index in range(3, 7)]
+        self._run(CalcMaxPool(TVar(2), TVar(1), 3, 0, 1, 2, dims), [2, 3, 5, 7])
+
+    def test_unit_kernel_preserves_all_spatial_positions(self):
+        dims = [DVar(index) for index in range(3, 7)]
+        self._run(CalcMaxPool(TVar(2), TVar(1), 1, 0, 1, 1, dims), [2, 3, 9, 11])
+
+    def test_unrelated_constraint_class_is_rejected(self):
+        from torch.fx.experimental.migrate_gradual_types.constraint_transformation import (
+            generate_calc_maxpool as target,
+        )
+        from torch.fx.experimental.migrate_gradual_types.constraint import T
+        with self.assertRaises(TypeError):
+            target(T(), 50)
 
 
 if __name__ == "__main__":

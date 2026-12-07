@@ -10,8 +10,8 @@ API 签名：nonstrict_trace(traceable_fn) -> collections.abc.Callable[~_P, ~_R]
 | 空/非空 | 未覆盖：本批使用非空小张量 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：实际装饰器、默认/显式参数及加速器 Tensor |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：两组输入及显式 Tensor 参数的 backward |
+| 传参与不传参 | traceable_fn 为必传参数 |
+| 等价类/边界值 | 已覆盖：两组输入及显式 Tensor 参数的 backward；关键字标量；嵌套 pytree；多个显式 Tensor 的梯度 |
 | 正常传参场景 | 已覆盖：nonstrict 区域、内部 Dynamo graph_break 与 fullgraph 外层 |
 | 异常传参场景 | 未覆盖：没有稳定的异常契约 |
 | 混合设备类型 | 未覆盖：单设备小图，无混合设备语义 |
@@ -101,7 +101,7 @@ class TestApi(TestCase):
             self.assertEqual(actual.device.type, self.device_name)
         self.assertEqual(len(captured), 1)
 
-    def test_nonstrict_trace_nonstrict_region_with_internal_graph_break_compiles_fullgraph(self):
+    def test_nonstrict_region_with_internal_graph_break_compiles_fullgraph(self):
         @torch.compiler.nonstrict_trace
         def region(value):
             torch._dynamo.graph_break()
@@ -112,12 +112,42 @@ class TestApi(TestCase):
 
         self._assert_forward(function, lambda x: (x.sin() + 1) * 2)
 
-    def test_nonstrict_trace_explicit_tensor_inputs_preserve_gradients(self):
+    def test_explicit_tensor_inputs_preserve_gradients(self):
         @torch.compiler.nonstrict_trace
         def region(value):
             return value.sin() + value * value
 
         self._assert_backward(region, lambda x: x.sin() + x * x)
+
+    def test_keyword_scalar_configuration_is_specialized_inside_a_nonstrict_region(self):
+        @torch.compiler.nonstrict_trace
+        def region(value, *, scale=2):
+            return value * scale + 1
+        self._assert_forward(lambda value: region(value, scale=3), lambda value: value * 3 + 1)
+
+    def test_nested_container_input_and_output_are_traced_as_a_pytree(self):
+        @torch.compiler.nonstrict_trace
+        def region(values):
+            return {"result": values["left"] + values["right"][0]}
+
+        def function(value):
+            return region({"left": value, "right": [value * 2]})["result"]
+        self._assert_forward(function, lambda value: value * 3)
+
+    def test_each_tensor_input_receives_its_own_gradient(self):
+        @torch.compiler.nonstrict_trace
+        def region(left, right):
+            return left * right + right
+
+        compiled, captured = self._compile_function(region)
+        left = torch.tensor([2., 4.], device=self.device, requires_grad=True)
+        right = torch.tensor([5., -1.], device=self.device, requires_grad=True)
+        actual = compiled(left, right)
+        actual.sum().backward()
+        torch.testing.assert_close(actual, left * right + right)
+        torch.testing.assert_close(left.grad, right)
+        torch.testing.assert_close(right.grad, left + 1)
+        self.assertEqual(len(captured), 1)
 
 
 if __name__ == "__main__":

@@ -10,8 +10,8 @@ API 签名：log_lru_cache_stats(wrapped_f) -> None
 | 空/非空 | 已覆盖：相关场景中的空序列、无绑定或空缓存；其他场景不适用 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：场景所需的 Python 标量、真实 SymInt/SymBool、FX 节点或缓存回调 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：清空后的累计统计不丢失 |
+| 传参与不传参 | wrapped_f 为必传参数 |
+| 等价类/边界值 | 已覆盖：清空后的累计统计不丢失；空缓存；日志不触发计算；淘汰后的当前大小 |
 | 正常传参场景 | 已覆盖：DEBUG 日志中的函数名及命中统计 |
 | 异常传参场景 | 不适用：有效符号输入的确定结果 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -88,6 +88,40 @@ class TestApi(TestCase):
             log_lru_cache_stats(compute)
         self.assertIn("misses=2", output.records[0].getMessage())
         self.assertEqual(compute.cache_info().misses, 1)
+
+    def test_empty_cache_reports_zero_hits_and_misses(self):
+        @lru_cache(2)
+        def compute(value):
+            return value
+        with self.assertLogs(symbolic_shapes.log, level="DEBUG") as captured:
+            log_lru_cache_stats(compute)
+        self.assertIn("hits=0", captured.records[0].getMessage())
+        self.assertIn("misses=0", captured.records[0].getMessage())
+
+    def test_logging_does_not_evaluate_the_cached_function(self):
+        calls = []
+
+        @lru_cache(2)
+        def compute(value):
+            calls.append(value)
+            return value
+        compute(3)
+        before = compute.cumulative_cache_info()
+        with self.assertLogs(symbolic_shapes.log, level="DEBUG"):
+            log_lru_cache_stats(compute)
+        self.assertEqual(calls, [3])
+        self.assertEqual(compute.cumulative_cache_info(), before)
+
+    def test_eviction_is_reflected_in_current_cache_size(self):
+        @lru_cache(1)
+        def compute(value):
+            return value
+        compute(1)
+        compute(2)
+        with self.assertLogs(symbolic_shapes.log, level="DEBUG") as captured:
+            log_lru_cache_stats(compute)
+        self.assertIn("currsize=1", captured.records[0].getMessage())
+        self.assertIn("misses=2", captured.records[0].getMessage())
 
 
 if __name__ == "__main__":

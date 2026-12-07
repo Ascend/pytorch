@@ -10,10 +10,10 @@ API 签名：expand_to_tensor_dim(t, n) -> torch.fx.tensor_type.TensorType
 | 空/非空 | 不适用：接口接受 FX Node 或类型注解；未知类型分支按场景覆盖 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：FX Node、TensorType、Dyn 及对应模块参数 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：rank 不匹配与非 TensorType |
+| 传参与不传参 | t、n 均为必传参数 |
+| 等价类/边界值 | 已覆盖：rank 不匹配与非 TensorType；零秩；部分动态类型身份；不允许缩减秩 |
 | 正常传参场景 | 已覆盖：Dyn 展开和已有类型保持 |
-| 异常传参场景 | 已覆盖：不兼容的类型或参数 |
+| 异常传参场景 | 已覆盖：TypeError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -61,16 +61,35 @@ class TestApi(TestCase):
         self.device_name = DEVICE_NAME
         self.device = torch.device(self.device_name) if self.device_name else None
 
-    def test_expand_to_tensor_dim_dynamic_expansion_and_existing_rank(self):
+    def test_dynamic_type_expands_to_requested_rank(self):
         self.assertEqual(expand_to_tensor_dim(Dyn, 3), TensorType((Dyn, Dyn, Dyn)))
+
+    def test_matching_concrete_rank_returns_the_same_type(self):
         typ = TensorType((2, 3))
         self.assertIs(expand_to_tensor_dim(typ, 2), typ)
 
-    def test_expand_to_tensor_dim_rank_mismatch_and_non_tensor_type(self):
+    def test_increasing_concrete_rank_is_rejected(self):
         with self.assertRaises(TypeError):
             expand_to_tensor_dim(TensorType((2, 3)), 3)
+
+    def test_non_tensor_annotation_is_rejected(self):
         with self.assertRaises(TypeError):
             expand_to_tensor_dim(int, 2)
+
+    def test_rank_zero_dynamic_type_becomes_a_scalar_tensor_type(self):
+        from torch.fx.experimental.graph_gradual_typechecker import expand_to_tensor_dim as target
+        self.assertEqual(target(Dyn, 0), TensorType(()))
+
+    def test_partially_dynamic_tensor_retains_its_identity(self):
+        from torch.fx.experimental.graph_gradual_typechecker import expand_to_tensor_dim as target
+        typ = TensorType((2, Dyn, 4))
+        self.assertIs(target(typ, 3), typ)
+        self.assertEqual(typ.dims, (2, Dyn, 4))
+
+    def test_shorter_requested_rank_does_not_drop_dimensions(self):
+        from torch.fx.experimental.graph_gradual_typechecker import expand_to_tensor_dim as target
+        with self.assertRaises(TypeError):
+            target(TensorType((2, 3, 4)), 2)
 
 
 if __name__ == "__main__":

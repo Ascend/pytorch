@@ -10,8 +10,8 @@ API 签名：find_symbol_binding_fx_nodes(graph) -> dict[sympy.Symbol, torch.fx.
 | 空/非空 | 已覆盖：相关场景中的空序列、无绑定或空缓存；其他场景不适用 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：场景所需的 Python 标量、真实 SymInt/SymBool、FX 节点或缓存回调 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：空图和无符号绑定的图 |
+| 传参与不传参 | graph 为必传参数 |
+| 等价类/边界值 | 已覆盖：空图和无符号绑定的图；显式调用节点绑定；复合表达式排除；元数据保持 |
 | 正常传参场景 | 已覆盖：多个符号绑定与重复符号首次节点保留 |
 | 异常传参场景 | 不适用：有效符号输入的确定结果 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -66,7 +66,7 @@ class TestApi(TestCase):
         return env
 
 
-    def test_find_symbol_binding_fx_nodes_first_binding_wins_for_repeated_symbol(self):
+    def test_first_binding_wins_for_repeated_symbol(self):
         env = self._env()
         first = env.create_unbacked_symint()
         second = env.create_unbacked_symint()
@@ -78,13 +78,42 @@ class TestApi(TestCase):
         self.assertEqual(find_symbol_binding_fx_nodes(graph),
                          {first.node.expr: x, second.node.expr: y})
 
-    def test_find_symbol_binding_fx_nodes_empty_and_non_binding_graphs(self):
+    def test_empty_graph_has_no_bindings(self):
         graph = torch.fx.Graph()
         self.assertEqual(find_symbol_binding_fx_nodes(graph), {})
+
+    def test_concrete_metadata_creates_no_symbol_binding(self):
+        graph = torch.fx.Graph()
         source = graph.placeholder("source")
         source.meta["val"] = 3
         graph.call_function(abs, (source,))
         self.assertEqual(find_symbol_binding_fx_nodes(graph), {})
+
+    def test_call_node_with_explicit_binding_can_be_the_first_producer(self):
+        env = self._env()
+        value = env.create_unbacked_symint()
+        graph = torch.fx.Graph()
+        source = graph.placeholder("input")
+        node = graph.call_function(abs, (source,))
+        node.meta.update(val=value, unbacked_bindings={value.node.expr: ()})
+        self.assertEqual(find_symbol_binding_fx_nodes(graph), {value.node.expr: node})
+
+    def test_symbolic_expression_is_not_a_single_symbol_binding(self):
+        env = self._env()
+        value = env.create_unbacked_symint()
+        graph = torch.fx.Graph()
+        graph.placeholder("expression").meta["val"] = value + 1
+        self.assertEqual(find_symbol_binding_fx_nodes(graph), {})
+
+    def test_discovery_does_not_change_node_metadata(self):
+        env = self._env()
+        value = env.create_unbacked_symint()
+        graph = torch.fx.Graph()
+        source = graph.placeholder("value")
+        source.meta["val"] = value
+        before = dict(source.meta)
+        find_symbol_binding_fx_nodes(graph)
+        self.assertEqual(source.meta, before)
 
 
 if __name__ == "__main__":

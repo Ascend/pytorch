@@ -10,10 +10,10 @@ API 签名：NodeSourceAction(value) -> NodeSourceAction
 | 空/非空 | 已覆盖：相关场景中的空集合、缺失元数据或无依赖节点 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：真实 FX Graph/Node 和相关结构参数 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：成员区分和未知 action |
+| 传参与不传参 | 按已有枚举成员的值和名称查找；成员查找没有可选入参 |
+| 等价类/边界值 | 已覆盖：成员区分和未知 action；枚举键；未知名称；序列化值大小写 |
 | 正常传参场景 | 已覆盖：CREATE/REPLACE 的序列化值及反查 |
-| 异常传参场景 | 已覆盖：非法枚举值抛出 ValueError |
+| 异常传参场景 | 已覆盖：KeyError、ValueError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -60,17 +60,36 @@ class TestApi(TestCase):
         self.device_name = DEVICE_NAME
         self.device = torch.device(self.device_name) if self.device_name else None
 
-    def test_nodesourceaction_action_names_and_serialized_values(self):
+    def test_actions_have_stable_serialized_values(self):
         self.assertEqual(NodeSourceAction.CREATE.value, "create")
         self.assertEqual(NodeSourceAction.REPLACE.value, "replace")
+
+    def test_action_lookup_by_value_returns_enum_member(self):
         self.assertIs(NodeSourceAction("create"), NodeSourceAction.CREATE)
+
+    def test_action_lookup_by_name_returns_enum_member(self):
         self.assertIs(NodeSourceAction["REPLACE"], NodeSourceAction.REPLACE)
 
-    def test_nodesourceaction_actions_are_distinct_and_invalid_value_is_rejected(self):
-        self.assertNotEqual(NodeSourceAction.CREATE, NodeSourceAction.REPLACE)
+    def test_iteration_returns_public_actions(self):
         self.assertEqual(set(NodeSourceAction), {NodeSourceAction.CREATE, NodeSourceAction.REPLACE})
+
+    def test_unknown_action_value_is_rejected(self):
         with self.assertRaises(ValueError):
             NodeSourceAction("invalid-action")
+
+    def test_actions_can_be_used_as_distinct_mapping_keys(self):
+        entries = {NodeSourceAction.CREATE: "created", NodeSourceAction.REPLACE: "replaced"}
+        self.assertEqual(entries[NodeSourceAction("create")], "created")
+        self.assertEqual(entries[NodeSourceAction("replace")], "replaced")
+
+    def test_unknown_action_name_is_rejected_by_name_lookup(self):
+        with self.assertRaises(KeyError):
+            NodeSourceAction["DELETE"]
+
+    def test_serialized_action_value_is_case_sensitive(self):
+        with self.assertRaises(ValueError):
+            NodeSourceAction("CREATE")
+        self.assertIs(NodeSourceAction("replace"), NodeSourceAction.REPLACE)
 
 
 if __name__ == "__main__":

@@ -7,11 +7,11 @@ API 签名：DimConstraints.forced_specializations(self) -> dict[str, sympy.Expr
 覆盖维度表：
 | 覆盖维度 | 覆盖情况 |
 | --- | --- |
-| 空/非空 | 已覆盖：适用的空状态、约束或记录 |
-| 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
-| 参数类型 | 已覆盖：实际 ShapeEnv、SymPy 表达式及对应默认/显式参数 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：空结果、静态符号排除及无调试名称 |
+| 空/非空 | 接口无入参；空状态按实际场景验证 |
+| 枚举选项 | 接口无枚举入参 |
+| 参数类型 | 接口无入参 |
+| 传参与不传参 | 此接口没有调用参数 |
+| 等价类/边界值 | 已覆盖：空结果、静态符号排除及无调试名称；范围不强制常量；返回字典独立；求解器实例隔离 |
 | 正常传参场景 | 已覆盖：求解后动态符号特化及调试名称 |
 | 异常传参场景 | 未覆盖：无稳定异常契约 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -69,22 +69,50 @@ class TestApi(TestCase):
                                      {symbol} if dynamic else set(), {source.name: "batch"} if debug else {})
         return constraints, symbol, source
 
-    def test_forced_specializations_solved_dynamic_specialization_includes_debug_and_source_name(self):
+    def test_unsolved_constraints_have_no_specialization(self):
         constraints, symbol, source = self._constraints()
         self.assertEqual(constraints.forced_specializations(), {})
+
+    def test_solved_dynamic_specialization_names_debug_source(self):
+        constraints, symbol, source = self._constraints()
         constraints.add(sympy.Eq(symbol, 6))
         constraints.solve()
         self.assertEqual(constraints.forced_specializations(), {"batch = " + source.name: sympy.Integer(6)})
 
-    def test_forced_specializations_unmarked_static_symbols_are_excluded_and_no_debug_name_is_supported(self):
+    def test_unmarked_static_symbol_is_excluded(self):
         constraints, symbol, _ = self._constraints(dynamic=False)
         constraints.add(sympy.Eq(symbol, 6))
         constraints.solve()
         self.assertEqual(constraints.forced_specializations(), {})
+
+    def test_absent_debug_name_uses_source_name(self):
         other, symbol, source = self._constraints(debug=False)
         other.add(sympy.Eq(symbol, 6))
         other.solve()
         self.assertEqual(other.forced_specializations(), {source.name: sympy.Integer(6)})
+
+    def test_range_constraints_do_not_force_a_single_static_value(self):
+        constraints, symbol, _ = self._constraints()
+        constraints.add(symbol >= 3)
+        constraints.add(symbol <= 8)
+        constraints.solve()
+        self.assertEqual(constraints.forced_specializations(), {})
+
+    def test_returned_specialization_map_is_independent_of_solver_state(self):
+        constraints, symbol, source = self._constraints()
+        constraints.add(sympy.Eq(symbol, 6))
+        constraints.solve()
+        result = constraints.forced_specializations()
+        result.clear()
+        self.assertEqual(constraints.forced_specializations(), {"batch = " + source.name: sympy.Integer(6)})
+
+    def test_different_solvers_do_not_share_specialization_results(self):
+        left, symbol, _ = self._constraints()
+        right, _, _ = self._constraints()
+        left.add(sympy.Eq(symbol, 6))
+        left.solve()
+        self.assertTrue(left.forced_specializations())
+        self.assertEqual(right.forced_specializations(), {})
 
 
 if __name__ == "__main__":

@@ -10,8 +10,8 @@ API 签名：substitute_solution_one_type(mapping, t) -> Any
 | 空/非空 | 已覆盖：适用的空图、空约束或无依赖状态 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：实际 FX Graph/Node、类型对象及对应接口参数 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：嵌套容器、未绑定变量和普通值 |
+| 传参与不传参 | mapping、t 均为必传参数 |
+| 等价类/边界值 | 已覆盖：嵌套容器、未绑定变量和普通值；空容器；部分替换；None 绑定 |
 | 正常传参场景 | 已覆盖：TensorType 维度替换且原对象不改 |
 | 异常传参场景 | 不适用：有效图和元数据输入 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -62,7 +62,7 @@ class TestApi(TestCase):
         self.device_name = DEVICE_NAME
         self.device = torch.device(self.device_name) if self.device_name else None
 
-    def test_substitute_solution_one_type_tensor_dimensions_are_substituted_without_mutating_original(self):
+    def test_tensor_dimensions_are_substituted_without_mutating_original(self):
         first, second = Var("first"), Var("second")
         original = TensorType((first, second))
         mapping = {first: 3, second: 4}
@@ -70,13 +70,30 @@ class TestApi(TestCase):
         self.assertEqual(original.dims, (first, second))
         self.assertEqual(mapping, {first: 3, second: 4})
 
-    def test_substitute_solution_one_type_nested_list_tuple_unmapped_variable_and_plain_value(self):
+    def test_nested_lists_and_tuples_keep_unbound_variables(self):
         first, second, missing = Var("first"), Var("second"), Var("missing")
         values = [TensorType((first, 2)), (second, missing)]
         self.assertEqual(substitute_solution_one_type({first: 3, second: 4}, values),
                          [TensorType((3, 2)), (4, missing)])
-        self.assertIs(substitute_solution_one_type({}, missing), missing)
+
+    def test_plain_integer_passes_through(self):
         self.assertEqual(substitute_solution_one_type({}, 7), 7)
+
+    def test_empty_container_types_are_preserved(self):
+        from torch.fx.experimental.unify_refinements import substitute_solution_one_type as target
+        self.assertEqual(target({}, []), [])
+        self.assertEqual(target({}, ()), ())
+        self.assertEqual(target({}, TensorType(())), TensorType(()))
+
+    def test_partial_binding_keeps_unbound_dimensions(self):
+        from torch.fx.experimental.unify_refinements import substitute_solution_one_type as target
+        left, right = Var("left"), Var("right")
+        self.assertEqual(target({left: 0}, TensorType((left, right))), TensorType((0, right)))
+
+    def test_substituted_none_is_a_value_rather_than_a_missing_binding(self):
+        from torch.fx.experimental.unify_refinements import substitute_solution_one_type as target
+        variable = Var("optional")
+        self.assertEqual(target({variable: None}, [variable, (variable,)]), [None, (None,)])
 
 
 if __name__ == "__main__":

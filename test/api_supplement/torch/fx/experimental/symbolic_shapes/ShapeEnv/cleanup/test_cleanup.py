@@ -7,11 +7,11 @@ API 签名：ShapeEnv.cleanup(self) -> None
 覆盖维度表：
 | 覆盖维度 | 覆盖情况 |
 | --- | --- |
-| 空/非空 | 已覆盖：相关场景的空 guard、空参数或无替换状态 |
-| 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
-| 参数类型 | 已覆盖：实际 ShapeEnv、Source、符号表达式和具体 hint；详见本文件场景 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：重复清理和断言表达式保留 |
+| 空/非空 | 接口无入参；空状态按实际场景验证 |
+| 枚举选项 | 接口无枚举入参 |
+| 参数类型 | 接口无入参 |
+| 传参与不传参 | 此接口没有调用参数 |
+| 等价类/边界值 | 已覆盖：重复清理和断言表达式保留；空环境；保留提示和表达式；环境间 traceback 隔离 |
 | 正常传参场景 | 已覆盖：分配符号及延迟断言的 traceback 引用清理 |
 | 异常传参场景 | 不适用：有效符号状态操作 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -70,14 +70,11 @@ class TestApi(TestCase):
     def _backed(self, env, value=7, name="value"):
         return env.create_unspecified_symint_and_symbol(value, LocalSource(name), DimDynamic.DYNAMIC)
 
-
-    def test_cleanup_symbol_traceback_references_are_cleared(self):
+    def test_cleanup_releases_captured_stack(self):
         env = self._env()
         value = env.create_unbacked_symint()
         stack = env.var_to_stack[value.node.expr]
         self.assertIsNotNone(stack.tb)
-        env.cleanup()
-        self.assertIsNone(stack.tb)
         env.cleanup()
         self.assertIsNone(stack.tb)
 
@@ -92,6 +89,28 @@ class TestApi(TestCase):
         env.cleanup()
         self.assertTrue(all(item.stack.tb is None for item in assertions))
         self.assertEqual([item.expr for item in assertions], expressions)
+
+    def test_empty_environment_cleanup_is_idempotent(self):
+        env = self._env()
+        env.cleanup()
+        env.cleanup()
+        self.assertEqual(env.var_to_stack, {})
+        self.assertEqual(env.deferred_runtime_asserts, {})
+
+    def test_cleanup_does_not_destroy_backed_hints_or_symbolic_expressions(self):
+        env = self._env()
+        value = self._backed(env, 7)
+        before = dict(env.backed_var_to_val)
+        env.cleanup()
+        self.assertEqual(env.backed_var_to_val, before)
+        self.assertEqual(env.guarding_hint_or_throw(value.node.expr + 2), 9)
+
+    def test_cleanup_does_not_release_tracebacks_owned_by_another_environment(self):
+        left, right = self._env(), self._env()
+        left_value, right_value = left.create_unbacked_symint(), right.create_unbacked_symint()
+        left.cleanup()
+        self.assertIsNone(left.var_to_stack[left_value.node.expr].tb)
+        self.assertIsNotNone(right.var_to_stack[right_value.node.expr].tb)
 
 
 if __name__ == "__main__":

@@ -10,8 +10,8 @@ API 签名：ShapeEnv.evaluate_guards_for_args(self, placeholders, args, *, igno
 | 空/非空 | 已覆盖：相关场景的空 guard、空参数或无替换状态 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：实际 ShapeEnv、Source、符号表达式和具体 hint；详见本文件场景 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：空输入及相关显式选项 |
+| 传参与不传参 | ignore_static 省略及显式开关，验证尺寸变化能否通过守卫 |
+| 等价类/边界值 | 已覆盖：空输入及相关显式选项；多参数关系；静态 Tensor 形状策略；求值不增加 guard |
 | 正常传参场景 | 已覆盖：真实 guard 序列化后对有效/无效运行时值求值 |
 | 异常传参场景 | 不适用：有效 placeholder 和参数序列 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -70,7 +70,7 @@ class TestApi(TestCase):
         return env.create_unspecified_symint_and_symbol(value, LocalSource(name), DimDynamic.DYNAMIC)
 
 
-    def test_evaluate_guards_for_args_generated_guards_accept_and_reject_runtime_values(self):
+    def test_generated_guards_accept_and_reject_runtime_values(self):
         env = self._env()
         value = self._backed(env, 7, "t0")
         self.assertTrue(bool(value > 3))
@@ -78,11 +78,33 @@ class TestApi(TestCase):
         self.assertTrue(env.evaluate_guards_for_args([value], [5]))
         self.assertFalse(env.evaluate_guards_for_args([value], [2]))
 
-    def test_evaluate_guards_for_args_empty_inputs_and_explicit_options(self):
+    def test_empty_runtime_input_satisfies_empty_guards(self):
+        env = self._env()
+        self.assertTrue(env.evaluate_guards_for_args([], []))
+
+    def test_guards_can_relate_two_runtime_arguments(self):
+        env = self._env()
+        left, right = self._backed(env, 9, "t0"), self._backed(env, 5, "t1")
+        self.assertTrue(bool(left > right))
+        self.assertTrue(env.evaluate_guards_for_args([left, right], [8, 3]))
+        self.assertFalse(env.evaluate_guards_for_args([left, right], [3, 8]))
+
+    def test_static_tensor_shape_checking_respects_ignore_static_option(self):
+        from torch._subclasses.fake_tensor import FakeTensorMode
+        env = self._env()
+        mode = FakeTensorMode(shape_env=env)
+        fake = mode.from_tensor(torch.empty((2, 3)), static_shapes=True)
+        self.assertTrue(env.evaluate_guards_for_args([fake], [torch.empty((4, 3))], ignore_static=True))
+        self.assertFalse(env.evaluate_guards_for_args([fake], [torch.empty((4, 3))], ignore_static=False))
+
+    def test_evaluating_runtime_arguments_does_not_install_additional_guards(self):
         env = self._env()
         value = self._backed(env, 7, "t0")
-        self.assertTrue(env.evaluate_guards_for_args([], []))
-        self.assertTrue(env.evaluate_guards_for_args([value], [7], ignore_static=False))
+        self.assertTrue(bool(value > 3))
+        before = list(env.guards)
+        env.evaluate_guards_for_args([value], [7])
+        env.evaluate_guards_for_args([value], [2])
+        self.assertEqual(env.guards, before)
 
 
 if __name__ == "__main__":

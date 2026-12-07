@@ -10,8 +10,8 @@ API 签名：ordering(signatures) -> list[tuple[type, ...]]
 | 空/非空 | 已覆盖：适用的空输入或不匹配分支；无容器入参时不适用 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：本文件列出的具体类型、值和回调组合 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：空与单签名 |
+| 传参与不传参 | signatures 为必传参数 |
+| 等价类/边界值 | 已覆盖：空与单签名；独立继承链；一次性输入；多参数交叉特化优先级 |
 | 正常传参场景 | 已覆盖：继承关系决定的偏序和原输入不变 |
 | 异常传参场景 | 未覆盖：没有声明额外参数校验 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -65,9 +65,38 @@ class TestApi(TestCase):
         self.assertEqual(ordering(signatures), [(bool,), (int,), (object,)])
         self.assertEqual(signatures, [(object,), (int,), (bool,)])
 
-    def test_ordering_empty_and_single_signature(self):
+    def test_empty_signature_set(self):
         self.assertEqual(ordering([]), [])
+
+    def test_one_signature_is_its_own_order(self):
         self.assertEqual(ordering([(str,)]), [(str,)])
+
+    def test_independent_chains_preserve_each_subclass_precedence(self):
+        from torch.fx.experimental.unification.multipledispatch.conflict import ordering as target
+
+        class Parent:
+            pass
+
+        class Child(Parent):
+            pass
+        signatures = [(object,), (str,), (Parent,), (Child,)]
+        result = target(signatures)
+        self.assertEqual(set(result), set(signatures))
+        self.assertLess(result.index((Child,)), result.index((Parent,)))
+        self.assertLess(result.index((Parent,)), result.index((object,)))
+        self.assertLess(result.index((str,)), result.index((object,)))
+
+    def test_generator_input_retains_all_unrelated_signatures(self):
+        from torch.fx.experimental.unification.multipledispatch.conflict import ordering as target
+        signatures = [(int,), (str,), (bytes,)]
+        self.assertEqual(set(target(iter(signatures))), set(signatures))
+
+    def test_multi_argument_specialization_precedes_both_parents(self):
+        from torch.fx.experimental.unification.multipledispatch.conflict import ordering as target
+        signatures = [(int, object), (object, int), (int, int)]
+        result = target(signatures)
+        self.assertEqual(set(result), set(signatures))
+        self.assertEqual(result[0], (int, int))
 
 
 if __name__ == "__main__":

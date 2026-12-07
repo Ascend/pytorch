@@ -11,10 +11,10 @@ API 签名：transform_get_item(constraint, counter) ->
 | 空/非空 | 未覆盖：本文件以非空形状或有效逻辑约束为主 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：对应的实际 Constraint、TensorType、静态/动态维度与计数器 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：左右越界生成不可满足约束 |
+| 传参与不传参 | constraint、counter 均为必传参数 |
+| 等价类/边界值 | 已覆盖：左右越界生成不可满足约束；首轴动态维度；零维度选择；错误约束类型 |
 | 正常传参场景 | 已覆盖：负索引提取形状维度 |
-| 异常传参场景 | 未覆盖：错误约束类的异常；本文件检查正确类型下的 SAT/UNSAT 或唯一结果 |
+| 异常传参场景 | 已覆盖：TypeError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -54,10 +54,12 @@ else:
 
 import z3
 from torch.fx.tensor_type import Dyn, TensorType
-from torch.fx.experimental.migrate_gradual_types.constraint import BinConstraintD, BinConstraintT, Conj, DVar, TVar
+from torch.fx.experimental.migrate_gradual_types.constraint import BinConstraintT, Conj, DVar, TVar
 from torch.fx.experimental.migrate_gradual_types.operation import op_eq
 from torch.fx.experimental.migrate_gradual_types.transform_to_z3 import (
-    iterate_till_fixed_point, transform_dimension, transform_to_z3, transform_var,
+    iterate_till_fixed_point,
+    transform_dimension,
+    transform_to_z3,
 )
 
 from torch.fx.experimental.migrate_gradual_types.constraint_transformation import transform_get_item
@@ -75,9 +77,6 @@ class TestApi(TestCase):
     def _tensor_binding(self, identifier, shape):
         value = Dyn if shape == Dyn else TensorType(shape)
         return BinConstraintT(TVar(identifier), value, op_eq)
-
-    def _dimension_bindings(self, values):
-        return [BinConstraintD(DVar(identifier), value, op_eq) for identifier, value in values.items()]
 
     def _formula(self, constraint, counter, bindings):
         normalized, counter = iterate_till_fixed_point(Conj([constraint, *bindings]), counter)
@@ -99,29 +98,6 @@ class TestApi(TestCase):
         solver.add(formula)
         self.assertEqual(solver.check(), z3.sat if expected else z3.unsat)
 
-    def _tensor_results(self, constraint, counter, bindings, expected):
-        formula, counter, dimensions = self._formula(constraint, counter, bindings)
-        predicates = []
-        for identifier, shape in expected.items():
-            actual, counter = transform_var(TVar(identifier), counter, dimensions)
-            if shape == Dyn:
-                dynamic, counter = transform_var(Dyn, counter, dimensions)
-                predicates.append(actual == dynamic)
-                continue
-            sort = actual.sort()
-            constructor = next(index for index in range(sort.num_constructors())
-                               if sort.constructor(index).name() == f"tensor{len(shape)}")
-            predicates.append(sort.recognizer(constructor)(actual))
-            for index, dimension in enumerate(shape):
-                encoded = sort.accessor(constructor, index)(actual)
-                dimension_sort = encoded.sort()
-                tag = dimension_sort.accessor(0, 0)(encoded)
-                value = dimension_sort.accessor(0, 1)(encoded)
-                predicates.append(tag == (0 if dimension == Dyn else 1))
-                if dimension != Dyn:
-                    predicates.append(value == dimension)
-        self._check_predicate(formula, z3.And(predicates), f"Expected tensor types {expected}; ")
-
     def _dimension_results(self, constraint, counter, bindings, expected):
         formula, counter, dimensions = self._formula(constraint, counter, bindings)
         predicates = []
@@ -132,16 +108,31 @@ class TestApi(TestCase):
                 predicates.append(actual.arg(1) == value)
         self._check_predicate(formula, z3.And(predicates), f"Expected dimension types {expected}; ")
 
-
-    def test_transform_get_item_negative_shape_index_returns_last_dimension(self):
+    def test_negative_shape_index_returns_last_dimension(self):
         transformed, counter = transform_get_item(GetItem(3, -1, DVar(2), TVar(1)), 50)
         self._dimension_results(transformed, counter, [self._tensor_binding(1, [2, 3, 4])], {2: 4})
 
-    def test_transform_get_item_out_of_range_index_produces_unsatisfiable_constraint(self):
+    def test_out_of_range_index_produces_unsatisfiable_constraint(self):
         for index in (-4, 3):
             with self.subTest(index=index):
                 transformed, counter = transform_get_item(GetItem(3, index, DVar(2), TVar(1)), 50)
                 self._sat(transformed, counter, [self._tensor_binding(1, [2, 3, 4])], False)
+
+    def test_first_axis_and_dynamic_dimension_are_selected(self):
+        from torch.fx.experimental.migrate_gradual_types.constraint_transformation import transform_get_item as target
+        result, counter = target(GetItem(2, 0, DVar(2), TVar(1)), 50)
+        self._dimension_results(result, counter, [self._tensor_binding(1, [Dyn, 3])], {2: Dyn})
+
+    def test_selected_zero_dimension_is_not_replaced_by_one(self):
+        from torch.fx.experimental.migrate_gradual_types.constraint_transformation import transform_get_item as target
+        result, counter = target(GetItem(2, 1, DVar(2), TVar(1)), 50)
+        self._dimension_results(result, counter, [self._tensor_binding(1, [3, 0])], {2: 0})
+
+    def test_unrelated_constraint_class_is_rejected(self):
+        from torch.fx.experimental.migrate_gradual_types.constraint_transformation import transform_get_item as target
+        from torch.fx.experimental.migrate_gradual_types.constraint import T
+        with self.assertRaises(TypeError):
+            target(T(), 50)
 
 
 if __name__ == "__main__":

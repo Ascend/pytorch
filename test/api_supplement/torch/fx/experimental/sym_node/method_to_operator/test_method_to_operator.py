@@ -10,10 +10,10 @@ API 签名：method_to_operator(method) -> Callable[..., object]
 | 空/非空 | 已覆盖：适用的零尺寸或 rank 不匹配；专用布局不构造无意义的零 rank |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：整数与符号尺寸、步长列表及显式参数 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：未注册名称 |
+| 传参与不传参 | method 为必传参数 |
+| 等价类/边界值 | 已覆盖：未注册名称；比较运算；一元运算；除法类型和除零异常 |
 | 正常传参场景 | 已覆盖：运算符对象和实际算术结果 |
-| 异常传参场景 | 已覆盖：未知操作名称触发 KeyError |
+| 异常传参场景 | 已覆盖：KeyError、ZeroDivisionError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -70,6 +70,30 @@ class TestApi(TestCase):
     def test_method_to_operator_missing_operator_is_not_silently_mapped(self):
         with self.assertRaises(KeyError):
             method_to_operator("not_a_symbolic_operator")
+
+    def test_comparison_mapping_preserves_boolean_semantics(self):
+        from torch.fx.experimental.sym_node import method_to_operator as target
+        import operator
+        self.assertIs(target("lt"), operator.lt)
+        self.assertIs(target("eq"), operator.eq)
+        self.assertTrue(target("lt")(2, 3))
+        self.assertFalse(target("eq")(2, 3))
+
+    def test_unary_negation_mapping_keeps_sign_semantics(self):
+        from torch.fx.experimental.sym_node import method_to_operator as target
+        import operator
+        self.assertIs(target("neg"), operator.neg)
+        self.assertEqual(target("neg")(-7), 7)
+
+    def test_division_mapping_preserves_numeric_type_and_zero_error(self):
+        from torch.fx.experimental.sym_node import method_to_operator as target
+        import operator
+        for method in ("int_truediv", "float_truediv"):
+            with self.subTest(method=method):
+                self.assertIs(target(method), operator.truediv)
+                self.assertEqual(target(method)(7, 2), 3.5)
+                with self.assertRaises(ZeroDivisionError):
+                    target(method)(7, 0)
 
 
 if __name__ == "__main__":

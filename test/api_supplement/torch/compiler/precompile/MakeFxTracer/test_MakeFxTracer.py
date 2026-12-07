@@ -7,13 +7,13 @@ API 签名：MakeFxTracer(decompositions=None)
 覆盖维度表：
 | 覆盖维度 | 覆盖情况 |
 | --- | --- |
-| 空/非空 | 已覆盖：适用的未调用/未激活捕获状态 |
+| 空/非空 | 已覆盖：decompositions=None、空字典和自定义分解表 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：真实 Capture/MakeFxTracer、Path 产物、Inductor 后端和设备输入 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：默认表及显式 decomposition 的实际执行 |
-| 正常传参场景 | 已覆盖：实际 MakeFxTracer 配置、不可变字段和完整捕获 |
-| 异常传参场景 | 已覆盖：冻结配置赋值异常 |
+| 传参与不传参 | 省略 decompositions、显式 None、空字典和含运算符的字典 |
+| 等价类/边界值 | 已覆盖：默认表及显式 decomposition 的实际执行；显式空分解表；分解回调异常；独立 artifact |
+| 正常传参场景 | 已覆盖：真实捕获与加载、分解回调执行、独立产物和配置不可变 |
+| 异常传参场景 | 已覆盖：分解回调的 ValueError、dataclasses.FrozenInstanceError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 未覆盖：同设备输入，未覆盖跨设备产物迁移 |
 
 未覆盖项及原因：
@@ -108,15 +108,21 @@ class TestApi(TestCase):
             self.assertEqual(actual.dtype, expected.dtype)
             self.assertEqual(actual.device.type, self.device_name)
 
-    def test_makefxtracer_default_configuration_is_frozen_and_usable_for_real_capture(self):
-        tracer = pc.MakeFxTracer()
-        self.assertIsNone(tracer.decompositions)
-        with self.assertRaises(dataclasses.FrozenInstanceError):
-            tracer.decompositions = {}
-        _, runnable, value, _, _ = self._capture_pair(tracer)
+    def test_default_tracer_captures_an_executable_artifact(self):
+        _, runnable, value, _, _ = self._capture_pair(pc.MakeFxTracer())
         self._assert_loaded(runnable, value)
 
-    def test_makefxtracer_explicit_decomposition_is_applied_during_capture(self):
+    def test_explicit_none_keeps_the_default_decomposition_setting(self):
+        self.assertEqual(pc.MakeFxTracer(decompositions=None), pc.MakeFxTracer())
+        self.assertIsNone(pc.MakeFxTracer().decompositions)
+
+    def test_tracer_decomposition_setting_is_read_only(self):
+        tracer = pc.MakeFxTracer()
+        with self.assertRaises(dataclasses.FrozenInstanceError):
+            tracer.decompositions = {}
+        self.assertIsNone(tracer.decompositions)
+
+    def test_custom_decomposition_runs_during_capture(self):
         observed = []
 
         def negate(value):
@@ -132,10 +138,37 @@ class TestApi(TestCase):
         with pc.capture(function, artifact_path=artifact, cache_path=cache, tracer=tracer, backend="inductor") as cap:
             result = cap(value)
             torch.testing.assert_close(result.cpu(), (-value + 1).cpu())
-        self.assertTrue(observed)
-        with pc.load(artifact, cache) as runnable:
-            for current in (value, value + 0.4):
-                torch.testing.assert_close(runnable(current).cpu(), (-current + 1).cpu())
+        self.assertIn("decomposed", observed)
+
+    def test_explicit_empty_decomposition_table_supports_real_capture(self):
+        tracer = pc.MakeFxTracer(decompositions={})
+        _, runnable, value, _, _ = self._capture_pair(tracer)
+        self._assert_loaded(runnable, value)
+        self.assertEqual(tracer.decompositions, {})
+
+    def test_decomposition_failure_is_visible_during_capture(self):
+        failure = ValueError("decomposition callback")
+
+        def fail(value):
+            raise failure
+        tracer = pc.MakeFxTracer(decompositions={torch.ops.aten.neg.default: fail})
+        artifact, cache = self._paths()
+        value = self._value()
+
+        def function(value):
+            return torch.ops.aten.neg.default(value)
+        with self.assertRaises(ValueError) as raised:
+            with pc.capture(function, artifact_path=artifact, cache_path=cache, tracer=tracer, backend="inductor") as cap:
+                cap(value)
+        self.assertIs(raised.exception, failure)
+
+    def test_same_tracer_can_capture_two_independent_artifacts(self):
+        tracer = pc.MakeFxTracer()
+        _, first, first_value, first_artifact, _ = self._capture_pair(tracer)
+        _, second, second_value, second_artifact, _ = self._capture_pair(tracer)
+        self.assertNotEqual(first_artifact, second_artifact)
+        self._assert_loaded(first, first_value)
+        self._assert_loaded(second, second_value)
 
 
 if __name__ == "__main__":

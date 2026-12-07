@@ -10,8 +10,8 @@ API 签名：fetch_sym_proxy(tracer) -> Callable[[PySymType], bool | int | float
 | 空/非空 | 已覆盖：适用的无 mode、空状态或空参数 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：真实 tracer/mode、Tensor 或符号及默认/显式参数 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：int/float/bool 常量折叠与一次强制执行 |
+| 传参与不传参 | tracer 为必传参数 |
+| 等价类/边界值 | 已覆盖：int/float/bool 常量折叠与一次强制执行；布尔比较；按 tracer 分隔的符号绑定；延迟绑定失败；可执行符号图 |
 | 正常传参场景 | 已覆盖：未绑定符号的真实 thunk proxy 获取 |
 | 异常传参场景 | 未覆盖：无稳定异常契约 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -69,10 +69,7 @@ class TestApi(TestCase):
         tracer.graph = torch.fx.Graph()
         return tracer
 
-    def _mode(self):
-        return pt.ProxyTorchDispatchMode(self._tracer(), "real")
-
-    def test_fetch_sym_proxy_tracked_symbol_forces_lazy_proxy_once(self):
+    def test_tracked_symbol_forces_lazy_proxy_once(self):
         env = ShapeEnv()
         self.addCleanup(env.cleanup)
         value = env.create_unbacked_symint()
@@ -90,7 +87,7 @@ class TestApi(TestCase):
         self.assertIs(getter(value), proxy)
         self.assertEqual(calls, ["forced"])
 
-    def test_fetch_sym_proxy_numeric_symbolic_wrappers_return_python_constants(self):
+    def test_numeric_symbolic_wrappers_return_python_constants(self):
         env = ShapeEnv()
         self.addCleanup(env.cleanup)
         tracer = self._tracer()
@@ -104,6 +101,50 @@ class TestApi(TestCase):
                 self.assertIsInstance(result, pytype)
                 self.assertEqual(result, hint)
         self.assertEqual(list(tracer.graph.nodes), [])
+
+    def test_boolean_comparison_proxy_is_executable_with_changed_scalar_inputs(self):
+        import operator
+        from torch.fx.experimental.symbolic_shapes import ShapeEnv
+        env = ShapeEnv()
+        self.addCleanup(env.cleanup)
+        value = env.create_unbacked_symint()
+        tracer = self._tracer()
+        proxy = tracer.create_proxy("placeholder", "size", (), {})
+        pt.set_proxy_slot(value, tracer, pt.Thunk(lambda: proxy))
+        mode = pt.ProxyTorchDispatchMode(tracer, "real")
+        with mode:
+            result = pt.handle_sym_dispatch(operator.gt, (value, 3), {})
+            result_proxy = pt.fetch_sym_proxy(tracer)(result)
+        tracer.graph.output(result_proxy.node)
+        module = torch.fx.GraphModule(tracer.root, tracer.graph)
+        self.assertEqual(module(2), False)
+        self.assertEqual(module(5), True)
+        self.assertEqual(env.guards, [])
+
+    def test_each_tracer_looks_up_its_own_symbol_binding(self):
+        env = ShapeEnv()
+        self.addCleanup(env.cleanup)
+        value = env.create_unbacked_symint()
+        left, right = self._tracer(), self._tracer()
+        first = left.create_proxy("placeholder", "first", (), {})
+        second = right.create_proxy("placeholder", "second", (), {})
+        pt.set_proxy_slot(value, left, pt.Thunk(lambda: first))
+        pt.set_proxy_slot(value, right, pt.Thunk(lambda: second))
+        self.assertIs(pt.fetch_sym_proxy(left)(value), first)
+        self.assertIs(pt.fetch_sym_proxy(right)(value), second)
+
+    def test_lazy_slot_failure_propagates_to_lookup(self):
+        env = ShapeEnv()
+        self.addCleanup(env.cleanup)
+        symbol = env.create_unbacked_symint()
+        tracer = self._tracer()
+
+        def failed_slot():
+            raise ValueError("no proxy")
+
+        pt.set_proxy_slot(symbol, tracer, pt.Thunk(failed_slot))
+        with self.assertRaisesRegex(ValueError, "no proxy"):
+            pt.fetch_sym_proxy(tracer)(symbol)
 
 
 if __name__ == "__main__":

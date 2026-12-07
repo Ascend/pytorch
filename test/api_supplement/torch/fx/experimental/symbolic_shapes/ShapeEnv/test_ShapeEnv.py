@@ -7,13 +7,13 @@ API 签名：ShapeEnv(*, should_record_events=None, tracked_fakes=None, **kwargs
 覆盖维度表：
 | 覆盖维度 | 覆盖情况 |
 | --- | --- |
-| 空/非空 | tracked_fakes/co_fields 的 None/空/非空值和独立空状态 |
+| 空/非空 | tracked_fakes 取 None、空列表、非空列表；co_fields 默认及具名映射 |
 | 枚举选项 | 构造策略 False/True；should_record_events、duck_shape=None/False/True |
 | 参数类型 | 策略布尔值、tracked_fakes 列表和 co_fields 字典 |
-| 传参与不传参 | 默认构造、显式策略两值，recording/duck_shape=None 和列表/字典显式值 |
-| 等价类/边界值 | 环境独立、事件记录开关和列表/字典引用身份 |
-| 正常传参场景 | 独立环境中的实际符号及 guard 状态 |
-| 异常传参场景 | 未知构造策略关键字 TypeError |
+| 传参与不传参 | 默认实例与显式 settings、事件记录和来源配置；duck_shape=None 读取当前配置 |
+| 等价类/边界值 | 同大小符号是否复用、不同实例间的 guard 隔离、无提示值的新符号 |
+| 正常传参场景 | 运行时符号分配、事件记录、FakeTensor 配置与实例作用域 |
+| 异常传参场景 | 未知策略关键字触发 TypeError |
 | 混合设备类型 | 不适用：本文件为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -70,53 +70,76 @@ class TestApi(TestCase):
     def _backed(self, env, value=7, name="value"):
         return env.create_unspecified_symint_and_symbol(value, LocalSource(name), DimDynamic.DYNAMIC)
 
+    def test_guard_freeze_is_scoped_to_its_own_environment(self):
+        left, right = self._env(), self._env()
+        with left.error_on_new_guards():
+            self.assertTrue(left.frozen)
+            self.assertFalse(right.frozen)
+        self.assertFalse(left.frozen)
 
-    def test_shapeenv_environments_keep_symbol_and_guard_states_independent(self):
-        first = self._env()
-        second = self._env()
-        value = self._backed(first, 7)
-        self.assertEqual(guard_scalar(value), 7)
+    def test_fresh_environment_does_not_inherit_sibling_guards(self):
+        first, second = self._env(), self._env()
+        self.assertEqual(guard_scalar(self._backed(first)), 7)
         self.assertTrue(first.guards)
         self.assertEqual(second.guards, [])
         self.assertEqual(second.backed_var_to_val, {})
 
-    def test_shapeenv_explicit_policy_and_unbacked_allocation(self):
-        env = self._env(duck_shape=False, specialize_zero_one=False)
-        self.assertFalse(env.duck_shape)
-        self.assertFalse(env.specialize_zero_one)
+    def test_tracking_list_is_owned_by_the_caller(self):
+        for tracked in (None, [], [object()]):
+            with self.subTest(tracked=tracked):
+                env = self._env(tracked_fakes=tracked)
+                self.assertIs(env.tracked_fakes, tracked)
+
+    def test_should_record_events_controls_symbol_allocation_history(self):
+        from torch.fx.experimental import _config
+
+        with _config.patch(translation_validation=False):
+            for recording in (None, False, True):
+                with self.subTest(recording=recording):
+                    env = self._env(should_record_events=recording)
+                    before = len(env.events)
+                    env.create_unbacked_symint()
+                    self.assertEqual(len(env.events) > before, recording is True)
+
+    def test_unbacked_symbol_starts_without_a_hint(self):
+        env = self._env()
         value = env.create_unbacked_symint()
-        self.assertIsInstance(value, torch.SymInt)
         self.assertIsNone(value.node.hint)
         self.assertIn(value.node.expr, env.pending_fresh_unbacked_symbols)
         self.assertEqual(env.guards, [])
 
-
-    def test_parameter_all_constructor_policy_options_and_recording_choices(self):
-        from dataclasses import fields
+    def test_duck_shape_none_reads_the_active_policy(self):
         from torch.fx.experimental import _config
+
+        for use_duck_shape in (False, True):
+            with _config.patch(use_duck_shape=use_duck_shape):
+                env = self._env(duck_shape=None)
+                first = env.create_symbol(7, LocalSource("a"), DimDynamic.DUCK)
+                second = env.create_symbol(7, LocalSource("b"), DimDynamic.DUCK)
+                self.assertEqual(first == second, use_duck_shape)
+
+    def test_explicit_constructor_settings_are_reflected_in_settings(self):
+        from dataclasses import fields
         from torch.fx.experimental.symbolic_shapes import ShapeEnvSettings
 
-        with _config.patch(translation_validation=False):
-            for recording in (None, False, True):
-                for tracked in (None, [], [object()]):
-                    env = self._env(should_record_events=recording, tracked_fakes=tracked)
-                    self.assertIs(env.tracked_fakes, tracked)
-                    self.assertIs(env.should_record_events, recording is True)
-                    self.assertEqual(len(env.events), 1 if recording else 0)
-            for setting in fields(ShapeEnvSettings):
-                for value in (False, True):
-                    with self.subTest(setting=setting.name, value=value):
-                        env = self._env(**{setting.name: value})
-                        self.assertIs(getattr(env.settings, setting.name), value)
-            with _config.patch(use_duck_shape=False):
-                self.assertFalse(self._env(duck_shape=None).duck_shape)
-            with _config.patch(use_duck_shape=True):
-                self.assertTrue(self._env(duck_shape=None).duck_shape)
-        for source_fields in (None, {}, {"co_name": "test_function"}):
-            env = self._env(co_fields=source_fields)
-            self.assertEqual(env.co_fields, source_fields or {})
-            if source_fields:
-                self.assertIs(env.co_fields, source_fields)
+        baseline = self._env().settings
+        for setting in fields(ShapeEnvSettings):
+            with self.subTest(setting=setting.name):
+                original = getattr(baseline, setting.name)
+                changed = self._env(**{setting.name: not original})
+                self.assertIs(getattr(changed.settings, setting.name), not original)
+                self.assertNotEqual(changed.settings, baseline)
+
+    def test_code_fields_default_to_an_empty_mapping(self):
+        self.assertEqual(self._env(co_fields=None).co_fields, {})
+
+    def test_code_fields_retain_the_callers_debug_information(self):
+        fields = {"co_name": "my_graph"}
+        env = self._env(co_fields=fields)
+        self.assertIs(env.co_fields, fields)
+        self.assertEqual(env.co_fields["co_name"], "my_graph")
+
+    def test_unknown_constructor_setting_is_rejected(self):
         with self.assertRaises(TypeError):
             ShapeEnv(unknown_policy=True)
 

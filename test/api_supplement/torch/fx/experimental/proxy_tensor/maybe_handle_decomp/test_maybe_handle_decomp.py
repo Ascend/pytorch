@@ -10,10 +10,10 @@ API 签名：maybe_handle_decomp(proxy_mode, op, args, kwargs) -> object
 | 空/非空 | 已覆盖：适用的无 mode、空状态或空参数 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：真实 tracer/mode、Tensor 或符号及默认/显式参数 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：未注册分解与深度计数 |
+| 传参与不传参 | proxy_mode、op、args、kwargs 均为必传参数 |
+| 等价类/边界值 | 已覆盖：未注册分解与深度计数；关键字参数；None 返回值；回调异常 |
 | 正常传参场景 | 已覆盖：注册分解真实调度及 proxy target |
-| 异常传参场景 | 未覆盖：无稳定异常契约 |
+| 异常传参场景 | 已覆盖：ValueError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -95,6 +95,35 @@ class TestApi(TestCase):
         self.assertIs(pt.maybe_handle_decomp(mode, torch.ops.aten.neg.default, (tensor,), {}), NotImplemented)
         self.assertEqual(tuple(mode.tracer.graph.nodes), before)
         self.assertEqual(mode.decomp_layers, 0)
+
+    def test_decomposition_keyword_arguments_are_forwarded(self):
+        calls = []
+
+        def operation(*, value):
+            calls.append(value)
+            return 7
+        mode = pt.ProxyTorchDispatchMode(
+            self._tracer(), "real", decomposition_table={torch.ops.aten.neg.default: operation},
+        )
+        self.assertEqual(pt.maybe_handle_decomp(mode, torch.ops.aten.neg.default, (), {"value": 3}), 7)
+        self.assertEqual(calls, [3])
+        self.assertEqual(mode.decomp_layers, 0)
+
+    def test_decomposition_can_return_none_as_a_handled_result(self):
+        mode = pt.ProxyTorchDispatchMode(
+            self._tracer(), "real", decomposition_table={torch.ops.aten.neg.default: lambda: None},
+        )
+        self.assertIsNone(pt.maybe_handle_decomp(mode, torch.ops.aten.neg.default, (), {}))
+        self.assertEqual(mode.decomp_layers, 0)
+
+    def test_decomposition_callback_error_remains_visible(self):
+        def fail():
+            raise ValueError("decomposition callback")
+        mode = pt.ProxyTorchDispatchMode(
+            self._tracer(), "real", decomposition_table={torch.ops.aten.neg.default: fail},
+        )
+        with self.assertRaisesRegex(ValueError, "decomposition callback"):
+            pt.maybe_handle_decomp(mode, torch.ops.aten.neg.default, (), {})
 
 
 if __name__ == "__main__":

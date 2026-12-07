@@ -10,10 +10,10 @@ API 签名：has_proxy_slot(obj, tracer) -> bool
 | 空/非空 | 已覆盖：适用的无 mode、空状态或空参数 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：真实 tracer/mode、Tensor 或符号及默认/显式参数 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：空 Tensor 与不合法对象 |
+| 传参与不传参 | obj、tracer 均为必传参数 |
+| 等价类/边界值 | 已覆盖：空 Tensor 与不合法对象；多个已注册 tracer；动态形状 Tensor 的 slot 查询不强制求值；查询无副作用 |
 | 正常传参场景 | 已覆盖：注册前后 slot 存在性和 tracer 隔离 |
-| 异常传参场景 | 已覆盖：对象类型 AssertionError |
+| 异常传参场景 | 已覆盖：AssertionError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -66,10 +66,7 @@ class TestApi(TestCase):
         tracer.graph = torch.fx.Graph()
         return tracer
 
-    def _mode(self):
-        return pt.ProxyTorchDispatchMode(self._tracer(), "real")
-
-    def test_has_proxy_slot_slot_presence_changes_after_tracking_and_is_tracer_local(self):
+    def test_slot_presence_changes_after_tracking_and_is_tracer_local(self):
         first, second = self._tracer(), self._tracer()
         tensor = torch.empty(2, 3, device="meta")
         self.assertFalse(pt.has_proxy_slot(tensor, first))
@@ -78,11 +75,46 @@ class TestApi(TestCase):
         self.assertTrue(pt.has_proxy_slot(tensor, first))
         self.assertFalse(pt.has_proxy_slot(tensor, second))
 
-    def test_has_proxy_slot_scalar_input_type_is_rejected_and_untracked_empty_tensor_is_false(self):
+    def test_empty_untracked_tensor_has_no_slot(self):
         tracer = self._tracer()
         self.assertFalse(pt.has_proxy_slot(torch.empty(0, device="meta"), tracer))
+
+    def test_integer_is_not_a_tensor_slot_key(self):
+        tracer = self._tracer()
         with self.assertRaisesRegex(AssertionError, "Expected Tensor or SymNode"):
             pt.has_proxy_slot(3, tracer)
+
+    def test_two_registered_tracers_both_have_their_own_slot(self):
+        value = torch.empty((2, 3), device="meta")
+        left, right = self._tracer(), self._tracer()
+        for tracer in (left, right):
+            proxy = tracer.create_proxy("placeholder", "value", (), {})
+            pt.track_tensor(value, proxy, constant=None, tracer=tracer)
+        self.assertTrue(pt.has_proxy_slot(value, left))
+        self.assertTrue(pt.has_proxy_slot(value, right))
+
+    def test_symbolic_tensor_slot_presence_does_not_materialize_lazy_sizes(self):
+        from torch._subclasses.fake_tensor import FakeTensorMode
+        from torch.fx.experimental.symbolic_shapes import ShapeEnv
+        env = ShapeEnv()
+        self.addCleanup(env.cleanup)
+        mode = FakeTensorMode(shape_env=env)
+        value = mode.from_tensor(torch.empty((2, 3)), static_shapes=False)
+        tracer = self._tracer()
+        proxy = tracer.create_proxy("placeholder", "value", (), {})
+        pt.track_tensor(value, proxy, constant=None, tracer=tracer)
+        before = list(tracer.graph.nodes)
+        self.assertTrue(pt.has_proxy_slot(value, tracer))
+        self.assertEqual(list(tracer.graph.nodes), before)
+        size_proxy = pt.fetch_sym_proxy(tracer)(value.shape[0])
+        self.assertNotIn(size_proxy.node, before)
+
+    def test_querying_a_missing_slot_does_not_register_one(self):
+        tracer = self._tracer()
+        value = torch.empty((2, 3), device="meta")
+        self.assertFalse(pt.has_proxy_slot(value, tracer))
+        self.assertIs(pt.fetch_object_proxy(tracer, value), value)
+        self.assertEqual(list(tracer.graph.nodes), [])
 
 
 if __name__ == "__main__":

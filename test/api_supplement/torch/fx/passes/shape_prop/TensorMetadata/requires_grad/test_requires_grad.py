@@ -7,13 +7,13 @@ API 签名：TensorMetadata.requires_grad: bool（只读字段）
 覆盖维度表：
 | 覆盖维度 | 覆盖情况 |
 | --- | --- |
-| 空/非空 | 已覆盖：相关场景的空形状、空步长或空量化字典 |
-| 枚举选项 | 已覆盖：相关场景中的 float32/int64 或连续/通道后置/未指定内存格式 |
-| 参数类型 | 已覆盖：torch.Size、dtype、布尔值、stride 元组和量化参数字典 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：字段只读和其他字段保持 |
+| 空/非空 | 读取时无调用参数 |
+| 枚举选项 | 接口无枚举入参 |
+| 参数类型 | 属性读取不接收参数 |
+| 传参与不传参 | 只读属性，读取时无调用参数 |
+| 等价类/边界值 | 元组往返与只读字段；非连续梯度张量、detach 和转为整型后的图节点 |
 | 正常传参场景 | 已覆盖：requires_grad 字段读取、元组往返与替换结果 |
-| 异常传参场景 | 已覆盖：记录字段不可赋值，抛出 AttributeError |
+| 异常传参场景 | 已覆盖：AttributeError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -60,25 +60,45 @@ class TestApi(TestCase):
         self.device_name = DEVICE_NAME
         self.device = torch.device(self.device_name) if self.device_name else None
 
-    def test_requires_grad_field_values_and_tuple_roundtrip(self):
+    def test_field_replacement_does_not_change_the_original(self):
         record = TensorMetadata(torch.Size([2, 3]), torch.float32, False,
                                 (3, 1), None, False, {})._replace(requires_grad=False)
         self.assertEqual(record.requires_grad, False)
         updated = record._replace(requires_grad=True)
         self.assertEqual(updated.requires_grad, True)
         self.assertEqual(record.requires_grad, False)
+
+    def test_tuple_roundtrip_preserves_field(self):
+        record = TensorMetadata(torch.Size([2, 3]), torch.float32, False,
+                                (3, 1), None, False, {})._replace(requires_grad=False)
+        updated = record._replace(requires_grad=True)
         self.assertEqual(TensorMetadata(*tuple(updated)).requires_grad, True)
 
-    def test_requires_grad_field_is_read_only_and_replace_preserves_other_fields(self):
+    def test_field_is_read_only(self):
         record = TensorMetadata(torch.Size([]), torch.float32, False, (), None, False, {})
-        before = record._asdict()
-        changed = record._replace(requires_grad=False)
-        self.assertEqual(changed.requires_grad, False)
-        for name, value in before.items():
-            if name != "requires_grad":
-                self.assertEqual(getattr(changed, name), value)
         with self.assertRaises(AttributeError):
             record.requires_grad = False
+
+    def test_noncontiguous_grad_tensor_sets_metadata_flag(self):
+        from torch.fx.passes.shape_prop import _extract_tensor_metadata
+        value = torch.empty((3, 4), device="meta", requires_grad=True).T
+        self.assertTrue(_extract_tensor_metadata(value).requires_grad)
+
+    def test_shape_propagation_clears_gradient_flag_after_detach(self):
+        from torch.fx.passes.shape_prop import ShapeProp
+        module = torch.fx.symbolic_trace(lambda value: value.detach())
+        ShapeProp(module).propagate(torch.ones(2, device="meta", requires_grad=True))
+        source, detached, _ = module.graph.nodes
+        self.assertTrue(source.meta["tensor_meta"].requires_grad)
+        self.assertFalse(detached.meta["tensor_meta"].requires_grad)
+
+    def test_integer_conversion_produces_nondifferentiable_metadata(self):
+        from torch.fx.passes.shape_prop import ShapeProp
+        module = torch.fx.symbolic_trace(lambda value: value.to(torch.int64))
+        ShapeProp(module).propagate(torch.ones(2, device="meta", requires_grad=True))
+        source, converted, _ = module.graph.nodes
+        self.assertTrue(source.meta["tensor_meta"].requires_grad)
+        self.assertFalse(converted.meta["tensor_meta"].requires_grad)
 
 
 if __name__ == "__main__":

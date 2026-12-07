@@ -10,10 +10,10 @@ API 签名：statically_known_true(x) -> bool
 | 空/非空 | 已覆盖：相关场景中的空序列、无绑定或空缓存；其他场景不适用 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：场景所需的 Python 标量、真实 SymInt/SymBool、FX 节点或缓存回调 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：未知谓词不安装 guard |
+| 传参与不传参 | x 为必传参数 |
+| 等价类/边界值 | 已覆盖：未知谓词不安装 guard；有提示不等于静态证明；假提示；代数矛盾 |
 | 正常传参场景 | 已覆盖：真/假常量和可化简符号恒真式 |
-| 异常传参场景 | 已覆盖：非 bool/SymBool 输入抛出 AssertionError |
+| 异常传参场景 | 已覆盖：AssertionError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -53,6 +53,9 @@ else:
 from torch.fx.experimental.symbolic_shapes import statically_known_true, ShapeEnv
 
 
+from torch._dynamo.source import LocalSource
+from torch.fx.experimental.symbolic_shapes import DimDynamic
+
 @unittest.skipUnless(RUN_FLAG, SKIP_REASON)
 class TestApi(TestCase):
     def setUp(self):
@@ -66,22 +69,47 @@ class TestApi(TestCase):
         return env
 
 
-    def test_statically_known_true_constants_and_symbolic_tautology(self):
+    def test_concrete_boolean_is_returned_unchanged(self):
         self.assertTrue(statically_known_true(True))
         self.assertFalse(statically_known_true(False))
+
+    def test_symbolic_tautology_is_statically_true(self):
         env = self._env()
         value = env.create_unbacked_symint()
         self.assertTrue(statically_known_true(value == value))
         self.assertTrue(statically_known_true(value + 1 > value))
 
-    def test_statically_known_true_unknown_predicate_does_not_add_guards(self):
+    def test_unknown_predicate_does_not_install_a_guard(self):
         env = self._env()
         value = env.create_unbacked_symint()
         before = list(env.guards)
         self.assertFalse(statically_known_true(value > 3))
         self.assertEqual(env.guards, before)
+
+    def test_integer_input_is_rejected(self):
         with self.assertRaises(AssertionError):
             statically_known_true(1)
+
+    def test_backed_true_hint_does_not_prove_a_runtime_predicate(self):
+        from torch.fx.experimental.symbolic_shapes import statically_known_true as target
+        env = self._env()
+        value = env.create_unspecified_symint_and_symbol(5, LocalSource("size"), DimDynamic.DYNAMIC)
+        self.assertFalse(target(value > 3))
+        self.assertEqual(env.guards, [])
+
+    def test_backed_false_hint_does_not_add_a_guard(self):
+        from torch.fx.experimental.symbolic_shapes import statically_known_true as target
+        env = self._env()
+        value = env.create_unspecified_symint_and_symbol(5, LocalSource("size"), DimDynamic.DYNAMIC)
+        self.assertFalse(target(value < 3))
+        self.assertEqual(env.guards, [])
+
+    def test_algebraic_contradiction_is_statically_false(self):
+        from torch.fx.experimental.symbolic_shapes import statically_known_true as target
+        env = self._env()
+        value = env.create_unbacked_symint()
+        self.assertFalse(target(value + 1 < value))
+        self.assertEqual(env.guards, [])
 
 
 if __name__ == "__main__":

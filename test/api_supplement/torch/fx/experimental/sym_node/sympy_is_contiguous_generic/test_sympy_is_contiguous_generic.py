@@ -10,8 +10,8 @@ API 签名：sympy_is_contiguous_generic(sizes, strides, dim_order) -> sympy.Bas
 | 空/非空 | 已覆盖：适用的零尺寸或 rank 不匹配；专用布局不构造无意义的零 rank |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：整数与符号尺寸、步长列表及显式参数 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：顺序长度不匹配与零尺寸 |
+| 传参与不传参 | sizes、strides、dim_order 均为必传参数 |
+| 等价类/边界值 | 已覆盖：顺序长度不匹配与零尺寸；由真实布局生产者核对扩展、切片和单维转置的连续性 |
 | 正常传参场景 | 已覆盖：显式维度顺序的正反布局 |
 | 异常传参场景 | 不适用：有效尺寸/步长组合以布尔或整数结果表达 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -61,18 +61,50 @@ class TestApi(TestCase):
         self.device_name = DEVICE_NAME
         self.device = torch.device(self.device_name) if self.device_name else None
 
-    def test_sympy_is_contiguous_generic_dimension_order_controls_layout(self):
+    def test_dimension_order_controls_layout(self):
         sizes = list(map(sympy.Integer, [2, 3]))
         strides = list(map(sympy.Integer, [3, 1]))
         self.assertEqual(sympy_is_contiguous_generic(sizes, strides, [1, 0]), sympy.true)
         self.assertEqual(sympy_is_contiguous_generic(sizes, strides, [0, 1]), sympy.false)
 
-    def test_sympy_is_contiguous_generic_wrong_rank_and_zero_dimension(self):
+    def test_incomplete_dimension_order_is_not_contiguous(self):
         sizes = list(map(sympy.Integer, [2, 3]))
         self.assertEqual(sympy_is_contiguous_generic(sizes, [sympy.Integer(3), sympy.Integer(1)], [0]),
                          sympy.false)
+
+    def test_zero_extent_is_contiguous(self):
         self.assertEqual(sympy_is_contiguous_generic([sympy.Integer(0)], [sympy.Integer(8)], [0]),
                          sympy.true)
+
+    def test_expanded_tensor_producer_exposes_zero_stride_overlap(self):
+        from torch.fx.experimental.sym_node import sympy_is_contiguous_generic as target
+        value = torch.empty((1, 3), device="meta").expand(4, 3)
+        sizes, strides = list(value.shape), list(value.stride())
+        import sympy
+        sizes = list(map(sympy.Integer, sizes))
+        strides = list(map(sympy.Integer, strides))
+        self.assertEqual(bool(target(sizes, strides, list(reversed(range(value.ndim))))), False)
+        self.assertEqual(value.is_contiguous(), False)
+
+    def test_sliced_tensor_producer_exposes_storage_gaps(self):
+        from torch.fx.experimental.sym_node import sympy_is_contiguous_generic as target
+        value = torch.empty((4, 6), device="meta")[:, ::2]
+        sizes, strides = list(value.shape), list(value.stride())
+        import sympy
+        sizes = list(map(sympy.Integer, sizes))
+        strides = list(map(sympy.Integer, strides))
+        self.assertEqual(bool(target(sizes, strides, list(reversed(range(value.ndim))))), False)
+        self.assertEqual(value.is_contiguous(), False)
+
+    def test_singleton_transposition_keeps_dense_contiguity(self):
+        from torch.fx.experimental.sym_node import sympy_is_contiguous_generic as target
+        value = torch.empty((2, 1, 3), device="meta").transpose(0, 1)
+        sizes, strides = list(value.shape), list(value.stride())
+        import sympy
+        sizes = list(map(sympy.Integer, sizes))
+        strides = list(map(sympy.Integer, strides))
+        self.assertEqual(bool(target(sizes, strides, list(reversed(range(value.ndim))))), True)
+        self.assertEqual(value.is_contiguous(), True)
 
 
 if __name__ == "__main__":

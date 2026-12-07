@@ -10,10 +10,10 @@ API 签名：dispatch_trace(root, tracer, concrete_args=None) -> GraphModule
 | 空/非空 | 已覆盖：适用的无 mode、空状态或空参数 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：真实 tracer/mode、Tensor 或符号及默认/显式参数 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：无参数 root 与嵌套常量输出 |
+| 传参与不传参 | concrete_args 的默认值、显式 None 和含布尔特化值的非空元组 |
+| 等价类/边界值 | 已覆盖：无参数 root 与嵌套常量输出；PythonKeyTracer 展开模块根及子模块；嵌套输出；追踪回调异常 |
 | 正常传参场景 | 已覆盖：直接 tracing 入口生成可执行 GraphModule |
-| 异常传参场景 | 未覆盖：无稳定异常契约 |
+| 异常传参场景 | 已覆盖：ValueError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -78,6 +78,41 @@ class TestApi(TestCase):
         module = pt.dispatch_trace(function, torch.fx.Tracer(), concrete_args=None)
         self.assertEqual(module(), {"value": 7, "other": (None, 0)})
         self.assertFalse(any(node.op == "placeholder" for node in module.graph.nodes))
+
+    def test_module_root_inlines_submodules_with_python_key_tracer(self):
+        module = pt.dispatch_trace(torch.nn.Sequential(torch.nn.ReLU()), pt.PythonKeyTracer())
+        for values in ([-2.0, 3.0], [4.0, -5.0]):
+            value = torch.tensor(values, device=self.device)
+            actual = module(value)
+            torch.testing.assert_close(actual.cpu(), value.relu().cpu())
+            self.assertEqual(actual.device.type, self.device_name)
+        self.assertTrue(any(node.op == "call_function" for node in module.graph.nodes))
+        self.assertFalse(any(node.op == "call_module" for node in module.graph.nodes))
+        module.graph.lint()
+
+    def test_nested_container_output_keeps_node_positions(self):
+        def function(value):
+            return {"first": value + 1, "rest": (value * 2, None)}
+        module = pt.dispatch_trace(function, torch.fx.Tracer())
+        self.assertEqual(module(3), {"first": 4, "rest": (6, None)})
+        module.graph.lint()
+
+    def test_tracing_exception_is_not_suppressed(self):
+        def function(value):
+            raise ValueError("trace root")
+        with self.assertRaisesRegex(ValueError, "trace root"):
+            pt.dispatch_trace(function, torch.fx.Tracer())
+
+    def test_concrete_boolean_argument_specializes_the_traced_branch(self):
+        from torch.fx._symbolic_trace import PH
+
+        def choose(value, use_double):
+            return value * 2 if use_double else value - 1
+
+        graph = pt.dispatch_trace(choose, torch.fx.Tracer(), concrete_args=(PH, True))
+        self.assertEqual(graph(4, True), 8)
+        with self.assertRaises(AssertionError):
+            graph(4, False)
 
 
 if __name__ == "__main__":

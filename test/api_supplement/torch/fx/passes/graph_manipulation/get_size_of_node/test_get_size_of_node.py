@@ -7,11 +7,11 @@ API 签名：get_size_of_node(fx_module, node) -> torch.fx.passes.graph_manipula
 覆盖维度表：
 | 覆盖维度 | 覆盖情况 |
 | --- | --- |
-| 空/非空 | 已覆盖：适用的空节点集合或无匹配状态 |
+| 空/非空 | 已覆盖：零 batch 输出和非空输出 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
-| 参数类型 | 已覆盖：实际 FX 图、模块、schema 及接口默认/显式参数 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：float32/float16 与零 batch |
+| 参数类型 | 已覆盖：实际 FX 图中的 call_module、call_function 和 call_method 节点 |
+| 传参与不传参 | 该接口的 GraphModule 与 Node 均为必需参数 |
+| 等价类/边界值 | 已覆盖：float32/float16 与零 batch；bfloat16；高秩输出；无参数函数节点；qint8 和 quint8 量化输出 |
 | 正常传参场景 | 已覆盖：参数加输出的内存字节计算 |
 | 异常传参场景 | 未覆盖：没有稳定的异常契约 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -21,7 +21,6 @@ API 签名：get_size_of_node(fx_module, node) -> torch.fx.passes.graph_manipula
 - eager 对照：使用接口定义的结构、状态或确定值；不构造无意义的 CPU/NPU 自比对。
 - autograd：本接口场景不计算梯度。
 - RNG：本文件使用确定输入，不依赖随机流。
-- 参数类型：未覆盖量化元数据分支。
 """
 import os
 import unittest
@@ -80,6 +79,36 @@ class TestApi(TestCase):
         result = self._linear((0, 3), torch.float32)
         self.assertEqual(result.output_size, 0)
         self.assertEqual(result.total_size, 64)
+
+    def test_bfloat16_parameter_and_output_bytes_are_counted(self):
+        result = self._linear((2, 3), torch.bfloat16)
+        self.assertEqual(result.output_size, 16)
+        self.assertEqual(result.total_size, 48)
+
+    def test_higher_rank_input_keeps_parameter_count_constant(self):
+        result = self._linear((2, 5, 3), torch.float32)
+        self.assertEqual(result.output_size, 160)
+        self.assertEqual(result.total_size, 224)
+
+    def test_functional_node_has_only_output_storage_bytes(self):
+        from torch.fx.passes.shape_prop import ShapeProp
+        module = torch.fx.symbolic_trace(lambda value: -value)
+        ShapeProp(module).propagate(torch.empty((2, 3), device="meta"))
+        node = next(node for node in module.graph.nodes if node.op == "call_function")
+        result = get_size_of_node(module, node)
+        self.assertEqual((result.output_size, result.total_size), (24, 24))
+
+    def test_quantized_node_size_uses_integer_storage_width(self):
+        module = torch.fx.symbolic_trace(lambda value: value.reshape(3, 2))
+        node = next(node for node in module.graph.nodes if node.op == "call_method")
+        values = torch.arange(6, device="cpu", dtype=torch.float32)
+        for dtype in (torch.qint8, torch.quint8):
+            with self.subTest(dtype=dtype):
+                quantized = torch.quantize_per_tensor(values, scale=0.5, zero_point=0, dtype=dtype)
+                ShapeProp(module).propagate(quantized)
+                self.assertTrue(node.meta["tensor_meta"].is_quantized)
+                result = get_size_of_node(module, node)
+                self.assertEqual((result.output_size, result.total_size), (6, 6))
 
 
 if __name__ == "__main__":

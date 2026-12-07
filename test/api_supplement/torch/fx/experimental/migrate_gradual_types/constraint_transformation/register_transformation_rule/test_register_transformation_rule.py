@@ -14,10 +14,10 @@ API 签名：register_transformation_rule(call_target) ->
 | 空/非空 | 已覆盖：相关场景中的空维度、空分支或空约束 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：维度变量、静态维度、动态类型或真实回调 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：重复注册保留原规则并恢复整个注册表 |
+| 传参与不传参 | call_target 为必传参数 |
+| 等价类/边界值 | 已覆盖：重复注册保留原规则并恢复整个注册表；独立注册；回调异常；装饰器延迟注册 |
 | 正常传参场景 | 已覆盖：注册可调用对象及原函数返回 |
-| 异常传参场景 | 已覆盖：重复注册抛出 RuntimeError |
+| 异常传参场景 | 已覆盖：RuntimeError、ValueError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -77,7 +77,7 @@ class TestApi(TestCase):
         self.addCleanup(restore)
         return rules
 
-    def test_register_transformation_rule_registers_callable_and_returns_original_function(self):
+    def test_registers_callable_and_returns_original_function(self):
         rules = self._registry()
 
         class TargetConstraint(Constraint):
@@ -94,7 +94,7 @@ class TestApi(TestCase):
         self.assertIsInstance(result, T)
         self.assertEqual(counter, 4)
 
-    def test_register_transformation_rule_duplicate_registration_preserves_existing_rule(self):
+    def test_duplicate_registration_preserves_existing_rule(self):
         rules = self._registry()
 
         class TargetConstraint(Constraint):
@@ -115,6 +115,51 @@ class TestApi(TestCase):
         result, counter = module.transform_constraint(target(), 3)
         self.assertIsInstance(result, T)
         self.assertEqual(counter, 4)
+
+    def test_separate_constraint_classes_keep_independent_rules(self):
+        rules = self._registry()
+
+        class First(Constraint):
+            pass
+
+        class Second(Constraint):
+            pass
+
+        def first(constraint, counter):
+            return T(), counter + 1
+
+        def second(constraint, counter):
+            return F(), counter + 2
+        module.register_transformation_rule(First)(first)
+        module.register_transformation_rule(Second)(second)
+        self.assertEqual(module.transform_constraint(First(), 3), (T(), 4))
+        self.assertEqual(module.transform_constraint(Second(), 3), (F(), 5))
+        self.assertIs(rules[First], first)
+
+    def test_registered_callback_error_is_not_hidden(self):
+        self._registry()
+
+        class Failing(Constraint):
+            pass
+
+        def fail(constraint, counter):
+            raise ValueError("transformation callback")
+        module.register_transformation_rule(Failing)(fail)
+        with self.assertRaisesRegex(ValueError, "transformation callback"):
+            module.transform_constraint(Failing(), 3)
+
+    def test_decorator_creation_does_not_register_before_a_function_is_supplied(self):
+        rules = self._registry()
+
+        class Deferred(Constraint):
+            pass
+        decorator = module.register_transformation_rule(Deferred)
+        self.assertNotIn(Deferred, rules)
+
+        def rule(constraint, counter):
+            return T(), counter
+        decorator(rule)
+        self.assertIs(rules[Deferred], rule)
 
 
 if __name__ == "__main__":

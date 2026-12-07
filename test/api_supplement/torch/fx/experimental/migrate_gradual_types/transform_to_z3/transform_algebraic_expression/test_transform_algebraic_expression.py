@@ -10,10 +10,10 @@ API 签名：transform_algebraic_expression(expr, counter, dimension_dict) -> tu
 | 空/非空 | 已覆盖：适用的空逻辑约束或映射；其他场景不适用 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：真实渐进类型约束、Z3 表达式、静态与动态维度 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：符号乘积及非法表达式 |
+| 传参与不传参 | expr、counter、dimension_dict 均为必传参数 |
+| 等价类/边界值 | 已覆盖：符号乘积及非法表达式；空乘积；嵌套运算优先级；非法乘积元素 |
 | 正常传参场景 | 已覆盖：加减乘除模的具体整数结果 |
-| 异常传参场景 | 已覆盖：非代数表达式抛出 AssertionError |
+| 异常传参场景 | 已覆盖：AssertionError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -72,13 +72,33 @@ class TestApi(TestCase):
                 self.assertEqual(z3.simplify(result).as_long(), expected)
                 self.assertEqual(counter, 20)
 
-    def test_transform_algebraic_expression_product_with_symbolic_dimensions_and_invalid_boolean(self):
+    def test_product_uses_symbolic_dimension(self):
         result, counter = transform_algebraic_expression(Prod([DVar(3), 4]), 20, {})
         substituted = z3.substitute(result, (z3.Int(3), z3.IntVal(5)))
         self.assertEqual(z3.simplify(substituted).as_long(), 20)
         self.assertEqual(counter, 21)
+
+    def test_unsupported_expression_is_rejected(self):
         with self.assertRaises(AssertionError):
             transform_algebraic_expression("invalid-expression", 20, {})
+
+    def test_empty_product_has_the_multiplicative_identity(self):
+        from torch.fx.experimental.migrate_gradual_types.transform_to_z3 import transform_algebraic_expression as target
+        result, counter = target(Prod([]), 20, {})
+        self.assertEqual(result, 1)
+        self.assertEqual(counter, 20)
+
+    def test_nested_arithmetic_keeps_operator_precedence(self):
+        from torch.fx.experimental.migrate_gradual_types.transform_to_z3 import transform_algebraic_expression as target
+        result, counter = target(BinConstraintD(BinConstraintD(3, 4, op_add), 2, op_mul), 20, {})
+        self.assertEqual(z3.simplify(result).as_long(), 14)
+        self.assertEqual(counter, 20)
+
+    def test_product_rejects_a_tensor_variable_as_a_dimension(self):
+        from torch.fx.experimental.migrate_gradual_types.transform_to_z3 import transform_algebraic_expression as target
+        from torch.fx.experimental.migrate_gradual_types.constraint import TVar
+        with self.assertRaises(AssertionError):
+            target(Prod([TVar(1)]), 20, {})
 
 
 if __name__ == "__main__":

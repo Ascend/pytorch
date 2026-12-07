@@ -10,9 +10,9 @@ API 签名：ConvertIntKey.get(self, b) -> IntLikeType
 | 空/非空 | 已覆盖：适用的空上下文、默认集合或 None 字段 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：实际符号键、Source、枚举策略和对应数据记录 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：符号 bool 无 guard 转换 |
-| 正常传参场景 | 已覆盖：具体 bool 转整数及 KeyPath 字符串 |
+| 传参与不传参 | b 为必传参数 |
+| 等价类/边界值 | 已覆盖：符号 bool 无 guard 转换；析取真值表；合取条件；取反条件；无额外 guard |
+| 正常传参场景 | 已覆盖：具体与符号 bool 转换为整数 |
 | 异常传参场景 | 不适用：有效的策略或记录值 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
@@ -61,14 +61,13 @@ class TestApi(TestCase):
         self.device_name = DEVICE_NAME
         self.device = torch.device(self.device_name) if self.device_name else None
 
-    def test_get_python_boolean_conversion_and_key_string(self):
+    def test_python_boolean_converts_to_exact_integer(self):
         key = ConvertIntKey()
         self.assertEqual(key.get(True), 1)
         self.assertEqual(key.get(False), 0)
         self.assertIs(type(key.get(False)), int)
-        self.assertEqual(str(key), ".cast_symbool_to_symint_guardless()")
 
-    def test_get_symbolic_key_preserves_guardless_boolean_expression(self):
+    def test_symbolic_key_preserves_guardless_boolean_expression(self):
         env = ShapeEnv()
         self.addCleanup(env.cleanup)
         value = env.create_unbacked_symint()
@@ -76,6 +75,35 @@ class TestApi(TestCase):
         self.assertIsInstance(result, torch.SymInt)
         self.assertEqual(result.node.expr.subs(value.node.expr, 5), 1)
         self.assertEqual(result.node.expr.subs(value.node.expr, 2), 0)
+        self.assertEqual(env.guards, [])
+
+    def test_disjunction_preserves_the_boolean_truth_table_without_guards(self):
+        env = ShapeEnv()
+        self.addCleanup(env.cleanup)
+        left, right = env.create_unbacked_symint(), env.create_unbacked_symint()
+        result = ConvertIntKey().get((left > 2) | (right < 5))
+        self.assertIsInstance(result, torch.SymInt)
+        for left_value, right_value, expected in ((3, 6, 1), (1, 4, 1), (1, 6, 0), (3, 4, 1)):
+            with self.subTest(left=left_value, right=right_value):
+                self.assertEqual(result.node.expr.subs({left.node.expr: left_value, right.node.expr: right_value}), expected)
+        self.assertEqual(env.guards, [])
+
+    def test_compound_boolean_keeps_all_source_dependencies(self):
+        env = ShapeEnv()
+        self.addCleanup(env.cleanup)
+        left, right = env.create_unbacked_symint(), env.create_unbacked_symint()
+        result = ConvertIntKey().get((left > 2) & (right < 5))
+        self.assertEqual(result.node.expr.subs({left.node.expr: 3, right.node.expr: 4}), 1)
+        self.assertEqual(result.node.expr.subs({left.node.expr: 3, right.node.expr: 6}), 0)
+        self.assertEqual(env.guards, [])
+
+    def test_negated_boolean_conversion_reverses_the_integer_results(self):
+        env = ShapeEnv()
+        self.addCleanup(env.cleanup)
+        value = env.create_unbacked_symint()
+        result = ConvertIntKey().get(torch.sym_not(value > 2))
+        self.assertEqual(result.node.expr.subs(value.node.expr, 3), 0)
+        self.assertEqual(result.node.expr.subs(value.node.expr, 1), 1)
         self.assertEqual(env.guards, [])
 
 

@@ -7,11 +7,11 @@ API 签名：PrecompileSummary.complete: bool（只读属性）
 覆盖维度表：
 | 覆盖维度 | 覆盖情况 |
 | --- | --- |
-| 空/非空 | 已覆盖：空 guard/错误/覆盖列表 |
-| 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
-| 参数类型 | 已覆盖：实际 PrecompileSummary 的 keyword-only 字段与默认值 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：零编译和 guard 泛化风险不影响覆盖完成语义 |
+| 空/非空 | 读取时无调用参数 |
+| 枚举选项 | 接口无枚举入参 |
+| 参数类型 | 属性读取不接收参数 |
+| 传参与不传参 | complete 为只读属性，无调用参数 |
+| 等价类/边界值 | 已覆盖：零编译和 guard 泛化风险不影响覆盖完成语义；最小非零计数 |
 | 正常传参场景 | 已覆盖：覆盖完成判定与所有缺口字段 |
 | 异常传参场景 | 未覆盖：没有稳定的异常契约 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -66,19 +66,34 @@ class TestApi(TestCase):
         fields.update(changes)
         return PrecompileSummary(**fields)
 
-    def test_complete_coverage_gaps_and_zero_compilation_make_summary_incomplete(self):
-        self.assertTrue(self._summary().complete)
-        for fields in ({"bypassed": ("forward",)}, {"truncated": ("forward (model.py:7)",)},
-                       {"uncovered_frames": ("forward",)}, {"capture_errors": ("RuntimeError: error",)},
-                       {"guarded_codes": 0}, {"backend_graphs": 0}):
-            with self.subTest(fields=fields):
-                self.assertFalse(self._summary(**fields).complete)
+    def test_bypassed_marks_summary_incomplete(self):
+        self.assertFalse(self._summary(bypassed=("forward",)).complete)
 
-    def test_complete_guard_generalization_findings_do_not_change_coverage_completeness(self):
+    def test_truncated_marks_summary_incomplete(self):
+        self.assertFalse(self._summary(truncated=("forward (model.py:7)",)).complete)
+
+    def test_uncovered_frames_marks_summary_incomplete(self):
+        self.assertFalse(self._summary(uncovered_frames=("forward",)).complete)
+
+    def test_capture_errors_marks_summary_incomplete(self):
+        self.assertFalse(self._summary(capture_errors=("RuntimeError: error",)).complete)
+
+    def test_zero_guarded_codes_is_incomplete(self):
+        self.assertFalse(self._summary(guarded_codes=0).complete)
+
+    def test_zero_backend_graphs_is_incomplete(self):
+        self.assertFalse(self._summary(backend_graphs=0).complete)
+
+    def test_guard_generalization_findings_do_not_change_coverage_completeness(self):
         value = self._summary(dropped_guards=(("ID_MATCH", "model"),),
                               risky_dropped_guards=(("ID_MATCH", "model"),), wont_generalize=("count",),
                               policy_dropped_guards=(("TYPE_MATCH", "other"),))
         self.assertTrue(value.complete)
+
+    def test_minimum_nonzero_compilation_counts_are_complete(self):
+        self.assertTrue(self._summary(frames=1, resume_functions=0, guarded_codes=1, backend_graphs=1).complete)
+
+
 
 
 if __name__ == "__main__":

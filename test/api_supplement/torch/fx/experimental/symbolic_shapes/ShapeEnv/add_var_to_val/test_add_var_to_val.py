@@ -10,10 +10,10 @@ API 签名：ShapeEnv.add_var_to_val(self, expr, val) -> None
 | 空/非空 | 已覆盖：相关场景的空 guard、空参数或无替换状态 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：实际 ShapeEnv、Source、符号表达式和具体 hint；详见本文件场景 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：重复登记不覆盖旧值 |
+| 传参与不传参 | expr、val 均为必传参数 |
+| 等价类/边界值 | 已覆盖：重复登记不覆盖旧值；零/负提示；环境隔离；弃用警告提升为异常 |
 | 正常传参场景 | 已覆盖：hint 和名称映射登记及弃用提醒 |
-| 异常传参场景 | 已覆盖：重复符号抛出 AssertionError |
+| 异常传参场景 | 已覆盖：AssertionError、FutureWarning；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -51,8 +51,7 @@ else:
         unittest.main()
 
 import sympy
-from torch._dynamo.source import LocalSource
-from torch.fx.experimental.symbolic_shapes import ShapeEnv, DimDynamic
+from torch.fx.experimental.symbolic_shapes import ShapeEnv
 
 
 @unittest.skipUnless(RUN_FLAG, SKIP_REASON)
@@ -67,11 +66,8 @@ class TestApi(TestCase):
         self.addCleanup(env.cleanup)
         return env
 
-    def _backed(self, env, value=7, name="value"):
-        return env.create_unspecified_symint_and_symbol(value, LocalSource(name), DimDynamic.DYNAMIC)
 
-
-    def test_add_var_to_val_deprecated_registration_updates_hint_and_name_map(self):
+    def test_deprecated_registration_updates_hint_and_name_map(self):
         env = self._env()
         symbol = sympy.Symbol("registered", integer=True)
         with unittest.TestCase.assertWarns(self, FutureWarning):
@@ -80,7 +76,7 @@ class TestApi(TestCase):
         self.assertIs(env.name_to_symbol[symbol.name], symbol)
         self.assertEqual(env.guarding_hint_or_throw(symbol + 2), 9)
 
-    def test_add_var_to_val_duplicate_registration_preserves_original_value(self):
+    def test_duplicate_registration_preserves_original_value(self):
         env = self._env()
         symbol = sympy.Symbol("registered", integer=True)
         with unittest.TestCase.assertWarns(self, FutureWarning):
@@ -89,6 +85,36 @@ class TestApi(TestCase):
             with self.assertRaisesRegex(AssertionError, "already exists"):
                 env.add_var_to_val(symbol, 9)
         self.assertEqual(env.backed_var_to_val[symbol], 4)
+
+    def test_zero_and_negative_hints_keep_exact_integer_values(self):
+        import warnings
+        env = self._env()
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", FutureWarning)
+            env.add_var_to_val(sympy.Symbol("zero", integer=True), 0)
+            env.add_var_to_val(sympy.Symbol("negative", integer=True), -3)
+        self.assertEqual(env.guarding_hint_or_throw(sympy.Symbol("zero", integer=True)), 0)
+        self.assertEqual(env.guarding_hint_or_throw(sympy.Symbol("negative", integer=True)), -3)
+
+    def test_registering_a_symbol_in_one_environment_does_not_change_another(self):
+        import warnings
+        left, right = self._env(), self._env()
+        symbol = sympy.Symbol("local", integer=True)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", FutureWarning)
+            left.add_var_to_val(symbol, 7)
+        self.assertIn(symbol, left.backed_var_to_val)
+        self.assertNotIn(symbol, right.backed_var_to_val)
+
+    def test_deprecation_warning_can_be_promoted_to_an_error(self):
+        import warnings
+        env = self._env()
+        symbol = sympy.Symbol("not_registered", integer=True)
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", FutureWarning)
+            with self.assertRaises(FutureWarning):
+                env.add_var_to_val(symbol, 7)
+        self.assertNotIn(symbol, env.backed_var_to_val)
 
 
 if __name__ == "__main__":

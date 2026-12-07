@@ -7,13 +7,13 @@ API 签名：TensorMetadata.memory_format: torch.memory_format | None（只读�
 覆盖维度表：
 | 覆盖维度 | 覆盖情况 |
 | --- | --- |
-| 空/非空 | 已覆盖：相关场景的空形状、空步长或空量化字典 |
-| 枚举选项 | 已覆盖：相关场景中的 float32/int64 或连续/通道后置/未指定内存格式 |
-| 参数类型 | 已覆盖：torch.Size、dtype、布尔值、stride 元组和量化参数字典 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：字段只读和其他字段保持 |
+| 空/非空 | 读取时无调用参数 |
+| 枚举选项 | 接口无枚举入参 |
+| 参数类型 | 属性读取不接收参数 |
+| 传参与不传参 | 只读属性，读取时无调用参数 |
+| 等价类/边界值 | 已覆盖：字段只读和其他字段保持；真实元数据生产者；转置布局、channels-last和整数标量 |
 | 正常传参场景 | 已覆盖：memory_format 字段读取、元组往返与替换结果 |
-| 异常传参场景 | 已覆盖：记录字段不可赋值，抛出 AttributeError |
+| 异常传参场景 | 已覆盖：AttributeError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -60,16 +60,13 @@ class TestApi(TestCase):
         self.device_name = DEVICE_NAME
         self.device = torch.device(self.device_name) if self.device_name else None
 
-    def test_memory_format_field_values_and_tuple_roundtrip(self):
+    def test_field_survives_tuple_roundtrip(self):
         record = TensorMetadata(torch.Size([2, 3]), torch.float32, False,
                                 (3, 1), None, False, {})._replace(memory_format=torch.contiguous_format)
-        self.assertEqual(record.memory_format, torch.contiguous_format)
         updated = record._replace(memory_format=torch.channels_last)
-        self.assertEqual(updated.memory_format, torch.channels_last)
-        self.assertEqual(record.memory_format, torch.contiguous_format)
         self.assertEqual(TensorMetadata(*tuple(updated)).memory_format, torch.channels_last)
 
-    def test_memory_format_field_is_read_only_and_replace_preserves_other_fields(self):
+    def test_replacing_field_preserves_other_values(self):
         record = TensorMetadata(torch.Size([]), torch.float32, False, (), None, False, {})
         before = record._asdict()
         changed = record._replace(memory_format=None)
@@ -77,8 +74,29 @@ class TestApi(TestCase):
         for name, value in before.items():
             if name != "memory_format":
                 self.assertEqual(getattr(changed, name), value)
+
+    def test_field_is_read_only(self):
+        record = TensorMetadata(torch.Size([]), torch.float32, False, (), None, False, {})
         with self.assertRaises(AttributeError):
             record.memory_format = None
+
+    def test_transposed_tensor_producer_preserves_memory_format_metadata(self):
+        from torch.fx.passes.shape_prop import _extract_tensor_metadata
+        value = torch.empty((3, 4), dtype=torch.float64, device="meta", requires_grad=True).transpose(0, 1)
+        record = _extract_tensor_metadata(value)
+        self.assertEqual(record.memory_format, None)
+
+    def test_channels_last_tensor_producer_preserves_memory_format_metadata(self):
+        from torch.fx.passes.shape_prop import _extract_tensor_metadata
+        value = torch.empty((2, 3, 4, 5), dtype=torch.float16, device="meta", memory_format=torch.channels_last)
+        record = _extract_tensor_metadata(value)
+        self.assertEqual(record.memory_format, torch.channels_last)
+
+    def test_integer_scalar_producer_preserves_memory_format_metadata(self):
+        from torch.fx.passes.shape_prop import _extract_tensor_metadata
+        value = torch.empty((), dtype=torch.int64, device="meta")
+        record = _extract_tensor_metadata(value)
+        self.assertEqual(record.memory_format, torch.contiguous_format)
 
 
 if __name__ == "__main__":

@@ -7,11 +7,11 @@ API 签名：var() -> Callable[..., Var]
 覆盖维度表：
 | 覆盖维度 | 覆盖情况 |
 | --- | --- |
-| 空/非空 | 已覆盖：适用的空输入或不匹配分支；无容器入参时不适用 |
-| 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
-| 参数类型 | 已覆盖：本文件列出的具体类型、值和回调组合 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：零 token 和多个 token |
+| 空/非空 | 接口无入参；空状态按实际场景验证 |
+| 枚举选项 | 接口无枚举入参 |
+| 参数类型 | 接口无入参 |
+| 传参与不传参 | 此接口没有调用参数 |
+| 等价类/边界值 | 已覆盖：零 token 和多个 token；非字符串标记；独立工厂的变量相等性；匿名标识符状态 |
 | 正常传参场景 | 已覆盖：当前版本工厂接口的具名变量语义 |
 | 异常传参场景 | 未覆盖：没有声明额外参数校验 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -61,19 +61,43 @@ class TestApi(TestCase):
         self.device_name = DEVICE_NAME
         self.device = torch.device(self.device_name) if self.device_name else None
 
-    def test_var_factory_creates_named_variables(self):
+    def test_factory_creates_named_variables(self):
         factory = var()
         self.assertEqual(factory("x"), Var("x"))
         self.assertNotEqual(factory("x"), factory("y"))
         self.assertEqual(factory("x", "y"), Var("x", "y"))
 
-    def test_var_anonymous_tokens_are_distinct(self):
+    def test_anonymous_tokens_are_distinct(self):
         previous = Var._id
         self.addCleanup(setattr, Var, "_id", previous)
         factory = var()
         first, second = factory(), factory()
         self.assertNotEqual(first, second)
         self.assertEqual(Var._id, previous + 2)
+
+    def test_factory_supports_non_string_hashable_tokens(self):
+        from torch.fx.experimental.unification.variable import var as target
+        factory = target()
+        first, second = factory(17), factory(("scope", 17))
+        self.assertEqual(first, factory(17))
+        self.assertNotEqual(first, second)
+        self.assertEqual({first: "number", second: "tuple"}[factory(17)], "number")
+
+    def test_separate_factories_agree_on_explicit_token_identity(self):
+        from torch.fx.experimental.unification.variable import var as target
+        left, right = target(), target()
+        self.assertIsNot(left, right)
+        self.assertEqual(left("shared"), right("shared"))
+        self.assertEqual(hash(left("shared")), hash(right("shared")))
+
+    def test_factory_creation_does_not_consume_anonymous_identifiers(self):
+        from torch.fx.experimental.unification.variable import var as target
+        from torch.fx.experimental.unification.variable import Var
+        previous = Var._id
+        self.addCleanup(setattr, Var, "_id", previous)
+        target()
+        target()
+        self.assertEqual(Var._id, previous)
 
 
 if __name__ == "__main__":

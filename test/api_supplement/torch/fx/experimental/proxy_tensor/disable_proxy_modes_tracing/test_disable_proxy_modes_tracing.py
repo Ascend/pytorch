@@ -7,13 +7,13 @@ API 签名：disable_proxy_modes_tracing() -> Generator[ProxyTorchDispatchMode, 
 覆盖维度表：
 | 覆盖维度 | 覆盖情况 |
 | --- | --- |
-| 空/非空 | 已覆盖：适用的无 mode、空状态或空参数 |
-| 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
-| 参数类型 | 已覆盖：真实 tracer/mode、Tensor 或符号及默认/显式参数 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：嵌套禁用和异常退出 |
+| 空/非空 | 接口无入参；空状态按实际场景验证 |
+| 枚举选项 | 接口无枚举入参 |
+| 参数类型 | 接口无入参 |
+| 传参与不传参 | 此接口没有调用参数 |
+| 等价类/边界值 | 已覆盖：嵌套禁用和异常退出；返回移除模式；predispatch；禁用范围内的独立模式 |
 | 正常传参场景 | 已覆盖：实际调度 mode 临时禁用与恢复 |
-| 异常传参场景 | 已覆盖：受控异常后 mode 恢复 |
+| 异常传参场景 | 无入参；在作用域内抛出异常，验证退出后 tracing mode 恢复 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -69,7 +69,7 @@ class TestApi(TestCase):
     def _mode(self):
         return pt.ProxyTorchDispatchMode(self._tracer(), "real")
 
-    def test_disable_proxy_modes_tracing_active_mode_is_removed_temporarily_and_restored(self):
+    def test_active_mode_is_removed_temporarily_and_restored(self):
         original = pt.get_proxy_mode()
         mode = self._mode()
         with mode:
@@ -81,7 +81,7 @@ class TestApi(TestCase):
             self.assertIs(pt.get_proxy_mode(), mode)
         self.assertIs(pt.get_proxy_mode(), original)
 
-    def test_disable_proxy_modes_tracing_exception_exit_restores_mode(self):
+    def test_exception_exit_restores_mode(self):
         original = pt.get_proxy_mode()
         mode = self._mode()
         with mode:
@@ -91,6 +91,29 @@ class TestApi(TestCase):
                     raise RuntimeError("controlled")
             self.assertIs(pt.get_proxy_mode(), mode)
         self.assertIs(pt.get_proxy_mode(), original)
+
+    def test_scope_yields_the_removed_mode(self):
+        mode = self._mode()
+        with mode:
+            with pt.disable_proxy_modes_tracing() as removed:
+                self.assertIs(removed, mode)
+            self.assertIs(pt.get_proxy_mode(), mode)
+
+    def test_predispatch_proxy_mode_is_also_temporarily_removed(self):
+        mode = pt.ProxyTorchDispatchMode(self._tracer(), "real", pre_dispatch=True)
+        with mode:
+            with pt.disable_proxy_modes_tracing():
+                self.assertIsNone(pt.get_proxy_mode())
+            self.assertIs(pt.get_proxy_mode(), mode)
+
+    def test_new_inner_mode_can_run_inside_the_disabled_scope(self):
+        outer, inner = self._mode(), self._mode()
+        with outer:
+            with pt.disable_proxy_modes_tracing():
+                with inner:
+                    self.assertIs(pt.get_proxy_mode(), inner)
+                self.assertIsNone(pt.get_proxy_mode())
+            self.assertIs(pt.get_proxy_mode(), outer)
 
 
 if __name__ == "__main__":

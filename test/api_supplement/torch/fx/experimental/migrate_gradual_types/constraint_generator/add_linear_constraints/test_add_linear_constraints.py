@@ -11,10 +11,10 @@ API 签名：add_linear_constraints(dims1, dims2, in_features, out_features) ->
 | 空/非空 | 已覆盖：相关场景中的空维度、空分支或空约束 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：维度变量、静态维度、动态类型或真实回调 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：空维度和输入输出 rank 不等 |
+| 传参与不传参 | dims1、dims2、in_features、out_features 均为必传参数 |
+| 等价类/边界值 | 已覆盖：空维度和输入输出 rank 不等；无 batch 输入；符号特征参数；多个前导轴的约束 |
 | 正常传参场景 | 已覆盖：batch 相等及输入/输出 feature 尺寸约束 |
-| 异常传参场景 | 已覆盖：rank 不等抛出 AssertionError |
+| 异常传参场景 | 已覆盖：AssertionError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -80,18 +80,37 @@ class TestApi(TestCase):
             solver.add(encoded == D(1, concrete))
         self.assertEqual(solver.check(), z3.sat if expected else z3.unsat)
 
-
-    def test_add_linear_constraints_batch_and_feature_dimensions_have_correct_relations(self):
+    def test_batch_and_feature_dimensions_have_correct_relations(self):
         constraints = add_linear_constraints([DVar(1), DVar(2)], [DVar(3), DVar(4)], 5, 7)
         self._check(constraints, {1: 2, 2: 5, 3: 2, 4: 7}, True)
         self._check(constraints, {1: 2, 2: 4, 3: 2, 4: 7}, False)
         self._check(constraints, {1: 2, 2: 5, 3: 3, 4: 7}, False)
         self._check(constraints, {1: 2, 2: 5, 3: 2, 4: 8}, False)
 
-    def test_add_linear_constraints_empty_dimensions_and_rank_mismatch(self):
+    def test_empty_dimension_lists_have_no_constraints(self):
         self.assertEqual(add_linear_constraints([], [], 5, 7), [])
+
+    def test_unequal_ranks_are_rejected(self):
         with self.assertRaises(AssertionError):
             add_linear_constraints([DVar(1)], [DVar(2), DVar(3)], 5, 7)
+
+    def test_feature_only_input_has_no_batch_constraints(self):
+        from torch.fx.experimental.migrate_gradual_types.constraint_generator import add_linear_constraints as target
+        constraints = target([DVar(1)], [DVar(2)], 3, 4)
+        self._check(constraints, {1: 3, 2: 4}, True)
+        self._check(constraints, {1: 3, 2: 5}, False)
+
+    def test_symbolic_feature_parameters_are_bound_independently(self):
+        from torch.fx.experimental.migrate_gradual_types.constraint_generator import add_linear_constraints as target
+        constraints = target([DVar(1)], [DVar(2)], DVar(3), DVar(4))
+        self._check(constraints, {1: 5, 2: 7, 3: 5, 4: 7}, True)
+        self._check(constraints, {1: 5, 2: 7, 3: 6, 4: 7}, False)
+
+    def test_every_leading_axis_must_match_the_output(self):
+        from torch.fx.experimental.migrate_gradual_types.constraint_generator import add_linear_constraints as target
+        constraints = target([DVar(1), DVar(2), DVar(3)], [DVar(4), DVar(5), DVar(6)], 3, 4)
+        self._check(constraints, {1: 0, 2: 2, 3: 3, 4: 0, 5: 2, 6: 4}, True)
+        self._check(constraints, {1: 0, 2: 2, 3: 3, 4: 0, 5: 5, 6: 4}, False)
 
 
 if __name__ == "__main__":

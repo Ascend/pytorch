@@ -10,10 +10,10 @@ API 签名：is_concrete_float(a) -> bool
 | 空/非空 | 已覆盖：相关场景中的空序列、无绑定或空缓存；其他场景不适用 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：场景所需的 Python 标量、真实 SymInt/SymBool、FX 节点或缓存回调 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：符号浮点表达式和非法整数 |
+| 传参与不传参 | a 为必传参数 |
+| 等价类/边界值 | 已覆盖：符号浮点表达式和非法整数；无提示浮点；非有限具体值；符号整数类型错误 |
 | 正常传参场景 | 已覆盖：Python float 与 SymFloat 常量 |
-| 异常传参场景 | 已覆盖：非 float/SymFloat 输入抛出 AssertionError |
+| 异常传参场景 | 已覆盖：AssertionError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -69,20 +69,41 @@ class TestApi(TestCase):
         return env
 
 
-    def test_is_concrete_float_python_and_symbolic_float_constants(self):
+    def test_finite_python_floats_are_concrete(self):
         self.assertTrue(is_concrete_float(0.0))
         self.assertTrue(is_concrete_float(-2.5))
+
+    def test_constant_symbolic_float_is_concrete(self):
         env = self._env()
         constant = torch.SymFloat(SymNode(sympy.Float(2.5), env, float, 2.5))
         self.assertTrue(is_concrete_float(constant))
 
-    def test_is_concrete_float_symbolic_float_expression_is_not_concrete(self):
+    def test_backed_float_expression_is_not_concrete(self):
         env = self._env()
         expression = env.create_unspecified_symbol(2.5, LocalSource("scalar"))
         value = env.create_symfloatnode(expression, hint=2.5)
         self.assertFalse(is_concrete_float(value))
+
+    def test_integer_input_is_rejected(self):
         with self.assertRaises(AssertionError):
             is_concrete_float(2)
+
+    def test_unbacked_symbolic_float_is_not_concrete(self):
+        from torch.fx.experimental.symbolic_shapes import is_concrete_float as target
+        env = self._env()
+        self.assertFalse(target(env.create_unbacked_symfloat()))
+        self.assertEqual(env.guards, [])
+
+    def test_nonfinite_python_floats_are_still_concrete(self):
+        from torch.fx.experimental.symbolic_shapes import is_concrete_float as target
+        self.assertTrue(target(float("nan")))
+        self.assertTrue(target(float("inf")))
+
+    def test_symbolic_integer_is_not_a_floating_point_input(self):
+        from torch.fx.experimental.symbolic_shapes import is_concrete_float as target
+        env = self._env()
+        with self.assertRaises(AssertionError):
+            target(env.create_unbacked_symint())
 
 
 if __name__ == "__main__":

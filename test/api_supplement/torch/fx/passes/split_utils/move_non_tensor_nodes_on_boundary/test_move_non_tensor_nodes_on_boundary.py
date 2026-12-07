@@ -10,8 +10,8 @@ API 签名：move_non_tensor_nodes_on_boundary(subgraphs) -> None
 | 空/非空 | 已覆盖：适用的空匹配、空节点或无注解状态 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：实际 GraphModule/Node、模块与默认/显式参数 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：非 acc 源图不可移动与空输入 |
+| 传参与不传参 | subgraphs 为必传参数 |
+| 等价类/边界值 | 已覆盖：非 acc 源图不可移动与空输入；Tensor 不移动；无跨区使用；多个目标分区 |
 | 正常传参场景 | 已覆盖：跨分区标量链移动且张量节点保留 |
 | 异常传参场景 | 未覆盖：无稳定异常契约 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -83,13 +83,37 @@ class TestApi(TestCase):
         self.assertEqual(set(groups[1].nodes), {size, dimension, consumer})
         self.assertEqual(len(groups[1].nodes), 3)
 
-    def test_move_non_tensor_nodes_on_boundary_non_acc_source_and_empty_partitions_are_unchanged(self):
+    def test_non_accelerator_partition_remains_unchanged(self):
         size, dimension, consumer, tensor = self._fixture()
         groups = [Subgraph(False, [size, dimension, tensor]), Subgraph(True, [consumer])]
         before = [tuple(group.nodes) for group in groups]
         move_non_tensor_nodes_on_boundary(groups)
         self.assertEqual([tuple(group.nodes) for group in groups], before)
-        self.assertIsNone(move_non_tensor_nodes_on_boundary([]))
+
+    def test_tensor_output_node_remains_in_the_source_partition(self):
+        from torch.fx.passes.split_utils import move_non_tensor_nodes_on_boundary as target
+        size, dimension, consumer, tensor = self._fixture()
+        tensor.meta["type"] = torch.Tensor
+        groups = [Subgraph(True, [tensor]), Subgraph(False, [consumer])]
+        target(groups)
+        self.assertEqual(groups[0].nodes, [tensor])
+
+    def test_no_cross_partition_consumer_keeps_a_non_tensor_node_in_place(self):
+        from torch.fx.passes.split_utils import move_non_tensor_nodes_on_boundary as target
+        size, dimension, consumer, tensor = self._fixture()
+        groups = [Subgraph(True, [size, dimension, consumer]), Subgraph(False, [])]
+        before = [tuple(group.nodes) for group in groups]
+        target(groups)
+        self.assertEqual([tuple(group.nodes) for group in groups], before)
+
+    def test_several_consumer_partitions_prevent_an_ambiguous_move(self):
+        from torch.fx.passes.split_utils import move_non_tensor_nodes_on_boundary as target
+        size, dimension, consumer, tensor = self._fixture()
+        other = size.graph.call_function(operator.neg, (dimension,))
+        other.meta["type"] = int
+        groups = [Subgraph(True, [size, dimension]), Subgraph(False, [consumer]), Subgraph(False, [other])]
+        target(groups)
+        self.assertEqual(set(groups[0].nodes), {size, dimension})
 
 
 if __name__ == "__main__":

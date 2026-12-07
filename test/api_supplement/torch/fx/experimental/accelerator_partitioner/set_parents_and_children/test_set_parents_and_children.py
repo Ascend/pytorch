@@ -10,8 +10,8 @@ API 签名：set_parents_and_children(partitions) -> None
 | 空/非空 | 已覆盖：适用的空图、空约束或无依赖状态 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：实际 FX Graph/Node、类型对象及对应接口参数 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：清除旧边、共享 placeholder 和空列表 |
+| 传参与不传参 | partitions 为必传参数 |
+| 等价类/边界值 | 已覆盖：清除旧边、共享 placeholder 和空列表；共享输入的独立分支；单分区；修改数据流后重建边 |
 | 正常传参场景 | 已覆盖：真实节点 users 建立父子分区的双向边 |
 | 异常传参场景 | 不适用：有效图和元数据输入 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -77,7 +77,7 @@ class TestApi(TestCase):
         return partitions, (source, first, second, last, independent)
 
 
-    def test_set_parents_and_children_node_dataflow_defines_reciprocal_partition_edges(self):
+    def test_node_dataflow_defines_reciprocal_partition_edges(self):
         partitions, _ = self._partitions()
         first, second, third = partitions
         set_parents_and_children(partitions)
@@ -87,7 +87,7 @@ class TestApi(TestCase):
         self.assertEqual(second.children, {third})
         self.assertEqual(third.parents, {second})
 
-    def test_set_parents_and_children_stale_edges_are_cleared_when_nodes_change(self):
+    def test_stale_edges_are_cleared_when_nodes_change(self):
         partitions, nodes = self._partitions()
         first, second, third = partitions
         set_parents_and_children(partitions)
@@ -97,6 +97,35 @@ class TestApi(TestCase):
         set_parents_and_children(partitions)
         self.assertTrue(all(not partition.parents and not partition.children for partition in partitions))
         set_parents_and_children([])
+
+    def test_independent_branch_has_no_spurious_partition_edge(self):
+        from torch.fx.experimental.accelerator_partitioner import set_parents_and_children as target
+        parts, nodes = self._partitions()
+        source, first, second, last, independent = nodes
+        parts[0].nodes = {source, first}
+        parts[1].nodes = {source, independent}
+        parts[2].nodes.clear()
+        target(parts)
+        self.assertTrue(all(not part.parents and not part.children for part in parts))
+
+    def test_one_partition_does_not_become_its_own_parent(self):
+        from torch.fx.experimental.accelerator_partitioner import set_parents_and_children as target
+        parts, nodes = self._partitions()
+        part = parts[0]
+        part.nodes = set(nodes)
+        target([part])
+        self.assertEqual(part.parents, set())
+        self.assertEqual(part.children, set())
+
+    def test_new_user_edge_is_observed_after_recomputation(self):
+        from torch.fx.experimental.accelerator_partitioner import set_parents_and_children as target
+        parts, nodes = self._partitions()
+        source, first, second, last, independent = nodes
+        target(parts)
+        last.args = (first,)
+        target(parts)
+        self.assertEqual(parts[0].children, {parts[1], parts[2]})
+        self.assertEqual(parts[2].parents, {parts[0]})
 
 
 if __name__ == "__main__":

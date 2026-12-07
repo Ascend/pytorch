@@ -10,10 +10,10 @@ API 签名：source(func) -> str
 | 空/非空 | 已覆盖：适用的空输入或不匹配分支；无容器入参时不适用 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：本文件列出的具体类型、值和回调组合 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：没有 Python 源码的内置函数 |
+| 传参与不传参 | func 为必传参数 |
+| 等价类/边界值 | 已覆盖：没有 Python 源码的内置函数；类声明；绑定方法；无文件动态函数的错误 |
 | 正常传参场景 | 已覆盖：源文件位置与实际函数正文 |
-| 异常传参场景 | 已覆盖：内置函数的 TypeError |
+| 异常传参场景 | 已覆盖：OSError、TypeError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -60,7 +60,7 @@ class TestApi(TestCase):
         self.device_name = DEVICE_NAME
         self.device = torch.device(self.device_name) if self.device_name else None
 
-    def test_source_reports_defining_file_and_function_body(self):
+    def test_reports_defining_file_and_function_body(self):
         def sample(x):
             return x * 3
 
@@ -69,9 +69,37 @@ class TestApi(TestCase):
         self.assertIn("def sample(x):", result)
         self.assertIn("return x * 3", result)
 
-    def test_source_builtin_has_no_python_source(self):
+    def test_builtin_has_no_python_source(self):
         with self.assertRaises(TypeError):
             source(len)
+
+    def test_class_source_keeps_declaration_and_method(self):
+        from torch.fx.experimental.unification.multipledispatch.dispatcher import source as target
+
+        class SourceExample:
+            def answer(self):
+                return 42
+        result = target(SourceExample)
+        self.assertIn("class SourceExample:", result)
+        self.assertIn("return 42", result)
+        self.assertTrue(result.startswith("File: "))
+
+    def test_bound_method_source_retains_the_method_body(self):
+        from torch.fx.experimental.unification.multipledispatch.dispatcher import source as target
+
+        class SourceExample:
+            def answer(self, value):
+                return value + 11
+        result = target(SourceExample().answer)
+        self.assertIn("def answer(self, value):", result)
+        self.assertIn("return value + 11", result)
+
+    def test_unavailable_dynamic_source_reports_an_error(self):
+        from torch.fx.experimental.unification.multipledispatch.dispatcher import source as target
+        namespace = {}
+        exec(compile("def dynamic(value):\n    return value\n", "<dynamic-api-test>", "exec"), namespace)
+        with self.assertRaises(OSError):
+            target(namespace["dynamic"])
 
 
 if __name__ == "__main__":

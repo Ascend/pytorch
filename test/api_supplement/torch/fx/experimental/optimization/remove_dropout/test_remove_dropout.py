@@ -10,8 +10,8 @@ API 签名：remove_dropout(model) -> torch.nn.modules.module.Module
 | 空/非空 | 已覆盖：适用的空节点集合或无匹配状态 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：实际 FX 图、模块、schema 及接口默认/显式参数 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：无 Dropout、空张量与两组不同输入 |
+| 传参与不传参 | model 为必传参数 |
+| 等价类/边界值 | 已覆盖：无 Dropout、空张量与两组不同输入；仅 dropout；嵌套模块；eval 模式梯度 |
 | 正常传参场景 | 已覆盖：移除多个 Dropout、保留 ReLU 并在设备执行 |
 | 异常传参场景 | 未覆盖：没有稳定的异常契约 |
 | 混合设备类型 | 未覆盖：单设备模型不涉及混合设备输入 |
@@ -60,7 +60,7 @@ class TestApi(TestCase):
         self.device_name = DEVICE_NAME
         self.device = torch.device(self.device_name) if self.device_name else None
 
-    def test_remove_dropout_dropout_nodes_are_removed_and_relu_result_is_preserved(self):
+    def test_dropout_nodes_are_removed_and_relu_result_is_preserved(self):
         self.assertIsNotNone(self.device)
         model = torch.nn.Sequential(torch.nn.Dropout(0.5), torch.nn.ReLU(), torch.nn.Dropout(0.2)).eval()
         transformed = remove_dropout(model)
@@ -74,7 +74,7 @@ class TestApi(TestCase):
             torch.testing.assert_close(result.cpu(), model(value).cpu())
             self.assertEqual(result.device.type, self.device_name)
 
-    def test_remove_dropout_no_dropout_and_empty_input_preserve_values(self):
+    def test_no_dropout_and_empty_input_preserve_values(self):
         self.assertIsNotNone(self.device)
         model = torch.nn.Sequential(torch.nn.ReLU()).eval()
         transformed = remove_dropout(model)
@@ -84,6 +84,31 @@ class TestApi(TestCase):
             torch.testing.assert_close(result.cpu(), model(value).cpu())
             self.assertEqual(result.shape, value.shape)
             self.assertEqual(result.dtype, value.dtype)
+
+    def test_dropout_only_graph_becomes_an_identity_graph(self):
+        from torch.fx.experimental.optimization import remove_dropout as target
+        module = torch.nn.Sequential(torch.nn.Dropout(0.5)).eval()
+        result = target(module)
+        value = torch.arange(6, device=self.device, dtype=torch.float32)
+        torch.testing.assert_close(result(value).cpu(), value.cpu())
+        self.assertFalse(any(node.op == "call_module" for node in result.graph.nodes))
+
+    def test_nested_dropout_modules_are_removed(self):
+        from torch.fx.experimental.optimization import remove_dropout as target
+        module = torch.nn.Sequential(torch.nn.Sequential(torch.nn.Dropout(0.5), torch.nn.ReLU())).eval()
+        result = target(module)
+        value = torch.tensor([-2.0, 3.0], device=self.device)
+        torch.testing.assert_close(result(value).cpu(), value.relu().cpu())
+        self.assertFalse(any(isinstance(result.get_submodule(node.target), torch.nn.Dropout)
+                             for node in result.graph.nodes if node.op == "call_module"))
+
+    def test_dropout_removal_preserves_gradient_flow_in_eval_mode(self):
+        from torch.fx.experimental.optimization import remove_dropout as target
+        module = torch.nn.Sequential(torch.nn.Dropout(0.5)).eval()
+        result = target(module)
+        value = torch.ones((2, 3), device=self.device, requires_grad=True)
+        result(value).sum().backward()
+        torch.testing.assert_close(value.grad.cpu(), torch.ones((2, 3)))
 
 
 if __name__ == "__main__":

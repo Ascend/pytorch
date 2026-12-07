@@ -11,8 +11,8 @@ API 签名：no_broadcast_dim_with_index(d1, d2, d3, d4, i) ->
 | 空/非空 | 未覆盖：本文件以非空形状或有效逻辑约束为主 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：对应的实际 Constraint、TensorType、静态/动态维度与计数器 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：双 singleton 和仅单侧 singleton |
+| 传参与不传参 | d1、d2、d3、d4、i 均为必传参数 |
+| 等价类/边界值 | 已覆盖：双 singleton 和仅单侧 singleton；右侧单维排除；零维度；负下标与动态维度 |
 | 正常传参场景 | 已覆盖：非 singleton 输入维度分别保留 |
 | 异常传参场景 | 未覆盖：错误约束类的异常；本文件检查正确类型下的 SAT/UNSAT 或唯一结果 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -54,11 +54,13 @@ else:
         unittest.main()
 
 import z3
-from torch.fx.tensor_type import Dyn, TensorType
-from torch.fx.experimental.migrate_gradual_types.constraint import BinConstraintD, BinConstraintT, Conj, DVar, TVar
+from torch.fx.tensor_type import Dyn
+from torch.fx.experimental.migrate_gradual_types.constraint import BinConstraintD, Conj, DVar
 from torch.fx.experimental.migrate_gradual_types.operation import op_eq
 from torch.fx.experimental.migrate_gradual_types.transform_to_z3 import (
-    iterate_till_fixed_point, transform_dimension, transform_to_z3, transform_var,
+    iterate_till_fixed_point,
+    transform_dimension,
+    transform_to_z3,
 )
 
 from torch.fx.experimental.migrate_gradual_types.constraint_transformation import no_broadcast_dim_with_index
@@ -70,10 +72,6 @@ class TestApi(TestCase):
         super().setUp()
         self.device_name = DEVICE_NAME
         self.device = torch.device(self.device_name) if self.device_name else None
-
-    def _tensor_binding(self, identifier, shape):
-        value = Dyn if shape == Dyn else TensorType(shape)
-        return BinConstraintT(TVar(identifier), value, op_eq)
 
     def _dimension_bindings(self, values):
         return [BinConstraintD(DVar(identifier), value, op_eq) for identifier, value in values.items()]
@@ -98,29 +96,6 @@ class TestApi(TestCase):
         solver.add(formula)
         self.assertEqual(solver.check(), z3.sat if expected else z3.unsat)
 
-    def _tensor_results(self, constraint, counter, bindings, expected):
-        formula, counter, dimensions = self._formula(constraint, counter, bindings)
-        predicates = []
-        for identifier, shape in expected.items():
-            actual, counter = transform_var(TVar(identifier), counter, dimensions)
-            if shape == Dyn:
-                dynamic, counter = transform_var(Dyn, counter, dimensions)
-                predicates.append(actual == dynamic)
-                continue
-            sort = actual.sort()
-            constructor = next(index for index in range(sort.num_constructors())
-                               if sort.constructor(index).name() == f"tensor{len(shape)}")
-            predicates.append(sort.recognizer(constructor)(actual))
-            for index, dimension in enumerate(shape):
-                encoded = sort.accessor(constructor, index)(actual)
-                dimension_sort = encoded.sort()
-                tag = dimension_sort.accessor(0, 0)(encoded)
-                value = dimension_sort.accessor(0, 1)(encoded)
-                predicates.append(tag == (0 if dimension == Dyn else 1))
-                if dimension != Dyn:
-                    predicates.append(value == dimension)
-        self._check_predicate(formula, z3.And(predicates), f"Expected tensor types {expected}; ")
-
     def _dimension_results(self, constraint, counter, bindings, expected):
         formula, counter, dimensions = self._formula(constraint, counter, bindings)
         predicates = []
@@ -138,9 +113,24 @@ class TestApi(TestCase):
     def test_no_broadcast_dim_with_index_non_singleton_dimensions_are_preserved_separately(self):
         self._dimension_results(self._constraint(), 50, self._dimension_bindings({1: 2, 2: 3}), {3: 2, 4: 3})
 
-    def test_no_broadcast_dim_with_index_two_singletons_and_one_sided_singleton(self):
+    def test_two_singletons_have_no_expansion(self):
         self._dimension_results(self._constraint(), 50, self._dimension_bindings({1: 1, 2: 1}), {3: 1, 4: 1})
+
+    def test_left_singleton_cannot_use_no_broadcast_branch(self):
         self._sat(self._constraint(), 50, self._dimension_bindings({1: 1, 2: 3}), False)
+
+    def test_right_only_singleton_cannot_use_the_no_broadcast_branch(self):
+        self._sat(self._constraint(), 50, self._dimension_bindings({1: 3, 2: 1}), False)
+
+    def test_zero_and_non_singleton_dimensions_keep_separate_values(self):
+        self._dimension_results(self._constraint(), 50, self._dimension_bindings({1: 0, 2: 3}), {3: 0, 4: 3})
+
+    def test_negative_axis_selects_the_corresponding_dimension(self):
+        from torch.fx.experimental.migrate_gradual_types.constraint_transformation import (
+            no_broadcast_dim_with_index as target,
+        )
+        source = target([DVar(1)], [DVar(2)], [DVar(3)], [DVar(4)], -1)
+        self._dimension_results(source, 50, self._dimension_bindings({1: Dyn, 2: 3}), {3: Dyn, 4: 3})
 
 
 if __name__ == "__main__":

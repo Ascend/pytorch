@@ -10,8 +10,8 @@ API 签名：is_dim_div_by_target(target, dim) -> torch.fx.experimental.migrate_
 | 空/非空 | 已覆盖：相关场景中的空维度、空分支或空约束 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：维度变量、静态维度、动态类型或真实回调 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：静态维度和变量绑定 |
+| 传参与不传参 | target、dim 均为必传参数 |
+| 等价类/边界值 | 已覆盖：静态维度和变量绑定；空目标乘法单位元；零分子；Prod 表达式及整除/不整除 |
 | 正常传参场景 | 已覆盖：输入维度对 target 乘积整除的正反判定 |
 | 异常传参场景 | 不适用：有效约束或索引场景 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -79,14 +79,28 @@ class TestApi(TestCase):
         self.assertEqual(solver.check(), z3.sat if expected else z3.unsat)
 
 
-    def test_is_dim_div_by_target_static_divisibility_true_and_false(self):
+    def test_static_divisibility_true_and_false(self):
         self._check([is_dim_div_by_target([2, 3], 12)], {}, True)
         self._check([is_dim_div_by_target([2, 3], 10)], {}, False)
 
-    def test_is_dim_div_by_target_variable_dimension_controls_constraint(self):
+    def test_variable_dimension_controls_constraint(self):
         constraint = is_dim_div_by_target([2, 3], DVar(1))
         self._check([constraint], {1: 12}, True)
         self._check([constraint], {1: 10}, False)
+
+    def test_empty_target_is_the_multiplicative_identity(self):
+        from torch.fx.experimental.migrate_gradual_types.constraint_transformation import is_dim_div_by_target as target
+        self._check([target([], 7)], {}, True)
+
+    def test_zero_input_is_divisible_by_a_nonzero_target_product(self):
+        from torch.fx.experimental.migrate_gradual_types.constraint_transformation import is_dim_div_by_target as target
+        self._check([target([2, 3], 0)], {}, True)
+
+    def test_product_expression_is_accepted_as_the_input_dimension(self):
+        from torch.fx.experimental.migrate_gradual_types.constraint_transformation import is_dim_div_by_target as target
+        from torch.fx.experimental.migrate_gradual_types.constraint import Prod
+        self._check([target([3], Prod([DVar(1), 2]))], {1: 6}, True)
+        self._check([target([3], Prod([DVar(1), 2]))], {1: 5}, False)
 
 
 if __name__ == "__main__":

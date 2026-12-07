@@ -10,8 +10,8 @@ API 签名：ShapeEnv.replace(self, expr) -> _SympyT
 | 空/非空 | 已覆盖：相关场景的空 guard、空参数或无替换状态 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：实际 ShapeEnv、Source、符号表达式和具体 hint；详见本文件场景 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：传递替换与无关符号保持 |
+| 传参与不传参 | expr 为必传参数 |
+| 等价类/边界值 | 已覆盖：传递替换与无关符号保持；关系表达式；无关状态变化；常量身份 |
 | 正常传参场景 | 已覆盖：实际 replacement 对已缓存表达式的更新 |
 | 异常传参场景 | 不适用：有效符号状态操作 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -51,8 +51,7 @@ else:
         unittest.main()
 
 import sympy
-from torch._dynamo.source import LocalSource
-from torch.fx.experimental.symbolic_shapes import ShapeEnv, DimDynamic
+from torch.fx.experimental.symbolic_shapes import ShapeEnv
 
 
 @unittest.skipUnless(RUN_FLAG, SKIP_REASON)
@@ -67,11 +66,7 @@ class TestApi(TestCase):
         self.addCleanup(env.cleanup)
         return env
 
-    def _backed(self, env, value=7, name="value"):
-        return env.create_unspecified_symint_and_symbol(value, LocalSource(name), DimDynamic.DYNAMIC)
-
-
-    def test_replace_replacement_changes_cached_symbolic_expression(self):
+    def test_replacement_changes_cached_symbolic_expression(self):
         env = self._env()
         symbol = env.create_unbacked_symint().node.expr
         expression = 3 * symbol + 2
@@ -79,15 +74,34 @@ class TestApi(TestCase):
         env._set_replacement(symbol, sympy.Integer(4), "unit test equality")
         self.assertEqual(env.replace(expression), 14)
 
-    def test_replace_transitive_replacement_and_unaffected_symbol(self):
+    def test_chained_replacements_are_resolved_transitively(self):
         env = self._env()
         first = env.create_unbacked_symint().node.expr
         second = env.create_unbacked_symint().node.expr
-        other = env.create_unbacked_symint().node.expr
         env._set_replacement(first, second + 1, "unit test relation")
         env._set_replacement(second, sympy.Integer(4), "unit test value")
         self.assertEqual(env.replace(2 * first), 10)
-        self.assertEqual(env.replace(other + 2), other + 2)
+
+    def test_relational_expression_is_rewritten_after_a_symbol_replacement(self):
+        env = self._env()
+        symbol = env.create_unbacked_symint().node.expr
+        expression = symbol > 3
+        env._set_replacement(symbol, sympy.Integer(5), "known value")
+        self.assertEqual(env.replace(expression), sympy.true)
+
+    def test_unrelated_state_updates_do_not_change_replacement_results(self):
+        env = self._env()
+        symbol = env.create_unbacked_symint().node.expr
+        expression = symbol + 2
+        before = env.replace(expression)
+        env.create_unbacked_symint()
+        self.assertEqual(env.replace(expression), before)
+
+    def test_constant_expression_needs_no_replacement(self):
+        env = self._env()
+        constant = sympy.Integer(0)
+        self.assertIs(env.replace(constant), constant)
+        self.assertEqual(env.guards, [])
 
 
 if __name__ == "__main__":

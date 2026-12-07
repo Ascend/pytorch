@@ -10,10 +10,10 @@ API 签名：ValueRangesSLoc(lower, upper)
 | 空/非空 | 已覆盖：适用的空上下文、默认集合或 None 字段 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：实际符号键、Source、枚举策略和对应数据记录 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：None 位置和单侧位置更新 |
+| 传参与不传参 | lower、upper 均为必传参数 |
+| 等价类/边界值 | 已覆盖：None 位置和单侧位置更新；关键字构造；上界独立更新；缺失位置参数 |
 | 正常传参场景 | 已覆盖：独立的上下界源码位置记录 |
-| 异常传参场景 | 不适用：有效的策略或记录值 |
+| 异常传参场景 | 已覆盖：TypeError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -78,6 +78,24 @@ class TestApi(TestCase):
         self.assertIs(record.lower, replacement)
         self.assertIs(record.upper, original)
         self.assertNotEqual(record, ValueRangesSLoc(original, original))
+
+    def test_keyword_constructor_keeps_missing_user_locations(self):
+        record = ValueRangesSLoc(lower=SLoc("lower", None), upper=SLoc("upper", None))
+        self.assertEqual(record.lower.framework_loc, "lower")
+        self.assertEqual(record.upper.framework_loc, "upper")
+        self.assertIsNone(record.lower.maybe_user_loc)
+
+    def test_updating_upper_location_does_not_change_the_lower_location(self):
+        lower, upper = SLoc("lower", None), SLoc("upper", None)
+        record = ValueRangesSLoc(lower, upper)
+        replacement = SLoc("new-upper", "caller")
+        record.upper = replacement
+        self.assertIs(record.lower, lower)
+        self.assertIs(record.upper, replacement)
+
+    def test_missing_bound_location_is_a_constructor_error(self):
+        with self.assertRaises(TypeError):
+            ValueRangesSLoc(SLoc(None, None))
 
 
 if __name__ == "__main__":

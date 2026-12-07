@@ -10,10 +10,10 @@ API 签名：extract_subgraph(orig_module, nodes, inputs, outputs) -> torch.fx.g
 | 空/非空 | 已覆盖：适用的空节点集合或无匹配状态 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：实际 FX 图、模块、schema 及接口默认/显式参数 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：中间节点作为边界输入和空输出 |
+| 传参与不传参 | orig_module、nodes、inputs、outputs 均为必传参数 |
+| 等价类/边界值 | 已覆盖：中间节点作为边界输入和空输出；仅边界输出；缺失外部输入；子模块依赖 |
 | 正常传参场景 | 已覆盖：子图提取、多个有序输出及可执行语义 |
-| 异常传参场景 | 未覆盖：没有稳定的异常契约 |
+| 异常传参场景 | 已覆盖：KeyError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -73,14 +73,41 @@ class TestApi(TestCase):
         self.assertEqual(tuple(module.graph.nodes), original)
         result.graph.lint()
 
-    def test_extract_subgraph_boundary_value_can_replace_a_producer_and_empty_outputs(self):
+    def test_boundary_value_can_replace_a_producer(self):
         module = torch.fx.symbolic_trace(lambda x, y: x * 2 + y)
         x, y = [node for node in module.graph.nodes if node.op == "placeholder"]
         multiply = next(node for node in module.graph.nodes if node.target is operator.mul)
         add = next(node for node in module.graph.nodes if node.target is operator.add)
         result = extract_subgraph(module, [add], [multiply, y], [add])
         self.assertEqual(result(8, 4), [12])
+
+    def test_empty_output_list(self):
+        module = torch.fx.symbolic_trace(lambda x, y: x * 2 + y)
+        x, y = [node for node in module.graph.nodes if node.op == "placeholder"]
         self.assertEqual(extract_subgraph(module, [], [x], [])(7), [])
+
+    def test_identity_boundary_output_does_not_need_an_internal_node(self):
+        from torch.fx.experimental.optimization import extract_subgraph as target
+        module = torch.fx.symbolic_trace(lambda value: value + 1)
+        source = next(iter(module.graph.nodes))
+        result = target(module, [], [source], [source])
+        self.assertEqual(result(7), [7])
+
+    def test_missing_external_input_is_reported(self):
+        from torch.fx.experimental.optimization import extract_subgraph as target
+        module = torch.fx.symbolic_trace(lambda value: value + 1)
+        node = next(node for node in module.graph.nodes if node.op == "call_function")
+        with self.assertRaises(KeyError):
+            target(module, [node], [], [node])
+
+    def test_nested_submodule_is_available_to_the_extracted_graph(self):
+        from torch.fx.experimental.optimization import extract_subgraph as target
+        module = torch.fx.symbolic_trace(torch.nn.Sequential(torch.nn.ReLU()))
+        source = next(iter(module.graph.nodes))
+        node = next(node for node in module.graph.nodes if node.op == "call_module")
+        result = target(module, [node], [source], [node])
+        value = torch.tensor([-2.0, 3.0], device=self.device)
+        torch.testing.assert_close(result(value)[0].cpu(), value.relu().cpu())
 
 
 if __name__ == "__main__":

@@ -10,8 +10,8 @@ API 签名：cast_symbool_to_symint_guardless(symbool) -> int | torch.SymInt
 | 空/非空 | 已覆盖：相关场景中的空序列、无绑定或空缓存；其他场景不适用 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：场景所需的 Python 标量、真实 SymInt/SymBool、FX 节点或缓存回调 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：符号布尔转换无新增 guard |
+| 传参与不传参 | symbool 为必传参数 |
+| 等价类/边界值 | 已覆盖：符号布尔转换无新增 guard；析取真值表；合取布尔依赖；布尔取反 |
 | 正常传参场景 | 已覆盖：True/False 到 1/0 的精确类型和值 |
 | 异常传参场景 | 不适用：有效符号输入的确定结果 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -66,12 +66,12 @@ class TestApi(TestCase):
         return env
 
 
-    def test_cast_symbool_to_symint_guardless_python_boolean_maps_to_exact_integer(self):
+    def test_python_boolean_maps_to_exact_integer(self):
         self.assertEqual(cast_symbool_to_symint_guardless(True), 1)
         self.assertEqual(cast_symbool_to_symint_guardless(False), 0)
         self.assertIs(type(cast_symbool_to_symint_guardless(True)), int)
 
-    def test_cast_symbool_to_symint_guardless_symbolic_conversion_keeps_expression_and_no_guards(self):
+    def test_symbolic_conversion_keeps_expression_and_no_guards(self):
         env = self._env()
         value = env.create_unbacked_symint()
         before = list(env.guards)
@@ -80,6 +80,37 @@ class TestApi(TestCase):
         self.assertEqual(converted.node.expr.subs(value.node.expr, 5), 1)
         self.assertEqual(converted.node.expr.subs(value.node.expr, 2), 0)
         self.assertEqual(env.guards, before)
+
+    def test_disjunction_conversion_preserves_all_boolean_combinations(self):
+        from torch.fx.experimental.symbolic_shapes import cast_symbool_to_symint_guardless as target
+        env = self._env()
+        left, right = env.create_unbacked_symint(), env.create_unbacked_symint()
+        converted = target((left > 2) | (right < 5))
+        self.assertIsInstance(converted, torch.SymInt)
+        for left_value, right_value, expected in ((3, 6, 1), (1, 4, 1), (1, 6, 0), (3, 4, 1)):
+            with self.subTest(left=left_value, right=right_value):
+                self.assertEqual(converted.node.expr.subs({left.node.expr: left_value, right.node.expr: right_value}), expected)
+        self.assertEqual(env.guards, [])
+
+    def test_compound_boolean_conversion_keeps_both_symbol_dependencies(self):
+        from torch.fx.experimental.symbolic_shapes import cast_symbool_to_symint_guardless as target
+        env = self._env()
+        left, right = env.create_unbacked_symint(), env.create_unbacked_symint()
+        converted = target((left > 2) & (right < 5))
+        expression = converted.node.expr
+        self.assertEqual(expression.subs({left.node.expr: 3, right.node.expr: 4}), 1)
+        self.assertEqual(expression.subs({left.node.expr: 1, right.node.expr: 4}), 0)
+        self.assertEqual(expression.subs({left.node.expr: 3, right.node.expr: 7}), 0)
+        self.assertEqual(env.guards, [])
+
+    def test_negated_predicate_reverses_zero_and_one_without_guarding(self):
+        from torch.fx.experimental.symbolic_shapes import cast_symbool_to_symint_guardless as target
+        env = self._env()
+        value = env.create_unbacked_symint()
+        converted = target(torch.sym_not(value > 2))
+        self.assertEqual(converted.node.expr.subs(value.node.expr, 3), 0)
+        self.assertEqual(converted.node.expr.subs(value.node.expr, 1), 1)
+        self.assertEqual(env.guards, [])
 
 
 if __name__ == "__main__":

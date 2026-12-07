@@ -12,7 +12,7 @@ API 签名：linear_constraints(n, in_features, out_features, symbols, counter) 
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | FX Node、整数/DVar in_features/out_features、符号表和计数器 |
 | 传参与不传参 | 不适用：接口中的 Node、类型/符号状态及计数器形参均必传 |
-| 等价类/边界值 | 零批次、高 rank 和整数/DVar 等价绑定 |
+| 等价类/边界值 | 零批次、高 rank 和整数/DVar 等价绑定；无 batch 向量；整个动态类型 |
 | 正常传参场景 | 整数及 DVar 特征维度绑定的唯一形状 |
 | 异常传参场景 | 未覆盖：本文件证明有效输入的约束及唯一输出形状，不推测参数注解以外的异常验证 |
 | 混合设备类型 | 不适用：本文件为设备无关的图结构、类型或辅助状态语义 |
@@ -63,6 +63,8 @@ from torch.fx.experimental.migrate_gradual_types.transform_to_z3 import (
 from torch.fx.experimental.migrate_gradual_types.constraint_generator import linear_constraints
 
 
+from torch.fx.tensor_type import Dyn
+
 @unittest.skipUnless(RUN_FLAG, SKIP_REASON)
 class TestApi(TestCase):
     def setUp(self):
@@ -77,16 +79,16 @@ class TestApi(TestCase):
         return graph, nodes, symbols
 
     def _prove_shape(self, nodes, shapes, symbols, output, constraints, counter, expected):
-        bindings = [BinConstraintT(symbols[node], TensorType(shape), op_eq) for node, shape in zip(nodes, shapes)]
+        bindings = [BinConstraintT(symbols[node], self._tensor_type(shape), op_eq)
+                    for node, shape in zip(nodes, shapes)]
         normalized, counter = iterate_till_fixed_point(Conj([*constraints, *bindings]), counter)
         dimension_map = {}
         formula, counter = transform_to_z3(normalized, counter, dimension_map)
         actual, counter = transform_var(symbols[output], counter, dimension_map)
-        encoded_expected, _ = transform_var(TensorType(expected), counter, dimension_map)
         solver = z3.Solver()
         solver.add(formula)
         self.assertEqual(solver.check(), z3.sat, f"Valid input shapes {shapes} should allow output {expected}")
-        solver.add(actual != encoded_expected)
+        solver.add(z3.Not(self._shape_matches(actual, expected)))
         verdict = solver.check()
         details = (f"Expected shape {expected}; counterexample {solver.model().eval(actual, model_completion=True)}"
                    if verdict == z3.sat else solver.reason_unknown() if verdict == z3.unknown else "")
@@ -102,9 +104,11 @@ class TestApi(TestCase):
     def test_linear_constraints_feature_dimension_is_replaced(self):
         self._run([2, 3], [2, 4])
 
-    def test_linear_constraints_higher_rank_and_zero_batch_keep_leading_dimensions(self):
-        self._run([0, 2, 3], [0, 2, 4])
+    def test_rank_three_preserves_batch_prefix(self):
+        self._run([5, 2, 3], [5, 2, 4])
 
+    def test_zero_batch_preserves_zero_leading_dimension(self):
+        self._run([0, 3], [0, 4])
 
     def test_parameter_symbolic_feature_dimensions_match_integer_form(self):
         from torch.fx.experimental.migrate_gradual_types.constraint import BinConstraintD, DVar
@@ -116,6 +120,33 @@ class TestApi(TestCase):
         constraints, counter = linear_constraints(node, features_in, features_out, symbols, 50)
         constraints += [BinConstraintD(features_in, 3, op_eq), BinConstraintD(features_out, 4, op_eq)]
         self._prove_shape(nodes, [shape], symbols, node, constraints, counter, [2, 4])
+
+    def test_feature_only_vector_produces_an_output_feature_vector(self):
+        self._run([3], [4])
+
+    def test_whole_dynamic_input_produces_a_dynamic_output(self):
+        self._run(Dyn, Dyn)
+
+    @staticmethod
+    def _tensor_type(shape):
+        from torch.fx.tensor_type import Dyn
+        return Dyn if shape is Dyn else TensorType(shape)
+
+    @staticmethod
+    def _shape_matches(actual, expected):
+        from torch.fx.tensor_type import Dyn
+        from torch.fx.experimental.migrate_gradual_types.z3_types import dim, tensor_type, z3_dyn
+        if expected is Dyn:
+            return actual == z3_dyn
+        rank = len(expected)
+        matches = [tensor_type.recognizer(rank)(actual)]
+        for index, size in enumerate(expected):
+            actual_dim = tensor_type.accessor(rank, index)(actual)
+            matches.append(dim.accessor(0, 0)(actual_dim) == (0 if size is Dyn else 1))
+            # A dynamic dimension has no fixed numeric payload.
+            if size is not Dyn:
+                matches.append(dim.accessor(0, 1)(actual_dim) == size)
+        return z3.And(matches)
 
 
 if __name__ == "__main__":

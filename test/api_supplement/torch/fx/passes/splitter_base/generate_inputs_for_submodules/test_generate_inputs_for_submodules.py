@@ -10,10 +10,10 @@ API 签名：generate_inputs_for_submodules(model, inputs, target_submodules, de
 | 空/非空 | 已覆盖：适用的空匹配、空节点或无注解状态 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：实际 GraphModule/Node、模块与默认/显式参数 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：空目标、深拷贝独立及异常退出 |
+| 传参与不传参 | deepcopy 省略及显式取值，用修改传播区分复制与共享 |
+| 等价类/边界值 | 已覆盖：空目标、深拷贝独立及异常退出；不存在目标；原输入身份；根模块空名称 |
 | 正常传参场景 | 已覆盖：真实模块前向输入记录和正常 hook 清理 |
-| 异常传参场景 | 已覆盖：模块异常原样传播及 hook 移除 |
+| 异常传参场景 | 已覆盖：RuntimeError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -60,19 +60,24 @@ class TestApi(TestCase):
         self.device_name = DEVICE_NAME
         self.device = torch.device(self.device_name) if self.device_name else None
 
-    def test_generate_inputs_for_submodules_inputs_are_captured_and_hooks_removed(self):
+    def test_submodule_calls_record_actual_inputs(self):
         class Triple(torch.nn.Module):
             def forward(self, value):
                 return value * 3
-
         model = torch.nn.Sequential(Triple(), torch.nn.Identity())
         before = [len(module._forward_pre_hooks) for module in model.modules()]
         result = generate_inputs_for_submodules(model, (4,), ["0", "1"])
         self.assertEqual(result, {"0": (4,), "1": (12,)})
         self.assertEqual([len(module._forward_pre_hooks) for module in model.modules()], before)
+
+    def test_empty_selection_captures_no_inputs(self):
+        class Triple(torch.nn.Module):
+            def forward(self, value):
+                return value * 3
+        model = torch.nn.Sequential(Triple(), torch.nn.Identity())
         self.assertEqual(generate_inputs_for_submodules(model, (2,), []), {})
 
-    def test_generate_inputs_for_submodules_deepcopy_is_independent_and_error_exit_removes_hooks(self):
+    def test_deepcopy_is_independent(self):
         model = torch.nn.Sequential(torch.nn.Identity())
         value = [2, 3]
         result = generate_inputs_for_submodules(model, (value,), ["0"], deepcopy=True)
@@ -80,15 +85,34 @@ class TestApi(TestCase):
         self.assertEqual(result["0"], ([2, 3],))
         self.assertIsNot(result["0"][0], value)
 
+    def test_exception_exit_removes_hooks(self):
         class Failure(torch.nn.Module):
             def forward(self, value):
                 raise RuntimeError("controlled module error")
-
         failing = torch.nn.Sequential(torch.nn.Identity(), Failure())
         before = [len(module._forward_pre_hooks) for module in failing.modules()]
         with self.assertRaisesRegex(RuntimeError, "controlled module error"):
             generate_inputs_for_submodules(failing, (5,), ["0", "1"])
         self.assertEqual([len(module._forward_pre_hooks) for module in failing.modules()], before)
+
+    def test_missing_target_name_does_not_register_or_capture_a_hook(self):
+        from torch.fx.passes.splitter_base import generate_inputs_for_submodules as target
+        model = torch.nn.Sequential(torch.nn.Identity())
+        self.assertEqual(target(model, (3,), ["missing"]), {})
+        self.assertEqual(len(model[0]._forward_pre_hooks), 0)
+
+    def test_without_deepcopy_the_original_input_reference_is_captured(self):
+        from torch.fx.passes.splitter_base import generate_inputs_for_submodules as target
+        model = torch.nn.Sequential(torch.nn.Identity())
+        value = []
+        result = target(model, (value,), ["0"], deepcopy=False)
+        self.assertIs(result["0"][0], value)
+
+    def test_root_module_can_be_selected_by_its_empty_name(self):
+        from torch.fx.passes.splitter_base import generate_inputs_for_submodules as target
+        model = torch.nn.Sequential(torch.nn.Identity())
+        self.assertEqual(target(model, (3,), [""]), {"": (3,)})
+        self.assertEqual(len(model._forward_pre_hooks), 0)
 
 
 if __name__ == "__main__":

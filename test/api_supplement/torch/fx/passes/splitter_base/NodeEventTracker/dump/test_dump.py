@@ -7,13 +7,13 @@ API 签名：NodeEventTracker.dump(self) -> None
 覆盖维度表：
 | 覆盖维度 | 覆盖情况 |
 | --- | --- |
-| 空/非空 | 已覆盖：相关场景中的无依赖事件、空 tracker 或未知节点 |
-| 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
-| 参数类型 | 已覆盖：真实 FX Node、事件描述和可选依赖节点 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：mode 0/1/2/3 和单/多事件节点 |
+| 空/非空 | 接口无入参；空状态按实际场景验证 |
+| 枚举选项 | 接口无枚举入参 |
+| 参数类型 | 接口无入参 |
+| 传参与不传参 | 此接口没有调用参数 |
+| 等价类/边界值 | 已覆盖：mode 0/1/2/3 和单/多事件节点；无重复事件；多个显式节点；文件系统异常 |
 | 正常传参场景 | 已覆盖：不落文件、全量文件及选定节点递归文件 |
-| 异常传参场景 | 不适用：使用有效、无环的事件依赖 |
+| 异常传参场景 | 已覆盖：FileNotFoundError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -74,7 +74,7 @@ class TestApi(TestCase):
         return source, negative
 
 
-    def test_dump_mode_zero_and_all_events_file(self):
+    def test_disabled_tracking_writes_no_file(self):
         source, negative = self._nodes()
         with tempfile.TemporaryDirectory(prefix="node-event-dump-") as folder:
             prefix = str(Path(folder) / "events")
@@ -83,16 +83,23 @@ class TestApi(TestCase):
             tracker.add(negative, "consume", source)
             tracker.dump()
             self.assertEqual(list(Path(folder).iterdir()), [])
-            tracker.tracker_mode = 1
+
+    def test_all_events_mode_writes_the_ordered_sequence(self):
+        source, negative = self._nodes()
+        with tempfile.TemporaryDirectory(prefix="node-event-dump-") as folder:
+            prefix = str(Path(folder) / "events")
+            tracker = NodeEventTracker(1, prefix)
+            tracker.add(source, "origin")
+            tracker.add(negative, "consume", source)
             tracker.dump()
             expected = (f"Node: {source.name}:\n  {source.name}: origin #\n"
                         f"Node: {negative.name}:\n  {negative.name}: consume {source.name}\n")
             self.assertEqual(Path(prefix + ALL_SUFFIX).read_text(), expected)
             self.assertFalse(Path(prefix + NODES_SUFFIX).exists())
 
-    def test_dump_explicit_and_multi_event_node_selection(self):
+    def test_explicit_selection_logs_only_the_requested_node(self):
         source, negative = self._nodes()
-        with tempfile.TemporaryDirectory(prefix="node-event-selected-") as folder:
+        with tempfile.TemporaryDirectory(prefix="node-event-dump-") as folder:
             prefix = str(Path(folder) / "events")
             tracker = NodeEventTracker(2, prefix)
             tracker.add(source, "origin")
@@ -104,13 +111,49 @@ class TestApi(TestCase):
             self.assertIn(f"===== Tracking node {source.name} =====", selected)
             self.assertIn(f"|-{source.name}: origin #", selected)
             self.assertNotIn(f"===== Tracking node {negative.name} =====", selected)
-            tracker.tracker_mode = 3
+
+    def test_repeated_events_select_their_node_and_dependencies(self):
+        source, negative = self._nodes()
+        with tempfile.TemporaryDirectory(prefix="node-event-dump-") as folder:
+            prefix = str(Path(folder) / "events")
+            tracker = NodeEventTracker(3, prefix)
+            tracker.add(source, "origin")
+            tracker.add(negative, "consume", source)
+            tracker.add(negative, "revisit")
             tracker.dump()
             selected = Path(prefix + NODES_SUFFIX).read_text()
             self.assertIn(f"===== Tracking node {negative.name} =====", selected)
             self.assertIn(f"| |-{source.name}: origin #", selected)
             self.assertIn(f"|-{negative.name}: revisit #", selected)
             self.assertNotIn(f"===== Tracking node {source.name} =====", selected)
+
+    def test_mode_three_with_no_repeated_events_creates_an_empty_selection_file(self):
+        source, _ = self._nodes()
+        with tempfile.TemporaryDirectory(prefix="node-event-") as directory:
+            prefix = str(Path(directory) / "events")
+            tracker = NodeEventTracker(3, prefix)
+            tracker.add(source, "once")
+            tracker.dump()
+            self.assertEqual(Path(prefix + NODES_SUFFIX).read_text(), "")
+
+    def test_multiple_explicitly_selected_nodes_are_dumped(self):
+        source, negative = self._nodes()
+        with tempfile.TemporaryDirectory(prefix="node-event-") as directory:
+            prefix = str(Path(directory) / "events")
+            tracker = NodeEventTracker(2, prefix)
+            tracker.add(source, "origin")
+            tracker.add(negative, "consume", source)
+            with mock.patch.dict(os.environ, {ENV_FX_NET_ACC_SPLITTER_TRACKER_TRACKED_NODES: source.name + "," + negative.name}):
+                tracker.dump()
+            text = Path(prefix + NODES_SUFFIX).read_text()
+            self.assertIn(f"===== Tracking node {source.name} =====", text)
+            self.assertIn(f"===== Tracking node {negative.name} =====", text)
+
+    def test_missing_destination_parent_reports_a_filesystem_error(self):
+        with tempfile.TemporaryDirectory(prefix="node-event-") as directory:
+            tracker = NodeEventTracker(1, str(Path(directory) / "missing" / "events"))
+            with self.assertRaises(FileNotFoundError):
+                tracker.dump()
 
 
 if __name__ == "__main__":

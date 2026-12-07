@@ -10,10 +10,10 @@ API 签名：ShapeEnv.optimization_hint(self, expr, fallback=None) -> int
 | 空/非空 | 已覆盖：相关场景的空 guard、空参数或无替换状态 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：实际 ShapeEnv、Source、符号表达式和具体 hint；详见本文件场景 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：unbacked fallback 和正无穷 |
+| 传参与不传参 | fallback 省略及显式提供估计值，验证已知值和未知表达式 |
+| 等价类/边界值 | 已覆盖：unbacked fallback 和正无穷；按已知范围夹取估计值；NaN；复数错误 |
 | 正常传参场景 | 已覆盖：backed 表达式和常量的无 guard 提示 |
-| 异常传参场景 | 不适用：有效符号状态操作 |
+| 异常传参场景 | 已覆盖：ValueError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -72,19 +72,42 @@ class TestApi(TestCase):
         return env.create_unspecified_symint_and_symbol(value, LocalSource(name), DimDynamic.DYNAMIC)
 
 
-    def test_optimization_hint_backed_expression_and_constant_are_non_guarding(self):
+    def test_backed_expression_uses_its_hint_without_guard(self):
         env = self._env()
         value = self._backed(env, 7)
         self.assertEqual(env.optimization_hint(value.node.expr * 2), 14)
-        self.assertEqual(env.optimization_hint(sympy.Integer(-2)), -2)
         self.assertEqual(env.guards, [])
 
-    def test_optimization_hint_unbacked_fallback_and_infinity(self):
+    def test_constant_integer_is_its_own_hint(self):
+        env = self._env()
+        self.assertEqual(env.optimization_hint(sympy.Integer(-2)), -2)
+
+    def test_unbacked_symbol_uses_supplied_fallback(self):
         env = self._env()
         symbol = env.create_unbacked_symint().node.expr
         self.assertEqual(env.optimization_hint(symbol, fallback=11), 11)
-        self.assertEqual(env.optimization_hint(sympy.oo), sys.maxsize)
         self.assertEqual(env.guards, [])
+
+    def test_positive_infinity_uses_largest_machine_integer(self):
+        env = self._env()
+        self.assertEqual(env.optimization_hint(sympy.oo), sys.maxsize)
+
+    def test_fallback_is_clamped_to_a_known_symbol_range(self):
+        env = self._env()
+        symbol = env.create_unbacked_symint().node.expr
+        env.constrain_symbol_range(symbol, 2, 5)
+        self.assertEqual(env.optimization_hint(symbol, fallback=99), 5)
+        self.assertEqual(env.optimization_hint(symbol, fallback=0), 2)
+        self.assertEqual(env.guards, [])
+
+    def test_nan_uses_the_explicit_fallback(self):
+        env = self._env()
+        self.assertEqual(env.optimization_hint(sympy.nan, fallback=13), 13)
+
+    def test_complex_expression_cannot_be_a_dimension_estimate(self):
+        env = self._env()
+        with self.assertRaises(ValueError):
+            env.optimization_hint(sympy.I + 2, fallback=3)
 
 
 if __name__ == "__main__":

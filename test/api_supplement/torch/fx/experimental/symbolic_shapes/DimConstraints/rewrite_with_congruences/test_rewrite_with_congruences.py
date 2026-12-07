@@ -10,8 +10,8 @@ API 签名：DimConstraints.rewrite_with_congruences(self, s, expr) -> _SympyT
 | 空/非空 | 已覆盖：适用的空状态、约束或记录 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：实际 ShapeEnv、SymPy 表达式及对应默认/显式参数 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：不同同余解、反例及不需重写的表达式 |
+| 传参与不传参 | s、expr 均为必传参数 |
+| 等价类/边界值 | 已覆盖：不同同余解、反例及不需重写的表达式；单位除数；仿射分子；常量表达式 |
 | 正常传参场景 | 已覆盖：FloorDiv/模重写及同余约束的语义 |
 | 异常传参场景 | 未覆盖：无稳定异常契约 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -71,7 +71,7 @@ class TestApi(TestCase):
                                      {symbol} if dynamic else set(), {source.name: "batch"} if debug else {})
         return constraints, symbol, source
 
-    def test_rewrite_with_congruences_floor_division_records_congruence_and_keeps_matching_values(self):
+    def test_floor_division_records_congruence_and_keeps_matching_values(self):
         constraints, symbol, _ = self._constraints()
         expression = FloorDiv(symbol, 4)
         rewritten = constraints.rewrite_with_congruences(symbol, expression)
@@ -82,12 +82,32 @@ class TestApi(TestCase):
             self.assertTrue(all(item.subs(symbol, value) == 0 for item in constraints._congruences[symbol]))
         self.assertTrue(any(item.subs(symbol, 7) != 0 for item in constraints._congruences[symbol]))
 
-    def test_rewrite_with_congruences_python_mod_rewrites_to_hint_remainder_and_linear_expression_is_unchanged(self):
+    def test_modulo_is_specialized_to_the_hint_remainder(self):
         constraints, symbol, _ = self._constraints()
         self.assertEqual(constraints.rewrite_with_congruences(symbol, PythonMod(symbol, 4)), 2)
         self.assertTrue(constraints._congruences[symbol])
+
+    def test_linear_expression_remains_unchanged(self):
+        constraints, symbol, _ = self._constraints()
         linear = symbol * 3 + 1
         self.assertEqual(constraints.rewrite_with_congruences(symbol, linear), linear)
+
+    def test_unit_divisor_needs_no_remainder_specialization(self):
+        constraints, symbol, _ = self._constraints()
+        result = constraints.rewrite_with_congruences(symbol, FloorDiv(symbol, 1))
+        self.assertEqual(result, symbol)
+
+    def test_affine_numerator_keeps_values_on_the_matching_congruence_class(self):
+        constraints, symbol, _ = self._constraints()
+        expression = FloorDiv(2 * symbol + 1, 4)
+        rewritten = constraints.rewrite_with_congruences(symbol, expression)
+        for value in (2, 6, 10):
+            self.assertEqual(expression.subs(symbol, value), rewritten.subs(symbol, value))
+        self.assertTrue(constraints._congruences[symbol])
+
+    def test_constant_expression_remains_constant(self):
+        constraints, symbol, _ = self._constraints()
+        self.assertEqual(constraints.rewrite_with_congruences(symbol, sympy.Integer(7)), 7)
 
 
 if __name__ == "__main__":

@@ -12,8 +12,8 @@ API 签名：generate_all_int_dyn_dim_possibilities(my_list) ->
 | 空/非空 | 已覆盖：相关场景中的空维度、空分支或空约束 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：维度变量、静态维度、动态类型或真实回调 |
-| 传参与不传参 | 默认与显式参数按本文件场景验证；未提供的组合见下方说明 |
-| 等价类/边界值 | 已覆盖：空维度和单维度的笛卡尔积 |
+| 传参与不传参 | my_list 为必传参数 |
+| 等价类/边界值 | 已覆盖：空维度和单维度的笛卡尔积；三个变量组合全集；重复位置；输入及结果容器隔离 |
 | 正常传参场景 | 已覆盖：两个维度的全部 4 种静态/动态组合 |
 | 异常传参场景 | 不适用：有效约束或索引场景 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -66,7 +66,7 @@ class TestApi(TestCase):
         self.device_name = DEVICE_NAME
         self.device = torch.device(self.device_name) if self.device_name else None
 
-    def test_generate_all_int_dyn_dim_possibilities_all_static_dynamic_combinations_are_present(self):
+    def test_all_static_dynamic_combinations_are_present(self):
         dimensions = [DVar(1), DVar(2)]
         branches = generate_all_int_dyn_dim_possibilities(dimensions)
         self.assertEqual(len(branches), 4)
@@ -76,11 +76,46 @@ class TestApi(TestCase):
             self.assertEqual([item.lhs for item in branch], dimensions)
             self.assertTrue(all(item.rhs == Dyn for item in branch))
 
-    def test_generate_all_int_dyn_dim_possibilities_empty_and_single_dimension_cartesian_products(self):
+    def test_empty_input_has_one_empty_assignment(self):
         self.assertEqual(generate_all_int_dyn_dim_possibilities([]), [()])
+
+    def test_one_dimension_has_static_and_dynamic_assignments(self):
         branches = generate_all_int_dyn_dim_possibilities([DVar(1)])
         self.assertEqual(len(branches), 2)
         self.assertEqual({branch[0].op for branch in branches}, {op_eq, op_neq})
+
+    def test_three_variables_form_all_eight_independent_assignments(self):
+        from torch.fx.experimental.migrate_gradual_types.constraint_transformation import (
+            generate_all_int_dyn_dim_possibilities as target,
+        )
+        from itertools import product
+        from torch.fx.experimental.migrate_gradual_types.operation import op_eq, op_neq
+        variables = [DVar(1), DVar(2), DVar(3)]
+        branches = target(variables)
+        self.assertEqual(len(branches), 8)
+        self.assertEqual({tuple(item.op for item in branch) for branch in branches},
+                         set(product((op_eq, op_neq), repeat=3)))
+
+    def test_repeated_variables_retain_the_original_positions(self):
+        from torch.fx.experimental.migrate_gradual_types.constraint_transformation import (
+            generate_all_int_dyn_dim_possibilities as target,
+        )
+        variable = DVar(3)
+        branches = target([variable, variable])
+        self.assertEqual(len(branches), 4)
+        for branch in branches:
+            self.assertEqual([item.lhs for item in branch], [variable, variable])
+
+    def test_generation_does_not_mutate_the_input_dimension_list(self):
+        from torch.fx.experimental.migrate_gradual_types.constraint_transformation import (
+            generate_all_int_dyn_dim_possibilities as target,
+        )
+        variables = [DVar(1), DVar(2)]
+        before = list(variables)
+        first, second = target(variables), target(variables)
+        self.assertEqual(first, second)
+        self.assertIsNot(first, second)
+        self.assertEqual(variables, before)
 
 
 if __name__ == "__main__":
