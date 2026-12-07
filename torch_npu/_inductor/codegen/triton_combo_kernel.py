@@ -1,7 +1,9 @@
 from typing import Any, cast, Optional
 
+import io
 import math
 import re
+import tokenize
 
 import numpy as np
 import sympy
@@ -14,7 +16,7 @@ from torch._inductor.codegen.triton_combo_kernel import ComboKernel
 from torch._inductor.codegen.triton_utils import signature_to_meta, config_of, equal_1_arg_indices
 from torch._inductor.runtime.hints import DeviceProperties
 from torch._inductor.runtime.runtime_utils import next_power_of_2
-from torch._inductor.utils import IndentedBuffer, Placeholder, triton_version_uses_attrs_dict
+from torch._inductor.utils import cache_on_self, IndentedBuffer, Placeholder, triton_version_uses_attrs_dict
 from torch._inductor.virtualized import V
 from torch.utils._ordered_set import OrderedSet
 
@@ -23,6 +25,11 @@ from ..codegen.triton import NPUIndexTritonKernel
 from ..codegen.triton_utils import get_aligned_numel
 from .. import config as npu_config
 from ..runtime.triton_heuristics import SequentialComboKernelGrid
+
+
+@cache_on_self
+def _write_async_compile_combo_import(buffer: IndentedBuffer) -> None:
+    buffer.writeline("from torch_npu._inductor.runtime.combo_subkernel_autotune import async_compile_combo")
 
 
 class NPUComboKernel(ComboKernel):
@@ -34,6 +41,18 @@ class NPUComboKernel(ComboKernel):
         super().__init__(enable_autotune, mixed_sizes)
         self.per_subkernel_blocks = per_subkernel_blocks
         self.block_size_1d = 4096
+
+    @staticmethod
+    def write_member_compile_call(wrapper, buffer, kernel_name, source, device_type):
+        if not V.graph.cpp_wrapper:
+            _write_async_compile_combo_import(wrapper.imports)
+        if config.triton.autotune_at_compile_time:
+            # The autotune script evaluates kernel definitions in its own Python scope.
+            _write_async_compile_combo_import(wrapper.kernel_autotune_defs)
+        buffer.writeline(f"async_compile_combo(async_compile, {kernel_name!r}, '''")
+        # Preserve the member sources embedded as Python literals in the outer kernel.
+        buffer.splice(source.replace("\\", "\\\\").replace("'''", "\\'\\'\\'"), strip=True)
+        buffer.writeline(f"''', device_str={device_type!r})")
 
     def _sync_removed_outputs(self) -> None:
         # Source-only TTIR checks happen before graph removals are committed.
@@ -313,6 +332,77 @@ class NPUComboKernel(ComboKernel):
         result.splice(pattern.sub(lambda m: f"{m.group(0)}_{num_kernel}", code.getvalue()))
         return result
 
+    def local_kernel_source(self, idx, body, argdefs, signature, triton_meta, meta):
+        """Render the same flattened member body with a standalone, position-independent ABI."""
+        from .triton import gen_common_triton_imports
+
+        member = self.sub_kernels[idx]
+        grid = meta["combo_grid_meta"]["subkernel_grids"][idx]
+        tokens = list(tokenize.generate_tokens(io.StringIO(body).readline))
+        identifiers = dict.fromkeys(t.string for t in tokens if t.type == tokenize.NAME)
+        words = set(identifiers)
+        words.update(str(item) for axis in grid for item in axis)
+        indices = [i for i, arg in enumerate(argdefs) if arg.name in words]
+        runtime = [argdefs[i].name for i in indices if argdefs[i].name in self.block_args]
+        positions, names, params = [], {}, []
+        local_signature = {}
+        attribute_args = []
+        constants = {}
+        for i in indices:
+            arg = argdefs[i]
+            name = arg.name
+            if name in runtime or arg.is_constexpr or name in self.dynamic_shape_args:
+                local = name.removesuffix(f"_{idx}")
+            else:
+                local = f"arg{len(positions)}"
+            names[name] = local
+            params.append(ArgName(local, is_constexpr=arg.is_constexpr).full_name())
+            # Older Triton ABIs omit trailing constexprs from the metadata
+            # signature, but the JIT function still declares them.
+            if not arg.is_constexpr or name in triton_meta["signature"]:
+                local_signature[local] = triton_meta["signature"][name]
+                attribute_args.append(signature[i])
+            if name in triton_meta["constants"]:
+                constants[local] = triton_meta["constants"][name]
+            if not arg.is_constexpr and name not in runtime:
+                positions.append(i)
+
+        # Combo temporaries are numbered across members. Keep their dataflow,
+        # while giving identical programs identical local names.
+        for name in identifiers:
+            if re.fullmatch(r"tmp[0-9]+", name):
+                names[name] = f"local_{len(names)}"
+        body = tokenize.untokenize(
+            t._replace(string=names[t.string]) if t.type == tokenize.NAME and t.string in names else t
+            for t in tokens
+        )
+        # Only fields consumed by compilation, cloning, benchmarking and this
+        # member's launcher belong to the local compilation unit.
+        fields = ("inductor_ascend_linear_mode", "enable_auto_blockify", "assert_indirect_indexing",
+                  "spill_threshold", "profile_bandwidth_with_do_bench_using_profiling",
+                  "backend_hash", "are_deterministic_algorithms_enabled")
+        local_meta = {k: meta[k] for k in fields if k in meta}
+        axes = [(names.get(n, n), names[block]) for n, block in grid]
+        local_meta.update(kernel_name="triton_combo_member", grid_type="SequentialComboKernelGrid",
+                          combo_grid_meta={"subkernel_grids": [axes]},
+                          runtime_block_arg_names=tuple(names[n] for n in runtime))
+        local_triton = dict(triton_meta, signature=local_signature, constants=constants,
+                            configs=[config_of(attribute_args)])
+        mutated = [names[n] for n in meta["mutated_arg_names"] if n in names]
+        code = IndentedBuffer()
+        code.splice(gen_common_triton_imports())
+        for helper in member.helper_functions:
+            code.splice(helper)
+        code.writeline("@triton.jit")
+        code.writeline(f"def triton_combo_member({', '.join(params)}):")
+        with code.indent():
+            code.writeline("pid_offset = tl.program_id(0)")
+            code.splice(body)
+        code.writeline("from torch_npu._inductor.runtime.combo_subkernel_autotune import LocalAutotuner")
+        code.writeline(f"tuner = LocalAutotuner(triton_combo_member, {local_triton!r}, "
+                       f"{local_meta!r}, {mutated!r}, __file__)")
+        return code.getvalue(), tuple(positions)
+
     def jit_line(
         self,
         heuristics: str,
@@ -321,13 +411,11 @@ class NPUComboKernel(ComboKernel):
         signature: list[Any],
         argdefs: list[ArgName],
         pointwise_with_reduce: bool = False,
+        member_bodies=(),
     ) -> str:
         assert selected_kernel is not NPUIndexTritonKernel
         can_use_32bit = all(k.index_dtype == "tl.int32" for k in self.sub_kernels)
         size_dtype = "tl.int32" if can_use_32bit else "tl.int64"
-        for i, sub in enumerate(self.sub_kernels):
-            self.min_x_blocks_sub_kernel(sub, i)
-        self.select_dispatch_strategy()
         triton_meta = {
             "signature": signature_to_meta(
                 signature, size_dtype=size_dtype, argdefs=argdefs
@@ -368,6 +456,15 @@ class NPUComboKernel(ComboKernel):
         inductor_meta["combo_subkernel_meta"] = self.autotune_subkernel_meta()
         inductor_meta["npu_combo_per_subkernel"] = self.per_subkernel_blocks
         if self.per_subkernel_blocks:
+            sources, bindings = {}, []
+            for i, body in enumerate(member_bodies):
+                source, positions = self.local_kernel_source(
+                    i, body, argdefs, attribute_signature, triton_meta, inductor_meta,
+                )
+                source_id = sources.setdefault(source, len(sources))
+                bindings.append((source_id, positions))
+            inductor_meta["combo_local_sources"] = tuple(sources)
+            inductor_meta["combo_local_bindings"] = bindings
             inductor_meta["declared_constexpr_names"] = tuple(
                 arg.name for arg in argdefs if arg.is_constexpr
             )
@@ -425,17 +522,9 @@ class NPUComboKernel(ComboKernel):
             if num == 0:
                 cls._calculate_split_blocks(kernel, code)
             prefix = "if" if num == 0 else "elif"
-            if kernel.per_subkernel_blocks:
-                # The selector is constexpr. An isolated benchmark compiles
-                # away every other branch and launches only this member's grid.
-                code.splice(f"{prefix} NPU_SUBKERNEL == {num} or (NPU_SUBKERNEL == -1 and pid < num_blocks_{num}):")
-                with code.indent():
-                    offset = "pid" if num == 0 else f"pid - num_blocks_{num - 1}"
-                    code.splice(f"pid_offset = pid if NPU_SUBKERNEL == {num} else {offset}")
-            else:
-                code.splice(f"{prefix} pid < num_blocks_{num}:")
-                with code.indent():
-                    code.splice("pid_offset = pid" if num == 0 else f"pid_offset = pid - num_blocks_{num - 1}")
+            code.splice(f"{prefix} pid < num_blocks_{num}:")
+            with code.indent():
+                code.splice("pid_offset = pid" if num == 0 else f"pid_offset = pid - num_blocks_{num - 1}")
 
         @classmethod
         def _calculate_split_blocks(
@@ -516,8 +605,6 @@ class NPUComboKernel(ComboKernel):
             signature.append(block_arg)
             argdefs.append(ArgName(block_arg.name))
 
-        if self.per_subkernel_blocks:
-            add_constexpr_arg("NPU_SUBKERNEL")
 
         kernels = enumerate(self.sub_kernels) if self.per_subkernel_blocks else [(None, kernel)]
         for num, member in kernels:
@@ -594,6 +681,21 @@ class NPUComboKernel(ComboKernel):
         # remove enable_autotune condition and add autotune args
         self.add_autotune_args(self.sub_kernels[0], argdefs, signature)
 
+        for i, sub in enumerate(self.sub_kernels):
+            self.min_x_blocks_sub_kernel(sub, i)
+        self.select_dispatch_strategy()
+        member_bodies = []
+        for i, member in enumerate(self.sub_kernels):
+            body = IndentedBuffer()
+            with V.set_kernel_handler(member):
+                blocks = self.codegen_static_numels_sub_kernel(body, member, i)
+                if not member.range_tree_nodes:
+                    member.write_scalar()
+                else:
+                    member.codegen_body()
+                body.splice(self.uniquify_block_sizes(member.body, i, blocks).getvalue())
+            member_bodies.append(body.getvalue())
+
         code.splice(
             self.jit_line(
                 heuristics,
@@ -601,6 +703,7 @@ class NPUComboKernel(ComboKernel):
                 selected_kernel,
                 pointwise_with_reduce=False,
                 signature=signature,
+                member_bodies=member_bodies,
                 argdefs=argdefs,
             )
         )
@@ -611,24 +714,11 @@ class NPUComboKernel(ComboKernel):
         with code.indent():
             code.splice("pid = tl.program_id(0)")
 
-            for num, sub_kernel in enumerate(self.sub_kernels):
+            for num, body in enumerate(member_bodies):
                 assert self.dispatch_class is not None
                 self.dispatch_class.codegen_pid_range(self, num, code)
-                with code.indent(), V.set_kernel_handler(sub_kernel):
-                    uniquify = self.codegen_static_numels_sub_kernel(
-                        code, sub_kernel, num
-                    )
-                    if len(sub_kernel.range_tree_nodes) == 0:
-                        sub_kernel.write_scalar()
-                    else:
-                        sub_kernel.codegen_body()
-                    uniquified_body = self.uniquify_block_sizes(
-                        sub_kernel.body, num, uniquify
-                    )
-                    # Resolve DeferredLine while this subkernel's liveness is
-                    # active. Its eliminated inplace intermediates need not be
-                    # present in the combo or the graph during source-only checks.
-                    code.splice(uniquified_body.getvalue())
+                with code.indent():
+                    code.splice(body)
 
             code.splice("else:")
             with code.indent():

@@ -286,6 +286,33 @@ class TestComboKernelCodegen(unittest.TestCase):
         self.assertEqual(benchmark_args, ["31", "257", "515"])
         self.assertEqual(len(benchmark_args), len(argdefs))
 
+    def test_member_preserves_constexpr_abi(self):
+        combo = object.__new__(NPUComboKernel)
+        combo.sub_kernels = [SimpleNamespace(helper_functions=[])]
+        combo.block_args = ["XBLOCK_0"]
+        combo.dynamic_shape_args = []
+        meta = {"combo_grid_meta": {"subkernel_grids": [[(64, "XBLOCK_0")]]}, "mutated_arg_names": []}
+        argdefs = [combo_codegen.ArgName("ptr"), combo_codegen.ArgName("XBLOCK_0"),
+                   combo_codegen.ArgName("XBLOCK_SUB_0", is_constexpr=True)]
+        for explicit_constexpr in (False, True):
+            signature = {"ptr": "*fp32", "XBLOCK_0": "i32"}
+            if explicit_constexpr:
+                signature["XBLOCK_SUB_0"] = "constexpr"
+            with self.subTest(explicit_constexpr=explicit_constexpr), patch.object(
+                combo_codegen, "config_of", return_value={}
+            ) as descriptor:
+                source, positions = combo.local_kernel_source(
+                    0, "tl.load(ptr + tl.arange(0, XBLOCK_SUB_0))", argdefs, list(signature),
+                    {"signature": signature, "constants": {}}, meta,
+                )
+                descriptor.assert_called_once_with(list(signature))
+                tree = ast.parse(source)
+                fn = next(node for node in tree.body if isinstance(node, ast.FunctionDef))
+                self.assertEqual(ast.unparse(fn.args.args[-1].annotation), "tl.constexpr")
+                local_meta = ast.literal_eval(tree.body[-1].value.args[1])
+                self.assertEqual("XBLOCK_SUB" in local_meta["signature"], explicit_constexpr)
+                self.assertEqual(positions, (0,))
+
     def test_static_members_have_no_benchmark_numel_arguments(self):
         combo = object.__new__(NPUComboKernel)
         combo.dynamic_shape_args = []
@@ -441,6 +468,52 @@ class TestComboKernelNPU(unittest.TestCase):
             else:
                 self.assertEqual(len(calls), 2)
                 normal_calls = calls
+
+    def test_matching_foreach_members_share_compilation_and_timings(self):
+        from torch._inductor.async_compile import AsyncCompile
+        from torch._inductor.utils import fresh_cache
+        from torch_npu._inductor.runtime.combo_subkernel_autotune import (
+            LocalAutotuner, NPUComboSubkernelAutotuner,
+        )
+
+        observed = []
+        wait = AsyncCompile.wait
+        measure = LocalAutotuner.measure
+        compiled_before_wait = {}
+
+        def observe_wait(compiler, scope):
+            wait(compiler, scope)
+            for kernel in scope.values():
+                if isinstance(kernel, NPUComboSubkernelAutotuner) and kernel._use_local_trials():
+                    for tuner in kernel._local_modules():
+                        compiled_before_wait[tuner] = set(tuner.variants)
+
+        def observe(tuner, *args, **kwargs):
+            self.assertTrue(compiled_before_wait.get(tuner))
+            with patch.object(tuner, "_precompile_config", wraps=tuner._precompile_config) as compile_one:
+                result = measure(tuner, *args, **kwargs)
+            compile_one.assert_not_called()
+            observed.append((tuner, len(tuner.variants),
+                             sum(len(pre) for pre, _ in tuner.timings.values()),
+                             sum(len(bench) for _, bench in tuner.timings.values())))
+            return result
+
+        def add(xs, ys):
+            return torch._foreach_add(xs, ys)
+
+        xs, ys = ([torch.randn(10, 10, device="npu") for _ in range(2)] for _ in range(2))
+        with (
+            fresh_cache(),
+            patch.object(AsyncCompile, "wait", observe_wait),
+            patch.object(LocalAutotuner, "measure", observe),
+        ):
+            actual = torch.compile(add, fullgraph=True)(xs, ys)
+        torch.testing.assert_close(actual, add(xs, ys))
+        self.assertTrue(observed)
+        # For each common compile option the second member reuses both
+        # stages of timing and all compiled variants of the first member.
+        self.assertEqual(observed[::2], observed[1::2])
+        self.assertGreater(observed[-1][3], 0)
 
     def test_explicit_foreach_without_automatic_combos(self):
         from torch._inductor.utils import run_and_get_code
