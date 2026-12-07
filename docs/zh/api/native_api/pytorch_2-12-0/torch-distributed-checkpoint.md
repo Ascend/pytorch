@@ -1307,7 +1307,6 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id21 -->
 
-<!-- npu="950" id367 -->
 <a class="method_anchor" id="torch_distributed_checkpoint_FileSystemReader_checkpoint_id"></a>
 
 > <font size="3">checkpoint_id</font>
@@ -1318,13 +1317,17 @@
 
 **产品支持情况**：
 
+<!-- npu="910b" id401 -->
+- <term>Atlas A2训练系列产品</term>：支持
+<!-- end id401 -->
+<!-- npu="A3" id402 -->
+- <term>Atlas A3训练系列产品</term>：支持
+<!-- end id402 -->
 <!-- npu="950" id366 -->
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id366 -->
 
 </div>
-
-<!-- end id367 -->
 
 </div>
 
@@ -1345,6 +1348,28 @@
 <!-- npu="950" id24 -->
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id24 -->
+
+<a class="method_anchor" id="torch_distributed_checkpoint_FileSystemWriter_stage"></a>
+
+> <font size="3">stage()</font>
+
+<div style="margin-left: 2em">
+
+**原生文档**：[torch.distributed.checkpoint.FileSystemWriter.stage](https://pytorch.org/docs/2.12/distributed.checkpoint.html#torch.distributed.checkpoint.FileSystemWriter.stage)
+
+**产品支持情况**：
+
+<!-- npu="910b" id403 -->
+- <term>Atlas A2训练系列产品</term>：支持
+<!-- end id403 -->
+<!-- npu="A3" id404 -->
+- <term>Atlas A3训练系列产品</term>：支持
+<!-- end id404 -->
+<!-- npu="950" id405 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id405 -->
+
+</div>
 
 </div>
 

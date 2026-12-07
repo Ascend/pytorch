@@ -180,6 +180,28 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id24 -->
 
+<a class="method_anchor" id="torch_distributed_checkpoint_FileSystemReader_checkpoint_id"></a>
+
+> <font size="3"><code><i>property</i></code> checkpoint_id</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.checkpoint.FileSystemReader.checkpoint_id](https://pytorch.org/docs/2.13/distributed.checkpoint.html#torch.distributed.checkpoint.FileSystemReader.checkpoint_id)
+
+**Support Status**:
+
+<!-- npu="910b" id301 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id301 -->
+<!-- npu="A3" id302 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id302 -->
+<!-- npu="950" id303 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id303 -->
+
+</div>
+
 </div>
 
 ### <code><i>class</i></code> torch.distributed.checkpoint.FileSystemWriter
@@ -199,6 +221,28 @@
 <!-- npu="950" id27 -->
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id27 -->
+
+<a class="method_anchor" id="torch_distributed_checkpoint_FileSystemWriter_stage"></a>
+
+> <font size="3">stage()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.checkpoint.FileSystemWriter.stage](https://pytorch.org/docs/2.13/distributed.checkpoint.html#torch.distributed.checkpoint.FileSystemWriter.stage)
+
+**Support Status**:
+
+<!-- npu="910b" id304 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id304 -->
+<!-- npu="A3" id305 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id305 -->
+<!-- npu="950" id306 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id306 -->
+
+</div>
 
 </div>
 
