@@ -121,7 +121,11 @@ jobs:
           # CDN stable 通道 + manifest sha256 校验（安装方式对齐
           # EnginVault/nightly-issue-hub 参考实现；二进制自带运行时，无需 Node）
           BASE=https://lf-cdn.trae.com.cn/obj/trae-com-cn/trae-cli
-          MANIFEST=$(curl -fsSL --max-time 60 "$BASE/v2/public/stable/latest.json")
+          # 跨境偶断自愈（12-01 run 46545008244 attempt1 实证：海外 runner 连
+          # 国内 CDN 建连黑洞烧光整个 max-time）。关键是 --connect-timeout 让
+          # 黑洞快速失败进重试，否则 60s 耗尽单次尝试、重试形同虚设
+          MANIFEST=$(curl -fsSL --retry 4 --retry-all-errors --retry-delay 3 \
+            --connect-timeout 15 --max-time 30 "$BASE/v2/public/stable/latest.json")
           read -r VER URL SHA SIZE <<< "$(printf '%s' "$MANIFEST" | python3 -c "
           import json,sys
           m=json.load(sys.stdin)
@@ -129,7 +133,8 @@ jobs:
           u=a['url'] if a['url'].startswith('http') else '$BASE/'+a['url'].lstrip('/')
           print(m['version'], u, a.get('sha256','-'), a.get('size','-'))")"
           echo "traecli version=$VER"
-          curl -fsSL --max-time 600 "$URL" -o /tmp/traex.gz
+          curl -fsSL --retry 3 --retry-all-errors --retry-delay 10 \
+            --connect-timeout 30 --max-time 600 "$URL" -o /tmp/traex.gz
           echo "downloaded $(wc -c < /tmp/traex.gz) bytes (expect $SIZE)"
           python3 - "$SHA" <<'EOF'
           import sys, hashlib
