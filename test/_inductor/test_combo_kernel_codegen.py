@@ -553,6 +553,50 @@ class TestComboKernelNPU(unittest.TestCase):
         self.assertEqual(source.count(".run("), 1)
 
     @runIfVersion(max="2.13")
+    def test_reordered_mean_cat_uses_unified_split_axis(self):
+        from torch._inductor.utils import run_and_get_kernels
+
+        if not npu_config.is_ascend950:
+            self.skipTest("requires Ascend 950")
+
+        def fn(x, y, pad):
+            aten = torch.ops.aten
+            a = aten.reshape.default(aten.mean.dim(x, [2]), [199, 640])
+            b = aten.reshape.default(aten.mean.dim(y, [2]), [199, 640])
+            return a, b, aten.cat.default([pad, a, b, pad, pad], 1)
+
+        generator = torch.Generator().manual_seed(0)
+        shapes = ((199, 10, 6, 64), (199, 10, 10, 64), (199, 640))
+        inputs = tuple(torch.randn(shape, dtype=torch.float16, generator=generator).npu() for shape in shapes)
+        expected = fn(*inputs)
+        for combo in (True, False):
+            with self.subTest(combo=combo), config.patch(
+                combo_kernels=combo,
+                combo_kernel_per_subkernel_blocks=True,
+                max_autotune=True,
+                cpp_wrapper=False,
+                compile_threads=1,
+                force_disable_caches=True,
+            ):
+                compiled = torch.compile(fn, fullgraph=True, dynamic=False)
+                actual, kernels = run_and_get_kernels(compiled, *inputs)
+                torch.npu.synchronize()
+                torch.testing.assert_close(actual, expected, atol=1e-3, rtol=1e-3)
+
+                if combo:
+                    unified_kernels = [
+                        source for source in kernels
+                        if "# Coordinate transformation for different expansion patterns" in source
+                    ]
+                    self.assertEqual(len(unified_kernels), 1)
+                    kernel = unified_kernels[0]
+                    self.assertIn("x3_offset = pid_offset_x3 * X3BLOCK_1", kernel)
+                    self.assertIn("loops_x3 = (X3BLOCK_1 + X3BLOCK_SUB_1 - 1) // X3BLOCK_SUB_1", kernel)
+                    self.assertIn("x3_mask = x3 < min(X3BLOCK_1+x3_offset, x3_numel)", kernel)
+                    self.assertRegex(kernel, r"tl\.load\([^\n]+640\*x1[^\n]+x3_mask")
+                    self.assertRegex(kernel, r"tl\.store\([^\n]+3200\*x5[^\n]+x3_mask")
+
+    @runIfVersion(max="2.13")
     def test_dynamic_combo_ignores_global_grouped_autotune(self):
         torch.npu.set_device(0)
         torch._dynamo.reset()
