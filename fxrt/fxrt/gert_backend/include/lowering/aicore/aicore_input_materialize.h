@@ -19,9 +19,9 @@ struct LoweringContext;
 // Materialize a host-owned shape-list parameter for Path C:
 //   - Launch: CopyFlowLaunch embeds it in launch args or copies it asynchronously.
 //     The parameter's meta shape is [rank]; FXRT refresh only updates host values.
-//   - Tiling BuildRefTensor StorageShape:
-//       broadcast_target=true  (Expand): dims = list values (Broadcast AutoTiling target).
-//       broadcast_target=false (Tile):   dims = [rank] (vector of multiples; payload holds values).
+//   - Tiling BuildRefTensor StorageShape: the shape-list tensor's own meta shape is [rank]
+//     (rank-0 only for the catalog's INT32 scalar-k exception, which is non-broadcast only);
+//     all list values, including Expand's broadcast target dims, are carried in the host payload.
 // Keep-dim (-1) templates are resolved by the ES runner before Execute (broadcast_target only).
 //
 // Payload width baseline: the type the value has in the original graph. Torch size / stride /
@@ -32,9 +32,7 @@ struct LoweringContext;
 constexpr ge::DataType kGraphIntListDtype = ge::DT_INT64;
 
 // Materialize a shape list (dims + optional per-axis symbolic expressions) as the dual-view
-// Const pair above. force_vector keeps a length-1 INT32 list a vector (AsStrided offsets);
-// defer_tiling_view parks the tiling view on TensorRef::pending_tiling_host_ptr for
-// BindBroadcastTilingViewsToInferShape.
+// Const pair above. force_vector keeps a length-1 INT32 list a vector (AsStrided offsets).
 bool MaterializeShapeTensor(
     ge::Graph* main,
     BuiltExecuteGraph* built,
@@ -48,8 +46,7 @@ bool MaterializeShapeTensor(
     ge::DataType payload_dtype,
     TensorRef& out,
     std::string* err,
-    bool force_vector = false,
-    bool defer_tiling_view = false);
+    bool force_vector = false);
 
 // Materialize IR Double/Int/Bool as a host parameter (Broadcast-friendly [1]).
 // A symbolic scalar refresh updates host_payload_out; dev_payload_out is null
@@ -67,13 +64,4 @@ bool MaterializeScalarTensor(
     std::string* err,
     void** host_payload_out = nullptr,
     void** dev_payload_out = nullptr);
-
-// Broadcast-target shape list (Expand): the broadcast target IS the output shape, and the
-// InferShape node already produces it as a live StorageShape (FxExprInferShape evaluates the
-// symbolic rule, and GE's InferShape kernel fills both shape halves via TransformAllOutputsShape).
-// Reusing that holder drops the refreshable-Const detour: no StorageShape object, no 8B pointer
-// Const, no StorageShapeFromPtr, no CEM anchor (InferShape is not a constant expression), and no
-// host-side keep-dim (-1) resolve for the tiling target.
-void BindBroadcastTilingViewsToInferShape(LoweringContext& ctx, AiCoreOpWork& work);
-
 } // namespace fx_converter

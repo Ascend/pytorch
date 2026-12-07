@@ -98,12 +98,6 @@ struct TensorRef {
   bool HasUnpackedPair() const {
     return unpacked.Complete();
   }
-  // Broadcast-target shape list (Expand): the broadcast target IS the op's output shape, so the
-  // tiling view is wired from the live InferShape output instead of a refreshable Const. That
-  // node does not exist yet at Collect time, so the host payload is parked here and the tiling
-  // view is bound right after WireInferShape. Non-null marks "tiling view still pending".
-  void* pending_tiling_host_ptr = nullptr;
-  size_t pending_tiling_nbytes = 0;
 };
 
 // Base layout a private storage format expands from. FRACTAL_NZ expands from ND.

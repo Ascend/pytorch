@@ -48,8 +48,7 @@ void UpdateOutputViewInfo(
 
   CHECK_IF_FAIL_MSG(
       storageOffset >= 0, "as_strided storage_offset must be non-negative, but got " + std::to_string(storageOffset));
-  const auto newStorageOffset = inputTensorPtr->StorageOffset() + LongToSize(storageOffset);
-  UpdateTensorViewInfo(inputTensorPtr, outputTensorPtr, inferredShape, stride, newStorageOffset);
+  UpdateTensorViewInfo(inputTensorPtr, outputTensorPtr, inferredShape, stride, LongToSize(storageOffset));
 }
 } // namespace
 
@@ -63,7 +62,9 @@ OpsErrorCode AclnnAsStridedView::CalcWorkspace(
   const auto inputTensorPtr = input[kIndex0]->ToTensor();
   const auto size = input[kIndex1]->ToTuple()->ToIntList();
   const auto stride = input[kIndex2]->ToTuple()->ToIntList();
-  const auto storageOffset = input.size() > kIndex3 ? input[kIndex3]->ToInt() : 0;
+  // Public as_strided takes a storage-absolute offset. None inherits the input offset.
+  const auto storageOffset =
+      input.size() > kIndex3 && !input[kIndex3]->IsNone() ? input[kIndex3]->ToInt() : inputTensorPtr->StorageOffset();
   UpdateOutputViewInfo(inputTensorPtr, output->ToTensor(), size, stride, storageOffset);
   CheckStorageMatch(input, output);
   *workspaceSize = 0;

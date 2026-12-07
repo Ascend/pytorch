@@ -199,8 +199,12 @@ struct OpCatalogEntry {
   // Name is opp_input_names[index] (CatalogShapeInputName). IR exports Tuple<int>.
   int32_t shape_input_index = -1;
   // Shape-list tiling StorageShape semantics (ignored when shape_input_index < 0):
-  // true  = Broadcast target (Expand): StorageShape dims = list values.
-  // false = Int-list vector (Tile multiples / TopKV2 k): StorageShape = [rank], payload = values.
+  // Both kinds use the parameter tensor's own meta shape [rank]; the list values, including
+  // Expand's broadcast target dims, live in the payload, never in this StorageShape.
+  // true  = Broadcast target (Expand): keeps vector meta for length-1 lists and enables
+  //         keep-dim (-1) resolution; the non-broadcast INT32 scalar-k exception does not apply.
+  // false = Int-list vector (Tile multiples / TopKV2 k): INT32 length-1 may be rank-0 unless
+  //         force_vector keeps it [1].
   bool shape_list_broadcast_target = true;
   // Optional comma-separated OPP IR input names (e.g. "x,index" for GatherElements).
   // nullptr → CniIoStyle / AiCoreInputName defaults (x0/x1 or x + shape name).
