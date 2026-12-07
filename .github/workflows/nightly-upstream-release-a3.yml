@@ -47,7 +47,7 @@ jobs:
       torchvision_wheel_url: 'https://download-r2.pytorch.org/whl/cpu/torchvision-0.29.2%2Bcpu-py3-none-manylinux_2_28_aarch64.whl'
       torch_npu_repo: Ascend/pytorch
       torch_npu_ref: master
-      docker_image: swr.cn-north-4.myhuaweicloud.com/frameworkptadapter/pytorch:torch-npu-builder-aarch64-torch-master-202610160225-8a315d17
+      docker_image: swr.cn-north-4.myhuaweicloud.com/frameworkptadapter/pytorch:torch-npu-builder-aarch64-torch-master-202612070227-f0010549
       runner_label: 'linux-aarch64-cpu-24'
       max_jobs: '23'
       # Wheels cache moved to the dedicated Guiyang bucket
@@ -70,7 +70,7 @@ jobs:
       torch_npu_short: ${{ needs.build.outputs.torch_npu_short }}
       upstream_repo: pytorch/pytorch
       case_paths_config: .github/config/nightly_test_categories.yml
-      docker_image: swr.cn-north-4.myhuaweicloud.com/frameworkptadapter/pytorch:torch-npu-test-aarch64-cann-a3-py3.11-torch-master-cann9.2.0-20260910200430-202610160225-8a315d17
+      docker_image: swr.cn-north-4.myhuaweicloud.com/frameworkptadapter/pytorch:torch-npu-test-aarch64-cann-a3-py3.11-torch-master-cann9.3.0.p253-202612070226-f0010549
       hw_classification: ''
       full_scan: true
       device_env: 'privateuse1,cpu'
