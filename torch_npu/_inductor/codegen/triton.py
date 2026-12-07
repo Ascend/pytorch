@@ -1053,6 +1053,7 @@ class NPUIndexTritonKernel(TritonKernel):
         self.dim_up_temp = set()
         self.symbol_range_map = {}
         self.sorted_axis = []
+        self.unified_axis_by_sub_axis: dict[str, IterationRangesEntryNPUIndex] = {}
         self.prefix: IndentedBuffer = IndentedBuffer()
         self.index_analysis = {}  # var_list -> indexAnalysis
         self.golden_var_list = None
@@ -3844,6 +3845,7 @@ class NPUIndexTritonKernel(TritonKernel):
             guarded_expansions: Guarded expansion groups keyed by prefix.
         """
         self.coordinate_transforms = {}
+        self.unified_axis_by_sub_axis.clear()
 
         for prefix, guarded_info in guarded_expansions.items():
             expansion_list = guarded_info["expansion_list"]
@@ -3853,6 +3855,7 @@ class NPUIndexTritonKernel(TritonKernel):
             self._append_unified_axis_to_active_axes(unified_axis)
             self._clear_sub_axis_states(dims_to_remove)
             self._update_coordinate_transforms(prefix, expansion_list, unified_axis)
+            self.unified_axis_by_sub_axis.update(dict.fromkeys(dims_to_remove, unified_axis))
             log.info(
                 "Apply unified-axis special path for prefix %s: unified_axis=%s, removed_dims=%s",
                 prefix,
@@ -3860,6 +3863,24 @@ class NPUIndexTritonKernel(TritonKernel):
                 sorted(dims_to_remove),
             )
 
+        # The launch grid and the loop body must split the same active axes.
+        split_axes = {}
+        for axis in self.split_axis:
+            unified_axis = self.unified_axis_by_sub_axis.get(axis.name)
+            if unified_axis is not None:
+                axis.is_split_axis = False
+                axis.split_order = None
+                axis = unified_axis
+            split_axes[axis.name] = axis
+        self.split_axis = list(split_axes.values())
+        for i, axis in enumerate(self.split_axis):
+            axis.is_split_axis = True
+            axis.split_order = i
+        for i, axis in enumerate(self.tiling_axis):
+            axis.tiling_order = i
+
+        # A grouped plan selected before the rewrite describes the old axes.
+        self.grouped_autotune_meta = None
         self.golden_var_list = tuple([x.symbol() for x in self.tiling_axis])
         log.info(
             "Unified-axis final structure: golden=%s, tiling_axis=%s, sorted_axis=%s",
@@ -5216,6 +5237,7 @@ class NPUIndexTritonKernel(TritonKernel):
         index_vars = index.free_symbols
         has_rindex = False
 
+        expand_shape = None if copy_shape else tuple(self.dense_size_list())
         mask_vars = OrderedSet()  # noqa: set_linter
         for var in index_vars:
             if not (isinstance(var, sympy.Symbol)):
@@ -5231,10 +5253,10 @@ class NPUIndexTritonKernel(TritonKernel):
             elif var.name.startswith(("s", "ps", "i")):
                 pass
             else:
-                # var is one of xN, yN or rN
-                mask_vars.add(f"{var.name}_mask")
+                # Coordinates reconstructed from a flat axis share its bounds.
+                axis = self.unified_axis_by_sub_axis.get(var.name)
+                mask_vars.add(f"{axis.name if axis is not None else var.name}_mask")
 
-        expand_shape = None if copy_shape else tuple(self.dense_size_list())
         expand_str = None
         index_str = self.index_to_str(index)
 
