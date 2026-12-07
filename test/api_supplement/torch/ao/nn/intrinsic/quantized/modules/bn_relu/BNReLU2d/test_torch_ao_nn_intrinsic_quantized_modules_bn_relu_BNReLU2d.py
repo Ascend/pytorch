@@ -2,18 +2,21 @@
 """
 测试目的：验证 torch.ao.nn.intrinsic.quantized.modules.bn_relu.BNReLU2d 接口功能正确性
 API 名称：torch.ao.nn.intrinsic.quantized.modules.bn_relu.BNReLU2d
-API 签名：BNReLU2d.forward(self, input)（类构造/属性校验）
+API 签名：BNReLU2d.__init__(self, num_features, eps=1e-5, momentum=0.1, device=None, dtype=None)
 
 覆盖维度表：
 | 覆盖维度 | 说明 | 覆盖情况 |
 | --- | --- | --- |
-| 基础调用 | 构造融合模块并校验类型 | 已覆盖：test_construct_returns_expected_type |
-| 正常传参场景 | 校验融合的浮点模块类型绑定 | 已覆盖：test_float_module_attribute_is_intrinsic |
-| 等价类/边界值 | 维度不足的输入 | 已覆盖：test_forward_invalid_ndim_raises_value_error |
-| 异常传参场景 | 错误维度触发 ValueError | 已覆盖：test_forward_invalid_ndim_raises_value_error |
-| 参数类型 | 该接口仅接受量化 Tensor | 不适用 |
+| 基础调用 | 构造融合模块并校验类型/名称 | 已覆盖：test_construct_returns_expected_type |
+| 正常传参场景 | 构造参数、默认缓冲、前向冒烟 | 已覆盖：test_construct_sets_num_features_and_eps、test_forward_output_is_quantized_quint8 |
+| 参数类型 | 构造参数（int/float/device） | 已覆盖：test_construct_device_kwarg_cpu、test_construct_default_buffers |
+| 可选参数 | 省略默认 vs 显式传入 | 已覆盖：test_construct_default_hyperparameters、test_construct_custom_hyperparameters |
+| 等价类/边界值 | 负 num_features、多输入 shape | 已覆盖：test_construct_rejects_negative_num_features |
+|  |  | test_forward_accepts_multiple_batched_shapes |
+| 正常/异常传参场景 | 维度不足与非量化输入 | 已覆盖：test_forward_invalid_ndim_raises_value_error、test_forward_rejects_non_quantized_input |
+| 输出 shape/dtype/device | 前向输出的形状/类型/设备 | 已覆盖：test_forward_output_is_quantized_quint8 |
+|  |  | test_forward_output_device_is_cpu |
 | 枚举选项 | 该接口无枚举参数 | 不适用 |
-| 传参与不传参 | 该接口无可选参数 | 不适用 |
 | 混合设备类型 | 多 Tensor 异构设备输入 | 未覆盖，原因见下 |
 
 未覆盖项及原因：
@@ -92,12 +95,13 @@ def _use_quantized_engine(probe=None):
 def _quantize(x, scale=0.05, zero_point=0):
     return torch.quantize_per_tensor(x, scale, zero_point, torch.quint8)
 
+
 _BAD_SHAPE = (2, 3, 5)
+_FORWARD_SHAPES = [(1, 4, 1, 1), (3, 4, 7, 9), (2, 4, 5, 5)]
 
 
 def _probe():
     return BNReLU2d(4)
-
 
 
 @unittest.skipUnless(RUN_FLAG, SKIP_REASON)
@@ -122,6 +126,74 @@ class TestBnreluBNReLU2dUt(TestCase):
         module = BNReLU2d(4)
         with self.assertRaises(ValueError):
             module(_quantize(torch.rand(*_BAD_SHAPE)))
+
+    def test_construct_sets_num_features_and_eps(self):
+        """Constructor stores the requested eps value on the module."""
+        module = BNReLU2d(4, eps=1e-3)
+        self.assertEqual(module.eps, 1e-3)
+        self.assertEqual(tuple(module.weight.shape), (4,))
+
+    def test_forward_output_is_quantized_quint8(self):
+        """A directly constructed module runs forward and emits quint8 output."""
+        module = BNReLU2d(4)
+        out = module(_quantize(torch.rand(2, 4, 5, 5)))
+        self.assertEqual(out.dtype, torch.quint8)
+        self.assertTrue(out.is_quantized)
+        self.assertEqual(tuple(out.shape), (2, 4, 5, 5))
+
+    def test_construct_default_hyperparameters(self):
+        """Omitted eps/momentum fall back to the documented defaults."""
+        module = BNReLU2d(4)
+        self.assertEqual(module.eps, 1e-5)
+        self.assertEqual(module.momentum, 0.1)
+
+    def test_construct_custom_hyperparameters(self):
+        """Explicit eps/momentum are stored on the module."""
+        module = BNReLU2d(4, eps=1e-2, momentum=0.0)
+        self.assertEqual(module.eps, 1e-2)
+        self.assertEqual(module.momentum, 0.0)
+
+    def test_construct_default_buffers(self):
+        """Freshly built module holds the documented neutral buffers."""
+        module = BNReLU2d(4)
+        self.assertEqual(float(module.scale), 1.0)
+        self.assertEqual(int(module.zero_point), 0)
+        self.assertTrue(torch.equal(module.weight, torch.ones(4)))
+        self.assertTrue(torch.equal(module.bias, torch.zeros(4)))
+        self.assertTrue(torch.equal(module.running_mean, torch.zeros(4)))
+        self.assertTrue(torch.equal(module.running_var, torch.ones(4)))
+
+    def test_construct_device_kwarg_cpu(self):
+        """The device kwarg places parameters and buffers on the given device."""
+        module = BNReLU2d(4, device="cpu")
+        self.assertEqual(module.weight.device.type, "cpu")
+        self.assertEqual(module.running_mean.device.type, "cpu")
+        self.assertEqual(module.scale.device.type, "cpu")
+
+    def test_construct_rejects_negative_num_features(self):
+        """A negative num_features raises when the weight buffer is allocated."""
+        with self.assertRaises(RuntimeError):
+            BNReLU2d(-1)
+
+    def test_forward_accepts_multiple_batched_shapes(self):
+        """Forward preserves each batched/odd spatial input shape."""
+        module = BNReLU2d(4)
+        for shape in list(_FORWARD_SHAPES):
+            out = module(_quantize(torch.rand(*shape)))
+            self.assertEqual(tuple(out.shape), shape, f"shape mismatch for {shape}")
+            self.assertEqual(out.dtype, torch.quint8)
+
+    def test_forward_output_device_is_cpu(self):
+        """Quantized kernels run on CPU, so the output device is cpu."""
+        module = BNReLU2d(4)
+        out = module(_quantize(torch.rand(2, 4, 5, 5)))
+        self.assertEqual(out.device.type, "cpu")
+
+    def test_forward_rejects_non_quantized_input(self):
+        """A float (non-quantized) input has no matching kernel and must fail."""
+        module = BNReLU2d(4)
+        with self.assertRaises(RuntimeError):
+            module(torch.rand(2, 4, 5, 5))
 
 
 if __name__ == "__main__":

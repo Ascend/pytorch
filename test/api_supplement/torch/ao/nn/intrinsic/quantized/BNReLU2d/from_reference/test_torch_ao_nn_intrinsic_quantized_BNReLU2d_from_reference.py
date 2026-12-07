@@ -9,8 +9,11 @@ API 签名：BNReLU2d.from_reference(cls, ref_mod, output_scale, output_zero_poi
 | --- | --- | --- |
 | 基础调用 | 由参考 BN 模块生成量化模块 | 已覆盖：test_from_reference_returns_quantized_module |
 | 正常传参场景 | 校验 scale/zero_point 生效 | 已覆盖：test_from_reference_sets_scale_and_zero_point |
-| 等价类/边界值 | 转换后可运行前向 | 已覆盖：test_from_reference_result_runs_forward |
-| 异常传参场景 | 非法参考模块触发错误 | 未覆盖，原因见下 |
+|  |  | test_from_reference_applies_nonzero_zero_point |
+| 等价类/边界值 | 转换后可运行前向、保留参数对象与超参 | 已覆盖：test_from_reference_result_runs_forward |
+|  |  | test_from_reference_forward_output_within_quint8_range, test_from_reference_output_shape_and_qscheme |
+|  |  | test_from_reference_preserves_parameter_identity, test_from_reference_preserves_eps_and_momentum |
+| 异常传参场景 | 非可下标参考模块触发 TypeError | 已覆盖：test_from_reference_requires_subscriptable_reference |
 | 参数类型 | 该接口仅接受量化 Tensor | 不适用 |
 | 枚举选项 | 该接口无枚举参数 | 不适用 |
 | 传参与不传参 | 该接口无可选参数 | 不适用 |
@@ -18,9 +21,8 @@ API 签名：BNReLU2d.from_reference(cls, ref_mod, output_scale, output_zero_poi
 
 未覆盖项及原因：
 - 混合设备类型：量化融合模块仅由 CPU 量化后端（qnnpack/onednn/fbgemm）提供内核，NPU/CUDA 上不存在对应执行路径，无法构造异构设备输入。
-- 空/非空：该融合模块要求量化输入且空间维度非空，空张量在形状校验阶段即报错，无独立可断言语义，故不单列。
 - 图模式：本用例针对 eager 功能，未覆盖 torch.compile / NPUGraph 图模式路径。
-- 异常传参场景：from_reference 对参考模块无显式类型校验，异常类型不稳定，故不单列断言。另注意 scale/zero_point 在量化 BN 中为缓冲区，需以 Tensor 形式传入。
+- 说明：本实现的 from_reference 取 ref_mod[0] 作为参考 BN，故参考容器需可下标；scale/zero_point 在量化 BN 中为缓冲区，须以 Tensor 形式传入。
 
 注：量化融合模块只在 CPU 量化后端执行，无 NPU/CUDA 数值对照路径，
      故本用例不做 CPU/NPU Golden 对照，仅验证量化后端上的功能语义。
@@ -128,6 +130,46 @@ class TestQuantizedBNReLU2dFromreferenceUt(TestCase):
         module = BNReLU2d.from_reference((_build_reference(),), torch.tensor(0.05), torch.tensor(0))
         out = module(_quantize(torch.rand(*_SHAPE)))
         self.assertEqual(out.dtype, torch.quint8)
+
+    def test_from_reference_applies_nonzero_zero_point(self):
+        """A non-zero output zero_point is stored on the quantized module."""
+        module = BNReLU2d.from_reference((_build_reference(),), torch.tensor(0.05), torch.tensor(8))
+        self.assertEqual(int(module.zero_point), 8)
+
+    def test_from_reference_forward_output_within_quint8_range(self):
+        """Forward output integer representation stays within the quint8 range."""
+        module = BNReLU2d.from_reference((_build_reference(),), torch.tensor(0.05), torch.tensor(0))
+        out = module(_quantize(torch.rand(*_SHAPE)))
+        self.assertGreaterEqual(int(out.int_repr().min()), 0)
+        self.assertLessEqual(int(out.int_repr().max()), 255)
+
+    def test_from_reference_requires_subscriptable_reference(self):
+        """A non-subscriptable reference (the BN itself) raises TypeError."""
+        with self.assertRaises(TypeError):
+            BNReLU2d.from_reference(_build_reference(), torch.tensor(0.05), torch.tensor(0))
+
+    def test_from_reference_preserves_parameter_identity(self):
+        """Weight/bias/running stats are shared with the reference module."""
+        ref = _build_reference()
+        module = BNReLU2d.from_reference((ref,), torch.tensor(0.05), torch.tensor(0))
+        self.assertIs(module.weight, ref.weight)
+        self.assertIs(module.bias, ref.bias)
+        self.assertIs(module.running_mean, ref.running_mean)
+        self.assertIs(module.running_var, ref.running_var)
+
+    def test_from_reference_preserves_eps_and_momentum(self):
+        """The numeric hyper-parameters carry over from the reference module."""
+        ref = torch.nn.BatchNorm2d(3, eps=1e-3, momentum=0.2).eval()
+        module = BNReLU2d.from_reference((ref,), torch.tensor(0.05), torch.tensor(0))
+        self.assertEqual(module.eps, 1e-3)
+        self.assertEqual(module.momentum, 0.2)
+
+    def test_from_reference_output_shape_and_qscheme(self):
+        """The fused forward keeps the input shape and per-tensor affine scheme."""
+        module = BNReLU2d.from_reference((_build_reference(),), torch.tensor(0.05), torch.tensor(0))
+        out = module(_quantize(torch.rand(*_SHAPE)))
+        self.assertEqual(tuple(out.shape), _SHAPE)
+        self.assertEqual(out.qscheme(), torch.per_tensor_affine)
 
 
 if __name__ == "__main__":

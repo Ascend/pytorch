@@ -7,18 +7,24 @@ API 签名：LinearBn1d.train(self, mode=True)
 覆盖维度表：
 | 覆盖维度 | 说明 | 覆盖情况 |
 | --- | --- | --- |
-| 基础调用 | train(mode) 切换并返回自身 | 已覆盖：test_train_false_sets_training_false |
+| 基础调用 | train(mode) 设置 training 标志并返回自身 | 已覆盖：test_train_false_sets_training_false |
+|  |  | test_train_default_argument_enables_training |
 | 正常传参场景 | train(True)/train(False) 状态切换 | 已覆盖：test_train_true_sets_training_true |
-| 等价类/边界值 | BN 冻结时 train 不改变子模块状态 | 已覆盖：test_train_frozen_bn_keeps_bn_frozen |
+|  |  | test_train_propagates_mode_to_bn_and_fake_quant |
+| 等价类/边界值 | freeze_bn 冻结时不改动子模块；update_bn_stats 后恢复传播 | 已覆盖：test_train_frozen_bn_keeps_bn_frozen |
+|  |  | test_train_with_freeze_bn_true_keeps_bn_frozen, test_update_bn_stats_reenables_child_propagation |
 | 异常传参场景 | 缺少 qconfig 构造报错 | 已覆盖：test_init_without_qconfig_raises |
-| 参数类型 | 该接口仅接受量化 Tensor | 不适用 |
+| 参数类型 | mode 为 bool，仅控制 training 开关 | 不适用 |
 | 枚举选项 | 该接口无枚举参数 | 不适用 |
-| 传参与不传参 | 该接口无可选参数 | 不适用 |
+| 传参与不传参 | train() 省略 mode 时采用默认值 True | 已覆盖：test_train_default_argument_enables_training |
+| 空/非空 | 该融合模块要求 qconfig 且张量非空，无空输入语义 | 不适用 |
 | 混合设备类型 | 多 Tensor 异构设备输入 | 未覆盖，原因见下 |
 
 未覆盖项及原因：
-- 混合设备类型：量化融合模块仅由 CPU 量化后端（qnnpack/onednn/fbgemm）提供内核，NPU/CUDA 上不存在对应执行路径，无法构造异构设备输入。
-- 空/非空：该融合模块要求量化输入且空间维度非空，空张量在形状校验阶段即报错，无独立可断言语义，故不单列。
+- 混合设备类型：量化融合模块仅由 CPU 量化后端（qnnpack/onednn/fbgemm）提供内核，NPU/CUDA 上
+  不存在对应执行路径，无法构造异构设备输入。
+- 空/非空：该融合模块要求量化输入且空间维度非空，空张量在形状校验阶段即报错，无独立可断言
+  语义，故不单列。
 - 图模式：本用例针对 eager 功能，未覆盖 torch.compile / NPUGraph 图模式路径。
 
 注：量化融合模块只在 CPU 量化后端执行，无 NPU/CUDA 数值对照路径，
@@ -92,14 +98,14 @@ def _use_quantized_engine(probe=None):
 def _quantize(x, scale=0.05, zero_point=0):
     return torch.quantize_per_tensor(x, scale, zero_point, torch.quint8)
 
-def _make_module():
+
+def _make_module(**kwargs):
     qconfig = torch.ao.quantization.get_default_qconfig(torch.backends.quantized.engine)
-    return LinearBn1d(4, 3, qconfig=qconfig)
+    return LinearBn1d(4, 3, qconfig=qconfig, **kwargs)
 
 
 def _probe():
     return _make_module()
-
 
 
 @unittest.skipUnless(RUN_FLAG, SKIP_REASON)
@@ -125,6 +131,18 @@ class TestLinearfusedLinearBn1dTrainUt(TestCase):
         self.assertTrue(module.training)
         self.assertTrue(module.bn.training)
 
+    def test_train_propagates_mode_to_bn_and_fake_quant(self):
+        """train(mode) propagates to every child when BN is not frozen."""
+        module = _make_module()
+        self.assertFalse(module.freeze_bn, "a fresh module must have BN unfrozen")
+        module.train(False)
+        # Both children (BatchNorm and the weight FakeQuant) must follow mode.
+        self.assertFalse(module.bn.training)
+        self.assertFalse(module.weight_fake_quant.training)
+        module.train(True)
+        self.assertTrue(module.bn.training)
+        self.assertTrue(module.weight_fake_quant.training)
+
     def test_train_frozen_bn_keeps_bn_frozen(self):
         module = _make_module()
         module.freeze_bn_stats()
@@ -134,9 +152,44 @@ class TestLinearfusedLinearBn1dTrainUt(TestCase):
         self.assertTrue(module.training)
         self.assertFalse(module.bn.training)
 
+    def test_train_with_freeze_bn_true_keeps_bn_frozen(self):
+        """A module built with freeze_bn=True never unfreezes BN via train()."""
+        module = _make_module(freeze_bn=True)
+        self.assertTrue(module.freeze_bn)
+        self.assertFalse(module.bn.training)
+        returned = module.train(True)
+        self.assertIs(returned, module)
+        # The module flag flips, but the frozen BN stays in eval mode.
+        self.assertTrue(module.training)
+        self.assertFalse(module.bn.training)
+
+    def test_update_bn_stats_reenables_child_propagation(self):
+        """After update_bn_stats, train() propagates to children again."""
+        module = _make_module()
+        module.freeze_bn_stats()
+        module.train(True)
+        self.assertFalse(module.bn.training, "frozen BN must not follow train(True)")
+        # Unfreezing must restore the propagation contract.
+        module.update_bn_stats()
+        self.assertFalse(module.freeze_bn)
+        self.assertTrue(module.bn.training)
+        module.train(False)
+        self.assertFalse(module.training)
+        self.assertFalse(module.bn.training,
+                         "unfrozen BN must follow train(False) again")
+
     def test_init_without_qconfig_raises(self):
         with self.assertRaises(AssertionError):
             LinearBn1d(4, 3)
+
+    def test_train_default_argument_enables_training(self):
+        """train() with no argument defaults to mode=True and enables training."""
+        module = _make_module()
+        module.train(False)
+        returned = module.train()
+        self.assertIs(returned, module)
+        self.assertTrue(module.training)
+        self.assertTrue(module.bn.training)
 
 
 if __name__ == "__main__":

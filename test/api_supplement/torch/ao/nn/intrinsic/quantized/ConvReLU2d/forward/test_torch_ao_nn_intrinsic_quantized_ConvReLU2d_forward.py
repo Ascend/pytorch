@@ -7,18 +7,21 @@ API 签名：ConvReLU2d.forward(self, input)
 覆盖维度表：
 | 覆盖维度 | 说明 | 覆盖情况 |
 | --- | --- | --- |
-| 基础调用 | 融合 Conv+ReLU 前向，输出量化张量 | 已覆盖：test_forward_output_shape_and_dtype |
-| 正常传参场景 | 量化张量输入，输出形状/dtype 正确 | 已覆盖：test_forward_output_shape_and_dtype |
-| 等价类/边界值 | 验证融合 ReLU 输出非负 | 已覆盖：test_forward_fuses_relu_non_negative |
-| 异常传参场景 | 输入维度不足触发 ValueError | 已覆盖：test_forward_invalid_ndim_raises_value_error |
-| 参数类型 | 该接口仅接受量化 Tensor | 不适用 |
-| 枚举选项 | 该接口无枚举参数 | 不适用 |
+| 基础调用 | 融合 Conv+ReLU 前向，输出量化张量 | 已覆盖：test_forward_output_shape_and_dtype, test_forward_output_is_quantized_tensor |
+| 正常传参场景 | 量化张量输入，输出形状/dtype 正确 | 已覆盖：test_forward_output_shape_and_dtype, test_forward_accepts_varied_spatial_input |
+| 参数枚举 | stride/padding/dilation/groups/padding_mode 变体 | 已覆盖：test_forward_stride_and_padding_output_shape |
+|  |  | test_forward_dilation_output_shape, test_forward_groups_output_shape |
+|  |  | test_forward_reflect_padding_matches_input_shape |
+| 等价类/边界值 | 融合 ReLU 输出非负、dequantize 保持形状 | 已覆盖：test_forward_fuses_relu_non_negative |
+|  |  | test_forward_dequantize_preserves_shape |
+| 异常传参场景 | 维度非法/通道不匹配/浮点输入触发异常 | 已覆盖：test_forward_invalid_ndim_raises_value_error, test_forward_wrong_channels_raises |
+|  |  | test_forward_float_input_raises |
+| 参数类型 | 该接口仅接受量化 Tensor | 已覆盖：test_forward_float_input_raises |
 | 传参与不传参 | 该接口无可选参数 | 不适用 |
 | 混合设备类型 | 多 Tensor 异构设备输入 | 未覆盖，原因见下 |
 
 未覆盖项及原因：
 - 混合设备类型：量化融合模块仅由 CPU 量化后端（qnnpack/onednn/fbgemm）提供内核，NPU/CUDA 上不存在对应执行路径，无法构造异构设备输入。
-- 空/非空：该融合模块要求量化输入且空间维度非空，空张量在形状校验阶段即报错，无独立可断言语义，故不单列。
 - 图模式：本用例针对 eager 功能，未覆盖 torch.compile / NPUGraph 图模式路径。
 
 注：量化融合模块只在 CPU 量化后端执行，无 NPU/CUDA 数值对照路径，
@@ -97,11 +100,14 @@ _EXPECTED_OUT = (2, 4, 6, 6)
 _BAD_SHAPE = (2, 3, 8)
 
 
-def _build_quantized():
+def _build_quantized(in_channels=3, out_channels=4, kernel_size=3, input_shape=_SHAPE, conv_kwargs=None):
+    """Build a fused quantized ConvReLU2d, optionally with non-default conv args."""
+    conv_kwargs = dict(conv_kwargs or {})
+
     class _Net(torch.nn.Module):
         def __init__(self):
             super().__init__()
-            self.conv = torch.nn.Conv2d(3, 4, 3)
+            self.conv = torch.nn.Conv2d(in_channels, out_channels, kernel_size, **conv_kwargs)
             self.relu = torch.nn.ReLU()
 
         def forward(self, x):
@@ -111,7 +117,7 @@ def _build_quantized():
     net.qconfig = torch.ao.quantization.get_default_qconfig(torch.backends.quantized.engine)
     torch.ao.quantization.fuse_modules(net, [["conv", "relu"]], inplace=True)
     prepared = torch.ao.quantization.prepare(net)
-    prepared(torch.randn(*_SHAPE))
+    prepared(torch.randn(*input_shape))
     converted = torch.ao.quantization.convert(prepared)
     return converted.conv
 
@@ -147,6 +153,73 @@ class TestQuantizedConvReLU2dForwardUt(TestCase):
         module = _build_quantized()
         with self.assertRaises(ValueError):
             module(_quantize(torch.randn(*_BAD_SHAPE)))
+
+    def test_forward_output_is_quantized_tensor(self):
+        """Forward returns a quantized tensor instance."""
+        module = _build_quantized()
+        out = module(_quantize(torch.randn(*_SHAPE)))
+        self.assertTrue(out.is_quantized)
+        self.assertIsInstance(out, torch.Tensor)
+
+    def test_forward_dequantize_preserves_shape(self):
+        """Dequantizing the output yields float32 with the expected shape."""
+        module = _build_quantized()
+        out = module(_quantize(torch.randn(*_SHAPE))).dequantize()
+        self.assertEqual(out.dtype, torch.float32)
+        self.assertEqual(tuple(out.shape), _EXPECTED_OUT)
+
+    def test_forward_accepts_varied_spatial_input(self):
+        """The fused conv infers the output shape for a different spatial size."""
+        module = _build_quantized()
+        out = module(_quantize(torch.randn(2, 3, 10, 10)))
+        self.assertEqual(tuple(out.shape), (2, 4, 8, 8))
+
+    def test_forward_stride_and_padding_output_shape(self):
+        """stride=2, padding=1 halves the spatial extent (with the +1 border)."""
+        module = _build_quantized(conv_kwargs={"stride": 2, "padding": 1})
+        out = module(_quantize(torch.randn(*_SHAPE)))
+        self.assertEqual(tuple(out.shape), (2, 4, 4, 4))
+
+    def test_forward_dilation_output_shape(self):
+        """dilation=2 enlarges the receptive field, shrinking the output."""
+        module = _build_quantized(conv_kwargs={"dilation": 2})
+        out = module(_quantize(torch.randn(*_SHAPE)))
+        self.assertEqual(tuple(out.shape), (2, 4, 4, 4))
+
+    def test_forward_groups_output_shape(self):
+        """A grouped conv preserves the channel count of the fused output."""
+        module = _build_quantized(
+            in_channels=4, out_channels=4, input_shape=(2, 4, 8, 8), conv_kwargs={"groups": 2}
+        )
+        out = module(_quantize(torch.randn(2, 4, 8, 8)))
+        self.assertEqual(module.groups, 2)
+        self.assertEqual(tuple(out.shape), (2, 4, 6, 6))
+
+    def test_forward_reflect_padding_matches_input_shape(self):
+        """padding_mode='reflect' pads before the fused op, keeping the shape."""
+        module = _build_quantized(conv_kwargs={"padding": 1, "padding_mode": "reflect"})
+        self.assertEqual(module.padding_mode, "reflect")
+        out = module(_quantize(torch.randn(*_SHAPE)))
+        self.assertEqual(tuple(out.shape), (2, 4, 8, 8))
+
+    def test_forward_output_device_and_qscheme(self):
+        """Output lives on CPU and uses the per-tensor affine scheme."""
+        module = _build_quantized()
+        out = module(_quantize(torch.randn(*_SHAPE)))
+        self.assertEqual(out.device.type, "cpu")
+        self.assertEqual(out.qscheme(), torch.per_tensor_affine)
+
+    def test_forward_float_input_raises(self):
+        """A non-quantized float input is rejected (no CPU kernel)."""
+        module = _build_quantized()
+        with self.assertRaises(RuntimeError):
+            module(torch.randn(*_SHAPE))
+
+    def test_forward_wrong_channels_raises(self):
+        """An input with the wrong number of channels is rejected."""
+        module = _build_quantized()
+        with self.assertRaises(RuntimeError):
+            module(_quantize(torch.randn(2, 5, 8, 8)))
 
 
 if __name__ == "__main__":

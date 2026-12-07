@@ -10,9 +10,14 @@ API 签名：get_pattern_to_input_type_to_index(backend_config) -> dict[Pattern,
 | 空/非空 | 空 BackendConfig 与非空 BackendConfig | 已覆盖：test_empty_config_returns_empty_dict / test_maps_pattern_to_index |
 | 枚举选项 | 该接口无枚举参数 | 不适用 |
 | 参数类型 | backend_config 必须为 BackendConfig，值为 str->int 字典 | 已覆盖：test_maps_pattern_to_index |
+|  |  | test_complex_format_pattern_key |
 | 传参与不传参 | 该接口无默认参数，backend_config 必传 | 不适用 |
-| 等价类/边界值 | 显式设置的 index 字典、未设置时的默认空字典 | 已覆盖：test_default_empty_index_dict |
+| 等价类/边界值 | 显式 index 字典、默认空字典、默认空字典彼此独立、2/3 元组键、复杂格式键、多配置独立映射 | 已覆盖：test_default_empty_index_dict |
+|  |  | test_default_empty_index_dicts_are_independent, test_uses_complex_pattern_key_for_tuple |
+|  |  | test_three_element_pattern_complex_key, test_complex_format_pattern_key |
+|  |  | test_multiple_patterns_keep_own_index_dicts |
 | 正常传参场景 | 返回模式到 input_type_to_index 字典的映射 | 已覆盖：test_maps_pattern_to_index |
+|  |  | test_multiple_patterns_keep_own_index_dicts |
 | 异常传参场景 | 非 BackendConfig 无稳定异常路径 | 未覆盖，原因见下 |
 | 混合设备类型 | 纯 Python 结构工具，无设备执行路径 | 不适用 |
 
@@ -92,6 +97,67 @@ class TestGetPatternToInputTypeToIndexUt(TestCase):
         mapping = get_pattern_to_input_type_to_index(config)
         self.assertIn(torch.add, mapping)
         self.assertEqual(mapping[torch.add], {})
+
+    def test_uses_complex_pattern_key_for_tuple(self):
+        """A 2-tuple pattern is keyed by its reversed nested tuple format."""
+        conf = BackendPatternConfig(
+            (torch.nn.Linear, torch.nn.ReLU)
+        )._set_input_type_to_index(_INDEX)
+        config = BackendConfig("tuple").set_backend_pattern_config(conf)
+        mapping = get_pattern_to_input_type_to_index(config)
+        self.assertEqual(set(mapping.keys()), {(torch.nn.ReLU, torch.nn.Linear)})
+        self.assertIs(mapping[(torch.nn.ReLU, torch.nn.Linear)], _INDEX)
+
+    def test_multiple_patterns_keep_own_index_dicts(self):
+        """Distinct index dicts are preserved per pattern, by identity."""
+        other = {"input": 0}
+        linear = BackendPatternConfig(torch.nn.Linear)._set_input_type_to_index(_INDEX)
+        conv = BackendPatternConfig(torch.nn.Conv2d)._set_input_type_to_index(other)
+        config = (
+            BackendConfig("multi")
+            .set_backend_pattern_config(linear)
+            .set_backend_pattern_config(conv)
+        )
+        mapping = get_pattern_to_input_type_to_index(config)
+        self.assertEqual(set(mapping.keys()), {torch.nn.Linear, torch.nn.Conv2d})
+        self.assertIs(mapping[torch.nn.Linear], _INDEX)
+        self.assertIs(mapping[torch.nn.Conv2d], other)
+
+    def test_three_element_pattern_complex_key(self):
+        """A 3-tuple pattern is keyed by (c, (b, a)) in the internal nested format."""
+        conf = BackendPatternConfig(
+            (torch.nn.Conv2d, torch.nn.BatchNorm2d, torch.nn.ReLU)
+        )._set_input_type_to_index(_INDEX)
+        config = BackendConfig("three").set_backend_pattern_config(conf)
+        mapping = get_pattern_to_input_type_to_index(config)
+        key = (torch.nn.ReLU, (torch.nn.BatchNorm2d, torch.nn.Conv2d))
+        self.assertEqual(set(mapping.keys()), {key})
+        self.assertIs(mapping[key], _INDEX)
+
+    def test_complex_format_pattern_key(self):
+        """A pattern set via pattern_complex_format is its own key, un-reversed."""
+        complex_pattern = (torch.nn.ReLU, (torch.nn.BatchNorm2d, torch.nn.Conv2d))
+        conf = BackendPatternConfig()._set_pattern_complex_format(
+            complex_pattern
+        )._set_input_type_to_index(_INDEX)
+        config = BackendConfig("complex_fmt").set_backend_pattern_config(conf)
+        mapping = get_pattern_to_input_type_to_index(config)
+        self.assertEqual(set(mapping.keys()), {complex_pattern})
+        self.assertIs(mapping[complex_pattern], _INDEX)
+
+    def test_default_empty_index_dicts_are_independent(self):
+        """Two configs without an index dict each get their own empty dict."""
+        linear = BackendPatternConfig(torch.nn.Linear)
+        conv = BackendPatternConfig(torch.nn.Conv2d)
+        config = (
+            BackendConfig("defaults")
+            .set_backend_pattern_config(linear)
+            .set_backend_pattern_config(conv)
+        )
+        mapping = get_pattern_to_input_type_to_index(config)
+        self.assertEqual(mapping[torch.nn.Linear], {})
+        # A shared mutable default would alias the two empty dicts together.
+        self.assertIsNot(mapping[torch.nn.Linear], mapping[torch.nn.Conv2d])
 
 
 if __name__ == "__main__":

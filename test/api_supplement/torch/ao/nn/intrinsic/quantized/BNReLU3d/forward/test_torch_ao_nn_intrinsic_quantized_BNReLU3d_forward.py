@@ -7,18 +7,20 @@ API 签名：BNReLU3d.forward(self, input)
 覆盖维度表：
 | 覆盖维度 | 说明 | 覆盖情况 |
 | --- | --- | --- |
-| 基础调用 | 融合 BatchNorm+ReLU 前向，输出量化张量 | 已覆盖：test_forward_output_shape_and_dtype |
-| 正常传参场景 | 量化张量输入，输出形状/dtype 正确 | 已覆盖：test_forward_output_shape_and_dtype |
-| 等价类/边界值 | 验证融合 ReLU 输出非负 | 已覆盖：test_forward_fuses_relu_non_negative |
-| 异常传参场景 | 输入维度不足触发 ValueError | 已覆盖：test_forward_invalid_ndim_raises_value_error |
-| 参数类型 | 该接口仅接受量化 Tensor | 不适用 |
+| 基础调用 | 融合 BatchNorm+ReLU 前向，输出量化张量 | 已覆盖：test_forward_output_shape_and_dtype, test_forward_direct_construct_shape |
+| 正常传参场景 | 量化张量输入，输出形状/dtype 正确 | 已覆盖：test_forward_output_shape_and_dtype, test_forward_direct_construct_shape |
+| 等价类/边界值 | 输出非负、输出离散范围、批大小/空间尺寸变体、空批 | 已覆盖：test_forward_fuses_relu_non_negative |
+|  |  | test_forward_batched_and_odd_spatial_shapes, test_forward_empty_batch_preserves_shape |
+|  |  | test_forward_output_int_repr_within_quint8_range |
+| 异常传参场景 | 维度非法/浮点输入触发异常 | 已覆盖：test_forward_invalid_ndim_raises_value_error |
+|  |  | test_forward_higher_ndim_raises_value_error, test_forward_float_input_raises |
+| 参数类型 | 该接口仅接受量化 Tensor | 已覆盖：test_forward_float_input_raises, test_forward_output_is_quantized_tensor |
 | 枚举选项 | 该接口无枚举参数 | 不适用 |
 | 传参与不传参 | 该接口无可选参数 | 不适用 |
 | 混合设备类型 | 多 Tensor 异构设备输入 | 未覆盖，原因见下 |
 
 未覆盖项及原因：
 - 混合设备类型：量化融合模块仅由 CPU 量化后端（qnnpack/onednn/fbgemm）提供内核，NPU/CUDA 上不存在对应执行路径，无法构造异构设备输入。
-- 空/非空：该融合模块要求量化输入且空间维度非空，空张量在形状校验阶段即报错，无独立可断言语义，故不单列。
 - 图模式：本用例针对 eager 功能，未覆盖 torch.compile / NPUGraph 图模式路径。
 
 注：量化融合模块只在 CPU 量化后端执行，无 NPU/CUDA 数值对照路径，
@@ -115,6 +117,11 @@ def _build_quantized():
     return converted.bn
 
 
+def _build_direct():
+    """Build the fused quantized module directly from its constructor."""
+    return BNReLU3d(3)
+
+
 def _probe():
     module = _build_quantized()
     module(_quantize(torch.rand(*_SHAPE)))
@@ -137,6 +144,13 @@ class TestQuantizedBNReLU3dForwardUt(TestCase):
         self.assertEqual(out.dtype, torch.quint8)
         self.assertEqual(tuple(out.shape), tuple(torch.rand(*_SHAPE).shape))
 
+    def test_forward_direct_construct_shape(self):
+        """A module built straight from the constructor still runs forward."""
+        module = _build_direct()
+        self.assertEqual(module.num_features, 3)
+        out = module(_quantize(torch.rand(*_SHAPE)))
+        self.assertEqual(tuple(out.shape), _SHAPE)
+
     def test_forward_fuses_relu_non_negative(self):
         module = _build_quantized()
         out = module(_quantize(torch.rand(*_SHAPE))).dequantize()
@@ -146,6 +160,60 @@ class TestQuantizedBNReLU3dForwardUt(TestCase):
         module = _build_quantized()
         with self.assertRaises(ValueError):
             module(_quantize(torch.rand(*_BAD_SHAPE)))
+
+    def test_forward_higher_ndim_raises_value_error(self):
+        """A 6-D input is rejected by the (N, C, D, H, W) shape check."""
+        module = _build_quantized()
+        with self.assertRaises(ValueError):
+            module(_quantize(torch.rand(1, 3, 4, 4, 4, 1)))
+
+    def test_forward_output_is_quantized_tensor(self):
+        """Forward returns a quantized tensor instance."""
+        module = _build_quantized()
+        out = module(_quantize(torch.rand(*_SHAPE)))
+        self.assertTrue(out.is_quantized)
+        self.assertIsInstance(out, torch.Tensor)
+
+    def test_forward_dequantize_preserves_shape(self):
+        """Dequantizing the output yields float32 with the input spatial shape."""
+        module = _build_quantized()
+        out = module(_quantize(torch.rand(*_SHAPE))).dequantize()
+        self.assertEqual(out.dtype, torch.float32)
+        self.assertEqual(tuple(out.shape), tuple(torch.rand(*_SHAPE).shape))
+
+    def test_forward_batched_and_odd_spatial_shapes(self):
+        """The batchnorm+relu pass keeps arbitrary (N, C, D, H, W) shapes."""
+        module = _build_quantized()
+        for shape in [(2, 3, 3, 5, 5), (1, 3, 1, 1, 1)]:
+            out = module(_quantize(torch.rand(*shape)))
+            self.assertEqual(tuple(out.shape), shape)
+
+    def test_forward_empty_batch_preserves_shape(self):
+        """An empty batch produces an empty result of the same shape."""
+        module = _build_quantized()
+        out = module(_quantize(torch.rand(0, 3, 4, 4, 4)))
+        self.assertEqual(tuple(out.shape), (0, 3, 4, 4, 4))
+        self.assertEqual(out.dtype, torch.quint8)
+
+    def test_forward_output_device_and_qscheme(self):
+        """Output lives on CPU and uses the per-tensor affine scheme."""
+        module = _build_quantized()
+        out = module(_quantize(torch.rand(*_SHAPE)))
+        self.assertEqual(out.device.type, "cpu")
+        self.assertEqual(out.qscheme(), torch.per_tensor_affine)
+
+    def test_forward_output_int_repr_within_quint8_range(self):
+        """The quint8 integer representation stays within [0, 255]."""
+        module = _build_quantized()
+        out = module(_quantize(torch.rand(*_SHAPE)))
+        self.assertGreaterEqual(int(out.int_repr().min()), 0)
+        self.assertLessEqual(int(out.int_repr().max()), 255)
+
+    def test_forward_float_input_raises(self):
+        """A non-quantized float input is rejected (no CPU kernel)."""
+        module = _build_quantized()
+        with self.assertRaises(RuntimeError):
+            module(torch.rand(*_SHAPE))
 
 
 if __name__ == "__main__":

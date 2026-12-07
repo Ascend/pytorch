@@ -2,23 +2,28 @@
 """
 测试目的：验证 torch.ao.nn.intrinsic.quantized.modules.conv_relu.ConvReLU2d 接口功能正确性
 API 名称：torch.ao.nn.intrinsic.quantized.modules.conv_relu.ConvReLU2d
-API 签名：ConvReLU2d.forward(self, input)（类构造/属性校验）
+API 签名：ConvReLU2d(in_channels, out_channels, kernel_size, stride=1, padding=0, dilation=1, groups=1, bias=True,
+    padding_mode="zeros", device=None, dtype=None)
 
 覆盖维度表：
 | 覆盖维度 | 说明 | 覆盖情况 |
 | --- | --- | --- |
-| 基础调用 | 构造融合模块并校验类型 | 已覆盖：test_construct_returns_expected_type |
-| 正常传参场景 | 校验融合的浮点模块类型绑定 | 已覆盖：test_float_module_attribute_is_intrinsic |
-| 等价类/边界值 | 维度不足的输入 | 已覆盖：test_forward_invalid_ndim_raises_value_error |
-| 异常传参场景 | 错误维度触发 ValueError | 已覆盖：test_forward_invalid_ndim_raises_value_error |
-| 参数类型 | 该接口仅接受量化 Tensor | 不适用 |
-| 枚举选项 | 该接口无枚举参数 | 不适用 |
-| 传参与不传参 | 该接口无可选参数 | 不适用 |
+| 基础调用 | 构造融合模块并校验类型/名称 | 已覆盖：test_construct_returns_expected_type |
+| 正常传参场景 | 构造属性、直接构造前向冒烟 | 已覆盖：test_construct_stores_in_out_channels、test_forward_output_is_quantized_quint8 |
+| 参数类型 | 构造参数（int/tuple/bool/str） | 已覆盖：test_construct_normalizes_kernel_stride_padding |
+|  |  | test_construct_accepts_tuple_hyperparameters, test_construct_bias_disabled_yields_none |
+| 可选参数 | 省略默认 vs 显式传入 | 已覆盖：test_construct_sets_default_groups_padding_mode_dilation |
+| 等价类/边界值 | 多输入 shape、非法维度 | 已覆盖：test_forward_accepts_batched_and_odd_shapes |
+|  |  | test_forward_invalid_ndim_raises_value_error |
+| 输出 shape/dtype/device | 前向输出形状/类型/设备 | 已覆盖：test_forward_output_is_quantized_quint8 |
+| 枚举选项 | padding_mode 取值 | 已覆盖：test_construct_padding_mode_reflect_accepted |
+|  |  | test_construct_rejects_unsupported_padding_mode |
+| 异常传参场景 | 错误维度/非量化输入 | 已覆盖：test_forward_invalid_ndim_raises_value_error、test_forward_rejects_non_quantized_input |
 | 混合设备类型 | 多 Tensor 异构设备输入 | 未覆盖，原因见下 |
 
 未覆盖项及原因：
 - 混合设备类型：量化融合模块仅由 CPU 量化后端（qnnpack/onednn/fbgemm）提供内核，NPU/CUDA 上不存在对应执行路径，无法构造异构设备输入。
-- 空/非空：该融合模块要求量化输入且空间维度非空，空张量在形状校验阶段即报错，无独立可断言语义，故不单列。
+- 空/非空：该融合模块要求量化输入且空间维度非空，空张量在空间维度上无法与 kernel 匹配，无独立可断言语义，故不单列。
 - 图模式：本用例针对 eager 功能，未覆盖 torch.compile / NPUGraph 图模式路径。
 
 注：量化融合模块只在 CPU 量化后端执行，无 NPU/CUDA 数值对照路径，
@@ -92,12 +97,13 @@ def _use_quantized_engine(probe=None):
 def _quantize(x, scale=0.05, zero_point=0):
     return torch.quantize_per_tensor(x, scale, zero_point, torch.quint8)
 
+
 _BAD_SHAPE = (2, 3, 8)
+_FORWARD_SHAPES = [(1, 3, 3, 3), (2, 3, 5, 7), (3, 3, 8, 8)]
 
 
 def _probe():
     return ConvReLU2d(3, 4, 3)
-
 
 
 @unittest.skipUnless(RUN_FLAG, SKIP_REASON)
@@ -122,6 +128,72 @@ class TestConvreluConvReLU2dUt(TestCase):
         module = ConvReLU2d(3, 4, 3)
         with self.assertRaises(ValueError):
             module(_quantize(torch.randn(*_BAD_SHAPE)))
+
+    def test_construct_stores_in_out_channels(self):
+        """Constructor keeps the requested in/out channel counts."""
+        module = ConvReLU2d(5, 7, 3)
+        self.assertEqual(module.in_channels, 5)
+        self.assertEqual(module.out_channels, 7)
+
+    def test_construct_normalizes_kernel_stride_padding(self):
+        """Scalar kernel/stride/padding are normalized to 2D tuples."""
+        module = ConvReLU2d(3, 4, 3, stride=2, padding=1)
+        self.assertEqual(module.kernel_size, (3, 3))
+        self.assertEqual(module.stride, (2, 2))
+        self.assertEqual(module.padding, (1, 1))
+
+    def test_construct_sets_default_groups_padding_mode_dilation(self):
+        """Omitted groups/padding_mode/dilation fall back to documented defaults."""
+        module = ConvReLU2d(3, 4, 3)
+        self.assertEqual(module.groups, 1)
+        self.assertEqual(module.padding_mode, "zeros")
+        self.assertEqual(module.dilation, (1, 1))
+
+    def test_construct_accepts_tuple_hyperparameters(self):
+        """Per-dimension tuples are stored verbatim without re-shaping."""
+        module = ConvReLU2d(3, 4, (3, 3), stride=(2, 2), padding=(1, 1), dilation=(2, 2))
+        self.assertEqual(module.kernel_size, (3, 3))
+        self.assertEqual(module.stride, (2, 2))
+        self.assertEqual(module.padding, (1, 1))
+        self.assertEqual(module.dilation, (2, 2))
+
+    def test_construct_bias_disabled_yields_none(self):
+        """Passing bias=False leaves the fused module without a bias tensor."""
+        module = ConvReLU2d(3, 4, 3, bias=False)
+        self.assertIsNone(module.bias())
+
+    def test_construct_padding_mode_reflect_accepted(self):
+        """A non-zero padding_mode is accepted and stored on the module."""
+        module = ConvReLU2d(3, 4, 3, padding=1, padding_mode="reflect")
+        self.assertEqual(module.padding_mode, "reflect")
+
+    def test_construct_rejects_unsupported_padding_mode(self):
+        """Replicate/circular padding have no quantized kernel and must fail."""
+        with self.assertRaises(ValueError):
+            ConvReLU2d(3, 4, 3, padding=1, padding_mode="replicate")
+
+    def test_forward_output_is_quantized_quint8(self):
+        """A directly constructed module runs forward and emits quint8 on CPU."""
+        module = ConvReLU2d(3, 4, 3)
+        out = module(_quantize(torch.randn(2, 3, 8, 8)))
+        self.assertEqual(out.dtype, torch.quint8)
+        self.assertTrue(out.is_quantized)
+        self.assertEqual(tuple(out.shape), (2, 4, 6, 6))
+        self.assertEqual(out.device.type, "cpu")
+
+    def test_forward_accepts_batched_and_odd_shapes(self):
+        """Forward preserves each batched/odd input shape (kernel 3, no padding)."""
+        module = ConvReLU2d(3, 4, 3)
+        for shape in list(_FORWARD_SHAPES):
+            out = module(_quantize(torch.randn(*shape)))
+            expected = (shape[0], 4, shape[2] - 2, shape[3] - 2)
+            self.assertEqual(tuple(out.shape), expected, f"shape mismatch for {shape}")
+
+    def test_forward_rejects_non_quantized_input(self):
+        """A float (non-quantized) input has no matching kernel and must fail."""
+        module = ConvReLU2d(3, 4, 3)
+        with self.assertRaises((RuntimeError, NotImplementedError)):
+            module(torch.randn(2, 3, 8, 8))
 
 
 if __name__ == "__main__":

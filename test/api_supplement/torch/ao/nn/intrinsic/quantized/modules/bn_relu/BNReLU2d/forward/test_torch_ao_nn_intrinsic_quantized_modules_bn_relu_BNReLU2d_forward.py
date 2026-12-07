@@ -7,13 +7,16 @@ API 签名：BNReLU2d.forward(self, input)
 覆盖维度表：
 | 覆盖维度 | 说明 | 覆盖情况 |
 | --- | --- | --- |
-| 基础调用 | 融合 BatchNorm+ReLU 前向，输出量化张量 | 已覆盖：test_forward_output_shape_and_dtype |
-| 正常传参场景 | 量化张量输入，输出形状/dtype 正确 | 已覆盖：test_forward_output_shape_and_dtype |
-| 等价类/边界值 | 验证融合 ReLU 输出非负 | 已覆盖：test_forward_fuses_relu_non_negative |
-| 异常传参场景 | 输入维度不足触发 ValueError | 已覆盖：test_forward_invalid_ndim_raises_value_error |
-| 参数类型 | 该接口仅接受量化 Tensor | 不适用 |
+| 基础调用 | 融合 BatchNorm+ReLU 前向，输出量化张量 | 已覆盖：test_forward_output_shape_and_dtype、test_forward_output_is_quantized_tensor |
+| 正常传参场景 | 量化张量输入，形状/dtype/设备正确 | 已覆盖：test_forward_output_shape_and_dtype、test_forward_output_device_is_cpu |
+| 多输入 shape | batched/odd spatial（含 1x1） | 已覆盖：test_forward_accepts_alternate_spatial_size |
+|  |  | test_forward_preserves_batched_and_odd_shapes |
+| 数值契约 | 与浮点 BN+ReLU 参考路径逐元素一致 | 已覆盖：test_forward_matches_float_batch_norm_relu_golden |
+| 融合 ReLU 契约 | 负值被截断到 zero_point | 已覆盖：test_forward_fuses_relu_non_negative |
+|  |  | test_forward_clamps_negatives_to_zero_point |
+| 量化参数 | 输出 scale/zero_point 取自模块缓冲 | 已覆盖：test_forward_output_uses_module_scale_and_zero_point |
+| 异常传参场景 | 维度不足 / 非量化输入 | 已覆盖：test_forward_invalid_ndim_raises_value_error、test_forward_rejects_non_quantized_input |
 | 枚举选项 | 该接口无枚举参数 | 不适用 |
-| 传参与不传参 | 该接口无可选参数 | 不适用 |
 | 混合设备类型 | 多 Tensor 异构设备输入 | 未覆盖，原因见下 |
 
 未覆盖项及原因：
@@ -22,7 +25,7 @@ API 签名：BNReLU2d.forward(self, input)
 - 图模式：本用例针对 eager 功能，未覆盖 torch.compile / NPUGraph 图模式路径。
 
 注：量化融合模块只在 CPU 量化后端执行，无 NPU/CUDA 数值对照路径，
-     故本用例不做 CPU/NPU Golden 对照，仅验证量化后端上的功能语义。
+     故本用例不做 CPU/NPU Golden 对照；数值契约以同设备上的浮点 BN+ReLU 参考路径为基准。
 """
 import os
 import unittest
@@ -62,6 +65,7 @@ import torch.ao.nn.quantized
 import torch.ao.nn.quantized.reference
 import torch.ao.quantization
 import torch.nn
+import torch.nn.functional
 from torch.ao.nn.intrinsic.quantized.modules.bn_relu import BNReLU2d
 
 _ENGINE_CANDIDATES = ("onednn", "fbgemm", "qnnpack")
@@ -92,8 +96,10 @@ def _use_quantized_engine(probe=None):
 def _quantize(x, scale=0.05, zero_point=0):
     return torch.quantize_per_tensor(x, scale, zero_point, torch.quint8)
 
+
 _SHAPE = (2, 3, 5, 5)
 _BAD_SHAPE = (2, 3, 5)
+_ALT_SHAPES = [(3, 3, 7, 9), (1, 3, 1, 1), (2, 3, 8, 8)]
 
 
 def _build_quantized():
@@ -115,10 +121,27 @@ def _build_quantized():
     return converted.bn
 
 
+def _float_bn_relu_golden(module, q_input):
+    """Reference fused result: float BN+ReLU on the dequantized input, requantized."""
+    x = q_input.dequantize()
+    y = torch.nn.functional.relu(
+        torch.nn.functional.batch_norm(
+            x,
+            module.running_mean,
+            module.running_var,
+            module.weight,
+            module.bias,
+            False,
+            0.0,
+            module.eps,
+        )
+    )
+    return torch.quantize_per_tensor(y, float(module.scale), int(module.zero_point), torch.quint8)
+
+
 def _probe():
     module = _build_quantized()
     module(_quantize(torch.rand(*_SHAPE)))
-
 
 
 @unittest.skipUnless(RUN_FLAG, SKIP_REASON)
@@ -135,7 +158,7 @@ class TestBnreluBNReLU2dForwardUt(TestCase):
         self.assertIsInstance(module, BNReLU2d)
         out = module(_quantize(torch.rand(*_SHAPE)))
         self.assertEqual(out.dtype, torch.quint8)
-        self.assertEqual(tuple(out.shape), tuple(torch.rand(*_SHAPE).shape))
+        self.assertEqual(tuple(out.shape), _SHAPE)
 
     def test_forward_fuses_relu_non_negative(self):
         module = _build_quantized()
@@ -146,6 +169,67 @@ class TestBnreluBNReLU2dForwardUt(TestCase):
         module = _build_quantized()
         with self.assertRaises(ValueError):
             module(_quantize(torch.rand(*_BAD_SHAPE)))
+
+    def test_forward_output_is_quantized_tensor(self):
+        """Forward returns a per-tensor quantized quint8 tensor."""
+        module = _build_quantized()
+        out = module(_quantize(torch.rand(*_SHAPE)))
+        self.assertTrue(out.is_quantized)
+        self.assertEqual(out.qscheme(), torch.per_tensor_affine)
+
+    def test_forward_accepts_alternate_spatial_size(self):
+        """Forward preserves an alternative spatial size in the output shape."""
+        module = _build_quantized()
+        alt_shape = (2, 3, 7, 9)
+        out = module(_quantize(torch.rand(*alt_shape)))
+        self.assertEqual(tuple(out.shape), alt_shape)
+
+    def test_forward_preserves_batched_and_odd_shapes(self):
+        """Forward keeps every batched/odd shape intact."""
+        module = _build_quantized()
+        for shape in list(_ALT_SHAPES):
+            out = module(_quantize(torch.rand(*shape)))
+            self.assertEqual(tuple(out.shape), shape, f"shape mismatch for {shape}")
+
+    def test_forward_output_device_is_cpu(self):
+        """The quantized kernel executes on CPU, so the output device is cpu."""
+        module = _build_quantized()
+        out = module(_quantize(torch.rand(*_SHAPE)))
+        self.assertEqual(out.device.type, "cpu")
+
+    def test_forward_output_uses_module_scale_and_zero_point(self):
+        """The output tensor carries the module scale/zero_point buffers."""
+        module = _build_quantized()
+        out = module(_quantize(torch.rand(*_SHAPE)))
+        self.assertAlmostEqual(out.q_scale(), float(module.scale), places=6)
+        self.assertEqual(out.q_zero_point(), int(module.zero_point))
+
+    def test_forward_matches_float_batch_norm_relu_golden(self):
+        """Fused forward equals BN+ReLU on the dequantized input, requantized."""
+        module = _build_quantized()
+        q_input = _quantize(torch.rand(*_SHAPE))
+        out = module(q_input)
+        golden = _float_bn_relu_golden(module, q_input)
+        self.assertTrue(torch.equal(out.int_repr(), golden.int_repr()))
+
+    def test_forward_clamps_negatives_to_zero_point(self):
+        """A module whose pre-ReLU output is negative emits only zero_point codes."""
+        module = BNReLU2d(3)
+        with torch.no_grad():
+            module.weight.fill_(1.0)
+            module.bias.fill_(-100.0)
+            module.running_mean.zero_()
+            module.running_var.fill_(1.0)
+            module.scale.fill_(0.05)
+            module.zero_point.fill_(3)
+        out = module(_quantize(torch.rand(*_SHAPE) * 10.0))
+        self.assertTrue(bool((out.int_repr() == 3).all()))
+
+    def test_forward_rejects_non_quantized_input(self):
+        """A float (non-quantized) input has no matching kernel and must fail."""
+        module = _build_quantized()
+        with self.assertRaises(RuntimeError):
+            module(torch.rand(*_SHAPE))
 
 
 if __name__ == "__main__":

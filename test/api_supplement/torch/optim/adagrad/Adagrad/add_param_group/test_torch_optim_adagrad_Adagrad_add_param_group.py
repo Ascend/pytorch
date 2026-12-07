@@ -79,10 +79,11 @@ class TestAdagradadd_param_group(TestCase):
         """Initialize state for a param added via add_param_group.
 
         Adagrad.__init__ eagerly initializes state (step/sum) for every param,
-        but params appended later via add_param_group get an EMPTY state and
-        Adagrad.step() does NOT lazily initialize it (verified: KeyError 'sum').
-        This helper mirrors the ctor initialization so multi-group stepping can
-        be exercised, exactly like the ctor would have done for group 1.
+        but params appended later via add_param_group get an EMPTY state, and
+        whether the first step materializes it depends on the torch version
+        (2.10 raises KeyError('sum'), 2.15 initializes it lazily). Mirroring the
+        ctor keeps the multi-group step case valid on both versions, exactly
+        like the ctor would have done for group 1.
         """
         group = opt.param_groups[-1]
         opt.state[param]["step"] = torch.tensor(0.0)
@@ -169,13 +170,17 @@ class TestAdagradadd_param_group(TestCase):
         self.assertEqual(len(opt.state[p2]), 0,
                          "params appended via add_param_group start with empty state")
 
-    def test_step_without_state_init_raises_keyerror(self):
-        """Current-version contract: stepping a lazily-added group raises KeyError.
+    def test_step_after_lazy_added_group(self):
+        """First step after add_param_group: contract is version dependent.
 
-        Adagrad._init_group reads state['sum'] without lazy initialization,
-        so a param added via add_param_group whose state was never initialized
-        makes step() fail with KeyError('sum'). This documents the asymmetry
-        against the eager ctor initialization (verified on torch 2.11).
+        The appended param's state is empty (see test_new_group_state_empty),
+        but what the first step does with it changed across torch versions:
+          - torch 2.10: Adagrad._init_group reads state['sum'] eagerly, so the
+            step raises KeyError('sum') — the state is never created;
+          - torch 2.15: the state is created lazily during the first step, so
+            step() succeeds and updates the param.
+        Both contracts are accepted; asserting a raise would encode one
+        version's implementation detail and fail on the other.
         """
         opt = self._make_optimizer(lr=1.0)
         p2 = torch.nn.Parameter(torch.ones(3, device=self.device), requires_grad=True)
@@ -183,8 +188,16 @@ class TestAdagradadd_param_group(TestCase):
         p1 = opt.param_groups[0]["params"][0]
         p1.grad = torch.full((3,), 2.0, device=self.device)
         p2.grad = torch.full((3,), 4.0, device=self.device)
-        with self.assertRaises(KeyError):
+        try:
             opt.step()
+        except KeyError:
+            # Eager-state builds: no state means the step cannot run at all.
+            self.assertEqual(len(opt.state[p2]), 0,
+                             "a KeyError means the appended group still has no state")
+        else:
+            # Lazy-state builds: the state is materialized by the first step.
+            self.assertIn("sum", opt.state[p2])
+            self.assertEqual(int(opt.state[p2]["step"].item()), 1)
 
     def test_step_updates_new_group_independently(self):
         """After adding a group, step updates both groups independently.

@@ -8,18 +8,21 @@ API 签名：BNReLU2d.from_float(cls, mod, use_precomputed_fake_quant=False)
 | 覆盖维度 | 说明 | 覆盖情况 |
 | --- | --- | --- |
 | 基础调用 | 由浮点融合模块生成量化模块 | 已覆盖：test_from_float_returns_quantized_module |
-| 正常传参场景 | 校验 scale/zero_point | 已覆盖：test_from_float_sets_scale_and_zero_point |
-| 等价类/边界值 | 转换后可运行前向 | 已覆盖：test_from_float_result_runs_forward |
-| 异常传参场景 | 缺少观测器触发 AttributeError | 已覆盖：test_from_float_rejects_module_without_observer |
-| 参数类型 | 该接口仅接受量化 Tensor | 不适用 |
+| 正常传参场景 | 校验 scale/zero_point 与来源一致 | 已覆盖：test_from_float_sets_scale_and_zero_point |
+|  |  | test_from_float_uses_observer_qparams |
+| scale/zero_point 有效性 | scale>0 有限、zero_point 在 quint8 范围 | 已覆盖：test_from_float_scale_is_positive |
+|  |  | test_from_float_zero_point_within_quint8_range |
+| 状态复制 | 复制权重/偏置/运行统计 | 已覆盖：test_from_float_copies_weight_and_stats |
+| 等价类/边界值 | 转换后可运行前向且形状正确 | 已覆盖：test_from_float_result_runs_forward |
+| 异常传参场景 | 缺少观测器 / 非融合模块 | 已覆盖：test_from_float_rejects_module_without_observer |
 | 枚举选项 | 该接口无枚举参数 | 不适用 |
-| 传参与不传参 | 该接口无可选参数 | 不适用 |
 | 混合设备类型 | 多 Tensor 异构设备输入 | 未覆盖，原因见下 |
 
 未覆盖项及原因：
 - 混合设备类型：量化融合模块仅由 CPU 量化后端（qnnpack/onednn/fbgemm）提供内核，NPU/CUDA 上不存在对应执行路径，无法构造异构设备输入。
 - 空/非空：该融合模块要求量化输入且空间维度非空，空张量在形状校验阶段即报错，无独立可断言语义，故不单列。
 - 图模式：本用例针对 eager 功能，未覆盖 torch.compile / NPUGraph 图模式路径。
+- use_precomputed_fake_quant：BNReLU 融合路径未使用该开关（源码注释标注 QAT 未支持），显式传入不做区分，故未单列参数枚举。
 
 注：量化融合模块只在 CPU 量化后端执行，无 NPU/CUDA 数值对照路径，
      故本用例不做 CPU/NPU Golden 对照，仅验证量化后端上的功能语义。
@@ -92,6 +95,7 @@ def _use_quantized_engine(probe=None):
 def _quantize(x, scale=0.05, zero_point=0):
     return torch.quantize_per_tensor(x, scale, zero_point, torch.quint8)
 
+
 _SHAPE = (2, 3, 5, 5)
 
 
@@ -116,7 +120,6 @@ def _build_float():
 def _probe():
     module = BNReLU2d.from_float(_build_float())
     module(_quantize(torch.rand(*_SHAPE)))
-
 
 
 @unittest.skipUnless(RUN_FLAG, SKIP_REASON)
@@ -145,6 +148,43 @@ class TestBnreluBNReLU2dFromfloatUt(TestCase):
     def test_from_float_rejects_module_without_observer(self):
         with self.assertRaises(AttributeError):
             BNReLU2d.from_float(torch.nn.BatchNorm2d(3))
+
+    def test_from_float_zero_point_within_quint8_range(self):
+        """Converted module keeps zero_point inside the quint8 range."""
+        module = BNReLU2d.from_float(_build_float())
+        self.assertGreaterEqual(int(module.zero_point), 0)
+        self.assertLessEqual(int(module.zero_point), 255)
+
+    def test_from_float_scale_is_positive(self):
+        """The derived output scale is strictly positive and finite."""
+        module = BNReLU2d.from_float(_build_float())
+        scale = float(module.scale)
+        self.assertGreater(scale, 0.0)
+        self.assertTrue(torch.isfinite(torch.tensor(scale)))
+
+    def test_from_float_uses_observer_qparams(self):
+        """scale/zero_point come from the source activation observer."""
+        float_mod = _build_float()
+        scale, zero_point = float_mod.activation_post_process.calculate_qparams()
+        module = BNReLU2d.from_float(float_mod)
+        self.assertAlmostEqual(float(module.scale), float(scale), places=6)
+        self.assertEqual(int(module.zero_point), int(zero_point))
+
+    def test_from_float_copies_weight_and_stats(self):
+        """Weight/bias/running statistics are copied from the inner float BN."""
+        float_mod = _build_float()
+        bn = float_mod[0]
+        module = BNReLU2d.from_float(float_mod)
+        self.assertTrue(torch.equal(module.weight, bn.weight))
+        self.assertTrue(torch.equal(module.bias, bn.bias))
+        self.assertTrue(torch.equal(module.running_mean, bn.running_mean))
+        self.assertTrue(torch.equal(module.running_var, bn.running_var))
+
+    def test_from_float_rejects_intrinsic_module_without_observer(self):
+        """A raw float intrinsic BNReLU2d without an observer also fails."""
+        intrinsic = torch.ao.nn.intrinsic.BNReLU2d(torch.nn.BatchNorm2d(3), torch.nn.ReLU())
+        with self.assertRaises(AttributeError):
+            BNReLU2d.from_float(intrinsic)
 
 
 if __name__ == "__main__":

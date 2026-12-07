@@ -6,25 +6,25 @@ API 签名：torch.set_float32_matmul_precision(precision) -> None
 
 覆盖维度表：
 | 覆盖维度 | 说明 | 覆盖情况 |
-|----------|------|----------|
+| --- | --- | --- |
 | 空/非空 | precision 为必填字符串 | 未覆盖（不适用） |
-| 枚举选项 | highest/high/medium 三个取值 | 已覆盖 |
-| 参数类型 | 字符串入参 | 已覆盖 |
-| 传参与不传参 | precision 为必填参数 | 已覆盖 |
-| 等价类/边界值 | 设置后经 get_float32_matmul_precision 可读回 | 已覆盖 |
-| 正常传参场景 | 设置成功且返回 None | 已覆盖 |
-| 异常传参场景 | 无稳定异常路径 | 未覆盖（见下） |
+| 枚举选项 | highest/high/medium 三个取值 | 已覆盖：test_valid_values_roundtrip |
+| 参数类型 | 字符串入参，非字符串报错 | 已覆盖：test_valid_values_roundtrip/test_non_string_argument_raises |
+| 传参与不传参 | precision 为必填参数（不传报错） | 已覆盖：test_missing_argument_raises |
+| 等价类/边界值 | 设置后经 getter 可读回、连续设置保持最后值 | 已覆盖：test_valid_values_roundtrip/test_set_order_is_respected |
+| 正常传参场景 | 设置成功且返回 None、重复设置保持稳定 | 已覆盖：test_returns_none/test_repeated_set_is_idempotent |
+| 异常传参场景 | 未知/大小写错误字符串告警且保持原值；非字符串报错 | 已覆盖：test_unknown_value_warns_and_keeps_previous |
+|  |  | test_case_sensitive_value_warns, test_non_string_argument_raises |
 | 混合设备类型 | 无 Tensor 输入 | 未覆盖（不适用） |
 
 未覆盖项及原因：
 - 本 API 只接收字符串、不接收 Tensor，空值与混合设备维度不适用。
-- 异常传参场景：目标版本对未知 precision 字符串不做稳定报错（实测不抛异常），
-  故不构造非法入参断言，避免臆造契约。
 - 本 API 仅配置全局精度策略，不产生浮点输出，故不做跨设备数值对照；
   全局状态在 tearDown 中还原。
 """
 import os
 import unittest
+import warnings
 
 import torch
 
@@ -87,6 +87,65 @@ class Testset_float32_matmul_precision(TestCase):
         for p in _VALID:
             torch.set_float32_matmul_precision(p)
             self.assertEqual(torch.get_float32_matmul_precision(), p)
+
+    def test_getter_returns_str(self):
+        """The getter returns a Python str."""
+        self.assertIsInstance(torch.get_float32_matmul_precision(), str)
+
+    def test_repeated_set_is_idempotent(self):
+        """Setting the same precision twice keeps that value."""
+        torch.set_float32_matmul_precision('medium')
+        torch.set_float32_matmul_precision('medium')
+        self.assertEqual(torch.get_float32_matmul_precision(), 'medium')
+
+    def test_unknown_value_warns_and_keeps_previous(self):
+        """An unknown precision warns and leaves the previous value intact."""
+        torch.set_float32_matmul_precision('high')
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always')
+            torch.set_float32_matmul_precision('bogus')
+        self.assertEqual(len(caught), 1)
+        self.assertIs(caught[0].category, UserWarning)
+        self.assertEqual(torch.get_float32_matmul_precision(), 'high')
+
+    def test_warning_message_names_valid_values(self):
+        """The warning for a bad value names all three legal strings."""
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always')
+            torch.set_float32_matmul_precision('bogus')
+        self.assertEqual(len(caught), 1)
+        message = str(caught[0].message)
+        for name in _VALID:
+            self.assertIn(name, message)
+
+    def test_case_sensitive_value_warns(self):
+        """The setter rejects a wrongly-cased but otherwise valid string."""
+        torch.set_float32_matmul_precision('highest')
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always')
+            torch.set_float32_matmul_precision('HIGH')
+        self.assertEqual(len(caught), 1)
+        self.assertEqual(torch.get_float32_matmul_precision(), 'highest')
+
+    def test_non_string_argument_raises(self):
+        """A non-string precision raises RuntimeError, not a silent no-op."""
+        for bad in (1, 1.5, None, ['high']):
+            with self.assertRaises(RuntimeError):
+                torch.set_float32_matmul_precision(bad)
+
+    def test_set_order_is_respected(self):
+        """Sequential successful settings follow the last call."""
+        torch.set_float32_matmul_precision('high')
+        self.assertEqual(torch.get_float32_matmul_precision(), 'high')
+        torch.set_float32_matmul_precision('highest')
+        self.assertEqual(torch.get_float32_matmul_precision(), 'highest')
+        torch.set_float32_matmul_precision('medium')
+        self.assertEqual(torch.get_float32_matmul_precision(), 'medium')
+
+    def test_missing_argument_raises(self):
+        """precision is required; omitting it raises TypeError."""
+        with self.assertRaises(TypeError):
+            torch.set_float32_matmul_precision()
 
 
 if __name__ == "__main__":

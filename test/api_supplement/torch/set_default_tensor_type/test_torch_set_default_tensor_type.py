@@ -6,24 +6,27 @@ API 签名：torch.set_default_tensor_type(t) -> None
 
 覆盖维度表：
 | 覆盖维度 | 说明 | 覆盖情况 |
-|----------|------|----------|
+| --- | --- | --- |
 | 空/非空 | t 为浮点 Tensor 类型或字符串 | 未覆盖（不适用） |
-| 枚举选项 | Double/Float 两种默认类型 | 已覆盖 |
-| 参数类型 | 接受 Tensor 类型（类）入参 | 已覆盖 |
-| 传参与不传参 | t 为必填参数 | 已覆盖 |
-| 等价类/边界值 | 切换后 torch.tensor 默认 dtype 随之改变 | 已覆盖 |
-| 正常传参场景 | 设置成功且返回 None | 已覆盖 |
-| 异常传参场景 | 无稳定异常路径 | 未覆盖（见下） |
+| 枚举选项 | Double/Float/Half 三种默认浮点类型、字符串形式 | 已覆盖：test_double_tensor_changes_default_dtype |
+|  |  | test_float_tensor_restores_float32, test_half_tensor_sets_float16_default, test_accepts_dotted_string_name |
+| 参数类型 | 接受 Tensor 类型（类）与点分字符串入参 | 已覆盖：test_returns_none/test_accepts_dotted_string_name |
+| 传参与不传参 | t 为必填参数（不传报错） | 已覆盖：test_missing_argument_raises |
+| 等价类/边界值 | 切换后 torch.tensor 默认 dtype 随之改变，默认设备不受影响，弃用告警 | 已覆盖：test_double_tensor_changes_default_dtype |
+|  |  | test_default_device_is_unchanged, test_deprecation_warning_emitted |
+| 正常传参场景 | 设置成功且返回 None | 已覆盖：test_returns_none |
+| 异常传参场景 | 非浮点类型、未知点分字符串均报错 | 已覆盖：test_non_floating_type_raises, test_integer_tensor_type_raises |
+|  |  | test_unknown_string_name_raises |
 | 混合设备类型 | 无 Tensor 输入 | 未覆盖（不适用） |
 
 未覆盖项及原因：
 - 本 API 只接收类型对象、不接收 Tensor，空值与混合设备维度不适用。
-- 异常传参场景：该 API 为已弃用接口，非法入参的异常类型在不同版本间不稳定，
-  故不构造非法入参断言（仅在合理类型上验证语义）。
 - 本 API 仅修改全局默认类型，不产生浮点数值输出，故不做跨设备数值对照；
   默认 dtype/device 在 tearDown 中还原。
 """
 import os
+import subprocess
+import sys
 import unittest
 
 import torch
@@ -51,7 +54,6 @@ if RUN_FLAG:
 try:
     from torch_npu.testing.testcase import TestCase, run_tests
 except (ImportError, TypeError):
-    import sys
     from unittest import TestCase
 
     def run_tests():
@@ -94,6 +96,67 @@ class Testset_default_tensor_type(TestCase):
         torch.set_default_tensor_type(torch.FloatTensor)
         self.assertEqual(torch.get_default_dtype(), torch.float32)
         self.assertEqual(torch.tensor([1.2]).dtype, torch.float32)
+
+    def test_default_device_is_unchanged(self):
+        """Changing the default tensor type keeps the default device."""
+        torch.set_default_tensor_type(torch.DoubleTensor)
+        self.assertEqual(torch.get_default_device(), self._device)
+
+    def test_non_floating_type_raises(self):
+        """A non-floating default type (integer) is rejected."""
+        with self.assertRaises((TypeError, RuntimeError)):
+            torch.set_default_tensor_type(torch.LongTensor)
+
+    def test_integer_tensor_type_raises(self):
+        """Bool/int tensor classes are rejected with TypeError."""
+        for tensor_type in (torch.LongTensor, torch.IntTensor, torch.BoolTensor):
+            with self.assertRaises(TypeError):
+                torch.set_default_tensor_type(tensor_type)
+
+    def test_half_tensor_sets_float16_default(self):
+        """HalfTensor is a legal default type and makes float16 the default."""
+        torch.set_default_tensor_type(torch.HalfTensor)
+        self.assertEqual(torch.get_default_dtype(), torch.float16)
+        self.assertEqual(torch.tensor([1.0]).dtype, torch.float16)
+
+    def test_accepts_dotted_string_name(self):
+        """A dotted string name resolves to the same tensor type class."""
+        torch.set_default_tensor_type('torch.DoubleTensor')
+        self.assertEqual(torch.get_default_dtype(), torch.float64)
+        torch.set_default_tensor_type('torch.FloatTensor')
+        self.assertEqual(torch.get_default_dtype(), torch.float32)
+
+    def test_unknown_string_name_raises(self):
+        """An unknown dotted tensor-type name raises AttributeError."""
+        with self.assertRaises(AttributeError):
+            torch.set_default_tensor_type('torch.NoSuchTensor')
+
+    def test_deprecation_warning_emitted(self):
+        """The deprecated entry point emits a UserWarning mentioning deprecation.
+
+        The warning is emitted once per process (TORCH_WARN_ONCE), so a fresh
+        interpreter is used to observe it deterministically regardless of the
+        order in which this module's other cases run.
+        """
+        script = (
+            "import warnings\n"
+            "import torch\n"
+            "with warnings.catch_warnings(record=True) as caught:\n"
+            "    warnings.simplefilter('always')\n"
+            "    torch.set_default_tensor_type(torch.DoubleTensor)\n"
+            "assert len(caught) == 1, len(caught)\n"
+            "assert issubclass(caught[0].category, UserWarning), caught[0].category\n"
+            "assert 'deprecated' in str(caught[0].message), caught[0].message\n"
+        )
+        env = dict(os.environ, TORCH_DEVICE_BACKEND_AUTOLOAD='0')
+        result = subprocess.run(
+            [sys.executable, '-c', script], env=env, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_missing_argument_raises(self):
+        """t is required; omitting it raises TypeError."""
+        with self.assertRaises(TypeError):
+            torch.set_default_tensor_type()
 
 
 if __name__ == "__main__":

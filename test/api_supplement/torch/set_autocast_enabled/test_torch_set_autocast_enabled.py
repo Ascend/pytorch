@@ -6,23 +6,29 @@ API 签名：torch.set_autocast_enabled(device_type, enabled) -> None
 
 覆盖维度表：
 | 覆盖维度 | 说明 | 覆盖情况 |
-|----------|------|----------|
-| 空/非空 | 两个入参均为必填 | 未覆盖（不适用） |
-| 枚举选项 | 多设备类型 cpu/xla/ipu 可分别设置 | 已覆盖 |
-| 参数类型 | 设备字符串 + 布尔 | 已覆盖 |
-| 传参与不传参 | device_type 与 enabled 均为必填 | 已覆盖 |
-| 等价类/边界值 | 设置后经 is_autocast_enabled 可读回 | 已覆盖 |
-| 正常传参场景 | 设置成功且返回 None | 已覆盖 |
-| 异常传参场景 | 非法设备名触发 RuntimeError | 已覆盖 |
+| --- | --- | --- |
+| 空/非空 | 两入参均必填，enabled 非 bool 报 TypeError | 已覆盖：见下 |
+| 枚举选项 | 多设备类型 cpu/cuda/xla/ipu 可分别设置 | 已覆盖：见下 |
+| 参数类型 | 设备串 + 布尔；非 bool 报 TypeError | 已覆盖：test_invalid_str_enabled_raises/test_invalid_int_enabled_raises |
+| 传参与不传参 | 两参必填；缺参报 TypeError | 已覆盖：test_missing_argument_raises |
+| 等价类/边界值 | 设置后经 is_autocast_enabled 读回，查询返回 bool | 已覆盖：见下 |
+| 正常传参场景 | 设置成功且返回 None | 已覆盖：test_returns_none |
+| 异常传参场景 | 非法设备名报 RuntimeError；非 bool 报 TypeError | 已覆盖：test_invalid_device_raises 等 |
+| 弃用告警 | 现代 API 不触发 DeprecationWarning | 已覆盖：test_no_deprecation_warning |
+| 全局状态隔离 | 不同设备类型开关互不影响 | 已覆盖：test_multiple_devices_are_independent/test_cpu_cuda_independent |
 | 混合设备类型 | 无 Tensor 输入 | 未覆盖（不适用） |
 
+等价类/边界值明细：test_cpu_roundtrip/test_cuda_roundtrip（开/关切换）、test_query_returns_bool、
+test_legacy_query_reflects_setter（旧查询 is_autocast_cpu_enabled 读回现代 setter 写入）。
+
 未覆盖项及原因：
-- 本 API 只接收设备字符串与布尔、不接收 Tensor，空值与混合设备维度不适用。
+- 本 API 只接收设备字符串与布尔、不接收 Tensor，混合设备维度不适用。
 - 本 API 仅配置全局 autocast 开关，不产生浮点输出，故不做跨设备数值对照；
   所涉设备状态在 tearDown 中逐一还原。
 """
 import os
 import unittest
+import warnings
 
 import torch
 
@@ -88,6 +94,13 @@ class Testset_autocast_enabled(TestCase):
         torch.set_autocast_enabled('cpu', False)
         self.assertFalse(torch.is_autocast_enabled('cpu'))
 
+    def test_cuda_roundtrip(self):
+        """Setting the CUDA flag is reflected by is_autocast_enabled('cuda')."""
+        torch.set_autocast_enabled('cuda', True)
+        self.assertTrue(torch.is_autocast_enabled('cuda'))
+        torch.set_autocast_enabled('cuda', False)
+        self.assertFalse(torch.is_autocast_enabled('cuda'))
+
     def test_multiple_devices_are_independent(self):
         """Each device type keeps its own autocast flag."""
         torch.set_autocast_enabled('xla', True)
@@ -95,10 +108,51 @@ class Testset_autocast_enabled(TestCase):
         self.assertTrue(torch.is_autocast_enabled('xla'))
         self.assertFalse(torch.is_autocast_enabled('ipu'))
 
+    def test_cpu_cuda_independent(self):
+        """Setting the CPU flag does not alter the CUDA flag and vice versa."""
+        torch.set_autocast_enabled('cpu', True)
+        torch.set_autocast_enabled('cuda', False)
+        self.assertTrue(torch.is_autocast_enabled('cpu'))
+        self.assertFalse(torch.is_autocast_enabled('cuda'))
+
+    def test_query_returns_bool(self):
+        """The autocast query returns a Python bool."""
+        self.assertIsInstance(torch.is_autocast_enabled('cpu'), bool)
+
     def test_invalid_device_raises(self):
         """An illegal device string raises RuntimeError."""
         with self.assertRaises(RuntimeError):
             torch.set_autocast_enabled('not_a_device', True)
+
+    def test_invalid_str_enabled_raises(self):
+        """A string enabled value is rejected with TypeError."""
+        with self.assertRaises(TypeError):
+            torch.set_autocast_enabled('cpu', 'yes')
+
+    def test_invalid_int_enabled_raises(self):
+        """An integer enabled value is rejected with TypeError (only bool allowed)."""
+        with self.assertRaises(TypeError):
+            torch.set_autocast_enabled('cpu', 1)
+
+    def test_missing_argument_raises(self):
+        """Omitting the enabled argument raises TypeError."""
+        with self.assertRaises(TypeError):
+            torch.set_autocast_enabled('cpu')
+
+    def test_no_deprecation_warning(self):
+        """The modern setter does not emit a DeprecationWarning."""
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            torch.set_autocast_enabled('cpu', True)
+        deprecations = [w for w in caught if issubclass(w.category, DeprecationWarning)]
+        self.assertEqual(deprecations, [])
+
+    def test_legacy_query_reflects_setter(self):
+        """The deprecated CPU query observes the modern setter's value."""
+        torch.set_autocast_enabled('cpu', True)
+        self.assertTrue(torch.is_autocast_cpu_enabled())
+        torch.set_autocast_enabled('cpu', False)
+        self.assertFalse(torch.is_autocast_cpu_enabled())
 
 
 if __name__ == "__main__":

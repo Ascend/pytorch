@@ -7,12 +7,16 @@ API 签名：get_root_module_to_quantized_reference_module(backend_config) -> di
 覆盖维度表：
 | 覆盖维度 | 说明 | 覆盖情况 |
 | --- | --- | --- |
-| 空/非空 | 空 BackendConfig 与非空 BackendConfig | 已覆盖：test_empty_config_returns_empty_dict / test_maps_root_module_to_reference_module |
+| 空/非空 | 空 BackendConfig 与非空 BackendConfig | 已覆盖：test_empty_config_returns_empty_dict |
+|  |  | test_maps_root_module_to_reference_module |
 | 枚举选项 | 该接口无枚举参数 | 不适用 |
 | 参数类型 | backend_config 必须为 BackendConfig，键值均为 torch.nn.Module 子类 | 已覆盖：test_maps_root_module_to_reference_module |
 | 传参与不传参 | 该接口无默认参数，backend_config 必传 | 不适用 |
-| 等价类/边界值 | 同时设置、仅设置 root_module、仅设置 reference_quantized_module | 已覆盖：test_requires_both_fields |
+| 等价类/边界值 | 同时设置、仅设 root_module、仅设 reference、完整与部分共存、多模块独立映射、同 root 冲突取后注册 | 已覆盖：test_requires_both_fields |
+|  |  | test_only_fully_configured_patterns_appear, test_multiple_modules_map_to_reference_modules |
+|  |  | test_same_root_module_from_two_patterns_last_reference_wins |
 | 正常传参场景 | 返回 root_module 到参考量化模块类的映射 | 已覆盖：test_maps_root_module_to_reference_module |
+|  |  | test_multiple_modules_map_to_reference_modules |
 | 异常传参场景 | 非 BackendConfig 无稳定异常路径 | 未覆盖，原因见下 |
 | 混合设备类型 | 纯 Python 结构工具，无设备执行路径 | 不适用 |
 
@@ -95,6 +99,57 @@ class TestGetRootModuleToQuantizedReferenceModuleUt(TestCase):
         config.set_backend_pattern_config(only_root)
         config.set_backend_pattern_config(only_reference)
         self.assertEqual(get_root_module_to_quantized_reference_module(config), {})
+
+    def test_only_fully_configured_patterns_appear(self):
+        """A fully configured pattern is kept while a partial one is dropped."""
+        full = BackendPatternConfig(torch.nn.Linear)
+        full.set_root_module(torch.nn.Linear)
+        full.set_reference_quantized_module(nnqr.Linear)
+        partial = BackendPatternConfig(torch.nn.Conv2d).set_root_module(torch.nn.Conv2d)
+        config = (
+            BackendConfig("mixed")
+            .set_backend_pattern_config(full)
+            .set_backend_pattern_config(partial)
+        )
+        mapping = get_root_module_to_quantized_reference_module(config)
+        self.assertEqual(set(mapping.keys()), {torch.nn.Linear})
+        self.assertIs(mapping[torch.nn.Linear], nnqr.Linear)
+
+    def test_multiple_modules_map_to_reference_modules(self):
+        """Distinct root modules map to their respective reference module classes."""
+        linear = BackendPatternConfig(torch.nn.Linear)
+        linear.set_root_module(torch.nn.Linear)
+        linear.set_reference_quantized_module(nnqr.Linear)
+        conv = BackendPatternConfig(torch.nn.Conv2d)
+        conv.set_root_module(torch.nn.Conv2d)
+        conv.set_reference_quantized_module(nnqr.Conv2d)
+        config = (
+            BackendConfig("multi")
+            .set_backend_pattern_config(linear)
+            .set_backend_pattern_config(conv)
+        )
+        mapping = get_root_module_to_quantized_reference_module(config)
+        self.assertEqual(set(mapping.keys()), {torch.nn.Linear, torch.nn.Conv2d})
+        self.assertIs(mapping[torch.nn.Linear], nnqr.Linear)
+        self.assertIs(mapping[torch.nn.Conv2d], nnqr.Conv2d)
+
+    def test_same_root_module_from_two_patterns_last_reference_wins(self):
+        """Two patterns sharing a root_module collapse to the last reference."""
+        linear = BackendPatternConfig(torch.nn.Linear)
+        linear.set_root_module(torch.nn.Linear)
+        linear.set_reference_quantized_module(nnqr.Linear)
+        linear_relu = BackendPatternConfig((torch.nn.Linear, torch.nn.ReLU))
+        linear_relu.set_root_module(torch.nn.Linear)
+        linear_relu.set_reference_quantized_module(nnqr.Conv2d)
+        config = (
+            BackendConfig("collide")
+            .set_backend_pattern_config(linear)
+            .set_backend_pattern_config(linear_relu)
+        )
+        mapping = get_root_module_to_quantized_reference_module(config)
+        # The map is keyed by root module, so the later registration wins.
+        self.assertEqual(set(mapping.keys()), {torch.nn.Linear})
+        self.assertIs(mapping[torch.nn.Linear], nnqr.Conv2d)
 
 
 if __name__ == "__main__":

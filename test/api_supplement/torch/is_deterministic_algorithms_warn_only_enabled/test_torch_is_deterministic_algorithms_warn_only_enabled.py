@@ -6,21 +6,26 @@ API 签名：torch.is_deterministic_algorithms_warn_only_enabled() -> bool
 
 覆盖维度表：
 | 覆盖维度 | 说明 | 覆盖情况 |
-|----------|------|----------|
+| --- | --- | --- |
 | 空/非空 | 无入参 | 未覆盖（无入参） |
 | 枚举选项 | 无枚举参数 | 未覆盖（无该类参数） |
 | 参数类型 | 无入参 | 未覆盖（无入参） |
 | 传参与不传参 | 无参数 | 未覆盖（无参数） |
-| 等价类/边界值 | warn_only 开/关两种状态均可观测 | 已覆盖 |
-| 正常传参场景 | 返回 warn_only 布尔状态 | 已覆盖 |
-| 异常传参场景 | 无稳定异常路径 | 未覆盖（见下） |
+| 正常传参场景 | 无参调用返回真实 bool | 已覆盖：test_returns_bool |
+| 正常传参场景 | warn_only=True 时报 True | 已覆盖：test_true_when_warn_only_set |
+| 正常传参场景 | warn_only=False 时报 False | 已覆盖：test_false_when_warn_only_unset |
+| 等价类/边界值 | 关闭确定性算法后报 False | 已覆盖：test_false_when_deterministic_disabled |
+| 等价类/边界值 | 同一模式内 warn_only 往返切换即时反映 | 已覆盖：test_warn_only_toggle_is_reflected |
+| 等价类/边界值 | 先开 warn_only 再关闭确定性即复位 | 已覆盖：test_warn_only_reset_after_disable |
+| 等价类/边界值 | debug_mode 字符串枚举 default/warn/error | 已覆盖：test_debug_mode_string_options |
+| 等价类/边界值 | debug_mode 数值枚举 0/1/2 | 已覆盖：test_debug_mode_numeric_enum |
+| 异常传参场景 | 传入多余实参被拒 | 已覆盖：test_no_arguments_rejected |
 | 混合设备类型 | 无 Tensor 输入 | 未覆盖（不适用） |
 
 未覆盖项及原因：
 - 本 API 无入参、不接收 Tensor，参数与混合设备维度不适用。
-- 异常传参场景：无入参，未找到稳定异常路径。
 - 本 API 仅查询确定性算法配置，不产生浮点输出，故不做跨设备数值对照；
-  全局状态在 tearDown 中还原。
+  全局状态在 tearDown 中按 setUp 快照还原。
 """
 import os
 import unittest
@@ -90,6 +95,57 @@ class Testis_deterministic_algorithms_warn_only_enabled(TestCase):
         """The enforce (non warn-only) mode reports False."""
         torch.use_deterministic_algorithms(True, warn_only=False)
         self.assertFalse(torch.is_deterministic_algorithms_warn_only_enabled())
+
+    def test_false_when_deterministic_disabled(self):
+        """Disabling deterministic mode reports warn_only as False."""
+        torch.use_deterministic_algorithms(False)
+        self.assertFalse(torch.is_deterministic_algorithms_warn_only_enabled())
+
+    def test_warn_only_toggle_is_reflected(self):
+        """Toggling warn_only within deterministic mode is reflected each time."""
+        torch.use_deterministic_algorithms(True, warn_only=True)
+        self.assertTrue(torch.is_deterministic_algorithms_warn_only_enabled())
+        torch.use_deterministic_algorithms(True, warn_only=False)
+        self.assertFalse(torch.is_deterministic_algorithms_warn_only_enabled())
+
+    def test_warn_only_reset_after_disable(self):
+        """Turning deterministic mode off resets the warn_only query to False.
+
+        A wrong implementation that leaked the previous warn_only value once the
+        mode was disabled would fail the final assertion.
+        """
+        torch.use_deterministic_algorithms(True, warn_only=True)
+        self.assertTrue(torch.is_deterministic_algorithms_warn_only_enabled())
+        torch.use_deterministic_algorithms(False)
+        self.assertFalse(torch.are_deterministic_algorithms_enabled())
+        self.assertFalse(torch.is_deterministic_algorithms_warn_only_enabled())
+
+    def test_debug_mode_string_options(self):
+        """The string debug modes map to the documented warn_only states."""
+        torch.set_deterministic_debug_mode("warn")
+        self.assertTrue(torch.is_deterministic_algorithms_warn_only_enabled())
+        self.assertTrue(torch.are_deterministic_algorithms_enabled())
+        torch.set_deterministic_debug_mode("error")
+        self.assertFalse(torch.is_deterministic_algorithms_warn_only_enabled())
+        self.assertTrue(torch.are_deterministic_algorithms_enabled())
+        torch.set_deterministic_debug_mode("default")
+        self.assertFalse(torch.is_deterministic_algorithms_warn_only_enabled())
+        self.assertFalse(torch.are_deterministic_algorithms_enabled())
+
+    def test_debug_mode_numeric_enum(self):
+        """The numeric debug modes 0/1/2 map to the same warn_only states."""
+        torch.set_deterministic_debug_mode(1)
+        self.assertTrue(torch.is_deterministic_algorithms_warn_only_enabled())
+        torch.set_deterministic_debug_mode(2)
+        self.assertFalse(torch.is_deterministic_algorithms_warn_only_enabled())
+        torch.set_deterministic_debug_mode(0)
+        self.assertFalse(torch.is_deterministic_algorithms_warn_only_enabled())
+        self.assertFalse(torch.are_deterministic_algorithms_enabled())
+
+    def test_no_arguments_rejected(self):
+        """The no-argument query rejects a positional argument."""
+        with self.assertRaises(TypeError):
+            torch.is_deterministic_algorithms_warn_only_enabled(1)
 
 
 if __name__ == "__main__":
