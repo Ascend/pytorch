@@ -1,5 +1,6 @@
 #include "lowering/aicore/aicore_bin_artifacts.h"
 
+#include <cstddef>
 #include <cstring>
 
 #include <algorithm>
@@ -26,6 +27,14 @@
 
 namespace fx_converter {
 namespace {
+uint64_t ContentHash(const uint8_t *data, size_t size) {
+  uint64_t hash = 1469598103934665603ULL;
+  for (size_t i = 0; i < size; ++i) {
+    hash ^= data[i];
+    hash *= 1099511628211ULL;
+  }
+  return hash;
+}
 
 constexpr size_t kWorkspaceCap = 16;
 
@@ -56,7 +65,9 @@ bool PackBinData(const SelectedBinaryKernel &sel, AiCoreBinArtifacts *out, std::
     }
     return false;
   }
-  const size_t total = sizeof(aicore_rt::BinData) + sel.bin_bytes.size();
+  const size_t bytes_begin = offsetof(aicore_rt::BinData, placeholder);
+  const size_t bytes_end = bytes_begin + sel.bin_bytes.size();
+  const size_t total = bytes_end + sizeof(uint64_t);
   auto blob = std::make_shared<std::vector<uint8_t>>(total, 0);
   auto *bin = reinterpret_cast<aicore_rt::BinData *>(blob->data());
   bin->magic = MagicFromString(sel.magic);
@@ -65,6 +76,21 @@ bool PackBinData(const SelectedBinaryKernel &sel, AiCoreBinArtifacts *out, std::
   bin->length = sel.bin_bytes.size();
   // GE kernel overwrites bin->data with &bin->placeholder at runtime.
   std::memcpy(&bin->placeholder, sel.bin_bytes.data(), sel.bin_bytes.size());
+  // The binary copy starts at &placeholder, so a struct field would be
+  // overwritten. Keep the content hash in the blob tail after the binary.
+  const uint64_t content_hash =
+      ContentHash(reinterpret_cast<const uint8_t *>(sel.bin_bytes.data()), sel.bin_bytes.size());
+  std::memcpy(blob->data() + bytes_end, &content_hash, sizeof(content_hash));
+  uint64_t stored_hash = 0;
+  std::memcpy(&stored_hash, blob->data() + bytes_end, sizeof(stored_hash));
+  const uint64_t recomputed_hash =
+      ContentHash(reinterpret_cast<const uint8_t *>(&bin->placeholder), sel.bin_bytes.size());
+  if (stored_hash != recomputed_hash) {
+    if (err != nullptr) {
+      *err = "BinData content hash self-check failed for key=" + sel.simplified_key;
+    }
+    return false;
+  }
   out->bindata_blob = std::move(blob);
   out->binary_magic = MagicFromString(sel.magic);
   out->magic = sel.magic.empty() ? "RT_DEV_BINARY_MAGIC_ELF_AIVEC" : sel.magic;
