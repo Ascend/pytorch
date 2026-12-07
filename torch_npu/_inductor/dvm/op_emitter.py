@@ -1,6 +1,7 @@
 import torch
 import torch.fx
 import torch.utils._pytree as pytree
+from torch._inductor import inductor_prims
 
 from . import config as dvm_config, is_ascend950
 
@@ -218,6 +219,17 @@ def add(x, y, alpha=1):
 )
 def sub(x, y):
     return f"k.sub({x}, {y})"
+
+
+@register_dvm_op(
+    inductor_prims.fma,
+    prims.fma.default,
+    input_dtypes=[torch.float32],
+    output_dtypes=[torch.float32],
+    rule=lambda node: is_ascend950,
+)
+def fma(x, y, z):
+    return f"k.fma({x}, {y}, {z})"
 
 
 @register_dvm_op(

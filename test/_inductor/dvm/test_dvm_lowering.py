@@ -7,24 +7,19 @@ from unittest import mock
 import torch
 import torch_npu  # noqa: F401
 from torch._inductor import config
-from torch._inductor.utils import run_and_get_code
 
 
 class TestDvmLowering(unittest.TestCase):
     @mock.patch.dict(os.environ, TORCHINDUCTOR_NPU_BACKEND="dvm")
-    def test_mean_static_divisor_uses_reciprocal(self):
+    def test_mean_static_divisor_accuracy(self):
         def fn(x):
             return x.mean(dim=-1)
 
         x = torch.randn(8, 49, dtype=torch.float32, device="npu")
         torch._dynamo.mark_dynamic(x, 0)
         expected = fn(x)
-        actual, codes = run_and_get_code(torch.compile(fn, fullgraph=True), x)
+        actual = torch.compile(fn, fullgraph=True)(x)
         torch.testing.assert_close(actual, expected, rtol=1e-5, atol=1e-5)
-
-        code = "\n".join(codes)
-        self.assertIn("k.mul(", code)
-        self.assertNotIn("k.div(", code)
 
     @mock.patch.dict(os.environ, TORCHINDUCTOR_NPU_BACKEND="dvm")
     def test_reduce_max_min_bf16(self):

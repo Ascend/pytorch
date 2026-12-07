@@ -1,3 +1,4 @@
+import struct
 from typing import Optional
 
 import torch
@@ -6,6 +7,7 @@ from torch._C import DispatchKey
 from torch._decomp import get_decompositions, remove_decompositions
 from torch._decomp.decompositions import compute_only_pw_cast_for_opmath
 from torch._inductor import decomposition as inductor_decomp
+from torch._inductor import inductor_prims
 from torch._inductor.decomposition import pw_cast_for_opmath
 
 from . import config as dvm_config, is_ascend950
@@ -253,19 +255,63 @@ def _erf_pade_fp32(x: torch.Tensor) -> torch.Tensor:
     return p / q
 
 
+def _fp32_from_bits(bits):
+    return struct.unpack("<f", struct.pack("<I", bits))[0]
+
+
+# AscendC ErfSubsectionCompute; keep the exact FP32 coefficient bit patterns.
+_ERF_SUBSECTION_THRESHOLD = _fp32_from_bits(0x3F8060FE)
+_ERF_SUBSECTION_LARGE = tuple(map(_fp32_from_bits, (
+    0x38EB4C3A, 0xBAAE005B, 0x3C09919F, 0xBD24D99A,
+    0x3E235519, 0x3F69B4F9, 0x3F210A14,
+)))
+_ERF_SUBSECTION_SMALL = tuple(map(_fp32_from_bits, (
+    0x38B1E96A, 0xBA574D20, 0x3BAAD5EA, 0xBCDC1BE7,
+    0x3DE718AF, 0xBEC093AC, 0x3E0375D3,
+)))
+
+
+def _erf_subsection_fp32(x: torch.Tensor) -> torch.Tensor:
+    abs_x = torch.abs(x)
+    large = abs_x >= _ERF_SUBSECTION_THRESHOLD
+    base = torch.where(large, abs_x, x * x)
+    polynomial = torch.where(
+        large, _ERF_SUBSECTION_LARGE[0], _ERF_SUBSECTION_SMALL[0]
+    )
+    for large_coefficient, small_coefficient in zip(
+        _ERF_SUBSECTION_LARGE[1:], _ERF_SUBSECTION_SMALL[1:]
+    ):
+        coefficient = torch.where(large, large_coefficient, small_coefficient)
+        polynomial = inductor_prims.fma(polynomial, base, coefficient)
+    tail_input = torch.where(large, -abs_x, x)
+    polynomial = inductor_prims.fma(polynomial, tail_input, tail_input)
+    tail = 1.0 - torch.exp(polynomial * 0.6931471805599453)
+    tail = torch.where(x < 0, -tail, tail)
+    return torch.where(large, tail, polynomial)
+
+
 @pw_cast_for_opmath
-def gelu(a: torch.Tensor, approximate: str = "none"):
+def _gelu(a: torch.Tensor, approximate: str, erf_fn):
     """Match eager gelu; DVM path uses resp==resp NaN clear in backward."""
     if _gelu_use_tanh_approx(approximate):
         a_cube = a * a * a
         out = a / (1.0 + torch.exp(-_GELU_BETA * (a + _GELU_KAPPA * a_cube)))
     else:
-        out = (1.0 + _erf_pade_fp32(a * _M_SQRT1_2)) * (0.5 * a)
+        out = (1.0 + erf_fn(a * _M_SQRT1_2)) * (0.5 * a)
     return out
 
 
+def gelu(a: torch.Tensor, approximate: str = "none"):
+    erf_fn = (
+        _erf_subsection_fp32
+        if dvm_config.is_ascend950 and a.dtype == torch.float32
+        else _erf_pade_fp32
+    )
+    return _gelu(a, approximate, erf_fn)
+
+
 @pw_cast_for_opmath
-def gelu_backward(grad: torch.Tensor, self: torch.Tensor, approximate: str = "none"):
+def _gelu_backward(grad: torch.Tensor, self: torch.Tensor, approximate: str, erf_fn):
     """Match eager gelu_backward; NaN clear via resp==resp (CANN Compare EQ)."""
     if _gelu_use_tanh_approx(approximate):
         x_sq = self * self
@@ -276,10 +322,22 @@ def gelu_backward(grad: torch.Tensor, self: torch.Tensor, approximate: str = "no
         resp = torch.where(resp == resp, resp, torch.zeros_like(resp))
         out = grad * (resp + div)
     else:
-        cdf = 0.5 * (1.0 + _erf_pade_fp32(self * _M_SQRT1_2))
-        pdf = _INV_SQRT_2PI * torch.exp(self * self * -0.5)
-        out = grad * (cdf + self * pdf)
+        erf_result = erf_fn(self * _M_SQRT1_2)
+        cdf = erf_result * 0.5 + 0.5
+        pdf = torch.exp((self * self) * -0.5) * _INV_SQRT_2PI
+        out = (cdf + pdf * self) * grad
     return out
+
+
+def gelu_backward(grad: torch.Tensor, self: torch.Tensor, approximate: str = "none"):
+    erf_fn = (
+        _erf_subsection_fp32
+        if dvm_config.is_ascend950
+        and grad.dtype == torch.float32
+        and self.dtype == torch.float32
+        else _erf_pade_fp32
+    )
+    return _gelu_backward(grad, self, approximate, erf_fn)
 
 
 def npu__softmax_backward_data(
