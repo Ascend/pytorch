@@ -631,6 +631,20 @@ bool LowerAllComputeNodes(const GraphPlan &plan, fx_converter::LoweringContext &
     if (prev_launch != nullptr && result.prepare != nullptr) {
       (void)fx_converter::AddControlEdge(built->main.get(), prev_launch, result.prepare);
     }
+    // Gate this op's fresh output allocations on the previous Launch so allocation
+    // interleaves with launch submission instead of running as one upfront batch.
+    // Skip storage-sharing views (feed_index >= 0) and borrowed addresses
+    // (allocation.Valid()): their storage is owned by an earlier op, so gating them
+    // on prev_launch would create a cycle.
+    if (prev_launch != nullptr) {
+      for (const auto &out_ref : result.outputs) {
+        fx_converter::Node *alloc = out_ref.unpacked.addr.node;
+        if (alloc == nullptr || out_ref.feed_index >= 0 || out_ref.allocation.Valid()) {
+          continue;
+        }
+        (void)fx_converter::AddControlEdge(built->main.get(), prev_launch, alloc);
+      }
+    }
     NoteInputConsumers(node, plan, result.launch, ctx.tensors, pending_frees);
     fx_converter::RestoreInputLayouts(ctx, layout_plan);
     if (result.launch != nullptr) {
