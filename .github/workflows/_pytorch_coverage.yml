@@ -73,7 +73,7 @@ jobs:
       upstream_ref: ${{ needs.resolve.outputs.sha }}
       torch_npu_repo: Ascend/pytorch
       torch_npu_ref: master
-      docker_image: swr.cn-north-4.myhuaweicloud.com/frameworkptadapter/pytorch:torch-npu-test-aarch64-cann-a3-py3.11-torch-master-cann9.2.0-20260910200430-202610160225-8a315d17
+      docker_image: swr.cn-north-4.myhuaweicloud.com/frameworkptadapter/pytorch:torch-npu-test-aarch64-cann-a3-py3.11-torch-master-cann9.3.0.p253-202612070226-f0010549
       report_to_upstream: false
       runner_label: 'linux-aarch64-cpu-24'
       max_jobs: '23'
@@ -109,7 +109,7 @@ jobs:
       # A3 collect on the fed pool (fed-2); shard runner labels come
       # from nightly_test_categories.yml (fed-8 / fed-2).
       runner_label: 'linux-aarch64-a3-800i-pytorch-fed-2'
-      docker_image: swr.cn-north-4.myhuaweicloud.com/frameworkptadapter/pytorch:torch-npu-test-aarch64-cann-a3-py3.11-torch-master-cann9.2.0-20260910200430-202610160225-8a315d17
+      docker_image: swr.cn-north-4.myhuaweicloud.com/frameworkptadapter/pytorch:torch-npu-test-aarch64-cann-a3-py3.11-torch-master-cann9.3.0.p253-202612070226-f0010549
       # Same dedicated Guiyang wheels bucket as the build job above.
       wheels_obs_endpoint: 'obs.cn-southwest-2.myhuaweicloud.com'
       wheels_obs_bucket: 'pytorch-torchnpu/7day-cache'
@@ -137,7 +137,7 @@ jobs:
       upstream_repo: pytorch/pytorch
       pytorch_wheels_tarball: ${{ needs.build.outputs.pytorch_wheels_tarball }}
       torchnpu_wheels_tarball: ${{ needs.build.outputs.torchnpu_wheels_tarball }}
-      docker_image: swr.cn-north-4.myhuaweicloud.com/frameworkptadapter/pytorch:torch-npu-test-aarch64-cann-a3-py3.11-torch-master-cann9.2.0-20260910200430-202610160225-8a315d17
+      docker_image: swr.cn-north-4.myhuaweicloud.com/frameworkptadapter/pytorch:torch-npu-test-aarch64-cann-a3-py3.11-torch-master-cann9.3.0.p253-202612070226-f0010549
 
   merge:
     needs: [resolve, build, collect, coverage]
@@ -148,7 +148,7 @@ jobs:
       run:
         shell: bash
     container:
-      image: swr.cn-north-4.myhuaweicloud.com/frameworkptadapter/pytorch:torch-npu-test-aarch64-cann-a3-py3.11-torch-master-cann9.2.0-20260910200430-202610160225-8a315d17
+      image: swr.cn-north-4.myhuaweicloud.com/frameworkptadapter/pytorch:torch-npu-test-aarch64-cann-a3-py3.11-torch-master-cann9.3.0.p253-202612070226-f0010549
       options: --network host
     env:
       PIP_INDEX_URL: https://mirrors.huaweicloud.com/repository/pypi/simple

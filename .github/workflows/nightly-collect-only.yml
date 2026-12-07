@@ -24,7 +24,7 @@ jobs:
       # Build in the dedicated builder image; the wheel-repair step in
       # _nightly_build.yml vendors its private libs (OpenBLAS) into the
       # torch wheel so it stays self-contained in the test image.
-      docker_image: swr.cn-north-4.myhuaweicloud.com/frameworkptadapter/pytorch:torch-npu-builder-aarch64-torch-master-202610160225-8a315d17
+      docker_image: swr.cn-north-4.myhuaweicloud.com/frameworkptadapter/pytorch:torch-npu-builder-aarch64-torch-master-202612070227-f0010549
       runner_label: 'linux-aarch64-cpu-24'
       max_jobs: '23'
       # Wheels cache moved to the dedicated Guiyang bucket
@@ -46,7 +46,7 @@ jobs:
       torchnpu_wheels_tarball: ${{ needs.build.outputs.torchnpu_wheels_tarball }}
       upstream_repo: pytorch/pytorch
       case_paths_config: .github/config/nightly_test_categories.yml
-      docker_image: swr.cn-north-4.myhuaweicloud.com/frameworkptadapter/pytorch:torch-npu-test-aarch64-cann-a3-py3.11-torch-master-cann9.2.0-20260910200430-202610160225-8a315d17
+      docker_image: swr.cn-north-4.myhuaweicloud.com/frameworkptadapter/pytorch:torch-npu-test-aarch64-cann-a3-py3.11-torch-master-cann9.3.0.p253-202612070226-f0010549
       hw_classification: ''
       full_scan: true
       device_env: 'privateuse1,cpu'
