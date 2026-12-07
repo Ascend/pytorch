@@ -2109,7 +2109,10 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id238 -->
 
-**限制与说明**：`input`仅支持fp16，fp32
+**限制与说明**：
+
+- `input`仅支持fp16，fp32
+- 在<term>Atlas A2训练系列产品</term>和<term>Atlas A3训练系列产品</term>上，当 `target` 表示类别索引时，其每个元素必须落在 `[0, C)` 内或等于 `ignore_index`，其中 `C` 为类别数（`input` 有批次维时取 `input.size(1)`，无批次维时取 `input.size(0)`）。
 
 </div>
 
