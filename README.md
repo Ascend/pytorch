@@ -59,14 +59,14 @@ TorchNPU fully inherits and reuses the mature capabilities of upstream PyTorch a
 ## Latest News
 
 - 📢 [2026-11-28] Ascend for PyTorch released a Weekly version, following the new features and bug fixes of the PyTorch community 2.15 release. [🔗 Learn more](https://gitcode.com/Ascend/pytorch/releases/compatibility_release-pytorch2.15.0)
-- 📢 [2026-11-19] Ascend for PyTorch Community Edition 26.2.0 released, adding support for PyTorch 2.13.0 and 2.14.0. [🔗 Learn more](https://www.hiascend.com/document/detail/zh/Pytorch/latest/releasenote/docs/zh/release_notes.md)
+- 📢 [2026-11-19] Ascend for PyTorch Community Edition 26.2.0 released, adding support for PyTorch 2.13.0 and 2.14.0. [🔗 Learn more](https://www.hiascend.com/document/detail/en/Pytorch/latest/releasenote/docs/en/release_notes.md)
 - 📢 [2026-07-28] Ascend for PyTorch Community Edition 26.1.0 released, adding support for PyTorch 2.12.0 and 2.11.0. [🔗 Learn more](https://www.hiascend.com/productbulletins/detail/812)
 - 📢 [2026-06-30] Advance notice on standardizing the naming conventions of components in the Ascend for PyTorch community. [🔗 Learn more](https://www.hiascend.com/productbulletins/detail/791)
 - 📢 [2026-04-30] TorchNPU 26.0.0 is released, adding support for PyTorch 2.10.0 and Python 3.13, and new features such as group dispatch for P2P communication and DTensor strategy extensions. [🔗 Learn more](https://www.hiascend.com/productbulletins/detail/779)
 
 ## Supported PyTorch Versions
 
-This branch adapts to multiple PyTorch versions from a single source tree. The list of supported PyTorch versions is declared in [version.txt](./version.txt), which is the single source of truth and is updated synchronously with version adaptation.
+The current branch is compatible with PyTorch 2.15.0; please refer to [version.txt](./version.txt) for the corresponding TorchNPU package version.
 
 For the version compatibility of released packages (TorchNPU/PyTorch/CANN/Python), see [Version Compatibility](https://gitcode.com/Ascend/pytorch/blob/master/COMPATIBILITY.en.md).
 
@@ -92,7 +92,7 @@ Run the following command to install TorchNPU:
 pip install torch-npu==2.15.0
 ```
 
-If you need to build TorchNPU from source, see [Source Installation](./docs/en/installation_guide/building_from_source.md)for detailed steps.
+For instructions on building from source, please refer to [Building from Source](https://gitcode.com/Ascend/pytorch/blob/v2.15.0-26.3.0/docs/en/installation_guide/building_from_source.md). When building this branch, please update the branch name in the `git clone` command provided in the guide to `v2.15.0-26.3.0`.
 
 ## Quick Start
 
@@ -115,7 +115,7 @@ z = x.mm(y)
 print(z)
 ```
 
-> Starting from TorchNPU package 2.5.1, `import torch_npu` is no longer mandatory (auto-registration), but it is recommended to import it explicitly in your code to ensure device initialization.
+> Starting from TorchNPU 2.5.1, `import torch_npu` is no longer mandatory (auto-registration), but it is recommended to import it explicitly in your code to ensure device initialization.
 
 If output similar to the following is displayed, the execution is successful:
 
@@ -124,7 +124,7 @@ tensor([[-0.0515,  0.3664],
         [-0.1258, -0.5425]], device='npu:0')
 ```
 
-For complete model migration and training tutorials, see [Quick Start](https://www.hiascend.com/document/detail/en/Pytorch/latest/fastexperience/docs/en/quick_start/quick_start.md).
+For complete model migration and training tutorials, see [Quick Start](https://www.hiascend.com/document/detail/en/Pytorch/v2.15.0-26.3.0/fastexperience/docs/en/quick_start/quick_start.md).
 
 ## Community
 
