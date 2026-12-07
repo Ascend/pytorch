@@ -146,9 +146,9 @@
   <!-- npu="950,A3,910b,910" id106 -->
   - [TORCH_HCCL_LOG_CPP_STACK_ON_UNCLEAN_SHUTDOWN](collective_communication/TORCH_HCCL_LOG_CPP_STACK_ON_UNCLEAN_SHUTDOWN.md)
   <!-- end id106 -->
-  <!-- npu="950,A3,910b,910" id79 -->
+  <!-- npu="950,A3,910b,910" id107 -->
   - [TORCH_FR_BUFFER_SIZE](collective_communication/TORCH_FR_BUFFER_SIZE.md)
-  <!-- end id79 -->
+  <!-- end id107 -->
   <!-- npu="950,A3,910b,910" id81 -->
   - [TORCH_FR_CPP_STACK](collective_communication/TORCH_FR_CPP_STACK.md)
   <!-- end id81 -->

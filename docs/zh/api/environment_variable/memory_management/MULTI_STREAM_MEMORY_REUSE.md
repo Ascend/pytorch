@@ -6,8 +6,8 @@
 
 - 0：关闭内存复用。
 - 1：开启内存复用，基于eraseStream的方式，把之前的recordStream标记进行擦除，保证内存复用，持有Tensor的弱引用，不延长Tensor的生命周期。
-- 2：开启内存复用，基于不执行recordStream标记的方法，保证内存复用能力，持有tensor的强引用，可能延长tensor的生命周期。
-- 3：开启内存复用，在设置值为“1”的基础上做了进一步复用优化，可以在tensor提前释放的场景下，擦除recordStream标记。
+- 2：开启内存复用，基于不执行recordStream标记的方法，保证内存复用能力，持有Tensor的强引用，可能延长Tensor的生命周期。
+- 3：开启内存复用，在设置值为“1”的基础上做了进一步复用优化，可以在Tensor提前释放的场景下，擦除recordStream标记。
 
 默认值为2。
 
@@ -19,7 +19,7 @@ export MULTI_STREAM_MEMORY_REUSE=0
 
 ## 使用约束
 
-当MULTI_STREAM_MEMORY_REUSE=2时:
+当MULTI_STREAM_MEMORY_REUSE=2时：
 
 - 对于返回Work对象的异步集合通信，必须调用该对象的wait()方法。
 - 点对点通信的内存保护机制回退到recordStream。

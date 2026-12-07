@@ -10,7 +10,7 @@ DDP的核心机制依靠`torch.distributed`提供的集合通信能力，通过`
 
 此外，DDP支持通过分布式checkpoint实现训练状态保存与恢复，并且可以灵活与张量并行（TP）、流水线并行（PP）等并行策略进行组合。
 
-如需系统了解DDP的设计与用法，建议从[PyTorch 官方DDP示例教程](https://docs.pytorch.org/tutorials/intermediate/ddp_tutorial.html)入手掌握标准实践，接口细节可通过[API 文档](https://docs.pytorch.org/docs/2.15/generated/torch.nn.parallel.DistributedDataParallel.html)查阅，若需深入了解底层同步机制，可进一步阅读[开发者笔记](https://docs.pytorch.org/docs/2.15/notes/ddp.html)。
+如需系统了解DDP的设计与用法，建议从[PyTorch 官方DDP示例教程](https://docs.pytorch.org/tutorials/intermediate/ddp_tutorial.html)入手掌握标准实践，接口细节可通过[API文档](https://docs.pytorch.org/docs/2.15/generated/torch.nn.parallel.DistributedDataParallel.html)查阅，若需深入了解底层同步机制，可进一步阅读[开发者笔记](https://docs.pytorch.org/docs/2.15/notes/ddp.html)。
 
 ## 使用场景
 

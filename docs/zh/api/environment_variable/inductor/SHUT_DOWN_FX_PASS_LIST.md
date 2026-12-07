@@ -23,7 +23,7 @@
 export SHUT_DOWN_FX_PASS_LIST="view_fold_pass,fold_cat"
 ```
 
-关闭全部自定义pass：
+关闭全部自定义FX pass：
 
 ```bash
 export SHUT_DOWN_FX_PASS_LIST="all"

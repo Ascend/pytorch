@@ -2,31 +2,31 @@
 
 ## 功能描述
 
-当使用HCCL作为通信后端时，通过此环境变量控制是否启动WatchDog的心跳监控线程（HeartbeatMonitor）。该线程检查WatchDog心跳是否持续更新，并处理符合配置条件的FR转储请求。默认值为0。
+当使用HCCL作为通信后端时，通过此环境变量控制是否启动Watchdog的心跳监控线程（HeartbeatMonitor）。该线程检查Watchdog心跳是否持续更新，并处理符合配置条件的FR转储请求。默认值为0。
 
 - 配置为“0”：不启动心跳监控线程。
 
 - 配置为“1”：启动心跳监控线程。
 
-该变量不控制WatchDog线程是否启动。设为0时，WatchDog仍可按既有启动条件检查通信任务的错误、超时和完成状态。
+该变量不控制Watchdog线程是否启动。设为0时，Watchdog仍可按既有启动条件检查通信任务的错误、超时和完成状态。
 
-开启监控后，如果连续检查未观察到WatchDog心跳进展，会进入诊断流程，并在未收到停止请求时终止进程；不是只输出告警后继续训练。
+开启监控后，如果连续检查未观察到Watchdog心跳进展，会进入诊断流程，并在未收到停止请求时终止进程；不是只输出告警后继续训练。
 
-心跳检查间隔由`TORCH_HCCL_HEARTBEAT_TIMEOUT_SEC`控制，默认600秒。它监测WatchDog线程是否仍有进展，不是单次通信操作的执行超时，也不是故障到进程退出的严格总时限。
+心跳检查间隔由`TORCH_HCCL_HEARTBEAT_TIMEOUT_SEC`控制，默认600秒。它监测Watchdog线程是否仍有进展，不是单次通信操作的执行超时，也不是故障到进程退出的严格总时限。
 
-即使Work队列为空，正常运行的WatchDog仍会更新心跳。
+即使Work队列为空，正常运行的Watchdog仍会更新心跳。
 
-监控线程从WatchDog运行入口启动。开启[TORCH_HCCL_BLOCKING_WAIT](TORCH_HCCL_BLOCKING_WAIT.md)后，不创建WatchDog，也不会通过该入口启动心跳监控。
+监控线程从Watchdog运行入口启动。开启[TORCH_HCCL_BLOCKING_WAIT](TORCH_HCCL_BLOCKING_WAIT.md)后，不创建Watchdog，也不会通过该入口启动心跳监控。
 
 > [!NOTE]
 >
 > - 设置为0不会关闭FR内存记录；但由于不创建监控线程，不会由该线程检查心跳或处理命名管道请求。
 > - 应在进程组创建前设置，建议在启动各Rank进程前统一配置。训练中修改环境变量不会切换已有监控线程。
-> - 关闭监控后，WatchDog自身卡住时不再由这个线程兜底终止进程。开启监控后，诊断处理、底层接口和线程调度可能影响退出时间。
+> - 关闭监控后，Watchdog自身卡住时不再由这个线程兜底终止进程。开启监控后，诊断处理、底层接口和线程调度可能影响退出时间。
 
 ## 配置示例
 
-只开启WatchDog心跳监控，不开启故障自动dump：
+只开启Watchdog心跳监控，不开启故障自动转储：
 
 ```bash
 export TORCH_HCCL_BLOCKING_WAIT=0

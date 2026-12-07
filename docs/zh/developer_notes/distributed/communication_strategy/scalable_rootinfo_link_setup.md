@@ -2,7 +2,7 @@
 
 ## 简介
 
-随着分布式集群规模增大，HCCL通信域中的rank数量随之增加。传统RootInfo建链方式由单个root承担通信域初始化所需的信息协商，单root的处理压力会随通信域规模增大，可能成为大规模集群的建链性能瓶颈。
+随着分布式集群规模增大，HCCL通信域中的rank数量增加。传统RootInfo建链方式由单个root承担通信域初始化所需的信息协商，单root的处理压力会随通信域规模增大，可能成为大规模集群的建链性能瓶颈。
 
 Scalable RootInfo采用分级建链方式，将通信域内的rank连续、均衡地划分为多个group，并由多个root共同完成信息协商，降低单个root处理的rank数量，提升大规模通信域的建链效率。
 
@@ -12,7 +12,7 @@ Scalable RootInfo功能默认在满足使用条件时开启，每个root期望�
 
 当大规模集群中单root协商成为通信域初始化的性能瓶颈时，可以使用Scalable RootInfo分级建链，降低单个root处理的rank数量。
 
-该功能适用于默认全局ProcessGroup以及通过 `torch.distributed.new_group` 创建的非全局ProcessGroup。分组规模基于当前ProcessGroup内的rank数量计算，而非全局world size。
+该功能适用于默认全局ProcessGroup以及通过`torch.distributed.new_group`创建的非全局ProcessGroup。分组规模基于当前ProcessGroup内的rank数量计算，而非全局world size。
 
 ## 使用指导
 

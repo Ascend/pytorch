@@ -15,7 +15,7 @@
 export TORCH_ACL_INIT_CONFIG_PATH=/path/to/custom_acl.json
 ```
 
-`acl_default.json`特殊说明
+### acl_default.json特殊说明
 
 配套CANN >= 8.3.RC1之后，默认配置文件`acl_default.json`包含`defaultDevice`配置：
 
@@ -26,7 +26,7 @@ export TORCH_ACL_INIT_CONFIG_PATH=/path/to/custom_acl.json
 }
 ```
 
-`defaultDevice`配置用于设置默认计算设备，初始化阶段不会立即执行`set_device`操作，从而实现按需延迟执行set_device操作。
+`defaultDevice`配置用于设置默认计算设备，初始化阶段不会立即执行`set_device`操作，从而实现按需延迟执行`set_device`操作。
 
 用户自定义配置文件时：
 

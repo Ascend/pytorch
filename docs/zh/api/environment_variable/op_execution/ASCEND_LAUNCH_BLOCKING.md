@@ -8,7 +8,7 @@
 
 默认配置为“0”。
 
-该环境变量对应PyTorch的[CUDA_LAUNCH_BLOCKING](https://docs.pytorch.org/docs/stable/cuda_environment_variables.html)，功能一致，均用于控制算子是否采用同步执行模式。
+该环境变量对应PyTorch的[CUDA_LAUNCH_BLOCKING](https://docs.pytorch.org/docs/stable/cuda_environment_variables.html)，功能一致，均用于控制算子是否采用同步模式。
 
 ## 配置示例
 

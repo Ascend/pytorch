@@ -19,7 +19,7 @@ INDUCTOR_ASCEND_CHECK_ACCURACY是TorchNPU提供的精度校验工具，在torch.
 
 ## 配置示例
 
-示例一：启用精度校验工具，使用默认精度阈值配置
+示例一：启用精度校验工具，使用默认精度阈值配置：
 
 ```bash
 export INDUCTOR_ASCEND_CHECK_ACCURACY=1
@@ -27,14 +27,14 @@ export INDUCTOR_ASCEND_CHECK_ACCURACY=1
 
 默认精度阈值如下：
 
-| 数据类型 | 相对误差rtol | 绝对误差atol |
+| 数据类型 | 相对容差（`rtol`） | 绝对容差（`atol`） |
 |:---|:---|:---|
 | float32 | 1.3e-6 | 1e-5 |
 | float16 | 1e-3 | 1e-5 |
 | bfloat16 | 1.6e-2 | 1e-5 |
 | 其他 | 1.3e-6 | 1e-5 |
 
-示例二：启用精度工具，并设置精度对比阈值：
+示例二：启用精度校验工具，并设置精度对比阈值：
 
 ```bash
 export INDUCTOR_ASCEND_CHECK_ACCURACY=1

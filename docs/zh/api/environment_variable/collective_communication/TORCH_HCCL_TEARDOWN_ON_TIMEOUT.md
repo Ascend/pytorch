@@ -2,13 +2,13 @@
 
 ## 功能描述
 
-当使用HCCL作为通信后端时，此环境变量用于控制特定异常（即经过WatchDog逐Work超时处理，且异步错误处理模式为TearDown或SkipCleanUp的异常）在关闭“一般重抛”后，是否继续重抛并导致进程退出。TorchNPU 2.15版本默认值为0。
+当使用HCCL作为通信后端时，此环境变量用于控制特定异常（即经过Watchdog逐Work超时处理，且异步错误处理模式为TearDown或SkipCleanUp的异常）在关闭“一般重抛”后，是否继续重抛并导致进程退出。TorchNPU 2.15.0版本默认值为0。
 
 - 配置为“0”：不额外启用这条超时重抛规则；是否退出仍取决于其他错误策略。
 
-- 配置为“1”：启用这条规则。符合条件时，即使`TORCH_HCCL_RETHROW_HCCL_ERRORS=0`，WatchDog外层仍继续重抛超时异常。
+- 配置为“1”：启用这条规则。符合条件时，即使`TORCH_HCCL_RETHROW_HCCL_ERRORS=0`，Watchdog外层仍继续重抛超时异常。
 
-**异步错误处理模式**在“一般重抛”关闭时，该变量对Work超时分支的影响:
+当`TORCH_HCCL_RETHROW_HCCL_ERRORS=0`时，可按下表查看不同异步错误处理模式下，`TORCH_HCCL_TEARDOWN_ON_TIMEOUT`对Work超时处理的影响。
 
 | 异步错误处理模式 | 该变量为0 | 该变量为1 |
 | --- | --- | --- |
@@ -25,7 +25,7 @@
 
 > [!NOTE]
 >
-> 应在进程组创建前设置，建议在各Rank启动前统一配置。
+> 应在进程组创建前设置，建议在各rank启动前统一配置。
 
 ## 配置示例
 

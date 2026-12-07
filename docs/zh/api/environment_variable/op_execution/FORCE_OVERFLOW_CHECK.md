@@ -20,6 +20,7 @@ b = a + a  # fp16溢出，INF_NAN模式下结果为inf
 torch_npu.npu.synchronize()
 print(torch_npu.npu.utils.get_npu_overflow_flag())  # True，通过溢出状态标志检出
 ```
+
 <!-- end id5 -->
 
 <!-- npu="950" id6 -->

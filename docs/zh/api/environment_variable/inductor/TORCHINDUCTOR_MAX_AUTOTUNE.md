@@ -10,7 +10,7 @@
 > [!NOTE]
 >
 > - 该环境变量需在导入`torch_npu`之前设置。
-> - 开启max autotune会增加编译时间，但可能获得更优的kernel性能。
+> - 开启max autotune会增加编译时间，但可能获得更优的Kernel性能。
 > - 矩阵乘算子可调优的候选实现由`TORCHINDUCTOR_MAX_AUTOTUNE_GEMM_BACKENDS`控制。
 
 该变量对应PyTorch的[TORCHINDUCTOR_MAX_AUTOTUNE](https://docs.pytorch.org/docs/stable/user_guide/torch_compiler/torch.compiler_inductor_profiling.html)，配置方式一致。

@@ -8,7 +8,7 @@ PP的核心机制依靠torch.distributed.pipelining提供的流水线能力，�
 
 此外，PP可与数据并行（DDP、FSDP）、张量并行（TP）等策略灵活组合，例如TorchTitan在Llama模型上采用FSDP（实现数据并行）、TP与PP组合的“3D并行”。
 
-如需系统了解PP的设计与用法，建议从[PyTorch PP示例教程](https://docs.pytorch.org/tutorials/intermediate/pipelining_tutorial.html)入手掌握标准实践，接口细节可通过[API 文档](https://docs.pytorch.org/docs/2.15/distributed.pipelining.html)查阅。
+如需系统了解PP的设计与用法，建议从[PyTorch PP示例教程](https://docs.pytorch.org/tutorials/intermediate/pipelining_tutorial.html)入手掌握标准实践，接口细节可通过[API文档](https://docs.pytorch.org/docs/2.15/distributed.pipelining.html)查阅。
 
 ## 使用场景
 
@@ -20,7 +20,7 @@ PP的核心机制依靠torch.distributed.pipelining提供的流水线能力，�
 
 ## 使用样例
 
-以下示例使用torch.nn.Sequential构建一个4层Linear的简单模型，使用流水线并行（PP）的PipelineStage与ScheduleGPipe API在TorchNPU上训练5个step。模型按层切分为多个stage并分配到各NPU芯片上，每张卡在NPU上只保存并计算自己负责的部分层，stage之间通过点对点通信传递激活值，以降低单卡显存占用。假设代码文件为train_pp.py，通过执行`torchrun --nproc_per_node=4 train_pp.py`启动。
+以下示例使用torch.nn.Sequential构建一个4层Linear的简单模型，使用流水线并行（PP）的PipelineStage与ScheduleGPipe API在TorchNPU上训练5个step。模型按层切分为多个阶段并分配到各NPU芯片上，每张卡在NPU上只保存并计算自己负责的部分层，stage之间通过点对点通信传递激活值，以降低单卡显存占用。假设代码文件为train_pp.py，通过执行`torchrun --nproc_per_node=4 train_pp.py`启动。
 
 ```python
 import os
