@@ -74,7 +74,7 @@ from torch._inductor.lowering import (
     get_promoted_dtype,
     in_namespace,
     lowerings as _upstream_lowerings,
-    mean,
+    mean as _upstream_mean,
     pow_recursive,
     promote_constants,
     require_channels_last,
@@ -1512,6 +1512,24 @@ def make_reduction(reduction_type: ReductionType, override_return_dtype=None):
         return result
 
     return inner
+
+
+@register_lowering(aten.mean)
+def mean(x, axis=None, keepdim=False, *, dtype=None):
+    size = x.get_size()
+    dims = _validate_reduction_axis(x, axis)
+    denom = sympy_product(size[i] for i in dims)
+    if not isinstance(denom, (int, sympy.Integer)) or denom <= 0:
+        return _upstream_mean(x, axis, keepdim, dtype=dtype)
+
+    if dtype is not None:
+        x = to_dtype(x, dtype)
+    output_dtype = x.get_dtype()
+    if output_dtype in (torch.float16, torch.bfloat16):
+        x = to_dtype(x, torch.float)
+
+    sum_result = sum_(x, dims, keepdim)
+    return to_dtype(mul(sum_result, 1.0 / int(denom)), output_dtype)
 
 
 def var_mean_sum_(x, axis, correction, keepdim, return_mean):
