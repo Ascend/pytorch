@@ -328,6 +328,22 @@ class TileGenerator:
 
     def descend_tiling_axis(self, axis):
         reached_stop_numel = False
+        # use_divisor_ladder is decided once by the probing wrapper in
+        # descend_split_tiling, based on the exact size of the original
+        # dense-ladder search; until then the original ladder is kept.
+        divisors = set()
+        if getattr(self, "use_divisor_ladder", False):
+            # Divisor rungs of the initial axis extent (computed once per descent).
+            try:
+                extent = integer_index(self.sub_blocks[axis])
+                d = 1
+                while d * d <= extent:
+                    if extent % d == 0:
+                        divisors.add(d)
+                        divisors.add(extent // d)
+                    d += 1
+            except (TypeError, ValueError):
+                divisors = set()
 
         while True:
             if axis in self.real_tiling_axis:
@@ -361,7 +377,20 @@ class TileGenerator:
                     self.desecnd_all_low_dims_with_all_blocks()
                 break
 
-            if numel >= 32:
+            if getattr(self, "use_divisor_ladder", False):
+                # Unified descent: power-of-2 rungs unioned with divisor rungs
+                # of the axis extent, capped at 16: rungs in 17..31 are never in the
+                # original ladder's value domain for extents >= 32 (the original
+                # jumps 32 -> 16) and can hang the vector core. Divisor rungs tile the
+                # axis without tail masking (e.g. 6 or 12 for extent 24) and
+                # can beat every power-of-2 rung, while the dense -1 states
+                # that dominated the config count stay excluded.
+                next_rung = max(1, next_power_of_2(numel) // 2)
+                smaller_divisors = [d for d in divisors if d < numel and d <= 16]
+                if smaller_divisors:
+                    next_rung = max(next_rung, max(smaller_divisors))
+                self.sub_blocks[axis] = next_rung
+            elif numel >= 32:
                 self.sub_blocks[axis] = next_power_of_2(numel // 2)
 
             else:  # numel < 32 :
@@ -525,7 +554,7 @@ class TileGenerator:
     def set_kernel_type(self, npu_kernel_type):
         self.npu_kernel_type = npu_kernel_type
 
-    def descend_split_tiling(self):
+    def _descend_split_tiling_dense(self):
         self.reset_configs()
         tiling_not_low_dims = [x for x in self.tiling_axis if x not in self.low_dims]
 
@@ -583,3 +612,41 @@ class TileGenerator:
                         break
                 self.configs = [conf for _, conf in ranked_configs[:split_index]]
         return self.configs
+
+    def descend_split_tiling(self):
+        # Probing wrapper: run the original dense ladder end-to-end first.
+        # Enumeration itself is cheap; the real cost of a large search sits in
+        # compiling and benchmarking every config downstream. Only when the
+        # exact count exceeds a structure-derived budget is the unified
+        # (power-of-2 + divisor) ladder swapped in and the search re-run.
+        if getattr(self, "use_divisor_ladder", False):
+            return self._descend_split_tiling_dense()
+        configs = self._descend_split_tiling_dense()
+        num_split = self.split_axis_num
+        num_tiling = len(self.real_tiling_axis)
+        if num_split + num_tiling < 2:
+            return configs
+
+        # Dynamic budget derived from the descent structure:
+        #  - every split axis caches up to 3 candidates (candidate_blocks cap
+        #    in descend_split_axis_inner) and each candidate re-runs the whole
+        #    tiling enumeration, so a split axis multiplies the search (~x3)
+        #  - every tiling axis multiplies by its ladder length; the unified
+        #    ladder yields about log2(extent) rungs per axis, so 12 rungs is
+        #    roughly twice the unified density per tiling axis
+        #  - add_extra_options expands every config by kernel type:
+        #    tune_multibuffer duplicates (x2) for SIMD, tune_simt_num_warps
+        #    rebuilds with 4 num_warps choices (x4) for SIMT_ONLY
+        from .triton_utils import NPUKernelType
+        extra = 4 if self.npu_kernel_type == NPUKernelType.SIMT_ONLY else 2
+        split_axis_candidate_cap = 3
+        tiling_axis_ladder_rungs = 12
+        budget = (
+            extra
+            * (split_axis_candidate_cap ** num_split)
+            * (tiling_axis_ladder_rungs ** num_tiling)
+        )
+        if len(configs) > budget:
+            self.use_divisor_ladder = True
+            configs = self._descend_split_tiling_dense()
+        return configs
