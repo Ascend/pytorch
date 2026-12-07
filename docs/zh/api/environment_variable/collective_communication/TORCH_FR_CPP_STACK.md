@@ -29,7 +29,7 @@ export TORCH_FR_CPP_STACK=1
 
 ## 使用约束
 
-- 该变量仅在[TORCH\_FR\_BUFFER\_SIZE](TORCH_FR_BUFFER_SIZE.md)的有效值大于 0（即开启 FR 记录）时生效。
+- 该变量仅在[TORCH\_FR\_BUFFER\_SIZE](TORCH_FR_BUFFER_SIZE.md)的有效值大于0（即开启FR记录）时生效。
 - 当前版本同时兼容旧名称`TORCH_HCCL_TRACE_CPP_STACK`。两个变量同时配置时，优先使用`TORCH_FR_CPP_STACK`。
 
 ## 支持的型号

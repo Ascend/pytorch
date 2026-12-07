@@ -6,22 +6,22 @@
 
 - 配置为“0”时：关闭task\_queue算子下发队列优化，算子下发任务如[图1](#关闭task_queue)所示。
 
-    **图 1** 关闭task\_queue<a id="关闭task_queue"></a>    
+    **图1** 关闭task\_queue<a id="关闭task_queue"></a>    
     ![配置为0关闭task\_queue优化时的算子下发任务示意，任务在同一队列中依次串行下发，未启用二级流水](../../../figures/stop_task_queue.png)
 
 - 配置为“1”或未配置时：开启task\_queue算子下发队列Level 1优化，算子下发任务如[图2](#Level-1优化)所示。
 
     Level 1优化：开启task\_queue算子下发队列优化，将算子下发任务分为两段，一部分任务（主要是aclnn算子的调用）放在新增的二级流水上，一、二级流水通过算子队列传递任务，相互并行，通过部分掩盖减少整体的下发耗时，提升端到端性能。
 
-    **图 2** Level 1优化<a id="Level-1优化"></a>     
+    **图2** Level 1优化<a id="Level-1优化"></a>     
     ![开启Level 1优化后的算子下发任务示意，任务分为两段，部分算子调用放置在新增的二级流水上并行下发](../../../figures/Level-1.png)
 
 - 配置为“2”时：开启task\_queue算子下发队列Level 2优化，算子下发任务如[图3](#Level-2优化)所示。
 
     Level 2优化：包含Level 1的优化并进一步平衡了一、二级流水的任务负载，主要是将Workspace相关任务迁移至二级流水，掩盖效果更好，性能收益更大。该配置仅在二进制场景生效，建议配置为Level 2优化。
 
-    **图 3** Level 2优化<a id="Level-2优化"></a>       
-    ![开启Level 2优化后的算子下发任务示意，workspace相关任务迁移至二级流水，一、二级流水负载更均衡](../../../figures/Level-2.png)
+    **图3** Level 2优化<a id="Level-2优化"></a>       
+    ![开启Level 2优化后的算子下发任务示意，Workspace相关任务迁移至二级流水，一、二级流水负载更均衡](../../../figures/Level-2.png)
 
 此环境变量默认配置为“1”。
 

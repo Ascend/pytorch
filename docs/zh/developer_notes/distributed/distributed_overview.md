@@ -30,7 +30,7 @@ TorchNPU完整继承了PyTorch的并行策略，这些高层API可直接组合�
 |--|--|--|
 |**torchrun**|PyTorch原生启动器，TorchNPU支持与原生相同的使用方法。|具体使用方式与参数配置请参见[PyTorch torchrun](https://docs.pytorch.org/docs/2.15/elastic/run.html)。|
 |**torch_npu_run**|TorchNPU推荐启动器，是`torchrun`在NPU芯片上的大集群改进版，支持分层建链，大幅提升了大规模集群的启动速度。推荐在大规模场景下优先使用。|具体使用方式与参数配置请参见[torch_npu_run](./startup_and_fault_tolerance/torch_npu_run.md)。|
-|**WatchDog机制**|TorchNPU提供的一种集合通信监控机制。在不影响训练性能的前提下快速检测并报告通信错误，显著缩短故障检测时间。|具体使用方式与参数配置请参见[WatchDog](../fault_diagnosis/watchdog.md)。|
+|**Watchdog机制**|TorchNPU提供的一种集合通信监控机制。在不影响训练性能的前提下快速检测并报告通信错误，显著缩短故障检测时间。|具体使用方式与参数配置请参见[Watchdog](../fault_diagnosis/watchdog.md)。|
 |**分布式Checkpoint**|支持在分布式训练中保存和恢复模型。TorchNPU提供与PyTorch一致的能力，API使用方式与原生一致。|使用方法请参见[PyTorch 分布式checkpoint](https://docs.pytorch.org/tutorials/recipes/distributed_checkpoint_recipe.html)。|
 
 ## 通信策略

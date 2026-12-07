@@ -8,27 +8,27 @@
 
 ## 使用场景
 
-当需要在进程组内以单边方式直接读写对端的对称内存缓冲区、无需集合通信参与时，可以使用该特性。对于搬运与计算重叠的流水场景，可将多个搬运以非阻塞方式提交，再通过一次quiet统一等待；由于非阻塞算子提交前会同步调用方当前NPU stream，可在提交后于该流上继续安排计算（或在其它流上执行工作），使这些计算与搬运重叠。
+当需要在进程组内以单边方式直接读写对端的对称内存缓冲区、无需集合通信参与时，可以使用该特性。对于搬运与计算重叠的流水场景，可将多个搬运以非阻塞方式提交，再通过一次quiet统一等待，实现通信与计算的批量重叠。
 
 ## 使用指导
 
-完成进程组初始化与对称内存分配后，使用以下算子搬运数据。各接口的入参含义相同：`tensor`为本端对称张量，`peer`为对端在进程组中的rank编号（取值范围`[0, world_size)`，越界时报错）。
+完成进程组初始化与对称内存分配后，使用以下算子搬运数据。除`torch.ops.symm_mem.npushmem_quiet`外，各接口的入参含义相同：`tensor`为本端对称张量，`peer`为对端在进程组中的rank编号（取值范围`[0, world_size)`，越界时报错）。
 
 | 接口 | 说明 |
 | --- | --- |
-| `torch.ops.symm_mem.npushmem_put(tensor, peer)` | 同步put：将本端对称张量整块写入peer端的同分配。 |
+| `torch.ops.symm_mem.npushmem_put(tensor, peer)` | 同步put：将本端对称张量整块写入peer端对应的对称张量。 |
 | `torch.ops.symm_mem.npushmem_get(tensor, peer)` | 同步get：将peer端同分配整块读入本端对称张量。 |
 | `torch.ops.symm_mem.npushmem_put_nbi(tensor, peer)` | 非阻塞put：提交前同步调用方当前NPU stream（等待其已入队工作完成），随后提交搬运；本次搬运完成由`npushmem_quiet`保证。 |
 | `torch.ops.symm_mem.npushmem_get_nbi(tensor, peer)` | 非阻塞get：提交前同步调用方当前NPU stream（等待其已入队工作完成），随后提交搬运；本次搬运完成由`npushmem_quiet`保证。 |
-| `torch.ops.symm_mem.npushmem_quiet(tensor)` | 等待本端此前全部nbi提交完成；入参张量仅用于确定设备。 |
+| `torch.ops.symm_mem.npushmem_quiet(tensor)` | 等待本端此前全部NBI提交完成；入参张量仅用于确定设备。 |
 | `torch.ops.symm_mem.nvshmem_put(tensor, peer)` | 废弃别名：告警一次后转发至`npushmem_put`。 |
 | `torch.ops.symm_mem.nvshmem_get(tensor, peer)` | 废弃别名：告警一次后转发至`npushmem_get`。 |
 
 使用前请按顺序完成以下步骤：
 
-1. 调用`torch.distributed.init_process_group`（HCCL后端）初始化进程组；
-2. 调用`torch.distributed._symmetric_memory.enable_symm_mem_for_group`启用组内对称内存；
-3. 调用`symm_mem.empty`分配对称张量；
+1. 调用`torch.distributed.init_process_group`（HCCL后端）初始化进程组。
+2. 调用`torch.distributed._symmetric_memory.enable_symm_mem_for_group`启用组内对称内存。
+3. 调用`symm_mem.empty`分配对称张量。
 4. 调用`symm_mem.rendezvous`建立组内地址映射。
 
 对称内存堆大小默认为1 GiB，可通过环境变量[NPU\_SHMEM\_SYMMETRIC\_SIZE](../../../api/environment_variable/memory_management/NPU_SHMEM_SYMMETRIC_SIZE.md)配置。
@@ -65,7 +65,7 @@ def main():
         torch.ops.symm_mem.npushmem_quiet(tensor)
     dist.barrier()
     if dist.get_rank() == 1:
-        # 本进程未写入该缓冲，读取结果即对端写入的数据。
+        # 本进程未写入该缓冲区，读取结果即对端写入的数据。
         expected = torch.full((numel,), 3.0, device=device)
         assert torch.equal(tensor, expected)
 

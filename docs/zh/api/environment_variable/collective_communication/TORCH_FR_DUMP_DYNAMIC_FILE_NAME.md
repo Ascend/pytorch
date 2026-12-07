@@ -36,7 +36,7 @@ os.environ["TORCH_FR_DUMP_TEMP_FILE"] = str(
 - 必须同时配置[TORCH\_FR\_DUMP\_TEMP\_FILE](TORCH_FR_DUMP_TEMP_FILE.md)。该变量为空或未设置时，打开文件失败，不回退到旧变量或默认路径。
 - 多rank不能共用同一个精确路径，否则可能相互覆盖。重复使用同一路径也会覆盖上一份记录。
 - 离线分析工具仍要求文件名以rank数字结尾，例如`comm_lib_trace_rank_0`；任意动态文件名需在分析前按rank整理。
-- 该变量只影响FR数据文件，不改变独立Python线程调用栈文件的命名规则。
+- 该变量只影响Flight Recorder诊断数据文件，不改变独立Python线程调用栈文件的命名规则。
 
 ## 支持的型号
 

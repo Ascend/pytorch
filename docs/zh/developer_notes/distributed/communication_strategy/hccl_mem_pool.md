@@ -20,7 +20,7 @@
 
 使用`torch.npu.use_mem_pool(pool)`将当前线程在上下文中的分配路由到该池，已有Tensor不会自动迁入池中。注册对称内存池前，需初始化目标进程组在该设备上的HCCL通信域。
 
-对称窗口大小可通过`pg_options.hccl_config`中的`hccl_sym_win_max_mem_size_per_rank`配置，具体操作请参见[通过pg_options配置HCCL通信域参数](../parameter_configuration/setting_HCCL_communicator_parameter.md)。
+对称内存窗口大小可通过`pg_options.hccl_config`中的`hccl_sym_win_max_mem_size_per_rank`配置，具体操作请参见[通过pg_options配置HCCL通信域参数](../parameter_configuration/setting_HCCL_communicator_parameter.md)。
 
 ## 使用样例
 

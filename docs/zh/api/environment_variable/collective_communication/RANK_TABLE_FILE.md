@@ -15,7 +15,7 @@
 
 ## 配置示例
 
-启用ranktable文件方式建链示例：
+启用RANK_TABLE_FILE文件方式建链示例：
 
 ```bash
 export RANK_TABLE_FILE=/home/ranktable.json

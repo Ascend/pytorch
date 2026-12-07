@@ -1,6 +1,6 @@
 # 分布式通信与诊断
 
-配置HCCL进程组、通信同步、超时诊断、WatchDog与心跳监控、Flight Recorder故障记录和状态采集。
+配置HCCL进程组、通信同步、超时诊断、Watchdog与心跳监控、Flight Recorder故障记录和状态采集。
 
 ## 通信执行与同步
 

@@ -37,7 +37,7 @@ TorchNPU将支持的配置项转换为 `HcclCommConfig` 的对应字段，并在
 
 > [!NOTICE]
 >
-> `hccl_sdma_qos` 参数仅在有存量业务情况下正常使用，`hccl_sdma_qos` 和 `hccl_qos` 同时配置时会生效 `hccl_qos` 配置项，同时输出warning日志，提示 `hccl_sdma_qos` 已不推荐使用（建议迁移至 `hccl_qos`）。
+> `hccl_sdma_qos` 参数仅在有存量业务情况下正常使用，`hccl_sdma_qos` 和 `hccl_qos` 同时配置时会生效 `hccl_qos` 配置项，同时输出告警日志，提示 `hccl_sdma_qos` 已不推荐使用（建议迁移至 `hccl_qos`）。
 
 ### 对称内存窗口配置
 
@@ -47,12 +47,10 @@ TorchNPU将支持的配置项转换为 `HcclCommConfig` 的对应字段，并在
 
 对于支持对应环境变量的配置项，优先级为：**`hccl_config` 中的有效配置（通信域粒度） > 对应环境变量（全局配置） > 默认配置**。
 
-- 未指定通信域配置时：使用对应环境变量；
+- 未指定通信域配置时：使用对应环境变量。
 - 环境变量未设置时：使用默认配置。表示“未配置”的特殊取值及各字段的具体规则，以HCCL的配置优先级为准。
 
-例如，环境变量配置为 `HCCL_BUFFSIZE=200`，同时在某个通信域的 `hccl_config` 中设置 `"hccl_buffer_size": 100`，则该通信域使用100 MB的buffer；未单独设置该参数的通信域使用环境变量指定的200 MB。
-
-默认通信域与通过 `new_group` 创建的通信域分别配置。新通信域不会自动继承默认通信域的 `hccl_config`，需要通过其自身的 `pg_options` 传入。
+例如，环境变量配置为 `HCCL_BUFFSIZE=200`，同时在某个通信域的 `hccl_config` 中设置 `"hccl_buffer_size": 100`，则该通信域使用100 MB的缓冲区；未单独设置该参数的通信域使用环境变量指定的200 MB。默认通信域与通过 `new_group` 创建的通信域分别配置。新通信域不会自动继承默认通信域的 `hccl_config`，需要通过其自身的 `pg_options` 传入。
 
 ## 使用样例
 

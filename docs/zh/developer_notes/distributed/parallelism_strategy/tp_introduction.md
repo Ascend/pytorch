@@ -8,7 +8,7 @@ TP的核心机制依靠torch.distributed.tensor.parallel提供的并行化能力
 
 此外，TP常与FSDP2组合使用形成二维并行：将单机内的多卡归入一个TP组，组内通过节点内高速互联通信；跨机方向由FSDP负责参数分片与All-Gather，跨机通信的数据量随TP切分而显著降低，从而减小通信延迟带来的影响，满足不同规模模型的训练需求。
 
-如需系统了解TP的设计与用法，建议从[PyTorch TP示例教程](https://docs.pytorch.org/tutorials/intermediate/TP_tutorial.html)入手掌握标准实践，接口细节可通过[API 文档](https://docs.pytorch.org/docs/2.15/distributed.tensor.parallel.html)查阅。
+如需系统了解TP的设计与用法，建议从[PyTorch TP示例教程](https://docs.pytorch.org/tutorials/intermediate/TP_tutorial.html)入手掌握标准实践，接口细节可通过[API文档](https://docs.pytorch.org/docs/2.15/distributed.tensor.parallel.html)查阅。
 
 ## 使用场景
 

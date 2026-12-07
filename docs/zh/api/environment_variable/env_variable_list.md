@@ -41,7 +41,7 @@
 
 | 环境变量名称 | 简介 |
 | --- | --- |
-|[INF_NAN_MODE_ENABLE](op_execution/INF_NAN_MODE_ENABLE.md)|通过此环境变量可控制AI处理器对输入数据为Inf/NaN的处理方式，即控制AI处理器使用饱和模式还是INF_NAN模式。|
+|[INF_NAN_MODE_ENABLE](op_execution/INF_NAN_MODE_ENABLE.md)|通过此环境变量可控制AI处理器对输入数据为Inf/NaN时的处理方式，即控制AI处理器使用饱和模式还是INF_NAN模式。|
 |[INF_NAN_MODE_FORCE_DISABLE](op_execution/INF_NAN_MODE_FORCE_DISABLE.md)|<term>Atlas A2训练系列产品</term>/<term>Atlas A3训练系列产品</term>，通过此环境变量可强制关闭INF_NAN模式。|
 |[FORCE_OVERFLOW_CHECK](op_execution/FORCE_OVERFLOW_CHECK.md)|通过此环境变量可在非饱和模式（INF_NAN模式）下开启溢出检测开关，用于Inf/NaN问题的异步定位。|
 |[COMBINED_ENABLE](op_execution/COMBINED_ENABLE.md)|通过此环境变量可控制是否启用组合连续化优化，用于优化由多个view操作产生的非连续张量的连续化转换。|
@@ -85,7 +85,7 @@
 | 环境变量名称 | 简介 |
 | --- | --- |
 |[TORCH_HCCL_BLOCKING_WAIT](collective_communication/TORCH_HCCL_BLOCKING_WAIT.md)|当使用HCCL作为通信后端时，通过此环境变量可控制`ProcessGroupHCCL`中`wait()`和`synchronize()`的同步模式（阻塞或非阻塞）。|
-|[TORCH_HCCL_ASYNC_ERROR_HANDLING](collective_communication/TORCH_HCCL_ASYNC_ERROR_HANDLING.md)|通过此环境变量配置WatchDog在Work异常分支中的通信器清理和异常抛出策略。|
+|[TORCH_HCCL_ASYNC_ERROR_HANDLING](collective_communication/TORCH_HCCL_ASYNC_ERROR_HANDLING.md)|通过此环境变量配置Watchdog在Work异常分支中的通信器清理和异常抛出策略。|
 |[HCCL_EVENT_TIMEOUT](collective_communication/HCCL_EVENT_TIMEOUT.md)|当使用HCCL作为通信后端时，通过此环境变量可设置等待event完成的超时时间。|
 |[P2P_HCCL_BUFFSIZE](collective_communication/P2P_HCCL_BUFFSIZE.md)|通过此环境变量可配置是否开启点对点通信（`torch.distributed.isend`、`torch.distributed.irecv`和`torch.distributed.batch_isend_irecv`），并使用独立通信域功能。|
 |[RANK_TABLE_FILE](collective_communication/RANK_TABLE_FILE.md)|通过此环境变量可配置RANK_TABLE_FILE文件的路径，用于集合通信域建链。|
@@ -97,12 +97,12 @@
 | 环境变量名称 | 简介 |
 | --- | --- |
 |[TORCH_HCCL_DESYNC_DEBUG](collective_communication/TORCH_HCCL_DESYNC_DEBUG.md)|当使用HCCL作为通信后端时，通过此环境变量可控制是否进行通信超时分析。|
-|[TORCH_HCCL_ENABLE_MONITORING](collective_communication/TORCH_HCCL_ENABLE_MONITORING.md)|通过此环境变量控制是否启动WatchDog心跳监控线程。|
+|[TORCH_HCCL_ENABLE_MONITORING](collective_communication/TORCH_HCCL_ENABLE_MONITORING.md)|通过此环境变量控制是否启动Watchdog心跳监控线程。|
 |[TORCH_HCCL_DUMP_ON_TIMEOUT](collective_communication/TORCH_HCCL_DUMP_ON_TIMEOUT.md)|通过此环境变量控制是否启用常规自动FR故障转储。|
-|[TORCH_HCCL_HEARTBEAT_TIMEOUT_SEC](collective_communication/TORCH_HCCL_HEARTBEAT_TIMEOUT_SEC.md)|配置心跳监控检查WatchDog进展的时间间隔，单位为秒。|
+|[TORCH_HCCL_HEARTBEAT_TIMEOUT_SEC](collective_communication/TORCH_HCCL_HEARTBEAT_TIMEOUT_SEC.md)|配置心跳监控检查Watchdog进展的时间间隔，单位为秒。|
 |[TORCH_HCCL_WAIT_TIMEOUT_DUMP_MILSEC](collective_communication/TORCH_HCCL_WAIT_TIMEOUT_DUMP_MILSEC.md)|配置常规自动FR故障转储的等待时间，单位为毫秒。|
 |[TORCH_HCCL_COORD_CHECK_MILSEC](collective_communication/TORCH_HCCL_COORD_CHECK_MILSEC.md)|配置全局进程组监控线程检查共享诊断请求和有效管道的轮询间隔。|
-|[TORCH_HCCL_RETHROW_HCCL_ERRORS](collective_communication/TORCH_HCCL_RETHROW_HCCL_ERRORS.md)|控制WatchDog捕获标准C++异常后是否继续重抛。|
+|[TORCH_HCCL_RETHROW_HCCL_ERRORS](collective_communication/TORCH_HCCL_RETHROW_HCCL_ERRORS.md)|控制Watchdog捕获标准C++异常后是否继续重抛。|
 |[TORCH_HCCL_TEARDOWN_ON_TIMEOUT](collective_communication/TORCH_HCCL_TEARDOWN_ON_TIMEOUT.md)|控制符合条件的Work超时是否在关闭一般重抛后仍继续重抛。|
 |[TORCH_HCCL_PROPAGATE_ERROR](collective_communication/TORCH_HCCL_PROPAGATE_ERROR.md)|控制是否通过进程组Store传播和检查远端错误来源。|
 |[TORCH_HCCL_LOG_CPP_STACK_ON_UNCLEAN_SHUTDOWN](collective_communication/TORCH_HCCL_LOG_CPP_STACK_ON_UNCLEAN_SHUTDOWN.md)|控制心跳监控进入故障诊断后是否尝试调用已注册的C++栈采集器。|
@@ -111,10 +111,10 @@
 |[TORCH_HCCL_ENABLE_TIMING](collective_communication/TORCH_HCCL_ENABLE_TIMING.md)|当使用HCCL作为通信后端时，通过此环境变量可控制是否为通信操作启用计算设备执行时长的NPU计时事件。|
 |[TORCH_FR_DUMP_TEMP_FILE](collective_communication/TORCH_FR_DUMP_TEMP_FILE.md)|当使用HCCL作为通信后端时，通过此环境变量可配置Flight Recorder诊断数据的输出路径及文件名。|
 |[TORCH_FR_DUMP_DYNAMIC_FILE_NAME](collective_communication/TORCH_FR_DUMP_DYNAMIC_FILE_NAME.md)|当使用HCCL作为通信后端时，通过此环境变量可控制Flight Recorder是否使用动态文件名写入诊断数据。|
-|[TORCH_HCCL_EXTRA_DUMP_ON_EXEC](collective_communication/TORCH_HCCL_EXTRA_DUMP_ON_EXEC.md)|当使用HCCL作为通信后端时，通过此环境变量可控制WatchDog在标准异常出口额外尝试采集一次诊断快照。该路径可覆盖communicator预检查发现异步错误、异步错误查询接口本身失败等可能未经过常规转储请求的情况。|
+|[TORCH_HCCL_EXTRA_DUMP_ON_EXEC](collective_communication/TORCH_HCCL_EXTRA_DUMP_ON_EXEC.md)|当使用HCCL作为通信后端时，通过此环境变量可控制Watchdog在标准异常出口额外尝试采集一次诊断快照。该路径可覆盖通信器预检查发现异步错误、异步错误查询接口本身失败等可能未经过常规转储请求的情况。|
 |[TORCH_HCCL_DEBUG_INFO_PIPE_FILE](collective_communication/TORCH_HCCL_DEBUG_INFO_PIPE_FILE.md)|当使用HCCL作为通信后端时，通过此环境变量可指定手动触发FR转储的命名管道前缀。监控线程为默认进程组创建`<prefix><rank>.pipe`，向管道写入任意非空内容可请求当前rank异步采集诊断信息。|
 |[TORCH_INCLUDE_STACK_TRACE](collective_communication/TORCH_INCLUDE_STACK_TRACE.md)|当使用HCCL作为通信后端时，通过此环境变量可控制监控线程执行常规故障转储或管道转储时，是否输出FR条目的调用栈。|
-|[TORCH_INCLUDE_ONLY_ACTIVE](collective_communication/TORCH_INCLUDE_ONLY_ACTIVE.md)|当使用HCCL作为通信后端时，通过此环境变量可控制监控、管道和WatchDog异常出口额外转储是否仅包含尚未观测到完成的FR通信条目。|
+|[TORCH_INCLUDE_ONLY_ACTIVE](collective_communication/TORCH_INCLUDE_ONLY_ACTIVE.md)|当使用HCCL作为通信后端时，通过此环境变量可控制监控、管道和Watchdog异常出口额外转储是否仅包含尚未观测到完成的FR通信条目。|
 
 ### 状态采集
 
@@ -133,8 +133,8 @@
 |[TORCH_NPU_WARNING_DISABLE](alarm_message_printing/TORCH_NPU_WARNING_DISABLE.md)|通过此环境变量可配置是否打印TorchNPU的告警信息。|
 |[TORCH_NPU_DISABLED_WARNING](alarm_message_printing/TORCH_NPU_DISABLED_WARNING.md)|该环境变量已废弃，建议使用TORCH_NPU_WARNING_DISABLE替代，用于配置是否打印TorchNPU的告警信息。|
 |[TORCH_NPU_COMPACT_ERROR_OUTPUT](alarm_message_printing/TORCH_NPU_COMPACT_ERROR_OUTPUT.md)|通过此环境变量可精简打印错误信息，开启后会将CANN内部调用栈、TorchNPU错误码等自定义报错信息转移到plog中，仅保留有效的错误说明，提高异常信息的可读性。|
-|[TORCH_NPU_LOGS](alarm_message_printing/TORCH_NPU_LOGS.md)|此环境变量用于配置TorchNPU新增模块的日志打印功能，为开发者在debugging场景下提供精准的调试定位能力。|
-|[TORCH_NPU_LOGS_FILTER](alarm_message_printing/TORCH_NPU_LOGS_FILTER.md)|此环境变量用于过滤TorchNPU日志输出内容，通过黑白名单机制筛选需要显示的日志信息，帮助开发者在大量日志中快速定位关键信息。|
+|[TORCH_NPU_LOGS](alarm_message_printing/TORCH_NPU_LOGS.md)|此环境变量用于配置TorchNPU新增模块的日志打印功能，为开发者在调试场景下提供精准的调试定位能力。|
+|[TORCH_NPU_LOGS_FILTER](alarm_message_printing/TORCH_NPU_LOGS_FILTER.md)|此环境变量用于过滤TorchNPU日志输出内容，通过允许列表/阻止列表机制筛选需要显示的日志信息，帮助开发者在大量日志中快速定位关键信息。|
 
 ## 特征值检测
 
@@ -155,7 +155,7 @@
 
 | 环境变量名称 | 简介 |
 | --- | --- |
-|[CPU_AFFINITY_CONF](performance_tuning/CPU_AFFINITY_CONF.md)|TorchNPU可以通过设置环境变量CPU_AFFINITY_CONF来开启粗/细粒度绑核。该配置能够避免线程间抢占，提高缓存命中，避免跨NUMA（非一致性内存访问）节点的内存访问，减少任务调度开销，优化任务执行效率。|
+|[CPU_AFFINITY_CONF](performance_tuning/CPU_AFFINITY_CONF.md)|TorchNPU可以通过设置环境变量CPU_AFFINITY_CONF来开启粗/细粒度绑核。该配置能够避免线程间抢占，提高缓存命中率，避免跨NUMA（非一致性内存访问）节点的内存访问，减少任务调度开销，优化任务执行效率。|
 |[TORCH_NPU_LAZY_FUSION](performance_tuning/TORCH_NPU_LAZY_FUSION.md)|通过此环境变量可开启DVM算子融合，对elementwise、激活函数等算子做跨算子融合，减少kernel launch和HBM搬运，加速训练和推理。|
 
 ### Profiler采集

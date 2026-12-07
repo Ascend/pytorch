@@ -9,7 +9,7 @@
 
 开启后，系统会进行以下处理：
 
-- **编译时自动加载**：`torch.compile`调用时自动从预编译缓存查找并加载已有的编译缓存。
+- **编译时自动加载**：`torch.compile`调用时自动从预编译缓存查找并加载已有的缓存条目。
 - **编译后自动保存**：编译完成后自动将Dynamo缓存条目与后端产物（如AOTAutograd cache）写入预编译缓存。
 - **Guard过滤**：自动丢弃不可序列化的guard（如`ID_MATCH`、`CLOSURE_MATCH`、`WEAKREF_ALIVE`、`DICT_VERSION`），以确保缓存可跨进程复用。
 - **与`torch.compiler.save_cache_artifacts()`配合**：调用`save_cache_artifacts()`时会将`PrecompileContext`中的缓存条目一并保存。
