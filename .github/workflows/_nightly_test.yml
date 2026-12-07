@@ -199,9 +199,9 @@ on:
         default: 'obs.ap-southeast-1.myhuaweicloud.com'
         description: >-
           OBS endpoint for the wheels cache objects (wheel downloads in
-          the collect and shard jobs). The PyTorch source tarball always
-          stays on the legacy ap-southeast-1 endpoint regardless of this
-          input. Must match the endpoint the build phase used.
+          the collect and shard jobs). The PyTorch source is fetched
+          with git by the test jobs and no longer round-trips through
+          OBS. Must match the endpoint the build phase used.
       wheels_obs_bucket:
         required: false
         type: string

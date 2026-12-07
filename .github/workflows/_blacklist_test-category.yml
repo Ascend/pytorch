@@ -296,8 +296,8 @@ jobs:
         run: |
           # Wheels live in the dedicated Guiyang bucket
           # (pytorch-torchnpu, cn-southwest-2, key pair
-          # ACCESSKEY_GUIYANG/SECRETACCESSKEY_GUIYANG); the source
-          # download above stays on the legacy ap-southeast-1 endpoint.
+          # ACCESSKEY_GUIYANG/SECRETACCESSKEY_GUIYANG). The source is
+          # fetched with git above, no OBS source object.
           obsutil config -i=${{ secrets.ACCESSKEY_GUIYANG }} -k=${{ secrets.SECRETACCESSKEY_GUIYANG }} -e=obs.cn-southwest-2.myhuaweicloud.com
 
           TARBALL="${{ steps.sha.outputs.pytorch_wheels_tarball }}"

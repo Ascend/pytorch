@@ -118,8 +118,8 @@ on:
         default: 'obs.ap-southeast-1.myhuaweicloud.com'
         description: >-
           OBS endpoint for the wheels cache objects (wheel downloads).
-          The PyTorch source tarball always stays on the legacy
-          ap-southeast-1 endpoint regardless of this input.
+          The PyTorch source is fetched with git by the test jobs and
+          no longer round-trips through OBS.
       wheels_obs_bucket:
         required: false
         type: string
@@ -289,8 +289,7 @@ jobs:
         run: |
           # Wheels cache bucket/endpoint are caller-selectable; the
           # credentials follow the endpoint because the cn-southwest-2
-          # (Guiyang) bucket uses a different key pair. The source
-          # download above stays on the legacy ap-southeast-1 endpoint.
+          # (Guiyang) bucket uses a different key pair.
           WHEELS_ENDPOINT='${{ inputs.wheels_obs_endpoint }}'
           WHEELS_BUCKET='${{ inputs.wheels_obs_bucket }}'
           if [[ "${WHEELS_ENDPOINT}" == *cn-southwest-2* ]]; then
