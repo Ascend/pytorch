@@ -16,7 +16,7 @@ aarch64环境下进行libtorch推理测试，编译时依赖torch.libs/\*.so库�
 
 - 报错文本
 
-    ```text
+    ```output
     [100%] Linking CXX executable libtorch_resnet
     /usr/bin/ld: warning: libgfortran-b6d57c85.so.5.0.0, needed by /usr/local/python3.8.5/lib/python3.8/site-packages/torch/lib/../../torch.libs/libopenblasp-r0-56e95da7.3.24.so, not found (try using     -rpath or -rpath-link)
     /usr/bin/ld: /usr/local/python3.8.5/lib/python3.8/site-packages/torch/lib/../../torch.libs/libopenblasp-r0-56e95da7.3.24.so: undefined reference to `_gfortran_concat_string@GFORTRAN_8'
@@ -50,7 +50,7 @@ target_link_libraries(libtorch_resnet "${TORCH_NPU_LIBRARIES}")
 
 报错文本
 
-```text
+```output
 Traceback (most recent call last):
   File "/opt/_internal/cpython-3.9.21/lib/python3.9/runpy.py", line 197, in _run_module_as_main
     return _run_code(code, main_globals, None,
@@ -93,7 +93,7 @@ git checkout <commit_id>
 
 报错文本
 
-```text
+```output
 ci/build.sh: line 2: $'\r': command not found
 ci/build.sh: line 3: set: -: invalid option
 set: usage: set [-abefhkmnptuvxBCHP] [-o option-name] [--] [arg ...]
@@ -140,18 +140,18 @@ bash ci/build.sh
 
 报错文本
 
-```text
+```output
 CMake Error at third_party/Tensorpipe/third_party/libuv/CMakeLists.txt:1 (cmake_minimum_required):
   Compatibility with CMake < 3.5 has been removed from CMake.
 ```
 
 **报错原因**
 
-这意味着您容器中的CMake版本较新（≥ 3.27），从CMake 3.27起，会提示Deprecation Warning（仍可正常配置），自CMake 4.0起，会直接报错退出。
+这意味着容器中的CMake版本较新（≥ 3.27），从CMake 3.27起，会提示Deprecation Warning（仍可正常配置），自CMake 4.0起，会直接报错退出。
 
 **处理方法**
 
-您可以在setup.py文件中`class CPPLibBuild`的`run`函数里添加`cmake_args.append('-DCMAKE_POLICY_VERSION_MINIMUM=3.5')`来尝试解决，让CMake以兼容模式处理旧版cmake_minimum_required声明。
+可以在setup.py文件中`class CPPLibBuild`的`run`函数里添加`cmake_args.append('-DCMAKE_POLICY_VERSION_MINIMUM=3.5')`来尝试解决，让CMake以兼容模式处理旧版cmake_minimum_required声明。
 
 ### 问题5：编译时报错符号链接问题
 
@@ -161,8 +161,8 @@ CMake Error at third_party/Tensorpipe/third_party/libuv/CMakeLists.txt:1 (cmake_
 
 报错文本
 
-```text
-/home/pytorch/third_party/torchair/torchair/third_party/ascend/include/ascendcl/external/acl/error_codes/rt_error_codes.h:1:1: error: expected unqualified-id before ‘.’ token
+```output
+/home/pytorch/third_party/torchair/torchair/third_party/ascend/include/ascendcl/external/acl/error_codes/rt_error_codes.h:1:1: error: expected unqualified-id before '.' token
 ```
 
 **报错原因**
@@ -191,7 +191,7 @@ done
 
 报错文本
 
-```text
+```output
 fatal error: 'filesystem' file not found
 ```
 
@@ -217,7 +217,7 @@ gcc --version
 
 报错文本
 
-```text
+```output
 ERROR: torch_npuxxx.whl is not a supported wheel on this platform
 ```
 
@@ -241,7 +241,7 @@ bash ci/build.sh --python=3.xx
 
 报错文本
 
-```text
+```output
 ImportError: libhccl.so: cannot open shared object file: No such file or directory
 ```
 
@@ -261,20 +261,20 @@ ImportError: libhccl.so: cannot open shared object file: No such file or directo
 
 报错文本
 
-```text
+```output
 Segmentation fault
 (core dumped)
 ```
 
 **报错原因**
 
-编译构建时GCC版本不符合预期。pybind存在abi校验，不同GCC版本的abi_version不一致，导致校验失败。
+编译构建时GCC版本不符合预期。pybind存在ABI校验，不同GCC版本的abi_version不一致，导致校验失败。
 
 **处理方法**
 
 使用对应的GCC版本进行编译，具体对应版本可参考[GCC和CMake版本要求](../building_from_source.md#gcc_cmake)。
 
-### 问题4：`import torch_npu`报错找不到torch_npu._C
+### 问题4：import torch_npu报错找不到torch_npu._C
 
 **问题描述**
 
@@ -282,7 +282,7 @@ Segmentation fault
 
 报错文本
 
-```text
+```output
 Traceback (most recent call last):
   File "<stdin>", line 1, in <module>
   File "/home/pytorch/torch_npu/__init__.py", line 58, in <module>
@@ -320,7 +320,7 @@ ModuleNotFoundError: No module named 'torch_npu._C'
 
     输出如下TorchNPU安装包版本号。
 
-    ```text
+    ```output
     torch_npu     2.12.0
     ```
 

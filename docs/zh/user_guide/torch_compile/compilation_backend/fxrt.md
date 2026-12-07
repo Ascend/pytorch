@@ -2,7 +2,7 @@
 
 ## 简介
 
-FXRT是TorchNPU提供的推理图运行时。Dynamo捕获FX图后，可以由Inductor编译算子，再把图交给FXRT执行。也可以通过`backend="fxrt"`让FXRT直接执行捕获的FX图。
+FXRT是TorchNPU提供的推理图运行时。Dynamo捕获FX Graph后，可以由Inductor编译算子，再把图交给FXRT执行。也可以通过`backend="fxrt"`让FXRT直接执行捕获的FX图。
 
 使用FXRT需要安装包含该组件的`torch_npu`。从源码构建时请保留默认的FXRT构建选项。
 

@@ -1,11 +1,11 @@
 # 调用样例
 
-完成了PyTorch框架的适配插件开发后，即可实现从PyTorch框架调用Ascend C自定义算子。下文以自定义npu\_add\_custom算子为例，介绍PyTorch 2.7.1框架下，算子适配开发过程。
+完成了PyTorch框架的适配插件开发后，即可实现从PyTorch框架调用Ascend C自定义算子。下文以自定义npu\_add\_custom算子为例，介绍PyTorch 2.7.1框架下的算子适配开发过程。
 
 ## 适配前准备
 
 1. 安装PyTorch和TorchNPU，具体请参见[源码编译](../../../installation_guide/building_from_source.md)。
-2. 适配前需执行如下命令拉取TorchNPU仓对应分支的代码并进入OpPlugin目录：
+2. 适配前需执行如下命令拉取TorchNPU仓对应分支的代码并进入op-plugin目录：
 
     ```bash
     git clone --branch v2.7.1 --recursive https://gitcode.com/Ascend/pytorch.git
@@ -20,7 +20,7 @@
 
 ## 适配开发
 
-1. 对自定义算子进行yaml配置。
+1. 对自定义算子进行YAML配置。
    1. 执行如下命令打开op\_plugin\_functions.yaml文件进行算子yaml配置。
 
         ```bash
@@ -89,13 +89,13 @@
         ```
 
    - 通用化算子适配。
-      1. 在op_plugin/ops/opapi目录下，创建AddCustomKernelNpuOpApi.cpp文件并实现算子适配主体函数npu\_add\_custom和npu\_add\_custom\_backward。其核心逻辑为调用EXEC\_NPU\_CMD接口，完成输出结果的计算，EXEC\_NPU\_CMD第一个入参格式为aclnn+Optype（算子类型），之后的参数分别为输入输出。反向接口根据alpha计算第二个输入的梯度。
+      1. 在op_plugin/ops/opapi目录下，创建AddCustomKernelNpuOpApi.cpp文件并实现算子适配主体函数npu\_add\_custom和npu\_add\_custom\_backward。其核心逻辑为调用EXEC\_NPU\_CMD接口，完成输出结果的计算，EXEC\_NPU\_CMD第一个入参格式为aclnn+OpType（算子类型），之后的参数分别为输入输出。反向接口根据alpha计算第二个输入的梯度。
 
           ```bash
           vi op_plugin/ops/opapi/AddCustomKernelNpuOpApi.cpp
           ```
 
-      2. 完成算子适配，选择结构化适配时，在AddCustomKernelNpuOpApi.cpp中保留反向接口及其所需的头文件和命名空间，正向接口由代码生成。完整文件如下：
+      2. 完成算子适配。选择结构化适配时，在AddCustomKernelNpuOpApi.cpp中仅保留反向接口及其所需的头文件和命名空间，正向接口由代码生成；选择通用化适配时，需同时实现正向接口与反向接口，完整文件如下：
 
           ```cpp
           #include <ATen/ops/mul.h>
@@ -155,7 +155,7 @@
       )
       ```
 
-   2. 对外公开接口需在如下文档中进行配置：
+   2. 对外公开接口需在如下文件中进行配置：
 
       - 在test/allowlist\_for\_publicAPI.json中新增：
 

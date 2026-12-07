@@ -10,7 +10,7 @@ Inductor后端支持三种算子编译器，可根据场景选择：
 | - | - | - | - |
 | Triton | 默认模式 |`torch.compile(backend="inductor")`| 基于Triton生成融合算子，是Inductor后端的默认选择，适用于大多数场景。详细介绍参见[Triton-Ascend 官方仓库](https://gitcode.com/Ascend/triton-ascend)。|
 | DVM | DVM模式 |`torch.compile(backend="inductor", options={"npu_backend": "dvm"})` | 基于DVM生成融合算子。详细介绍参见[DVM 官方仓库](https://gitcode.com/mindspore/dvm/tree/master)。|
-| Ascend C | Ascend C模式 |`torch.compile(backend="inductor", options={"npu_backend": "ascendc"})` | 基于Ascend C生成融合算子，详细介绍参见[Autofuse官方仓库](https://gitcode.com/cann/graph-autofusion/blob/master/autofuse/README.md)。|
+| Ascend C | Ascend C模式 |`torch.compile(backend="inductor", options={"npu_backend": "ascendc"})` | 基于Ascend C生成融合算子。详细介绍参见[Autofuse 官方仓库](https://gitcode.com/cann/graph-autofusion/blob/master/autofuse/README.md)。|
 
 > [!NOTICE]
 >
@@ -30,7 +30,7 @@ Triton编译器包含如下核心组件：
 | Inductor-Triton | 核心编译器（融合算子生成器） | 基于Triton-Ascend自动生成高性能融合算子，通过算子融合、数据类型优化、计算图化简等策略，兼顾编译灵活性与优化深度。 |
 | Triton CodeGen | 代码生成器（硬件感知代码生成器） | 接收优化后的计算图，针对目标硬件（NPU）生成专属的高性能底层代码，自动完成Tiling和共享内存管理。 |
 
-#### 调用示例
+#### 调用样例
 
 ```python
 import os
@@ -239,7 +239,7 @@ def call(self, args):
 `mode="reduce-overhead"` 是降低开销的优化策略，核心对应**NPUGraph Tree**的逻辑：
 
 - **动态形状路由**：管理多个有关联的NPUGraphs，让NPUGraph的优化收益能覆盖动态形状场景，而非仅局限于固定形状。
-- **子图内存优化**：优化段图场景（图中断后分段执行）中各子图的内存使用。
+- **子图内存优化**：优化分段图场景（图中断后分段执行）中各子图的内存使用。
 - **工作原理**：在多次不同形状的输入下，Tree会缓存多个捕获的图版本，根据输入形状自动路由到最匹配的子图进行重放。
 
 更多详情可参见[CUDAGraph Trees](https://docs.pytorch.org/docs/stable/user_guide/torch_compiler/torch.compiler_cudagraph_trees.html)。

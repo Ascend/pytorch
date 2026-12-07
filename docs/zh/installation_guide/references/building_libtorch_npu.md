@@ -16,13 +16,20 @@ libtorch\_npu是TorchNPU插件的C++版本，包含运行TorchNPU插件所需的
 
 4. 执行编译生成libtorch\_npu安装包。
     > [!NOTE]
-    > 当前libtorch\_npu默认使用CXX11\_ABI=1，用户可根据实际情况选择与PyTorch框架一致的ABI版本。
+    > 
+    > libtorch_npu默认使用CXX11 ABI（`_GLIBCXX_USE_CXX11_ABI=1`）。如果配套的PyTorch使用旧ABI，请在编译前设置：
+    >
+    > ```bash
+    > export _GLIBCXX_USE_CXX11_ABI=0
+    > ```
+    >
+    > 用户可根据实际情况选择ABI版本，要求与PyTorch框架的ABI保持一致。
 
     ```bash
     python3 build_libtorch_npu.py
     ```
 
-    默认编译release版本，如需debug版本，添加DEBUG=1环境变量。编译完成后，当前目录下生成libtorch\_npu目录，包含以下文件。
+    默认编译release版本，如需debug版本，添加DEBUG=1环境变量。编译完成后，当前目录下生成libtorch\_npu目录，包含以下文件：
 
     - include：生成的C++头文件。
     - lib：生成的C++库文件。
@@ -62,7 +69,7 @@ libtorch\_npu是TorchNPU插件的C++版本，包含运行TorchNPU插件所需的
 
     代码示例如下，引入torch\_npu头文件并设置初始化的Device，在NPU使用结束时需要调用torch\_npu::finalize\_npu\(\)释放资源，否则可能会有报错提示。
 
-    ```Cpp
+    ```cpp
     // 使用libtorch_npu相关接口，需引用libtorch_npu的头文件
     #include<torch_npu/torch_npu.h>
     
@@ -86,9 +93,9 @@ libtorch\_npu是TorchNPU插件的C++版本，包含运行TorchNPU插件所需的
 
 4. 执行编译并推理。
 
-    “pytorch/examples/libtorch\_resnet/**resnet\_trace.py**”脚本用于导出torchscript文件，可用于libtorch推理。
+    “pytorch/examples/libtorch\_resnet/**resnet\_trace.py**”脚本用于导出TorchScript文件，可用于libtorch推理。
 
-    编译与推理脚本可参见“pytorch/ci/**libtorch\_resnet.sh**”，当前提供的脚本已集成了导出torchscript文件、编译与推理部分，执行如下命令编译并推理：
+    编译与推理脚本可参见“pytorch/ci/**libtorch\_resnet.sh**”，当前提供的脚本已集成了导出TorchScript文件、编译与推理部分，执行如下命令编译并推理：
 
     ```bash
     bash libtorch_resnet.sh

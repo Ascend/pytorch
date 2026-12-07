@@ -10,7 +10,7 @@
 
     输出如下Python版本。
 
-    ```text
+    ```output
     Python 3.14.0
     ```
 
@@ -22,7 +22,7 @@
 
     输出如下PyTorch框架和TorchNPU安装包版本。
 
-    ```text
+    ```output
     torch     2.15.0+cpu
     torch_npu      2.15.0rc1
     ```

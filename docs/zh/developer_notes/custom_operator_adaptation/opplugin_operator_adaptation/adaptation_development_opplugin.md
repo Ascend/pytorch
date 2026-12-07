@@ -77,7 +77,7 @@ symint:
 - func：表示定义算子的schema（算子描述规范），其内容完全遵循PyTorch原生Aten IR算子schema的定义规则，通过“算子名称+入参列表+返回参数”的结构化形式，完整描述算子的调用接口与语义约束。具体规则可参考[PyTorch schema规则](reference.md#section001)。
 - acl\_op：表示在该版本支持acl\_op调用，如果支持的版本与all\_version表示的版本一致，则可以用"all\_version"表示，可选字段。
 - op\_api：表示在该版本支持op\_api调用，如果支持的版本与all\_version表示的版本一致，则可以用"all\_version"表示，可选字段。
-- gen\_opapi：对于支持op\_api调用的算子，如果适配代码简单，可以直接调用底层算子，不需要额外的适配，则可以考虑用结构化适配的方式自动生成适配代码，详见章节[结构化适配介绍(可选)](#结构化适配介绍可选)。
+- gen\_opapi：对于支持op\_api调用的算子，如果适配代码简单，可以直接调用底层算子，不需要额外的适配，则可以考虑用结构化适配的方式自动生成适配代码，详见章节[结构化适配介绍（可选）](#结构化适配介绍可选)。
 - exposed：表示商用算子支持的版本，一般只用设置正向算子接口。
 - internal_format_opapi：表示支持昇腾亲和格式NZ数据分发到op_api算子调用的白名单机制。当前对于入参为昇腾亲和格式的数据默认被分发到acl_op调用；只有当算子显式添加internal_format_opapi字段并加入白名单后，才会将NZ格式数据分发到op_api调用路径。
 
@@ -190,7 +190,7 @@ symint为PyTorch在v2.0及以上版本新增的数据类型，op\_plugin/config/
 通用aclnn适配文件放在`op_plugin/ops/opapi/`。仓库中的`AddmmKernelNpuOpApi.cpp`是手写适配示例。下面的Abs片段演示如何编写适配代码，文件名为示意。具体步骤如下：
 
 1. 创建算子适配文件，引入依赖头文件，包括aclnn对外接口、算子声明、基础函数等。
-2. 算子接口适配实现，aclnn算子需定义在op_api命名空间中，实现函数出入参与torch api保持一致。
+2. 算子接口适配实现，aclnn算子需定义在op_api命名空间中，实现函数出入参与torch API保持一致。
 
     ```cpp
     //算子适配实现路径op_plugin/ops/opapi/AbsKernelNpuOpApi.cpp 
@@ -344,7 +344,7 @@ yaml配置有以下两种方式，可根据实际情况进行选择。每个结�
         ```
 
     - name：输出结果涉及named tensor逻辑，可配置此字段，当前仅支持name和输入参数相同的配置，不涉及可忽略。
-    - exec：配置EXEC\_NPU\_CMD对应的参数，如果除aclnnname，其它参数顺序和Aten IR的顺序相同，可只配置aclnnname，如`_aclnnAbs_`。以abs为例，exec字段可以配置成下面两种方式：
+    - `exec`配置`EXEC_NPU_CMD`的调用参数。如果参数顺序与ATen算子定义一致，只需填写aclnn接口名，例如`aclnnAbs`。以下两种写法等价：
 
         ```yaml
         - func: abs.out(Tensor self, *, Tensor(a!) out) -> Tensor(a!)
@@ -484,6 +484,7 @@ aclop算子是早期的算子实现方式，不推荐使用。适配文件路径
     #endif
     } // namespace acl_op
     ```
+
 <!-- end id3 -->
 
 ## 算子辅助适配

@@ -1,6 +1,6 @@
 # Docker安装
 
-Docker镜像中已预装PyTorch框架、TorchNPU插件及配套的CANN软件，用户无需再手动安装上述软件，仅需安装NPU驱动及固件即可。适用于需要快速搭建开箱即用的运行环境、避免手动配置依赖或需隔离运行环境的场景。
+Docker镜像中已预装PyTorch框架、TorchNPU插件及配套的CANN软件，用户无需再手动安装上述软件，仅需安装NPU驱动及固件即可，适用于需要快速搭建开箱即用的运行环境、避免手动配置依赖或需隔离运行环境的场景。
 
 ## 启动容器
 
@@ -32,7 +32,7 @@ Docker镜像中已预装PyTorch框架、TorchNPU插件及配套的CANN软件，�
     |`--name torch-npu`|指定容器名称为`torch-npu`|
     |`--privileged`|特权模式，使容器拥有宿主机设备访问权限|
     |`-v /dev:/dev`|挂载宿主机设备目录，使容器可访问NPU设备|
-    |`-v "$(pwd):/home/pytorch"`|将宿主机运行命令时所在的目录挂载到容器内的`/home/pytorch`。|
+    |`-v "$(pwd):/home/pytorch"`|将宿主机当前目录挂载到容器的 `/home/pytorch`。|
     |`-v /usr/local/Ascend/driver:/usr/local/Ascend/driver`|挂载Ascend驱动目录|
     |`-v /usr/local/Ascend/add-ons:/usr/local/Ascend/add-ons`|挂载Ascend附加组件目录|
     |`-v /usr/local/sbin/npu-smi:/usr/local/bin/npu-smi`|挂载NPU管理工具`npu-smi`|
@@ -42,7 +42,7 @@ Docker镜像中已预装PyTorch框架、TorchNPU插件及配套的CANN软件，�
     |`quay.io/ascend/torch-npu:<镜像标签>`|指定使用的镜像，`<镜像标签>`需替换为实际标签，例如`2.10.0-310p-ubuntu22.04-py3.11`|
     |`tail -f /dev/null`|保持容器运行的前台占位命令|
 
-3. 容器启动后，执行以下命令进入容器。
+4. 容器启动后，执行以下命令进入容器。
 
     ```bash
     docker exec -it torch-npu bash
@@ -62,7 +62,7 @@ Docker镜像中已预装PyTorch框架、TorchNPU插件及配套的CANN软件，�
 python3 -c "import torch;import torch_npu; a = torch.randn(3, 4).npu(); print(a + a);"
 ```
 
-输出类似如下信息说明安装成功。
+输出如下类似信息说明安装成功。
 
 ```text
 tensor([[-0.6066,  6.3385,  0.0379,  3.3356],

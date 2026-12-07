@@ -69,7 +69,7 @@ def filter_fn(entries: list) -> list[bool]:
     """
 ```
 
-> [!NOTICE]
+> [!NOTE]
 > 
 > 原生PyTorch还提供了内置的helper，例如：
 >

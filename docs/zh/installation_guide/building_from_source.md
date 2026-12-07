@@ -1,6 +1,6 @@
 # 源码编译
 
-源码安装适用于二次开发场景，如自定义算子适配开发后，用户可以选择需要的分支版本自行编译PyTorch框架和TorchNPU插件。
+源码编译适用于二次开发场景，如自定义算子适配开发后，用户可以选择需要的分支版本自行编译PyTorch框架和TorchNPU插件。
 
 ## 安装前准备
 
@@ -35,7 +35,7 @@
 
 > [!NOTICE]
 >
-> 安装运行程序建议使用非root用户，且建议对安装程序的目录文件做好权限管控：文件夹权限设置为750，文件权限设置为640。可以通过设置umask控制安装后文件的权限，如设置umask为0027。更多安全相关内容请参见《[安全声明](../reference/security_statement.md)》中各组件关于“文件权限控制”的说明。
+> 安装运行程序建议使用非root用户，且建议对安装程序的目录文件做好权限管控：文件夹权限设置为750，文件权限设置为640，可以通过设置umask控制安装后文件的权限，如设置umask为0027。更多安全相关内容请参见《[安全声明](../reference/security_statement.md)》中各组件关于“文件权限控制”的说明。
 
 - 安装配套版本的NPU驱动固件、CANN软件（Toolkit、ops和NNAL）并配置CANN环境变量，具体请参考《[CANN 软件安装](https://www.hiascend.com/document/detail/zh/CANNCommunityEdition/920/softwareinst/instg/instg_0000.html?OS=openEuler&InstallType=netyum)》。
 
@@ -48,7 +48,7 @@
 
     以上命令以root用户安装后的默认路径为例，请用户根据set\_env.sh的实际路径进行替换。
 
-- 容器场景下源码安装TorchNPU插件，涉及从外部网络获取社区提供基础镜像、Python第三方库以及编译使用源码，代理配置等相关网络问题请参考[Docker官方文档](https://docs.docker.com/engine/cli/proxy/)。
+- 容器场景下源码安装TorchNPU插件，涉及从外部网络获取社区提供的基础镜像、Python第三方库以及编译使用的源码，代理配置等相关网络问题请参考[Docker官方文档](https://docs.docker.com/engine/cli/proxy/)。
 
 - 在容器场景下，安装TorchNPU前需预先安装Docker环境，具体请参考[安装Docker](https://docs.docker.com/engine/install/)。
 
@@ -176,7 +176,7 @@
 
                     根据实际情况，安装对应gcc和cmake版本，版本信息及安装指导请参见[表1](#gcc_cmake)。
 
-                    **表 1**  gcc和cmake版本要求<a id="gcc_cmake"></a>
+                    **表1** gcc和cmake版本要求<a id="gcc_cmake"></a>
 
                     |PyTorch版本|系统架构|gcc版本|cmake版本|
                     |--|--|--|--|
@@ -230,12 +230,12 @@
             bash ci/build.sh --python=3.14
             ```
 
-            如需指定其他Python版本，请使用--python=3.11、--python=3.12、--python=3.13或--python=3.14。
+            如需指定其他Python版本，请使用--python=3.11、--python=3.12、--python=3.13、--python=3.14。
             > [!NOTE]
             > 
             > 默认编译Release版本。如需编译Debug版本，请在执行构建命令时设置环境变量`DEBUG=1`。
 
-    3. 安装pytorch/dist目录下生成的插件TorchNPU包，如果使用非root用户安装，需要在命令后加`--user`。
+    3. 安装pytorch/dist目录下生成的TorchNPU插件包，如果使用非root用户安装，需要在命令后加`--user`。
 
         ```bash
         pip3 install --upgrade dist/torch_npu-2.15.0-cp314-cp314-manylinux_2_28_aarch64.whl
@@ -253,13 +253,13 @@
 
 执行以下命令可检查PyTorch框架和TorchNPU插件是否已成功安装。
 
-```Python
+```bash
 python3 -c "import torch;import torch_npu; a = torch.randn(3, 4).npu(); print(a + a);"
 ```
 
 输出如下类似信息说明安装成功。
 
-```text
+```output
 tensor([[-0.6066,  6.3385,  0.0379,  3.3356],
         [ 2.9243,  3.3134, -1.5465,  0.1916],
         [-2.1807,  0.2008, -1.1431,  2.1523]], device='npu:0')

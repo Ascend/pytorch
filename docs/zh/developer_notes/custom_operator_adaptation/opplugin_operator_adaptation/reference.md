@@ -8,7 +8,7 @@
 
 由于PyTorch 2.1版本使用官方的torchgen进行代码生成，因此要遵循官方的一些生成规范，未满足schema规范的算子会在编译时报错。当前涉及到的有：
 
-- 函数名以"new_"开头、"_like"结尾或入参中带有tensor_options但又没tensor入参的，需要有CompositeExplicitAutograd的dispatch。
+- 函数名以`new_`开头、`_like`结尾或入参中带有`tensor_options`但又没tensor入参的，需要有`CompositeExplicitAutograd`的dispatch。
 
     ```yaml
     - func: empty_with_format(int[] size, *, ScalarType? dtype=None, Layout? layout=None, Device? device=None, bool? pin_memory=None, int acl_format=2) -> Tensor
@@ -16,7 +16,7 @@
         CompositeExplicitAutograd: empty_with_format
     ```
 
-- 函数名中带有"rand"、带有"dropout"、或者入参带有generator的，需要有nondeterministic_seeded的tag。
+- 函数名中带有“rand”、带有“dropout”、或者入参带有generator的，需要有nondeterministic_seeded的tag。
 
     ```yaml
     - func: dropout_with_byte_mask(Tensor self, float p, bool train) -> Tensor

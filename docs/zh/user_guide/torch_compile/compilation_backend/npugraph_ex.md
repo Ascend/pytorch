@@ -13,8 +13,7 @@ NPUGraph_EX后端的核心优势：
 
 > [!NOTICE]
 >
-> - 使用NPUGraph_EX后端前，需安装TorchNPU插件及对应Python版本的packaging库（版本需大于等于21.3）。NPUGraph_EX的部分Python代码依赖packaging库进行版本比较，若环境中缺少该库，首次编译时会报错“ModuleNotFoundError: No module named 'packaging'”，并被PyTorch封装为“BackendCompilerFailed”。
->   请在运行模型的Python环境中执行 `python -m pip install "packaging>=21.3"`。
+> 使用NPUGraph_EX后端前，需安装TorchNPU插件及对应Python版本的packaging库（版本需大于等于21.3）。NPUGraph_EX的部分Python代码依赖packaging库进行版本比较，若环境中缺少该库，首次编译时会报错“ModuleNotFoundError: No module named 'packaging'”，并被PyTorch封装为“BackendCompilerFailed”。请在运行模型的Python环境中执行 `python -m pip install "packaging>=21.3"`。
 
 ## 使用场景
 
@@ -26,7 +25,7 @@ NPUGraph_EX后端适用于大模型推理场景，通过图优化和缓存复用
 compiled_model = torch.compile(model, backend="npugraph_ex")
 ```
 
-NPUGraph_EX支持的编译选项（`options`参数）和详细使用指导请参考《TorchAir》中的 [npugraph_ex后端](https://gitcode.com/Ascend/torchair/blob/master/docs/zh/npugraph_ex/npugraph_ex.md)。
+NPUGraph_EX支持的编译选项（`options`参数）和详细使用指导请参考《TorchAir》中的 [NPUGraph_EX 使用指导](https://gitcode.com/Ascend/torchair/blob/master/docs/zh/npugraph_ex/npugraph_ex.md)。
 
 ## 调用样例
 
@@ -66,7 +65,7 @@ with torch.no_grad():
 ## 约束说明
 
 1. 优化器（optimizer）通常不入图，优化器的`step()`包含Python侧动态逻辑（如学习率调度、梯度累积、自适应更新规则），难以被静态图捕获。
-2. 如需在图回放时更新算子参数，请按 [NPUGraph_EX 使用指导](https://gitcode.com/Ascend/torchair/blob/master/docs/zh/npugraph_ex/npugraph_ex.md) 核对当前版本支持的图更新接口和算子。
+2. 如需在图回放时更新算子参数，请按 [NPUGraph_EX使用指导](https://gitcode.com/Ascend/torchair/blob/master/docs/zh/npugraph_ex/npugraph_ex.md) 核对当前版本支持的图更新接口和算子。
 3. 主要面向在线推理场景，暂不支持反向流程capture成图、随机数算子capture。
 4. 与torch.cuda.CUDAGraph原生接口的约束保持一致，例如不支持stream sync、动态控制流等。
 5. 建议将`fullgraph`参数设置为True。若编译器遇到无法追踪到单一计算图中的代码（即“图中断”），则会引发错误。
@@ -75,7 +74,7 @@ with torch.no_grad():
 
 ## 参考文档
 
-本页仅提供NPUGraph_EX后端在torch.compile视角下的最小示例与通用约束。`options`支持的完整功能项、各功能的专属约束与配置方式、问题定界方法及API参考，由《TorchAir》中的 "[npugraph_ex](https://gitcode.com/Ascend/torchair/blob/master/docs/zh/npugraph_ex/quick_start.md)" 章节维护，请查阅以下内容。
+本页仅提供NPUGraph_EX后端在torch.compile视角下的最小示例与通用约束。`options`支持的完整功能项、各功能的专属约束与配置方式、问题定界方法及API参考，由《TorchAir》中的 "[npugraph_ex快速上手](https://gitcode.com/Ascend/torchair/blob/master/docs/zh/npugraph_ex/quick_start.md)" 章节维护，请查阅以下内容：
 
 - [npugraph_ex快速上手](https://gitcode.com/Ascend/torchair/blob/master/docs/zh/npugraph_ex/quick_start.md)：使用约束、torch.compile参数在aclgraph模式下的说明、基础/进阶/DFX功能清单、问题定界与功能拓展。
 - [基础功能](https://gitcode.com/Ascend/torchair/blob/master/docs/zh/npugraph_ex/basic/basic.md)：force_eager、force_recapture、FX图优化Pass、内存复用、静态Kernel编译、固定权重类输入地址、集合通信入图等功能及各自的约束。
