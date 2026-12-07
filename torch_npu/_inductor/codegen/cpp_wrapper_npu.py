@@ -35,6 +35,14 @@ from .. import config as npu_config
 from ..runtime.triton_heuristics import GridExprNpu
 from ..utils import triton_support_ffts, triton_support_auto_blockify
 
+
+def _get_physical_core_count(mix_mode: str) -> int:
+    # Match Triton-Ascend's Python launcher for both launch and sync locks.
+    if mix_mode == "aiv":
+        return npu_config.num_vector_core
+    return npu_config.num_cube_core
+
+
 # follow triton-ascend implement, except torch.bfloat16
 # torch.bfloat16 -> "float" will be specially deal in codegen_tensor_item_npu
 DTYPE_TO_TA_TYPE = {
@@ -1065,7 +1073,7 @@ static inline void load_{kernel_name}() {{
                     block_num_decl += f"""
             sync_block_lock_block_num = std::min(
                 sync_block_lock_block_num,
-                static_cast<uint32_t>({npu_config.num_vector_core}));
+                static_cast<uint32_t>({_get_physical_core_count(kernel_params.get("mix_mode", ""))}));
             """
                 participant_num_expr = "sync_block_lock_block_num"
                 lock_init = """
@@ -1217,9 +1225,16 @@ static inline void load_{kernel_name}() {{
             ret = aclrtLaunchKernelWithHostArgs({kernel_var_name}, block_num, stream_, nullptr, args, args_size, nullptr, 0);
             """
 
+        block_num_clamp = ""
+        if enable_auto_blockify:
+            physical_core_count = _get_physical_core_count(params.get("mix_mode", ""))
+            block_num_clamp = (
+                f"block_num = std::min(block_num, (uint32_t){physical_core_count});"
+            )
+
         launch_str = f"""
             uint32_t block_num = grid_0 * grid_1 * grid_2;
-            {f'block_num = std::min(block_num, (uint32_t){str(npu_config.num_vector_core)});' if enable_auto_blockify else ''}
+            {block_num_clamp}
             {cpp_kernel_launch}
             if (ret != ACL_SUCCESS) return ret;
             return ret;"""
