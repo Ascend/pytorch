@@ -1134,8 +1134,6 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id144 -->
 
-**限制与说明**： `self`仅支持fp32
-
 </div>
 
 <a class="method_anchor" id="torch_nn_Module_to_empty"></a>
@@ -1157,8 +1155,6 @@
 <!-- npu="950" id147 -->
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id147 -->
-
-**限制与说明**： `self`仅支持fp32
 
 </div>
 
@@ -1182,8 +1178,6 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id150 -->
 
-**限制与说明**： `self`仅支持fp32
-
 </div>
 
 <a class="method_anchor" id="torch_nn_Module_type"></a>
@@ -1205,8 +1199,6 @@
 <!-- npu="950" id153 -->
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id153 -->
-
-**限制与说明**： `self`仅支持fp16，fp32，int64
 
 </div>
 
@@ -1253,8 +1245,6 @@
 <!-- npu="950" id162 -->
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id162 -->
-
-**限制与说明**： `self`仅支持fp32
 
 </div>
 
