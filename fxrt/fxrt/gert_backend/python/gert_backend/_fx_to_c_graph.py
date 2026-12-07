@@ -29,7 +29,7 @@ from fxrt.gert_backend import rewrites
 from fxrt.gert_backend._layout_legalize import _is_as_strided_node, apply_torch_layout_contract_
 from fxrt.gert_backend._symbolic_shape import ConverterSymbolicShapeManager
 from fxrt.gert_backend._fallback_metadata import fallback_output_contract
-from fxrt.gert_backend._view_metadata import VIEW_LAYOUT_ATTR, infer_native_view_graph_layouts, is_native_index_view
+from fxrt.gert_backend._view_metadata import VIEW_LAYOUT_ATTR, infer_native_view_graph_layouts, is_native_strided_view
 from fxrt.gert_backend.rewrites._common import int_tuple_node
 
 # Producer side, all provided by torch_npu. Note the flat module paths: torch_npu merged
@@ -297,8 +297,8 @@ def build_c_graph_executor(gm: GraphModule, example_inputs: List[torch.Tensor]) 
                 elif node.op in ("call_function", "call_method"):
                     node.meta.pop("_fxrt_converter_custom_call", None)
                     layouts = native_layouts.get(node)
-                    if layouts is not None and is_native_index_view(node):
-                        # Basic indexing is a relative layout operation. Preserve
+                    if layouts is not None and is_native_strided_view(node):
+                        # Native strided views use relative geometry. Preserve
                         # its symbolic PyTorch geometry before legacy hooks try
                         # to concretize slice bounds or expand a stepped slice.
                         value = fxb._get_node_meta_value(node)
