@@ -4,11 +4,14 @@ import json
 import math
 import time
 from collections import defaultdict
-from functools import lru_cache
-from itertools import chain, zip_longest
+from concurrent.futures import Future
+from functools import lru_cache, partial
 
+import torch
 from triton import cdiv
 
+from torch._inductor.codecache import CodeCacheFuture, LambdaFuture, PyCodeCache
+from torch._inductor.runtime.hints import HeuristicType
 from torch._inductor.runtime.triton_heuristics import Config, config_from_dict, config_to_dict
 from .. import config
 from ..codegen.triton_utils import NPUKernelType
@@ -35,6 +38,11 @@ def _block_keys(meta):
 def _options(cfg, block_keys):
     return ({k: v for k, v in cfg.kwargs.items() if k not in block_keys and 'BLOCK' not in k},
             cfg.num_warps, cfg.num_stages)
+
+
+def _mode_items(candidates, block_keys, option_key):
+    return [item for item in candidates if _config_key(
+        _options(config_from_dict(item['config']), block_keys)) == option_key]
 
 
 def _programs(meta, kwargs):
@@ -167,7 +175,7 @@ def make_subkernel_configs(inductor_meta, triton_meta):
     seeds = []
     for key in common:
         shared, warps, stages = option_sets[0][key]
-        initial = dict(shared, NPU_SUBKERNEL=-1)
+        initial = dict(shared)
         for group in groups:
             local = next(config_from_dict(item['config']) for item in group['candidates']
                          if _config_key(_options(config_from_dict(item['config']), group['block_keys'])) == key)
@@ -175,7 +183,7 @@ def make_subkernel_configs(inductor_meta, triton_meta):
         seeds.append(Config(initial, num_warps=warps, num_stages=stages))
     inductor_meta.update(
         npu_combo_strategy=(
-            f'native_subkernel_budget_launch:{_COMBINATION_WIDTHS}:'
+            f'local_kernel_budget_launch:{_COMBINATION_WIDTHS}:'
             f'{_MAX_LOCAL_SUM_DEGRADATION}:{_NUMEL_COMBINATIONS}:'
             f'{config.combo_kernel_max_waves}'),
         npu_combo_beam_width=_COMBINATION_WIDTHS,
@@ -274,17 +282,7 @@ def _global_combinations(pools, cores, groups, origins):
     return list(selected.values())
 
 
-class NPUComboSubkernelAutotuner(NPUCachingAutotuner):
-    """Tune per-subkernel tiles in two stages.
-
-    For each compile mode shared by all members, set NPU_SUBKERNEL to a
-    member index and time that member's tile candidates in isolation. Use
-    these timings and program counts to shortlist compatible combinations.
-    Then set NPU_SUBKERNEL to -1 and benchmark each shortlisted combination
-    as a whole kernel. Keep the fastest whole-kernel configuration for launch
-    and save it when autotune caching is enabled.
-    """
-
+class _ComboBenchmark(NPUCachingAutotuner):
     def _bench_with_launch_args(self, launcher, launch_args, reset_args, **kwargs):
         from .triton_heuristics import npu_profiler_session_active
         uses_profiler = (self.inductor_meta.get("profile_bandwidth_with_do_bench_using_profiling", False)
@@ -298,6 +296,122 @@ class NPUComboSubkernelAutotuner(NPUCachingAutotuner):
             return None
         return tuple(time_us / 1000 for time_us in timings_us)
 
+
+class LocalAutotuner(_ComboBenchmark):
+    """One generated member module owns its launchers and per-workload candidate timings."""
+
+    def __init__(self, fn, triton_meta, inductor_meta, mutated, filename):
+        super().__init__(fn, triton_meta, [Config({})], None, mutated, True,
+                         HeuristicType.TEMPLATE, inductor_meta=inductor_meta, filename=filename)
+        self.variants = {}
+        self.variant_launchers = {}
+        self.errors = {}
+        self.timings = {}
+
+    def _compile_missing(self, plan):
+        pending = {}
+        for variant in plan['variants'].values():
+            key = _config_key(variant['config'])
+            if key not in self.variants and key not in self.errors:
+                pending[key] = config_from_dict(variant['config'])
+        if pending:
+            compile_batch = (self._precompile_configs_parallel_once if config.precompile_thread_num > 1
+                             else self._precompile_configs_once)
+            results, errors, _ = compile_batch(list(pending.values()))
+            for key, result, error in zip(pending, results, errors):
+                if result is None:
+                    self.errors[key] = str(error)
+                else:
+                    self.variants[key] = result
+
+    def _prepare_plan(self, items, meta):
+        configs = [config_from_dict(item['config']) for item in items]
+        plan = build_candidate_plan(configs, self.runtime_block_arg_names)
+        self._compile_missing(plan)
+        keys = {vid: _config_key(v['config']) for vid, v in plan['variants'].items()}
+        if not any(key in self.variants for key in keys.values()):
+            variants = [config_from_dict(plan['variants'][vid]['config']) for vid in keys]
+            reports = _ub_overflow_failures(variants, [self.errors[k] for k in keys.values()])
+            if reports:
+                extra = ub_overflow_retry_configs(
+                    configs, reports, meta, {self.fn.arg_names[i] for i in self.fn.constexprs},
+                    self.runtime_block_arg_names, persistent_reduction=meta['persistent_reduction'],
+                )
+                items = [*items, *(dict(config=config_to_dict(cfg), origins=['ub_retry'],
+                                        programs=_programs(meta, cfg.kwargs)) for cfg in extra)]
+                plan = build_candidate_plan(configs + extra, self.runtime_block_arg_names)
+                self._compile_missing(plan)
+                keys = {vid: _config_key(v['config']) for vid, v in plan['variants'].items()}
+
+        return items, plan, keys
+
+    def precompile_trials(self, trials, modes):
+        with self.lock:
+            for candidates, block_keys, meta in trials:
+                for mode in modes:
+                    self._prepare_plan(_mode_items(candidates, block_keys, mode), meta)
+
+    def measure(self, items, args, kwargs, meta, stage):
+        with self.lock:
+            items, plan, keys = self._prepare_plan(items, meta)
+            for key in keys.values():
+                if key in self.variant_launchers or key in self.errors:
+                    continue
+                try:
+                    self.variant_launchers[key] = self.variants[key].make_launcher()
+                except Exception as error:
+                    self.errors[key] = f'{type(error).__name__}: {error}'
+
+            workload = []
+            storages = {}
+            for arg in args:
+                if isinstance(arg, torch.Tensor):
+                    storage = arg.untyped_storage().data_ptr()
+                    alias = storages.setdefault(storage, len(storages))
+                    workload.append((arg.device, arg.dtype, tuple(arg.size()), tuple(arg.stride()),
+                                     arg.data_ptr() % 512, alias, arg.storage_offset()))
+                else:
+                    workload.append(arg)
+            cache = self.timings.setdefault(tuple(workload), ({}, {}))
+            entries = [dict(candidate=c, launcher=self.variant_launchers[keys[c['variant_id']]])
+                       for c in plan['candidate_entries'] if keys[c['variant_id']] in self.variant_launchers]
+            timings = self._benchmark_candidate_plan(plan, entries, args, kwargs, stage, timing_cache=cache)
+        records = []
+        for item, candidate in zip(items, plan['candidate_entries']):
+            record = dict(stage=stage, config=item['config'], local_config=item['config'],
+                          origins=item['origins'], programs=item['programs'], runtime_blocks=candidate['runtime_blocks'],
+                          time_ms=timings[candidate['candidate_id']])
+            key = keys[candidate['variant_id']]
+            if key in self.errors:
+                record['compile_error'] = self.errors[key]
+            records.append(record)
+        return records
+
+
+def async_compile_combo(async_compile, kernel_name, source, device_str):
+    outer = async_compile.triton(kernel_name, source, device_str=device_str)
+    # Keep the outer kernel on the standard Inductor path. A process-pool
+    # future owns a worker's tuner; local variants must be shared in the parent.
+    tuner = getattr(PyCodeCache.load(source), kernel_name) if isinstance(outer, CodeCacheFuture) else outer
+    if (not isinstance(tuner, NPUComboSubkernelAutotuner)
+            or not tuner._use_local_trials() or tuner.best_launcher is not None):
+        return outer
+
+    jobs = tuner.submit_member_compiles(async_compile)
+    if not any(isinstance(job, Future) for job in jobs):
+        return outer
+
+    def finish():
+        for job in jobs:
+            job.result()
+        return outer.result() if isinstance(outer, CodeCacheFuture) else outer
+
+    return LambdaFuture(finish)
+
+
+class NPUComboSubkernelAutotuner(_ComboBenchmark):
+    """Rank standalone member tiles, then compile and benchmark whole-combo finalists."""
+
     def _use_local_trials(self):
         return not (self.triton_interpret or self.inductor_meta.get('npu_combo_cache_hit')
                     or self._should_skip_autotune_for_determinism())
@@ -307,102 +421,39 @@ class NPUComboSubkernelAutotuner(NPUCachingAutotuner):
                                 self.inductor_meta['npu_combo_shared_options']):
             yield config_from_dict(seed), _config_key(option)
 
-    def _local_trials(self, seed, option_key, group):
-        idx = group['index']
-        for item in chain(group['candidates'], self._combo_retry_items.get(idx, ())):
-            local = config_from_dict(item['config'])
-            if _config_key(_options(local, group['block_keys'])) == option_key:
-                trial = copy.deepcopy(seed)
-                trial.kwargs['NPU_SUBKERNEL'] = idx
-                trial.kwargs.update({f'{key}_{idx}': local.kwargs[key] for key in group['block_keys']})
-                yield trial, item
+    def _local_modules(self):
+        return [PyCodeCache.load(source).tuner for source in self.inductor_meta['combo_local_sources']]
 
-    def _prepare_configs_for_precompile(self):
-        if not self._use_local_trials() or self.compile_results or self.best_launcher is not None:
-            return
-        # The worker deduplicates runtime BLOCKs and compiles all branches
-        # in one batch with the configured precompile_thread_num.
-        self._combo_retry_items = {}
-        self.configs = []
-        for seed, option_key in self._modes():
-            branches = [self._local_trials(seed, option_key, group)
-                        for group in self.inductor_meta['npu_combo_groups']]
-            for row in zip_longest(*branches):
-                self.configs.extend(item[0] for item in row if item is not None)
-
-    def _smaller_local_trials(self, batch, errors):
-        by_branch = defaultdict(list)
-        for cfg, error in zip(batch, errors):
-            by_branch[cfg.kwargs['NPU_SUBKERNEL']].append((cfg, error))
-        originals = defaultdict(list)
-        for cfg in self.configs:
-            originals[cfg.kwargs['NPU_SUBKERNEL']].append(cfg)
-
-        constexprs = {self.fn.arg_names[i] for i in self.fn.constexprs}
-        extra = []
+    def submit_member_compiles(self, async_compile):
+        modules = self._local_modules()
+        modes = [key for _, key in self._modes()]
+        trials = defaultdict(list)
         for group in self.inductor_meta['npu_combo_groups']:
             idx = group['index']
-            pairs = by_branch[idx]
-            if not pairs or any(error is None for _, error in pairs):
-                continue
-            failures = _ub_overflow_failures(*zip(*pairs))
-            if not failures:
-                continue
-            meta = self.inductor_meta['combo_subkernel_meta'][idx]
-            smaller = ub_overflow_retry_configs(
-                originals[idx], failures, meta, constexprs, self.runtime_block_arg_names,
-                persistent_reduction=meta['persistent_reduction'], block_suffix=f'_{idx}',
-            )
-            for trial in smaller:
-                local = copy.deepcopy(trial)
-                local.kwargs = {k: v for k, v in trial.kwargs.items()
-                                if k != 'NPU_SUBKERNEL' and 'BLOCK' not in k}
-                local.kwargs.update({k: trial.kwargs[f'{k}_{idx}'] for k in group['block_keys']})
-                self._combo_retry_items.setdefault(idx, []).append(dict(
-                    config=config_to_dict(local), origins=['ub_retry'], programs=_programs(meta, local.kwargs)))
-            extra.extend(smaller)
-        return extra
+            source_id, _ = self.inductor_meta['combo_local_bindings'][idx]
+            trial = (group['candidates'], group['block_keys'], self.inductor_meta['combo_subkernel_meta'][idx])
+            if trial not in trials[source_id]:
+                trials[source_id].append(trial)
+        return [async_compile.submit(partial(modules[i].precompile_trials, work, modes))
+                for i, work in trials.items()]
 
-    def _precompile_configs_with(self, configs, compile_once):
-        if not self._use_local_trials():
-            return super()._precompile_configs_with(configs, compile_once)
-
-        self.npu_combo_compile_failures = {}
-
-        def compile_and_record(batch):
-            results, errors, stacks = compile_once(batch)
-            self.npu_combo_compile_failures.update({
-                _config_key(config_to_dict(cfg)): f'{error}\n{stack}'
-                for cfg, result, error, stack in zip(batch, results, errors, stacks)
-                if result is None
-            })
-            return results, errors, stacks
-
-        def compile_local(batch):
-            results, errors, stacks = compile_and_record(batch)
-            extra = self._smaller_local_trials(batch, errors)
-            if extra:
-                expanded = [*self.configs, *extra]
-                # Appending preserves the variant IDs already compiled by the worker.
-                new_variants = self._precompile_variant_configs(expanded)[len(batch):]
-                retry_results, retry_errors, retry_stacks = compile_and_record(new_variants)
-                results.extend(retry_results)
-                errors.extend(retry_errors)
-                stacks.extend(retry_stacks)
-                self.configs = expanded
-                self.candidate_plan = build_candidate_plan(expanded, self.runtime_block_arg_names)
-            return results, errors, stacks
-
-        return super()._precompile_configs_with(configs, compile_local)
+    def precompile(self, warm_cache_only=False, reload_kernel=None, static_triton_bundle_key=None):
+        if self._use_local_trials() and self.best_launcher is None:
+            # The whole-kernel candidates depend on device measurements. Local
+            # modules own their variant cache, shared by all combo partitions.
+            if reload_kernel is not None:
+                self._reload_kernel = reload_kernel
+            return
+        return super().precompile(warm_cache_only, reload_kernel, static_triton_bundle_key)
 
     def autotune(self, *args, stream, benchmark_run=False, **kwargs):
         if self.best_launcher is not None:
             return
         if not self._use_local_trials():
             return super().autotune(*args, stream=stream, benchmark_run=benchmark_run, **kwargs)
-        if not self.launchers:
-            self.precompile()
-        self._tune_subkernels(*args, **kwargs)
+        with self.lock:
+            if self.best_launcher is None:
+                self._tune_subkernels(*args, **kwargs)
 
     def _tune_subkernels(self, *args, **kwargs):
         if self.fn.fn is None:
@@ -410,7 +461,7 @@ class NPUComboSubkernelAutotuner(NPUCachingAutotuner):
         start = time.time_ns()
         groups = self.inductor_meta['npu_combo_groups']
         variants = {_config_key(config_to_dict(x.config)): x for x in self.launchers}
-        failures = self.npu_combo_compile_failures
+        failures = {}
         global_results, records = {}, []
         self.npu_combo_tuning_records = records
 
@@ -448,26 +499,6 @@ class NPUComboSubkernelAutotuner(NPUCachingAutotuner):
                 failures.setdefault(vkey, 'No launcher for precompiled variant')
             return launcher, candidate, failures.get(vkey)
 
-        def measure_local(trials, stage):
-            plan = build_candidate_plan(trials, self.runtime_block_arg_names)
-            compiled = []
-            local_records = {}
-            for candidate in plan['candidate_entries']:
-                key = _config_key(plan['variants'][candidate['variant_id']]['config'])
-                record = dict(stage=stage, config=candidate['full_config'],
-                              runtime_blocks=candidate['runtime_blocks'])
-                if key in variants:
-                    compiled.append(dict(candidate=candidate, launcher=variants[key]))
-                else:
-                    record['compile_error'] = failures.get(key, 'No launcher for precompiled variant')
-                records.append(record)
-                local_records[candidate['candidate_id']] = record
-            timings = self._benchmark_candidate_plan(plan, compiled, args, kwargs, stage)
-            for candidate_id, timing in timings.items():
-                local_records[candidate_id]['time_ms'] = float(timing)
-            return [record for record in local_records.values()
-                    if 0 < record['time_ms'] < math.inf]
-
         def measure(configs, stage):
             configs = list({_config_key(config_to_dict(cfg)): cfg for cfg in configs}.values())
             device = self.get_device_interface()
@@ -502,21 +533,22 @@ class NPUComboSubkernelAutotuner(NPUCachingAutotuner):
             return [record for record, _, _ in measured
                     if math.isfinite(record['time_ms']) and record['time_ms'] > 0]
 
+        modules = self._local_modules()
+        bindings = self.inductor_meta['combo_local_bindings']
         global_configs, combination_info = [], {}
         for seed, option_key in self._modes():
             pools = []
             for group in groups:
-                idx, trials, local_items = group['index'], [], {}
-                for trial, item in self._local_trials(seed, option_key, group):
-                    trials.append(trial)
-                    local_items[_config_key(config_to_dict(trial))] = item
-                measured = measure_local(trials, f'isolated_subkernel_{idx}')
-                pool = []
-                for record in measured:
-                    item = local_items[_config_key(record['config'])]
-                    record.update(programs=item['programs'], local_config=item['config'],
-                                  origins=item['origins'])
-                    pool.append(record)
+                idx = group['index']
+                source_id, positions = bindings[idx]
+                items = _mode_items(group['candidates'], group['block_keys'], option_key)
+                measured = modules[source_id].measure(
+                    items, tuple(args[i] for i in positions), kwargs,
+                    self.inductor_meta['combo_subkernel_meta'][idx],
+                    f'isolated_subkernel_{idx}',
+                )
+                records.extend(measured)
+                pool = [r for r in measured if 0 < r['time_ms'] < math.inf]
                 if pool:
                     min(pool, key=lambda item: item['time_ms'])['local_winner'] = True
                 pools.append(pool)
@@ -537,7 +569,9 @@ class NPUComboSubkernelAutotuner(NPUCachingAutotuner):
                 metrics.update(sources=sorted(origins[key]), local_sum_slowdown=metrics['independent_sum_ms'] / best_sum)
                 combination_info[_config_key(config_to_dict(trial))] = metrics
         if not global_configs:
-            raise RuntimeError('No compatible measured subkernel configurations')
+            detail = next((r['compile_error'] for r in records if 'compile_error' in r), None)
+            message = 'No compatible measured subkernel configurations'
+            raise RuntimeError(f'{message}: {detail}' if detail else message)
         # One global autotune after every isolated measurement. No coordinate
         # search or whole-kernel initialization feeds back into the local stage.
         prepare_global_variants(global_configs)
