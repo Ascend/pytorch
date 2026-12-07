@@ -1,10 +1,12 @@
 # Ascend PyTorch调优工具
 
+本文档介绍Ascend PyTorch调优工具（Ascend PyTorch Profiler）的性能数据采集与解析方法，涵盖基于原生torch.profiler接口和Ascend PyTorch Profiler接口的采集方式、扩展采集功能、离线解析以及输出结果文件说明，适用于在昇腾NPU环境使用PyTorch框架进行训练或在线推理的性能分析人员。
+
 ## 工具使用导航
 
 昇腾NPU环境PyTorch场景的性能调优工具包括如下两种：
 
-- [原生torch.profiler接口](#原生torchprofiler接口)：可直接在昇腾NPU环境使用原生torch.profiler接口进行性能数据采集，
+- [原生torch.profiler接口](#原生torchprofiler接口)：可直接在昇腾NPU环境使用原生torch.profiler接口进行性能数据采集。
 
   对于已使用过原生torch.profiler接口的用户，推荐使用该方式。
 
@@ -12,99 +14,146 @@
 
 ### 原生torch.profiler接口
 
-昇腾NPU环境兼容使用原生torch.profiler接口采集性能数据，方法如下：
+昇腾NPU环境兼容使用原生torch.profiler接口采集性能数据，可直接在训练脚本中添加原生torch.profiler接口，原生torch.profiler接口具体介绍请参见《[torch.profiler](https://docs.pytorch.org/docs/stable/profiler.html)》。
 
-1. 在训练脚本中添加原生torch.profiler接口。
+- **示例一：添加原生接口但使用torch_npu逻辑采集解析并导出性能数据**
 
-   原生torch.profiler接口具体介绍请参见《[torch.profiler](https://docs.pytorch.org/docs/stable/profiler.html)》。
+    以下为可执行的样例代码，高亮位置为添加的原生torch.profiler并使用torch_npu采集和解析逻辑的相关接口。
 
-2. 将原生torch.profiler接口中的CUDA字段对应改为NPU。
+    运行结束后，可在`./profiler_output`下本次采集的`*_ascend_pt/ASCEND_PROFILER_OUTPUT`目录中查看`trace_view.json`。
 
-> [!NOTE]
->
-> 要求torch和torch_npu为2.12.0及以上版本。
+    > [!NOTE]
+    >
+    > 要求使用社区版26.3.0配套的PyTorch 2.13.0和TorchNPU 2.13.0.post1及以上版本。
 
-以下为可执行的样例代码，高亮位置为添加的原生torch.profiler接口。
+    <details>
+    <summary><b>单击展开示例</b></summary>
 
-<details>
-<summary><b>单击展开示例</b></summary>
+    ```diff
+    +import torch
+    +import torch_npu
+    +from torch_npu.profiler import (
+    +    _NPUExperimentalConfig,
+    +    ProfilerLevel,
+    +    ExportType,
+    +)
 
-```diff
-from pathlib import Path
+    torch.npu.set_device(0)
 
-+import torch
-+from torch import nn
+    +# 使用 torch_npu 的 handler，负责输出路径、profiler_info.json 和解析
+    +handler = torch_npu.profiler.tensorboard_trace_handler(
+    +    "./profiler_output",
+    +    analyse_flag=True,
+    +)
 
+    +# backend="aclprof"，表示使用 torch_npu 的采集逻辑
+    +config = _NPUExperimentalConfig(
+    +    backend="aclprof",
+    +    profiler_level=ProfilerLevel.Level1,
+    +    export_type=[ExportType.Text],
+    +)
 
-class TinyModel(nn.Module):
-    def __init__(self) -> None:
-        super().__init__()
-        self.network = nn.Sequential(
-            nn.Linear(1024, 2048),
-            nn.ReLU(),
-            nn.Linear(2048, 1024),
-            nn.ReLU(),
-            nn.Linear(1024, 10),
-        )
+    +# 添加原生 torch.profiler
+    +with torch.profiler.profile(
+    +    activities=[torch.profiler.ProfilerActivity.CPU, torch.profiler.ProfilerActivity.NPU],
+    +    experimental_config=config,
+    +    on_trace_ready=handler,
+    +) as prof:
 
-    def forward(self, inputs: torch.Tensor) -> torch.Tensor:
-        return self.network(inputs)
+        # 业务代码，以矩阵乘法为例
+        x = torch.randn(256, 256, device="npu:0")
+        for _ in range(5):
+            y = torch.mm(x, x)
+        torch.npu.synchronize()
+    ```
 
-def main() -> None:
-    steps = 8
-    batch_size = 32
-    output_dir = Path("profiler_output")
-    output_dir.mkdir(parents=True, exist_ok=True)
-    device = torch.device("npu:0")
-    model = TinyModel().to(device)
-    optimizer = torch.optim.AdamW(model.parameters(), lr=1e-3)
-    loss_function = nn.CrossEntropyLoss()
-    inputs = torch.randn(batch_size, 1024, device=device)
-    labels = torch.randint(0, 10, (batch_size,), device=device)
+    </details><br>
 
-+    with torch.profiler.profile(
-+        activities = [
-+            torch.profiler.ProfilerActivity.CPU,
-+            torch.profiler.ProfilerActivity.NPU,
-+        ],
-+        schedule=torch.profiler.schedule(wait=1, warmup=1, active=3, repeat=1),
-+        on_trace_ready=torch.profiler.tensorboard_trace_handler(str(output_dir)),
-+        record_shapes=True,
-+        profile_memory=True,
-+        with_stack=True,
-+        with_modules=True,
-+    ) as profiler:
-        for step in range(steps):
-            optimizer.zero_grad(set_to_none=True)
-            predictions = model(inputs)
-            loss = loss_function(predictions, labels)
-            loss.backward()
-            optimizer.step()
-            torch.npu.synchronize()
-+            profiler.step()
+- **示例二：使用原生接口采集解析并导出原生接口形式的性能数据**
 
-+    events = profiler.events()
-+    for index, event in enumerate(events[:20]):
-+        print(
-+            f"[{index}] name={event.name}, "
-+            f"device_type={event.device_type}, "
-+            f"self_cpu_time_total={event.self_cpu_time_total:.3f} us, "
-+            f"self_device_time_total={event.self_device_time_total:.3f} us, "
-+            f"input_shapes={event.input_shapes}"
-+        )
+    以下为可执行的样例代码，高亮位置为添加的原生torch.profiler接口。
 
-+    summary = profiler.key_averages(group_by_input_shape=True).table(
-+        sort_by="self_device_time_total", row_limit=30
-+    )
-+    (output_dir / "operator_summary.txt").write_text(summary, encoding="utf-8")
-+    print(summary)
+    > [!NOTE]
+    >
+    > 要求torch和torch_npu为2.12.0及以上版本。
 
+    <details>
+    <summary><b>单击展开示例</b></summary>
 
-if __name__ == "__main__":
-    main()
-```
+    ```diff
+    from pathlib import Path
 
-</details><br>
+    +import torch
+    +from torch import nn
+
+    class TinyModel(nn.Module):
+        def __init__(self) -> None:
+            super().__init__()
+            self.network = nn.Sequential(
+                nn.Linear(1024, 2048),
+                nn.ReLU(),
+                nn.Linear(2048, 1024),
+                nn.ReLU(),
+                nn.Linear(1024, 10),
+            )
+
+        def forward(self, inputs: torch.Tensor) -> torch.Tensor:
+            return self.network(inputs)
+
+    def main() -> None:
+        steps = 8
+        batch_size = 32
+        output_dir = Path("profiler_output")
+        output_dir.mkdir(parents=True, exist_ok=True)
+        device = torch.device("npu:0")
+        model = TinyModel().to(device)
+        optimizer = torch.optim.AdamW(model.parameters(), lr=1e-3)
+        loss_function = nn.CrossEntropyLoss()
+        inputs = torch.randn(batch_size, 1024, device=device)
+        labels = torch.randint(0, 10, (batch_size,), device=device)
+
+    +    with torch.profiler.profile(
+    +        activities = [
+    +            torch.profiler.ProfilerActivity.CPU,
+    +            torch.profiler.ProfilerActivity.NPU,
+    +        ],
+    +        schedule=torch.profiler.schedule(wait=1, warmup=1, active=3, repeat=1),
+    +        on_trace_ready=torch.profiler.tensorboard_trace_handler(str(output_dir)),
+    +        record_shapes=True,
+    +        profile_memory=True,
+    +        with_stack=True,
+    +        with_modules=True,
+    +    ) as profiler:
+            for step in range(steps):
+                optimizer.zero_grad(set_to_none=True)
+                predictions = model(inputs)
+                loss = loss_function(predictions, labels)
+                loss.backward()
+                optimizer.step()
+                torch.npu.synchronize()
+    +            profiler.step()
+
+    +    events = profiler.events()
+    +    for index, event in enumerate(events[:20]):
+    +        print(
+    +            f"[{index}] name={event.name}, "
+    +            f"device_type={event.device_type}, "
+    +            f"self_cpu_time_total={event.self_cpu_time_total:.3f} us, "
+    +            f"self_device_time_total={event.self_device_time_total:.3f} us, "
+    +            f"input_shapes={event.input_shapes}"
+    +        )
+
+    +    summary = profiler.key_averages(group_by_input_shape=True).table(
+    +        sort_by="self_device_time_total", row_limit=30
+    +    )
+    +    (output_dir / "operator_summary.txt").write_text(summary, encoding="utf-8")
+    +    print(summary)
+
+    if __name__ == "__main__":
+        main()
+    ```
+
+    </details><br>
 
 ### Ascend PyTorch Profiler接口
 
@@ -161,7 +210,7 @@ Ascend PyTorch Profiler可全面采集PyTorch训练/在线推理场景下的性�
 
 1. 准备一台基于昇腾NPU的训练服务器。
 
-2. 安装昇腾NPU驱动和配套版本的CANN软件（包含Toolkit和ops包）并配置环境变量，具体请参见《[CANN 快速安装](https://www.hiascend.com/zh/cann/download)》。
+2. 安装昇腾NPU驱动和配套版本的CANN软件（包含Toolkit和ops包）并配置环境变量，具体请参见《[CANN快速安装](https://www.hiascend.com/zh/cann/download)》。
 
 3. 安装框架。
 
@@ -883,7 +932,7 @@ dynamic\_profile动态采集，主要功能是在执行模型训练/在线推理
 - torch_npu.profiler.dynamic_profile.init
 - torch_npu.profiler.dynamic_profile.step
 - torch_npu.profiler.dynamic_profile.start
-- torch_npu-profiler.dynamic_profile.set_state
+- torch_npu.profiler.dynamic_profile.set_state
 
 详细介绍请参见《[torch_npu.profiler接口列表](https://gitcode.com/Ascend/op-plugin/blob/master/docs/zh/custom_APIs/torch_npu-profiler/torch_npu-profiler_list.md)》。
 
@@ -1503,7 +1552,7 @@ if __name__ == "__main__":
         analyse(profiler_path="./result_data", max_process_number=1, export_type=['text'])
     ```
 
-    **表 1**  参数说明
+    **表 1** 参数说明
 
     | 参数               | 可选/必选 | 描述                                                         |
     | ------------------ | --------- | ------------------------------------------------------------ |
@@ -1583,7 +1632,7 @@ if __name__ == "__main__":
             ├── host    // CANN Profiling采集的host侧的原始性能数据
             ├── mindstudio_profiler_log    // CANN Profiling解析的日志文件
             └── mindstudio_profiler_output    // CANN Profiling解析的性能数据
-  ├── localhost.localdomain_139247_20230628101435_ascend_pt_op_arg    // PyTorch场景算子信息统计文件目录，record_op_args配置True开启时生成
+  ├── localhost.localdomain_139247_20230628101435_ascend_pt_op_args    // PyTorch场景算子信息统计文件目录，record_op_args配置True开启时生成
   ```
 
   Ascend PyTorch Profiler接口将框架侧的数据与CANN Profiling的数据关联整合，形成trace、Kernel以及memory等性能数据文件。保存在ASCEND\_PROFILER\_OUTPUT目录下，包括json和csv格式的[timeline和summary数据](#timeline和summary数据)、[ascend\_pytorch\_profiler\_\{Rank\_ID\}.db数据](#ascend\_pytorch\_profiler\_\{Rank\_ID\}.db数据)、[analysis.db数据](#analysis.db数据)。
@@ -1637,7 +1686,7 @@ GC执行时，会阻塞当前进程，需要等待GC完成，若GC时间过长�
 
 > [!NOTE]
 >
-> 当配置experimental\_config的aic\_metrics参数时，kernel\_details.csv文件将根据experimental\_config参数的aic\_metrics配置增加对应字段，主要增加内容请参见[experimental\_config参数说明](#experimental_config参数说明)，文件内相关字段详细介绍请参见[op\_summary（算子详细信息)](https://gitcode.com/Ascend/msprof/blob/master/docs/zh/user_guide/profile_data_file_references.md#op_summary%EF%BC%88%E7%AE%97%E5%AD%90%E8%AF%A6%E7%BB%86%E4%BF%A1%E6%81%AF%EF%BC%89)。
+> 当配置experimental\_config的aic\_metrics参数时，kernel\_details.csv文件将根据experimental\_config参数的aic\_metrics配置增加对应字段，主要增加内容请参见[experimental\_config参数说明](#experimental_config参数说明)，文件内相关字段详细介绍请参见[op\_summary（算子详细信息）](https://gitcode.com/Ascend/msprof/blob/master/docs/zh/user_guide/profile_data_file_references.md#op_summary%EF%BC%88%E7%AE%97%E5%AD%90%E8%AF%A6%E7%BB%86%E4%BF%A1%E6%81%AF%EF%BC%89)。
 
 **表 1** kernel\_details<a name="table1"></a>
 
@@ -1693,7 +1742,7 @@ GC执行时，会阻塞当前进程，需要等待GC完成，若GC时间过长�
 
 > [!NOTE]
 >
-> 若operator\_memory.csv文件中出现负值或空值，详细原因请参见[operator\_memory（CANN算子的内存占用明细）](https://gitcode.com/Ascend/msprof/blob/master/docs/zh/user_guide/profile_data_file_references.md#operator_memory%EF%BC%88cann%E7%AE%97%E5%AD%90%E7%9A%84%E5%86%85%E5%AD%98%E5%8D%A0%E7%94%A8%E6%98%8E%E7%BB%86%EF%BC%89) 的负值空值说明。
+> 若operator\_memory.csv文件中出现负值或空值，详细原因请参见[operator\_memory（CANN算子的内存占用明细）](https://gitcode.com/Ascend/msprof/blob/master/docs/zh/user_guide/profile_data_file_references.md#operator_memory%EF%BC%88cann%E7%AE%97%E5%AD%90%E7%9A%84%E5%86%85%E5%AD%98%E5%8D%A0%E7%94%A8%E6%98%8E%E7%BB%86%EF%BC%89)的负值空值说明。
 
 **表 3** operator\_memory<a name="table3"></a>
 
@@ -1826,7 +1875,7 @@ data\_preprocess.csv文件记录AI CPU数据，示例和字段说明以[aicpu（
 
 无开关，记录CANN侧使用的String ID映射关系，通常从0开始累加。
 
-**表 1**  格式
+**表 1** 格式
 
 |字段名|类型|索引|含义|
 |--|--|--|--|
@@ -1839,7 +1888,7 @@ data\_preprocess.csv文件记录AI CPU数据，示例和字段说明以[aicpu（
 
 由Ascend PyTorch Profiler接口的torch\_npu.profiler.ProfilerActivity.CPU开关控制。
 
-**表 2**  格式
+**表 2** 格式
 
 |字段名|类型|含义|
 |--|--|--|
@@ -1861,7 +1910,7 @@ data\_preprocess.csv文件记录AI CPU数据，示例和字段说明以[aicpu（
 
 由Ascend PyTorch Profiler接口的torch\_npu.profiler.ProfilerActivity.CPU开关控制。
 
-**表 3**  格式
+**表 3** 格式
 
 |字段名|类型|含义|
 |--|--|--|
@@ -1874,7 +1923,7 @@ data\_preprocess.csv文件记录AI CPU数据，示例和字段说明以[aicpu（
 
 由Ascend PyTorch Profiler接口的with\_stack参数控制。
 
-**表 4**  格式
+**表 4** 格式
 
 |字段名|类型|含义|
 |--|--|--|
@@ -1897,7 +1946,7 @@ data\_preprocess.csv文件记录AI CPU数据，示例和字段说明以[aicpu（
 |totalAllocated|INTEGER|内存分配总额|
 |totalReserved|INTEGER|内存预留总额|
 |totalActive|INTEGER|TorchNPU流申请的总内存|
-|streamPtr|INTEGER|ascendcl流地址|
+|streamPtr|INTEGER|acl流地址|
 |deviceId|INTEGER|设备ID|
 
 **OP\_MEMORY**
@@ -1923,7 +1972,7 @@ data\_preprocess.csv文件记录AI CPU数据，示例和字段说明以[aicpu（
 |releaseTotalAllocated|INTEGER|算子内存释放时TorchNPU和GE内存分配总额，单位Byte|
 |releaseTotalReserved|INTEGER|算子内存释放时TorchNPU和GE内存占用总额，单位Byte|
 |releaseTotalActive|INTEGER|算子内存释放时当前流申请的内存总额，单位Byte|
-|streamPtr|INTEGER|ascendcl流地址|
+|streamPtr|INTEGER|acl流地址|
 |deviceId|INTEGER|设备ID|
 
 **RANK\_DEVICE\_MAP**
@@ -2271,7 +2320,7 @@ profiler\_config.json文件内容如下，以默认配置为例：
 
 experimental\_config参数均为可选参数，支持扩展的采集项如下：
 
-**表 1**  experimental\_config
+**表 1** experimental\_config
 
 |参数|说明|
 |--|--|
@@ -2340,7 +2389,7 @@ torch_npu.profiler.schedule(wait, active, warmup = 0, repeat = 0, skip_first = 0
 
 > [!NOTE]
 >
-> 当`repeat > 0`时，完成指定轮数需要的步数至少为`skip_first + (wait + warmup + active) * repeat`。如果`skip_first_wait`非0，从该值中减去`wait`。`repeat = 0`时，采集会持续循环，直到结束本次 Profiling。
+> 当`repeat > 0`时，完成指定轮数需要的步数至少为`skip_first + (wait + warmup + active) * repeat`。如果`skip_first_wait`非0，从该值中减去`wait`。`repeat = 0`时，采集会持续循环，直到结束本次Profiling。
 
 torch\_npu.profiler.schedule类、step和on\_trace\_ready函数使用关系示意图如下：
 
