@@ -1631,7 +1631,8 @@ class NPUCachingAutotuner(CachingAutotuner):
                 )
         return timings
 
-    def _benchmark_candidate_plan(self, plan, compiled_entries, args, kwargs, benchmark_label="candidate"):
+    def _benchmark_candidate_plan(self, plan, compiled_entries, args, kwargs, benchmark_label="candidate",
+                                  timing_cache=None):
         log.info(
             "%s candidate entry count = %s",
             self.get_fn_name(),
@@ -1643,6 +1644,8 @@ class NPUCachingAutotuner(CachingAutotuner):
             candidate["candidate_id"]: float("inf")
             for candidate in plan["candidate_entries"]
         }
+        prerun_cache, bench_cache = timing_cache if timing_cache is not None else ({}, {})
+        cache_keys = {}
         runnable_candidates = []
         prerun_timings = []
         compiled_candidate_ids = {
@@ -1690,7 +1693,11 @@ class NPUCachingAutotuner(CachingAutotuner):
                 )
 
             try:
-                prerun_ms = _measure_prerun_ms(prerun)
+                cache_key = candidate_id if timing_cache is None else repr(candidate["full_config"])
+                cache_keys[candidate_id] = cache_key
+                if cache_key not in prerun_cache:
+                    prerun_cache[cache_key] = _measure_prerun_ms(prerun)
+                prerun_ms = prerun_cache[cache_key]
                 prerun_timings.append((candidate_id, prerun_ms))
                 runnable_candidates.append(
                     {
@@ -1744,19 +1751,25 @@ class NPUCachingAutotuner(CachingAutotuner):
             prerun_total_ms - selected_total_ms,
         )
 
-        kernel_funcs = [entry["prerun"] for entry in selected_runnable_candidates]
-        batch_timings = self._benchmark_kernel_funcs_batch(kernel_funcs, benchmark_label)
-        if batch_timings is not None:
-            for entry, timing in zip(selected_runnable_candidates, batch_timings):
-                timings[entry["candidate_id"]] = timing
-        else:
-            for entry in selected_runnable_candidates:
-                timings[entry["candidate_id"]] = self.bench(
-                    entry["launcher"],
-                    *args,
-                    runtime_blocks=entry["runtime_blocks"],
-                    **kwargs,
-                )
+        pending = []
+        for entry in selected_runnable_candidates:
+            cid = entry["candidate_id"]
+            if cache_keys[cid] in bench_cache:
+                timings[cid] = bench_cache[cache_keys[cid]]
+            else:
+                pending.append(entry)
+        if pending:
+            batch_timings = self._benchmark_kernel_funcs_batch(
+                [entry["prerun"] for entry in pending], benchmark_label
+            )
+            if batch_timings is None:
+                batch_timings = [
+                    self.bench(entry["launcher"], *args, runtime_blocks=entry["runtime_blocks"], **kwargs)
+                    for entry in pending
+                ]
+            for entry, timing in zip(pending, batch_timings):
+                cid = entry["candidate_id"]
+                timings[cid] = bench_cache[cache_keys[cid]] = timing
 
         return timings
 

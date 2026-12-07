@@ -745,10 +745,13 @@ class NPUTritonScheduling(TritonScheduling):
             basename, _, kernel_path = get_path(code_hash(src_code.strip()), "py")
 
             compile_wrapper = IndentedBuffer()
-            compile_wrapper.writeline(f"async_compile.triton({subs_name!r}, '''")
-            compile_wrapper.splice(src_code, strip=True)
             current_device = V.graph.get_current_device_or_throw()
-            compile_wrapper.writeline(f"''', device_str='{current_device.type}')")
+            if isinstance(kernel, NPUComboKernel) and kernel.per_subkernel_blocks:
+                kernel.write_member_compile_call(wrapper, compile_wrapper, subs_name, src_code, current_device.type)
+            else:
+                compile_wrapper.writeline(f"async_compile.triton({subs_name!r}, '''")
+                compile_wrapper.splice(src_code, strip=True)
+                compile_wrapper.writeline(f"''', device_str='{current_device.type}')")
 
             metadata_comment = f"# kernel path: {kernel_path}"
             origins, detailed_origins = get_kernel_metadata(node_schedule, wrapper)
