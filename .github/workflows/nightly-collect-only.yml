@@ -69,7 +69,7 @@ jobs:
       # step in _nightly_build.yml vendors its private libs (MKL from
       # /opt/intel) into the torch wheel so it stays self-contained in
       # the A5 test image.
-      docker_image: swr.cn-north-4.myhuaweicloud.com/frameworkptadapter/pytorch:torch-npu-builder-x86_64-torch-master-202610160227-8a315d17
+      docker_image: swr.cn-north-4.myhuaweicloud.com/frameworkptadapter/pytorch:torch-npu-builder-x86_64-torch-master-202612070228-f0010549
       runner_label: 'linux-amd64-a5-2'
       max_jobs: '23'
       artifact_suffix: '-a5'
@@ -88,7 +88,7 @@ jobs:
       torchnpu_wheels_tarball: ${{ needs.build-a5.outputs.torchnpu_wheels_tarball }}
       upstream_repo: pytorch/pytorch
       case_paths_config: .github/config/nightly_test_categories.yml
-      docker_image: swr.cn-north-4.myhuaweicloud.com/frameworkptadapter/pytorch:torch-npu-test-x86_64-cann-a5-py3.11-torch-master-cann9.2.0-20260910200430-202610160226-8a315d17
+      docker_image: swr.cn-north-4.myhuaweicloud.com/frameworkptadapter/pytorch:torch-npu-test-x86_64-cann-a5-py3.11-torch-master-cann9.3.0.p253-202612070228-f0010549
       hw_classification: ''
       full_scan: true
       device_env: 'privateuse1,cpu'

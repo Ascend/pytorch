@@ -158,7 +158,7 @@ jobs:
           # 条目（会找不到）。
           PLATFORMS = {
               "a3": "torch-npu-builder-aarch64-torch-master-202612070227-f0010549",
-              "a5": "torch-npu-builder-x86_64-torch-master-202610160227-8a315d17",
+              "a5": "torch-npu-builder-x86_64-torch-master-202612070228-f0010549",
           }
           # platform 入参: both(默认) / a3 / a5，只解析选中的平台。
           selected_platform = os.environ.get("PLATFORM", "both")
@@ -525,7 +525,7 @@ jobs:
       num_shards: '4'
       matrix_json: '[1,2,3,4]'
       max_workers: ${{ inputs.max_workers || '1' }}
-      docker_image: swr.cn-north-4.myhuaweicloud.com/frameworkptadapter/pytorch:torch-npu-test-x86_64-cann-a5-py3.11-torch-master-cann9.2.0-20260910200430-202610160226-8a315d17
+      docker_image: swr.cn-north-4.myhuaweicloud.com/frameworkptadapter/pytorch:torch-npu-test-x86_64-cann-a5-py3.11-torch-master-cann9.3.0.p253-202612070228-f0010549
       runner_label: linux-amd64-a5-2
       device_env: 'privateuse1,cpu'
       # Temporarily disabled 2026-11-25 (not needed for now);
@@ -631,7 +631,7 @@ jobs:
             --pytorch-version "${PY_SHORT}" \
             --torch-npu-short "${NPU_SHORT}" \
             --shard-matrix-json '["reg-1","reg-2","reg-3","reg-4"]' \
-            --docker-image swr.cn-north-4.myhuaweicloud.com/frameworkptadapter/pytorch:torch-npu-test-x86_64-cann-a5-py3.11-torch-master-cann9.2.0-20260910200430-202610160226-8a315d17 \
+            --docker-image swr.cn-north-4.myhuaweicloud.com/frameworkptadapter/pytorch:torch-npu-test-x86_64-cann-a5-py3.11-torch-master-cann9.3.0.p253-202612070228-f0010549 \
             --runner linux-amd64-a5-2 \
             --cases-by-file-dir ../cases-by-file
           # 把“首轮失败、重试后成功”的不稳定用例并入同一份报告（无则跳过）。
