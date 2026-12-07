@@ -140,6 +140,31 @@ class TestIndexedSliceConcatBoundaries(unittest.TestCase):
         self.assert_exact(again, torch.full(expected.shape, 3, dtype=dtype, device=src.device))
         self.assert_exact(actual, expected)
 
+    @parametrize("index_column", [0, 3])
+    @parametrize("source_dtype", [torch.float16, torch.int64])
+    def test_shared_cat_source_is_materialized(self, index_column, source_dtype):
+        if not passes.is_ascend950:
+            self.skipTest("pointwise cat requires Ascend950")
+
+        def fn(first, middle, last, weight):
+            cast = torch.ops.prims.convert_element_type.default
+            source = torch.cat([first, cast(middle, first.dtype), last], 1)
+            part = torch.ops.aten.slice.Tensor(source, 1, index_column, index_column + 1)
+            converted = cast(part, torch.int64)
+            read = torch.nn.functional.embedding(converted, weight)
+            packed = torch.cat([torch.ops.aten.slice.Tensor(source, 1, i, i + 1)
+                                for i in range(3)], 1)
+            return read, packed
+
+        inputs = (torch.randn(4, 3), torch.randint(0, 8, (4, 2)).to(source_dtype),
+                  torch.randn(4, 1), torch.randn(8, 2))
+        gm = make_fx(fn, tracing_mode="fake")(*(x.npu() for x in inputs))
+        passes.indexed_slice_concat_table_pass(gm.graph)
+        passes.multi_slice_concat_pass(gm.graph)
+        gather, = (n for n in gm.graph.nodes if n.target is passes.INDEXED_SLICE_CONCAT_TARGET)
+        self.assertEqual(bool(gather.args[0].meta.get("inductor_realize_to_strides")),
+                         index_column == 3 and source_dtype is torch.int64)
+
     @parametrize("shape", [(1, 1), (3, 255), (4, 256), (5, 257),
                            (3, 511), (4, 512), (5, 513), (17, 645)])
     def test_tile_tails_and_last_source_column(self, shape):
@@ -229,7 +254,7 @@ class TestIndexedSliceConcatBoundaries(unittest.TestCase):
         pass_ran = False
         expected_matches = int(
             count > 32
-            or (passes.is_ascend950 and count <= config.max_pointwise_cat_inputs)
+            or (passes.is_ascend950 and count <= passes.npu_config.max_cat_fallback_inputs)
         )
 
         def fn(src):

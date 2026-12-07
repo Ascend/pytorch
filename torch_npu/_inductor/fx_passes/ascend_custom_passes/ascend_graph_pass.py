@@ -3,7 +3,7 @@ import functools
 import hashlib
 import math
 import operator
-from collections import Counter
+from collections import Counter, deque
 from dataclasses import dataclass
 from typing import List, Optional
 
@@ -13,6 +13,7 @@ from torch.utils._python_dispatch import _disable_current_modes
 from torch.utils._ordered_set import OrderedSet
 from torch.fx.operator_schemas import normalize_function
 
+from ... import config as npu_config
 from ...config import is_ascend950, log
 from ..utils.check_op_util import (
     _get_tensor_meta,
@@ -4081,6 +4082,74 @@ def _msc_index_window(graph, columns):
     return None
 
 
+def _msc_has_cast_embedding(base, before):
+    """Find early embedding indices read from a dtype-converted cat input."""
+    is_cat, dim = check_cat_op(base)
+    shape = _msc_node_shape(base)
+    if (not is_cat or shape is None or len(shape) != 2
+            or normalize_dim(dim, 2) != 1 or not base.args):
+        return False
+    inputs = base.args[0]
+    if not isinstance(inputs, (list, tuple)) or not 2 <= len(inputs) <= npu_config.max_pointwise_cat_inputs:
+        return False
+    cat_dtype = get_node_dtype(base)
+    if cat_dtype is None:
+        return False
+    cast = torch.ops.prims.convert_element_type.default
+    offset, converted_ranges = 0, []
+    for inp in inputs:
+        width = _msc_static_last_dim(inp)
+        if width is None:
+            return False
+        if inp.target is cast and inp.all_input_nodes:
+            source_dtype = get_node_dtype(inp.all_input_nodes[0])
+            # Reusing the cat buffer must not widen the embedding's source reads.
+            if (source_dtype is not None and source_dtype != get_node_dtype(inp)
+                    and source_dtype.itemsize > cat_dtype.itemsize):
+                converted_ranges.append((offset, offset + width, get_node_dtype(inp)))
+        offset += width
+    if not converted_ranges:
+        return False
+    sources = deque([(base, 0, offset)])
+    while sources:
+        source, start, end = sources.popleft()
+        for user in source.users:
+            if user >= before:
+                continue
+            target_dtype = get_node_dtype(user)
+            if user.target is _MSC_SLICE_TARGET:
+                segment = _msc_index_segment(user, get_node_dtype(source), source.meta["val"].shape[0])
+                if segment is not None:
+                    sources.append((user, start + segment[1], start + segment[1] + segment[2]))
+            elif (user.target is cast and target_dtype is not None
+                    and target_dtype != get_node_dtype(source)
+                    and any(lo <= start and end <= hi and target_dtype != dtype
+                            for lo, hi, dtype in converted_ranges)):
+                for reader in user.users:
+                    if reader.target is not torch.ops.aten.embedding.default or reader >= before:
+                        continue
+                    indices = reader.args[1] if len(reader.args) > 1 else reader.kwargs.get("indices")
+                    if indices is user:
+                        return True
+    return False
+
+
+def _msc_realize_cast_sources(graph):
+    if not is_ascend950:
+        return
+    seen = set()
+    for node in graph.nodes:
+        if node.target is INDEXED_SLICE_CONCAT_TARGET:
+            base = node.args[0]
+            if base in seen:
+                continue
+            seen.add(base)
+            value = base.meta.get("val")
+            if value is not None and value.device.type == "npu" and _msc_has_cast_embedding(base, node):
+                # This gather already requires the full source buffer.
+                base.meta["inductor_realize_to_strides"] = True
+
+
 def _msc_fold_index_runs(graph, cat, inputs, dtype, rows, native_cat_limit,
                          legacy_covers_cat=False):
     runs = _msc_index_runs(inputs, dtype, rows)
@@ -4097,7 +4166,7 @@ def _msc_fold_index_runs(graph, cat, inputs, dtype, rows, native_cat_limit,
         if value is None:
             continue
         # Keep a complete native Cat within the existing copy-free input budget.
-        native_cat = not is_ascend950 or len(inputs) > torch._inductor.config.max_pointwise_cat_inputs
+        native_cat = not is_ascend950 or len(inputs) > npu_config.max_cat_fallback_inputs
         if (native_cat and len(run) == len(inputs) <= native_cat_limit
                 and get_node_dtype(base) == dtype):
             continue
@@ -4252,6 +4321,7 @@ def multi_slice_concat_pass(
         )
 
     eliminate_dead_code(graph, changed, multi_slice_concat_pass.__name__)
+    _msc_realize_cast_sources(graph)
 
 
 _SSA_SUM_TARGET = torch.ops.aten.sum.dim_IntList
