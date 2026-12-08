@@ -226,7 +226,7 @@ class TestNN(NNTestCase):
 
         if torch_npu.npu.is_available():
             for npu in ['npu', 'npu:0' if torch_npu.npu.device_count() == 1 else 'npu:1']:
-                m2 = m.npu(device=npu)
+                m2 = m.npu(device=int(npu.split(':')[1]) if ':' in npu else None)
                 self.assertIs(m2, m2.to(npu))
                 self.assertEqual(m, m2.to('cpu'))
                 self.assertEqual(m2, m.to(npu))
@@ -1673,6 +1673,20 @@ tensor(..., device='meta', size=(1,), requires_grad=True)""")
             net.to(device=device, dtype=torch.float)
             self.assertIsInstance(linear.weight.data, custom_device_mod.FloatTensor)
             self.assertIsInstance(linear.bias.data, custom_device_mod.FloatTensor)
+
+    def test_module_compile(self):
+        # Module.compile on NPU with the eager backend
+        import torch._dynamo
+        self.addCleanup(torch._dynamo.reset)
+        m = nn.Linear(10, 10).npu()
+        x = torch.randn(3, 10, device="npu")
+        expected = m(x)
+        m.compile(backend="eager")
+        self.assertIsNotNone(m._compiled_call_impl)
+        out = m(x)
+        self.assertEqual(out.device.type, "npu")
+        self.assertEqual(out.shape, (3, 10))
+        self.assertEqual(out, expected)
 
     def test_non_leaf_parameters(self):
         l1 = nn.Linear(10, 10)
