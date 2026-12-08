@@ -76,27 +76,22 @@ def call(args):
 
 ### DVM
 
-DVM是Inductor的可选算子编译器，基于DVM生成融合算子。
+DVM（Device Virtual Machine）是 Inductor 面向昇腾 NPU 的算子编译器，支持微秒级运行时编译。对于批大小或序列长度可变的模型，DVM 可按运行时的实际张量形状选择计算分块，为融合算子生成相应的字节码。详见 [DVM 项目介绍](https://gitcode.com/mindspore/dvm/blob/master/README.zh.md)。
 
-DVM当前支持两种融合模式：mlir_fusion与graph_fusion，分别对应复用Inductor-MLIR融合结果与自定义图融合路径两种策略。
+调用 `torch.compile` 时，将 `npu_backend` 选项设为 `"dvm"` 即可启用 DVM 模式。
 
-| 模式 | 依赖Inductor MLIR | Pattern控制 | 适用场景 |
-| - | - | - | - |
-| mlir_fusion | 是 | 低 | 复用Inductor融合结果 |
-| graph_fusion | 否 | 高 | 定制/复杂/实验性融合 | 
+| 组件 | 定位 | 作用 |
+| - | - | - |
+| Inductor 的 DVM 后端 | 融合算子生成 | 将子图中满足融合条件的逐元素运算、广播和归约编译到同一个内核。例如，`x * y + z` 的乘法和加法可在一次 NPU 内核调用中完成。 |
+| DVM 编译器 | 主机侧代码生成 | 对动态形状，按运行时的输入尺寸和片上缓冲区容量选择分块（Tiling）并生成字节码。对静态形状，同一算子的后续调用可复用字节码。 |
+| DVM 虚拟机 | NPU 侧执行 | 复用预编译的设备代码执行不同融合算子的字节码。中间结果可保留在片上缓冲区，减少对全局内存的读写。 |
 
 #### 使用样例
 
 ```python
-import os
-os.environ['TORCHINDUCTOR_NPU_BACKEND'] = 'dvm'
-
 import torch
 import torch_npu
-import torch_npu._inductor
-
-# mlir_fusion 模式
-torch._inductor.config.npu_backend = "dvm"
+from torch._inductor.utils import run_and_get_code
 
 # 定义模型
 def op_calc(x, y):
@@ -107,72 +102,35 @@ y = torch.randn((3,), requires_grad=False, dtype=torch.float32, device="npu")
 
 # 编译执行
 compile_func = torch.compile(op_calc, backend="inductor", options={"npu_backend": "dvm"})
-out = compile_func(x, y)
+compile_out, codes = run_and_get_code(compile_func, x, y)
+print(codes[0])
 ```
 
 #### 输出DVM融合算子
 
-DVM编译后会生成对应的融合算子代码。两种模式的输出示例分别如下：
-
-**mlir_fusion模式输出：**
+上例打印的 `codes[0]` 包含逐元素乘法对应的 DVM 算子定义。
 
 ```python
-# 声明算子
-@dvm.kernel(ktype='vector', dyn_shape=True)
-def dvm_fused_add_mul_sum_0_build(k):
-    arg0_1 = k.load([-1, 1], dvm.bfloat16)
-    arg1_1 = k.intref()
-    arg2_1 = k.intref()
-    arg3_1 = k.intref()
-    arg4_1 = k.view_load([-1, -1, -1], [-1, -1, 1], dvm.bfloat16)
-    arg5_1 = k.load([1, -1], dvm.bfloat16)
-    expand = k.broadcast(arg0_1, [arg1_1, arg2_1, arg3_1])
-    mul = k.mul(expand, arg4_1)
-    expand_1 = k.broadcast(arg5_1, [arg1_1, arg2_1, arg3_1])
-    add = k.add(mul, expand_1)
-    _npu_dtype_cast = k.cast(add, dvm.float32)
-    sum_1 = k.sum(_npu_dtype_cast, [0, 2], True)
-    k.store(sum_1, dvm.float32)
+@dvm.kernel(ktype='vector', dyn_shape=False)
+def dvm_fused_mul_0_build(k):
+    arg0_1 = k.load([3], dvm.float32)
+    arg1_1 = k.load([3], dvm.float32)
+    mul = k.mul(arg0_1, arg1_1)
+    k.store(mul, dvm.float32)
     k.set_kernel_info(
-        'dvm_fused_add_mul_sum',
-        'dvm_fused_add_mul_sum_0',
-        [True, True, True, True, True, True, True],
+        'dvm_fused_mul',  # kernel_name
+        'dvm_fused_mul_0',  # kernel_fullname
     )
 
-# 使用
-buf2 = empty_strided((1, s0, 1), (s0, 1, s0), device='npu', dtype=torch.float32)
+dvm_fused_mul_0 = dvm_fused_mul_0_build
+```
+
+生成的代码分配输出张量，并在当前 NPU 流上调用该算子。
+
+```python
+buf0 = empty_strided_npu((3, ), (1, ), torch.float32)
 stream0 = get_raw_stream(0)
-dvm_fused_add_mul_sum_0.run(arg4_1, s1, s0, s2, buf1, arg5_1, buf2, stream=stream0)
-```
-
-当前源码提供`DvmGraphFusionPatch`上下文供图融合调试使用。对上例的`op_calc`和输入`x`、`y`，可在上下文内执行编译和首次调用：
-
-```python
-from torch_npu._inductor.dvm.graph_fusion import DvmGraphFusionPatch
-
-with DvmGraphFusionPatch():
-    compiled = torch.compile(op_calc, backend="inductor", dynamic=False)
-    output = compiled(x, y)
-```
-
-**graph_fusion模式输出：**
-
-```python
-# 声明算子
-@dvm.kernel(ktype='split', dyn_shape=True)
-def dvm_graph_fused_0(k):
-    arg4_1 = k.load([-1, 1], dvm.bfloat16)
-    permute = k.view_load([-1, -1, -1], [-1, -1, 1], dvm.bfloat16)
-    mul_3 = k.mul(arg4_1, permute)
-    arg5_1 = k.load([1, -1], dvm.bfloat16)
-    add_8 = k.add(mul_3, arg5_1)
-    convert_element_type_default = k.cast(add_8, dvm.float32)
-    sum_1 = k.sum(convert_element_type_default, [0, 2], True)
-    convert_element_type_default_1 = k.cast(sum_1, dvm.bfloat16)
-    k.store(convert_element_type_default_1, dvm.bfloat16)
-
-# 使用
-buf0 = dvm_graph_fused_0(arg4_1, reinterpret_tensor(arg3_1, (s1, s0, s2), (s2, s1*s2, 1), 0), arg5_1)
+dvm_fused_mul_0.run(arg0_1, arg1_1, buf0, stream=stream0)
 ```
 
 ### Ascend C
