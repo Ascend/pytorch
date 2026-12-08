@@ -866,9 +866,49 @@ def _register_npu_inductor_fallbacks():
         def additional_pointwise_ops(op: torch._ops.OpOverload):
             return op in (aten.cat.default, aten.constant_pad_nd.default)
 
+        def is_narrow_contiguous_cat() -> bool:
+            # Let pointwise_cat write short segments in output order.
+            cat_input_width_limit = 8
+            sizevars = V.graph.sizevars
+            if not all(
+                sizevars.statically_known_lt(inp.get_size()[dim], cat_input_width_limit)
+                for inp in inputs
+            ):
+                return False
+
+            # Follow ConcatKernel's choice of contiguous or channels-last layout.
+            layouts = [inp.get_layout() for inp in inputs if ir.is_storage_and_layout(inp)]
+            if layouts:
+                use_channels_last = any(
+                    isinstance(layout, ir.FixedLayout)
+                    and ir.Layout.is_channels_last_contiguous(layout.size, layout.stride)
+                    for layout in layouts
+                )
+            else:
+                use_channels_last = any(
+                    isinstance(value := arg.meta.get("val"), torch.Tensor)
+                    and (
+                        value.is_contiguous(memory_format=torch.channels_last)
+                        or value.is_contiguous(memory_format=torch.channels_last_3d)
+                    )
+                    for arg in V.current_node.args[0]
+                )
+
+            # The cat-axis stride depends on faster-varying axes, whose sizes match the input.
+            shape = inputs[0].get_size()
+            stride = (
+                ir.make_channels_last_strides_for(shape)[dim]
+                if use_channels_last else sympy_product(shape[dim + 1:])
+            )
+            return sizevars.statically_known_equals(stride, 1)
+
         if (
-            len(inputs) <= npu_config.max_pointwise_cat_inputs
-            and all(op_count(t) <= MAX_SIMPLE_OP_COUNT for t in inputs)
+            (
+                len(inputs) <= npu_config.max_pointwise_cat_inputs
+                and all(op_count(t) <= MAX_SIMPLE_OP_COUNT for t in inputs)
+            )
+            # Independent admission: narrow contiguous cats need no input-count limit here.
+            or is_narrow_contiguous_cat()
         ):
             pointwise_uses = all(
                 is_pointwise_use(use, additional_pointwise_ops)
