@@ -230,6 +230,7 @@ void NPUGuardImpl::synchronizeEvent(void* event) const {
   if (c10_npu::option::OptionsManager::GetTaskQueueEnable()) {
     c10_npu::NPUEventManager& mgr = c10_npu::NPUEventManager::GetInstance();
     while (!mgr.IsEventRecorded(npu_event)) {
+      std::this_thread::sleep_for(std::chrono::microseconds(10));
     }
   }
 
