@@ -1,6 +1,6 @@
 import logging
 import os
-from typing import List, Optional, Union
+from typing import List, Union
 
 import sympy
 import torch
@@ -17,7 +17,7 @@ from torch._inductor.virtualized import V
 from torch.fx.experimental.proxy_tensor import make_fx
 from torch_npu._inductor.lowering_common import (
     MLIR_OPERATOR_MAPPING,
-    map_strings_to_operators as _map_strings_to_operators,
+    map_strings_to_operators,
     merge_fx_graphs,
 )
 from .wrapper import NpuDvmWrapperCodeGen
@@ -80,10 +80,6 @@ def _is_node_supported_by_dvm_rule(node, allow_common_rule=False):
     return allow_common_rule and common_rule(node)
 
 
-def map_strings_to_operators(expr_str: str):
-    return _map_strings_to_operators(expr_str, MLIR_OPERATOR_MAPPING)
-
-
 class NpuTritonKernel(TritonKernel):
     @staticmethod
     def inductor_meta_common():
@@ -93,7 +89,7 @@ class NpuTritonKernel(TritonKernel):
         wrapper = V.graph.wrapper_code
         for call_arg in call_args:
             if call_arg.startswith('_uwu_'):
-                expression = map_strings_to_operators(call_arg)
+                expression = map_strings_to_operators(call_arg, MLIR_OPERATOR_MAPPING)
                 wrapper.writeline(f'{call_arg} = {expression}')
         if len(call_args) > 0:
             wrapper.generate_kernel_call(
@@ -161,9 +157,7 @@ def create_fx_from_snodes_by_traced_graph(snodes: List[scheduler.SchedulerNode])
     outputs = [output for output in outputs if output.name not in (V.graph.removed_buffers | V.graph.inplaced_to_remove)]
     traced_graph.graph.output(tuple(outputs))
     traced_graph.graph.lint()
-    orig_module = torch.nn.Module()
-    gm = torch.fx.GraphModule(orig_module, traced_graph.graph)
-    gm.recompile()
+    gm = torch.fx.GraphModule(torch.nn.Module(), traced_graph.graph)
 
     def runnable_gm(*args):
         return torch.fx.Interpreter(gm).run(*args)
@@ -197,20 +191,16 @@ class NpuDvmKernel(Kernel):
         self.non_contiguous_indices = non_contiguous_indices
         self.num_outputs = num_outputs
 
-    def get_call_args(self):
-        return self._call_args
-
-    def call_kernel(self, name: str, node: Optional[torch.fx.Node] = None):
+    def call_kernel(self, name: str):
         wrapper = V.graph.wrapper_code
-        call_args = self.get_call_args()
-        for call_arg in call_args:
+        for call_arg in self._call_args:
             if call_arg.startswith('_uwu_'):
-                expression = map_strings_to_operators(call_arg)
+                expression = map_strings_to_operators(call_arg, MLIR_OPERATOR_MAPPING)
                 wrapper.writeline(f'{call_arg} = {expression}')
-        if len(call_args) > 0:
-            wrapper.generate_kernel_call(name, call_args)
+        if self._call_args:
+            wrapper.generate_kernel_call(name, self._call_args)
 
-    def codegen_kernel(self, name=None):
+    def codegen_kernel(self):
         def is_node_dvm_supported(node):
             if node.op == "placeholder":
                 meta = node.meta["val"]
@@ -248,14 +238,6 @@ class NpuDvmSchedulingKernel(NpuTritonKernel):
 class NpuDvmScheduling(SIMDScheduling):
     kernel_type = NpuDvmSchedulingKernel
     meta_kernel_type = NpuDvmKernel
-
-    def _handle_complete_fallback_mode(
-        self, compile_wrapper, name, meta, wrapper, metadata_comment, mlir_kernel,
-        *, gpu=True,
-    ):
-        compile_wrapper.writeline(f"async_compile.import_fx({name!r}, kernel_meta={meta})")
-        metadata_comment = f'"""\n{mlir_kernel._gm.print_readable(print_output=False)}\n"""'
-        wrapper.define_kernel(name, compile_wrapper.getvalue(), metadata_comment, gpu=gpu)
 
     def _dump_fx_graph_for_fallback(self, mlir_kernel, device, graph_hash):
         """Cache the FX model for fallback execution and online accuracy checks."""
@@ -413,14 +395,12 @@ class NpuDvmScheduling(SIMDScheduling):
                 }
                 # FX fallback does not need autotuning. gpu=False keeps its definition
                 # out of Inductor's compile-time Triton autotune block.
-                self._handle_complete_fallback_mode(
-                    compile_wrapper,
-                    kernel_name,
-                    kernel_meta,
-                    wrapper,
-                    "",
-                    mlir_kernel,
-                    gpu=False,
+                compile_wrapper.writeline(
+                    f"async_compile.import_fx({kernel_name!r}, kernel_meta={kernel_meta})"
+                )
+                metadata_comment = f'"""\n{mlir_kernel._gm.print_readable(print_output=False)}\n"""'
+                wrapper.define_kernel(
+                    kernel_name, compile_wrapper.getvalue(), metadata_comment, gpu=False
                 )
                 self._dump_fx_graph_for_fallback(
                     mlir_kernel,
@@ -612,7 +592,7 @@ class NpuDvmScheduling(SIMDScheduling):
             for node in snodes:
                 node.mark_run()
         self.codegen_comment(snodes)
-        mlir_kernel.call_kernel(kernel_name, template_node.node)
+        mlir_kernel.call_kernel(kernel_name)
         self.free_buffers_in_scheduler()
 
 
@@ -691,31 +671,31 @@ def _patch_lowering():
         )
 
     def _make_reduction(reduction_type, override_return_dtype=None):
-        if reduction_type != "sum":
+        if reduction_type not in ("sum", "max", "min"):
             return original_make_reduction(reduction_type, override_return_dtype)
 
-        reduce_sum = original_make_reduction(
-            reduction_type, override_return_dtype=torch.float32
-        )
+        reduce = original_make_reduction(reduction_type)
 
-        def reduce_sum_in_float32(x, axis=None, keepdims=False, *, dtype=None):
+        def reduce_values(x, axis=None, keepdims=False, *, dtype=None):
+            out_dtype = override_return_dtype or dtype or x.get_dtype()
+            if reduction_type == "sum" or x.get_dtype() == torch.bfloat16:
+                x = to_dtype(x, torch.float32)
             if isinstance(axis, int):
                 axis = [axis]
             elif axis is not None:
                 axis = list(axis)
-            out_dtype = override_return_dtype
-            if out_dtype is None:
-                out_dtype = x.get_dtype() if dtype is None else dtype
+            return to_dtype(reduce(x, axis, keepdims), out_dtype)
 
-            result = reduce_sum(x, axis, keepdims, dtype=torch.float32)
-            if out_dtype != torch.float32:
-                result = to_dtype(result, out_dtype)
-            return result
-
-        return reduce_sum_in_float32
+        return reduce_values
 
     npu_lowering._make_reduction_inner = _make_reduction_inner
     npu_lowering.make_reduction = _make_reduction
+    npu_lowering.reduce_amax = npu_lowering.register_lowering(
+        [aten.amax, aten.amax.default]
+    )(_make_reduction("max"))
+    npu_lowering.reduce_amin = npu_lowering.register_lowering(
+        [aten.amin, aten.amin.default]
+    )(_make_reduction("min"))
 
 
 def register_dvm_codegen_backend():
