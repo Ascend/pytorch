@@ -203,7 +203,7 @@ gcc --version
 
 **处理方法**
 
-请按照[GCC和CMake版本要求](building_from_source.md#gcc_cmake)选择与所装PyTorch版本对应的GCC，具体安装步骤请参考[安装GCC](https://ubuntu.com/developers/docs/howto/gcc-setup/)。
+请按照[GCC和CMake版本要求](building_from_source.md#gcc_cmake)选择与所装PyTorch版本对应的GCC，安装方法请参见[GCC官方安装指南](https://gcc.gnu.org/install/)及所选版本源码包附带的安装说明。
 
 ## 安装问题
 
