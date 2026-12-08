@@ -213,5 +213,5 @@
 <!-- end id4 -->
 
 <!-- npu="950" id5 -->
-- \* `torch.nn.functional.scaled_dot_product_attention`：在<term>Ascend 950DT系列产品</term>上，PyTorch版本为2.7.1、2.9.0、2.10.0、2.11.0、2.12.0、2.13.0、2.14.0时不支持入图。
+- \* `torch.nn.functional.scaled_dot_product_attention`：在<term>Ascend 950DT系列产品</term>上，PyTorch版本为2.7.1、2.9.0、2.10.0、2.11.0、2.12.0、2.13.0、2.14.0、2.15.0时不支持入图。
 <!-- end id5 -->
