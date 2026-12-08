@@ -160,12 +160,10 @@ MempoolId_t graph_pool_handle() {
 }
 
 void graph_task_group_begin(c10_npu::NPUStream stream) {
-  c10_npu::detail::checkNotExternalStream(stream, "graph_task_group_begin");
   NPU_CHECK_ERROR(c10_npu::acl::AclmdlRICaptureTaskGrpBegin(stream));
 }
 
 NPUTaskGroupHandle graph_task_group_end(c10_npu::NPUStream stream) {
-  c10_npu::detail::checkNotExternalStream(stream, "graph_task_group_end");
   aclrtTaskGrp group;
   NPU_CHECK_ERROR(c10_npu::acl::AclmdlRICaptureTaskGrpEnd(stream, &group));
   NPUTaskGroupHandle handle;
@@ -174,24 +172,20 @@ NPUTaskGroupHandle graph_task_group_end(c10_npu::NPUStream stream) {
 }
 
 void graph_task_update_begin(c10_npu::NPUStream stream, NPUTaskGroupHandle handle) {
-  c10_npu::detail::checkNotExternalStream(stream, "graph_task_update_begin");
   NPU_CHECK_ERROR(c10_npu::acl::AclmdlRICaptureTaskUpdateBegin(stream, handle.task_group));
 }
 
 void graph_task_update_end(c10_npu::NPUStream stream) {
-  c10_npu::detail::checkNotExternalStream(stream, "graph_task_update_end");
   NPU_CHECK_ERROR(c10_npu::acl::AclmdlRICaptureTaskUpdateEnd(stream));
 }
 
 void super_kernel_scope_begin(const char* scope_name) {
   auto stream = c10_npu::getCurrentNPUStream();
-  c10_npu::detail::checkNotExternalStream(stream, "super_kernel_scope_begin");
   NPU_CHECK_ERROR(c10_npu::skapi::AclskScopeBegin(scope_name, stream));
 }
 
 void super_kernel_scope_end(const char* scope_name) {
   auto stream = c10_npu::getCurrentNPUStream();
-  c10_npu::detail::checkNotExternalStream(stream, "super_kernel_scope_end");
   NPU_CHECK_ERROR(c10_npu::skapi::AclskScopeEnd(scope_name, stream));
 }
 
