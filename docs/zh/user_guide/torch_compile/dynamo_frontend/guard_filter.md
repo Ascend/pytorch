@@ -39,9 +39,9 @@ PyTorch Dynamo（PyTorch的图捕获前端，负责将Python字节码转换为�
 
 使用前请确认：
 
-1. 被过滤的状态在整个推理过程中确实不会发生语义上的变化。
-2. 通过parity测试验证输出正确性。
-3. 通过recompile count测试验证重编译已消除。
+- 被过滤的状态在整个推理过程中确实不会发生语义上的变化。
+- 通过parity测试验证输出正确性。
+- 通过recompile count测试验证重编译已消除。
 
 ## 使用指导
 
@@ -77,7 +77,7 @@ def filter_fn(entries: list) -> list[bool]:
 > - `torch.compiler.skip_guard_on_all_nn_modules_unsafe`：跳过所有nn.Module（包括用户自定义模块）属性变化的guard。覆盖范围比上一个更广，适用于整个模型在推理期间完全静态的场景。
 > - `torch.compiler.skip_guard_on_globals_unsafe`：跳过全局变量的guard。适用于全局配置（如feature flag、debug开关）在推理期间不会改变的场景，避免因全局变量version变化触发重编译。
 
-## 使用示例
+## 使用样例
 
 示例1：过滤字典版本guard
 

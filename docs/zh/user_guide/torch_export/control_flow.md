@@ -98,12 +98,8 @@ print(ep)
 
 ## 约束说明
 
-下表汇总本章节涉及的版本限制，正文不再重复给出。
-
-| 能力 | 版本或环境要求 |
-| -- | -- |
-| `torch._higher_order_ops.switch` | PyTorch 2.14及以上 |
-| `associative_scan`的`pointwise`模式 | PyTorch 2.14及以上，NPU侧由TorchNPU 2.14及以上版本提供支持 |
+- **`torch._higher_order_ops.switch`**：需要PyTorch 2.14及以上版本。
+- **`associative_scan`的`pointwise`模式**：需要PyTorch 2.14及以上版本，TorchNPU安装包 2.14及以上版本。
 
 使用高阶控制流算子时，建议优先搭配Inductor后端。若选用TorchAir，需结合具体算子与软件版本，单独确认其图构建与Converter支持情况。
 

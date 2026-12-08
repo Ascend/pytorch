@@ -23,7 +23,7 @@ compiled_model = torch.compile(model, backend=npu_backend)
 
 TorchAir-GE后端支持的编译选项（`compiler_config`参数）和详细使用指导请参考《TorchAir》中的 [GE图模式](https://gitcode.com/Ascend/torchair/blob/master/docs/zh/ascend_ir/quick_start.md)。
 
-## 调用样例
+## 使用样例
 
 示例使用输入维度128、隐藏层维度256、输出维度10的MLP。每批输入32条样本，重复前向计算以展示同形状输入的编译复用，输出形状为`(32, 10)`。
 
@@ -61,8 +61,8 @@ for _ in range(1000):
 
 ## 约束说明
 
-1. 使用TorchAir-GE后端前，确保模型已在昇腾NPU单算子模式（Eager）下正确执行。
-2. 脚本中须先`import torch_npu`，再`import torchair`才能正常使用。
+- 使用TorchAir-GE后端前，确保模型已在昇腾NPU单算子模式（Eager）下正确执行。
+- 脚本中须先`import torch_npu`，再`import torchair`才能正常使用。
 
 ## 参考文档
 

@@ -30,7 +30,7 @@ Triton编译器包含如下核心组件：
 | Inductor-Triton | 核心编译器（融合算子生成器） | 基于Triton-Ascend自动生成高性能融合算子，通过算子融合、数据类型优化、计算图化简等策略，兼顾编译灵活性与优化深度。 |
 | Triton CodeGen | 代码生成器（硬件感知代码生成器） | 接收优化后的计算图，针对目标硬件（NPU）生成专属的高性能底层代码，自动完成Tiling和共享内存管理。 |
 
-#### 调用样例
+#### 使用样例
 
 ```python
 import os
@@ -85,7 +85,7 @@ DVM当前支持两种融合模式：mlir_fusion与graph_fusion，分别对应复
 | mlir_fusion | 是 | 低 | 复用Inductor融合结果 |
 | graph_fusion | 否 | 高 | 定制/复杂/实验性融合 | 
 
-#### 调用示例
+#### 使用样例
 
 ```python
 import os
@@ -179,7 +179,7 @@ buf0 = dvm_graph_fused_0(arg4_1, reinterpret_tensor(arg3_1, (s1, s0, s2), (s2, s
 
 Ascend C是Inductor的可选算子编译器，基于Ascend C生成融合算子。
 
-#### 调用示例
+#### 使用样例
 
 ```python
 import os

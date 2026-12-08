@@ -236,13 +236,9 @@ NPU日志与社区日志的字段含义完全一致，仅行首格式有所简�
 
 ## 约束说明
 
-下表汇总本章节涉及的版本与环境限制，正文不再重复给出。
-
-| 能力 | 版本或环境要求 |
-| -- | -- |
-| `dynamic_shapes`参数 | PyTorch 2.15及以上 |
-| Static Source List | PyTorch 2.15及以上 |
-| `mark_unbacked`输入长度为0的空张量 | Triton-Ascend 3.6.0及以上 |
+- **`dynamic_shapes`参数**：需要PyTorch 2.15及以上版本。
+- **Static Source List**：需要PyTorch 2.15及以上版本。
+- **`mark_unbacked`空张量输入**：输入长度为0的空张量时，需要Triton-Ascend 3.6.0及以上版本。
 
 ## 参考文档
 

@@ -60,8 +60,11 @@ TorchNPU 充分继承和复用上游 PyTorch 的大量成熟功能，并在此�
 
 ## 最新动态
 
-- 📢 [2026-06-30] Ascend for PyTorch 社区相关组件名称规范统一预告。[🔗 了解更多](https://www.hiascend.com/productbulletins/detail/791)
-- 📢 [2026-04-30] TorchNPU 26.0.0 版本发布，新增支持 PyTorch 2.10.0，支持Python3.13， 新增P2P通信支持group下发、DTensor策略扩展等特性。[🔗 了解更多](https://www.hiascend.com/productbulletins/detail/779)
+- 📢 [2026-11-28] Ascend for PyTorch发布Weekly版本，跟随PyTorch社区2.15版本新特性和bugfix。[🔗 了解更多](https://www.hiascend.com/developer/software/ai-frameworks/pytorch/download?versionId=196&ids=c0f22d3e03b04f0e946d91a657073805%2C266%2C216%2C177%2C200%2C%2C&currentTab=1)
+- 📢 [2026-11-19] Ascend for PyTorch社区版26.2.0版本发布，新增支持PyTorch 2.13.0、2.14.0版本。[🔗 了解更多](https://www.hiascend.com/document/detail/zh/Pytorch/latest/releasenote/docs/zh/release_notes.md)
+- 📢 [2026-07-28] Ascend for PyTorch社区版26.1.0版本发布，新增支持PyTorch 2.12.0、2.11.0版本。[🔗 了解更多](https://www.hiascend.com/productbulletins/detail/812)
+- 📢 [2026-06-30] Ascend for PyTorch社区相关组件名称规范统一预告。[🔗 了解更多](https://www.hiascend.com/productbulletins/detail/791)
+- 📢 [2026-04-30] TorchNPU 26.0.0版本发布，新增支持 PyTorch 2.10.0，支持Python3.13，新增P2P通信支持group下发、DTensor策略扩展等特性。[🔗 了解更多](https://www.hiascend.com/productbulletins/detail/779)
 
 ## 支持版本
 
@@ -73,26 +76,26 @@ TorchNPU 充分继承和复用上游 PyTorch 的大量成熟功能，并在此�
 
 ### 软件包安装
 
-以安装 TorchNPU 2.12.0 版本为例，请按照以下命令进行安装。下载其他版本的方式请参见社区下载页面 [TorchNPU 下载](https://www.hiascend.com/developer/software/ai-frameworks/pytorch/download)。
+以安装 TorchNPU 2.15.0 版本为例，请按照以下命令进行安装。下载其他版本的方式请参见社区下载页面 [TorchNPU 下载](https://www.hiascend.com/developer/software/ai-frameworks/pytorch/download)。
 
 #### 安装 CANN
 
-安装 CANN 9.1.0 及与硬件配套的 NPU 驱动和固件，并按照[版本配套](./COMPATIBILITY.md)选择兼容的 Python 版本。具体步骤请参见 [CANN 安装指南](https://www.hiascend.com/cann/download)。
+请按[快速安装](./docs/zh/installation_guide/quick_install.md)选择与示例软件包配套的 CANN 和 Python 版本，并安装与硬件配套的 NPU 驱动和固件。具体步骤请参见 [CANN 安装指南](https://www.hiascend.com/cann/download)。
 
 #### 安装 PyTorch
 
-执行以下命令安装 PyTorch 2.12.0：
+执行以下命令安装 PyTorch 2.15.0：
 
 ```bash
-pip install torch==2.12.0 --index-url https://download.pytorch.org/whl/cpu
+pip3 install torch==2.15.0+cpu --index-url https://download.pytorch.org/whl/cpu
 ```
 
 #### 安装 TorchNPU
 
-执行以下命令安装 TorchNPU 2.12.0：
+执行以下命令安装 TorchNPU 2.15.0：
 
 ```bash
-pip install torch-npu==2.12.0
+pip3 install torch-npu==2.15.0rc1 --extra-index-url https://ascend.devcloud.huaweicloud.com/pypi/simple/
 ```
 
 ### 源码编译安装

@@ -4,9 +4,9 @@
 
 FXRT是TorchNPU提供的推理图运行时。Dynamo捕获FX Graph后，可以由Inductor编译算子，再把图交给FXRT执行。也可以通过`backend="fxrt"`让FXRT直接执行捕获的FX图。
 
-使用FXRT需要安装包含该组件的`torch_npu`。从源码构建时请保留默认的FXRT构建选项。
+使用FXRT需要安装包含FXRT组件的TorchNPU。从源码构建时请保留默认的FXRT构建选项。
 
-推荐把FXRT用作Inductor的加速运行时。自定义后端只负责执行Dynamo捕获的FX Graph，不再走Inductor的算子融合和代码生成。
+推荐将FXRT用作Inductor的加速运行时。若改用自定义后端，FXRT只执行Dynamo捕获的FX Graph，不经过Inductor的算子融合和代码生成。
 
 ## 使用场景
 
@@ -56,7 +56,7 @@ FXRT是TorchNPU提供的推理图运行时。Dynamo捕获FX Graph后，可以由
   compiled_model = torch.compile(model, backend="fxrt")
   ```
 
-## 调用样例
+## 使用样例
 
 **样例一：作为Inductor的加速运行时**
 
@@ -103,5 +103,5 @@ print(output.shape)
 
 ## 约束说明
 
-- `torch.compile()`创建编译对象时会记下当时的`fxrt`配置，之后修改配置不影响已经创建的编译对象。
+- `torch.compile()`创建编译对象时会记下当时的FXRT配置，之后修改配置不影响已经创建的编译对象。
 - 配置为`GERT`时，要求CANN版本不低于9.3.0。合法取值只有`default`和`GERT`，其他取值会报错。

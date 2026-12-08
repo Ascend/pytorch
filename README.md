@@ -58,6 +58,9 @@ TorchNPU fully inherits and reuses the mature capabilities of upstream PyTorch a
 
 ## Latest News
 
+- 📢 [2026-11-28] Ascend for PyTorch released a Weekly version, following the new features and bug fixes of the PyTorch community 2.15 release. [🔗 Learn more](https://www.hiascend.com/en-sg/developer/software/ai-frameworks/pytorch/download?versionId=197&ids=acfc3c97be81437a97e03e9c1556b394%2C267%2C216%2C177%2C260%2C%2C)
+- 📢 [2026-11-19] Ascend for PyTorch Community Edition 26.2.0 released, adding support for PyTorch 2.13.0 and 2.14.0. [🔗 Learn more](https://www.hiascend.com/document/detail/en/Pytorch/latest/releasenote/docs/en/release_notes.md)
+- 📢 [2026-07-28] Ascend for PyTorch Community Edition 26.1.0 released, adding support for PyTorch 2.12.0 and 2.11.0. [🔗 Learn more](https://www.hiascend.com/productbulletins/detail/812)
 - 📢 [2026-06-30] Advance notice on standardizing the naming conventions of components in the Ascend for PyTorch community. [🔗 Learn more](https://www.hiascend.com/productbulletins/detail/791)
 - 📢 [2026-04-30] TorchNPU 26.0.0 is released, adding support for PyTorch 2.10.0 and Python 3.13, and new features such as group dispatch for P2P communication and DTensor strategy extensions. [🔗 Learn more](https://www.hiascend.com/productbulletins/detail/779)
 
@@ -71,26 +74,26 @@ For the version compatibility of released packages (TorchNPU/PyTorch/CANN/Python
 
 ### From Binary
 
-Take installing TorchNPU 2.12.0 as an example. Run the following commands to install it. To download other versions, see the community download page [TorchNPU Download](https://www.hiascend.com/developer/software/ai-frameworks/pytorch/download).
+Take installing TorchNPU 2.15.0 as an example. Run the following commands to install it. To download other versions, see the community download page [TorchNPU Download](https://www.hiascend.com/developer/software/ai-frameworks/pytorch/download).
 
 #### Install CANN
 
-Install CANN 9.1.0 and the NPU driver and firmware that match your hardware, and select a compatible Python version based on [Version Compatibility](./COMPATIBILITY.en.md). For detailed steps, see the [CANN Installation Guide](https://www.hiascend.com/cann/download).
+Please refer to the [Quick Installation](./docs/zh/installation_guide/quick_install.md) guide to select the appropriate versions of CANN and Python for the sample software package, and install the NPU driver and firmware compatible with your hardware. For detailed steps, please consult the [CANN Installation Guide](https://www.hiascend.com/cann/download).
 
 #### Install PyTorch
 
-Run the following command to install PyTorch 2.12.0:
+Run the following command to install PyTorch 2.15.0:
 
 ```bash
-pip install torch==2.12.0 --index-url https://download.pytorch.org/whl/cpu
+pip3 install torch==2.15.0+cpu --index-url https://download.pytorch.org/whl/cpu
 ```
 
 #### Install TorchNPU
 
-Run the following command to install TorchNPU 2.12.0:
+Run the following command to install TorchNPU 2.15.0:
 
 ```bash
-pip install torch-npu==2.12.0
+pip3 install torch-npu==2.15.0rc1 --extra-index-url https://ascend.devcloud.huaweicloud.com/pypi/simple/
 ```
 
 ### From Source

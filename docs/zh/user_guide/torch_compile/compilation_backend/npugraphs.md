@@ -19,7 +19,7 @@ compiled_model = torch.compile(model, backend="npugraphs")
 
 NPUGraphs后端没有专用的`options`配置项，传入的后端选项会被忽略。`guard_filter_fn`等前端选项由Dynamo处理。
 
-## 调用样例
+## 使用样例
 
 以两层MLP的推理为例。输入为32条128维样本，输出形状为`(32, 10)`。
 

@@ -27,7 +27,7 @@ compiled_model = torch.compile(model, backend="npugraph_ex")
 
 NPUGraph_EX支持的编译选项（`options`参数）和详细使用指导请参考《TorchAir》中的 [NPUGraph_EX 使用指导](https://gitcode.com/Ascend/torchair/blob/master/docs/zh/npugraph_ex/npugraph_ex.md)。
 
-## 调用样例
+## 使用样例
 
 ```python
 import torch
@@ -64,13 +64,13 @@ with torch.no_grad():
 
 ## 约束说明
 
-1. 优化器（optimizer）通常不入图，优化器的`step()`包含Python侧动态逻辑（如学习率调度、梯度累积、自适应更新规则），难以被静态图捕获。
-2. 如需在图回放时更新算子参数，请按 [NPUGraph_EX使用指导](https://gitcode.com/Ascend/torchair/blob/master/docs/zh/npugraph_ex/npugraph_ex.md) 核对当前版本支持的图更新接口和算子。
-3. 主要面向在线推理场景，暂不支持反向流程capture成图、随机数算子capture。
-4. 与torch.cuda.CUDAGraph原生接口的约束保持一致，例如不支持stream sync、动态控制流等。
-5. 建议将`fullgraph`参数设置为True。若编译器遇到无法追踪到单一计算图中的代码（即“图中断”），则会引发错误。
-6. 昇腾NPU暂不支持`mode`参数，功能配置请通过`options`参数传入。
-7. 建议先执行`torch.compile(backend="aot_eager", fullgraph=True)`验证脚本可正常入图。若该步骤失败，说明脚本或算子本身不满足`backend="npugraph_ex"`的使用条件。
+- 优化器（optimizer）通常不入图，优化器的`step()`包含Python侧动态逻辑（如学习率调度、梯度累积、自适应更新规则），难以被静态图捕获。
+- 如需在图回放时更新算子参数，请按 [NPUGraph_EX使用指导](https://gitcode.com/Ascend/torchair/blob/master/docs/zh/npugraph_ex/npugraph_ex.md) 核对当前版本支持的图更新接口和算子。
+- 主要面向在线推理场景，暂不支持反向流程capture成图、随机数算子capture。
+- 与torch.cuda.CUDAGraph原生接口的约束保持一致，例如不支持stream sync、动态控制流等。
+- 建议将`fullgraph`参数设置为True。若编译器遇到无法追踪到单一计算图中的代码（即“图中断”），则会引发错误。
+- 昇腾NPU暂不支持`mode`参数，功能配置请通过`options`参数传入。
+- 建议先执行`torch.compile(backend="aot_eager", fullgraph=True)`验证脚本可正常入图。若该步骤失败，说明脚本或算子本身不满足`backend="npugraph_ex"`的使用条件。
 
 ## 参考文档
 
