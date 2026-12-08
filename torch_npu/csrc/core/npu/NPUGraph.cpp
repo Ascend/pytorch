@@ -27,14 +27,7 @@ namespace c10_npu {
 namespace {
 static bool _npu_graphs_debug = false;
 static std::mutex _currently_capturing_graphs_mutex;
-struct CapturingGraph {
-  NPUGraph* graph;
-  // COMPAT(>= 2.14): Track the handle for WHILE body captures.
-#if TORCH_NPU_VERSION_GE(2, 14)
-  aclmdlRICondHandle while_handle = nullptr;
-#endif
-};
-static ska::flat_hash_map<CaptureId_t, CapturingGraph> _currently_capturing_graphs;
+static ska::flat_hash_map<CaptureId_t, NPUGraph*> _currently_capturing_graphs;
 static ska::flat_hash_set<NPUGraph*> _currently_capturing_accelerator_graphs;
 
 void register_accelerator_graph_capture(NPUGraph* graph) {
@@ -57,7 +50,7 @@ NPUGraph* get_currently_capturing_graph_locked() {
       "get_currently_capturing_graph() can be used only between capture_begin() and capture_end(). "
       "Did you use a stream without making it depend upon the original stream used for capture?",
       PTA_ERROR(ErrCode::PARAM));
-  return _currently_capturing_graphs.at(capture_id.value()).graph;
+  return _currently_capturing_graphs.at(capture_id.value());
 }
 
 aclmdlRICaptureMode get_acl_capture_mode(at::GraphCaptureMode capture_mode) {
@@ -327,7 +320,7 @@ void NPUGraph::capture_begin(MempoolId_t pool, aclmdlRICaptureMode capture_mode,
 
   {
     std::lock_guard<std::mutex> lock(_currently_capturing_graphs_mutex);
-    _currently_capturing_graphs.emplace(capture_id_, CapturingGraph{this});
+    _currently_capturing_graphs.emplace(capture_id_, this);
   }
 
   NPUGRAPH_LOGD(
@@ -459,7 +452,7 @@ std::optional<NPUStream> currentConditionalSaveStream() {
   if (it == _currently_capturing_graphs.end()) {
     return std::nullopt;
   }
-  return it->second.graph->current_conditional_save_stream();
+  return it->second->current_conditional_save_stream();
 }
 
 // Routes allocations of the innermost active capture (the root capture, or the conditional
@@ -518,17 +511,20 @@ void NPUGraph::reset() {
     {
       std::unique_lock<std::mutex> lock(_currently_capturing_graphs_mutex);
       _currently_capturing_graphs.erase(capture_id_);
-      // A nested capture abandoned before its end call can still be registered.
-      if (!conditional_model_ri_stack_.empty()) {
-        for (auto it = _currently_capturing_graphs.begin(); it != _currently_capturing_graphs.end();) {
-          if (it->second.graph == this) {
-            it = _currently_capturing_graphs.erase(it);
-          } else {
-            ++it;
-          }
-        }
+      // An interrupted capture can leave nested conditional nodes registered.
+      while (!conditional_model_ri_stack_.empty()) {
+        _currently_capturing_graphs.erase(c10_npu::captureIdFromModelRI(conditional_model_ri_stack_.top()));
+        conditional_model_ri_stack_.pop();
       }
     }
+
+    // COMPAT(>= 2.14): Discard handles left by an interrupted conditional capture.
+#if TORCH_NPU_VERSION_GE(2, 14)
+    while (!conditional_node_handles_.empty()) {
+      conditional_node_handles_.pop();
+    }
+#endif
+
     for (auto& [generator_state, wholegraph_increments] : captured_generator_states_) {
       generator_state->remove_capture_state(capture_id_);
     }
@@ -657,18 +653,21 @@ void NPUGraph::set_conditional_handle(aclmdlRICondHandle handle, const at::Tenso
   TORCH_CHECK(
       cond_ptr != nullptr, "aclmdlRICondHandleGetCondPtr returned a null condition pointer.", PTA_ERROR(ErrCode::PTR));
 
-  auto stream = c10_npu::getCurrentNPUStream();
+  // Drain the host task queue so the predicate computation is submitted before
+  // aclrtMemcpyAsync copies the resulting bool into the conditional handle's device slot (cond_ptr).
+  auto stream = c10_npu::getCurrentNPUStream().stream(/*need_empty=*/true);
+  TORCH_CHECK(stream != nullptr, "Failed to obtain the conditional node stream.", PTA_ERROR(ErrCode::PTR));
+
   // PTA does not support <<<>>> kernel launches here, so initialize the
   // condition handle via memset + memcpy.
-  NPU_CHECK_ERROR(
-      c10_npu::acl::AclrtMemSetAsync(cond_ptr, sizeof(uint64_t), 0, sizeof(uint64_t), stream.stream(false)));
+  NPU_CHECK_ERROR(c10_npu::acl::AclrtMemSetAsync(cond_ptr, sizeof(uint64_t), 0, sizeof(uint64_t), stream));
   NPU_CHECK_ERROR(aclrtMemcpyAsync(
       cond_ptr,
       sizeof(uint64_t),
       scalar_npu_pred_tensor.const_data_ptr<bool>(),
       sizeof(bool),
       ACL_MEMCPY_DEVICE_TO_DEVICE,
-      stream.stream(false)));
+      stream));
 }
 
 void NPUGraph::begin_capture_to_if_node(const at::Tensor& scalar_npu_pred_tensor) {
@@ -677,19 +676,9 @@ void NPUGraph::begin_capture_to_if_node(const at::Tensor& scalar_npu_pred_tensor
 
 // COMPAT(>= 2.14): NPUGraph WHILE capture entry points.
 #if TORCH_NPU_VERSION_GE(2, 14)
-void NPUGraph::set_conditional_handle_for_current_node(const at::Tensor& pred) {
-  // Submit the body predicate before recording its raw ACL memory operations.
-  auto stream = getCurrentNPUStream().stream();
-  TORCH_CHECK(stream != nullptr, "Failed to obtain the WHILE body stream.", PTA_ERROR(ErrCode::PTR));
-  auto capture_id = captureIdMayInitCtx(stream);
-  TORCH_CHECK(capture_id.has_value(), "The current stream is not capturing.", PTA_ERROR(ErrCode::PARAM));
-  std::lock_guard<std::mutex> lock(_currently_capturing_graphs_mutex);
-  auto it = _currently_capturing_graphs.find(*capture_id);
-  TORCH_CHECK(
-      it != _currently_capturing_graphs.end() && it->second.graph == this && it->second.while_handle != nullptr,
-      "The current stream must be capturing a WHILE body of this NPUGraph.",
-      PTA_ERROR(ErrCode::PARAM));
-  set_conditional_handle(it->second.while_handle, pred);
+void NPUGraph::set_conditional_handle_for_current_node(const at::Tensor& scalar_npu_pred_tensor) {
+  TORCH_CHECK(!conditional_node_handles_.empty(), "No active NPU graph conditional node.", PTA_ERROR(ErrCode::PARAM));
+  set_conditional_handle(conditional_node_handles_.top(), scalar_npu_pred_tensor);
 }
 
 void NPUGraph::begin_capture_to_while_node(const at::Tensor& scalar_npu_pred_tensor) {
@@ -780,23 +769,24 @@ void NPUGraph::begin_capture_to_conditional_node(const at::Tensor& scalar_npu_pr
           child_capture_id, parent_capture_id, child_stream.stream(false), parent_stream.stream(false)});
   conditional_model_ri_stack_.push(child_model_ri);
   conditional_node_streams_.emplace(child_stream);
+  // COMPAT(>= 2.14): Push a handle for each IF or WHILE body to preserve nesting.
+#if TORCH_NPU_VERSION_GE(2, 14)
+  conditional_node_handles_.push(handle);
+#endif
 
   {
     std::unique_lock<std::mutex> lock(_currently_capturing_graphs_mutex);
-    CapturingGraph capture{this};
-    // COMPAT(>= 2.14): Associate the WHILE handle with its body capture ID.
-#if TORCH_NPU_VERSION_GE(2, 14)
-    if (type == ACL_MODEL_RI_COND_TYPE_WHILE) {
-      capture.while_handle = handle;
-    }
-#endif
-    _currently_capturing_graphs.emplace(child_capture_id, capture);
+    _currently_capturing_graphs.emplace(child_capture_id, this);
   }
 }
 
 void NPUGraph::end_capture_to_conditional_node() {
   TORCH_INTERNAL_ASSERT(!conditional_model_ri_stack_.empty(), "Missing modelRI for conditional node.");
   TORCH_INTERNAL_ASSERT(!conditional_node_streams_.empty(), "Missing stream for conditional node.");
+  // COMPAT(>= 2.14): Check the handle before unwinding the conditional capture.
+#if TORCH_NPU_VERSION_GE(2, 14)
+  TORCH_INTERNAL_ASSERT(!conditional_node_handles_.empty(), "Missing handle for conditional node.");
+#endif
 
   aclmdlRI child_model_ri = conditional_model_ri_stack_.top();
   auto child_capture_id = c10_npu::captureIdFromModelRI(child_model_ri);
@@ -831,6 +821,10 @@ void NPUGraph::end_capture_to_conditional_node() {
 
   conditional_node_streams_.pop();
   conditional_model_ri_stack_.pop();
+  // COMPAT(>= 2.14): Restore the enclosing conditional handle, if any.
+#if TORCH_NPU_VERSION_GE(2, 14)
+  conditional_node_handles_.pop();
+#endif
 
   // Destroys the stream created on the way in; its capture ended above.
   // Mirrors pytorch/pytorch#185836.

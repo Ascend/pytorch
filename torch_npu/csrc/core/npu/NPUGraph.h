@@ -210,6 +210,10 @@ struct TORCH_NPU_API NPUGraph {
 
   std::stack<NPUStreamGuard> conditional_node_streams_;
   std::stack<aclmdlRI> conditional_model_ri_stack_;
+  // COMPAT(>= 2.14): Track the conditional handle for each active subgraph.
+#if TORCH_NPU_VERSION_GE(2, 14)
+  std::stack<aclmdlRICondHandle> conditional_node_handles_;
+#endif
 
   // Raw aclrtStreams of conditional-node bodies: torch_npu creates them, so torch_npu destroys
   // them -- on reset(), on destruction, and on any path that unwinds out of a capture.

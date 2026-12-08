@@ -683,7 +683,6 @@ class TestACLGraphConditionalNodes(unittest.TestCase):
 
 
 @unittest.skipUnless(CURRENT_VERSION >= (2, 14), "NPUGraph while_loop requires PyTorch 2.14 or newer")
-@unittest.skip("Conditional ModelRI RTS interfaces are unavailable in the current UT environment")
 class TestACLGraphWhileLoop(unittest.TestCase):
     def setUp(self):
         if not torch.npu.is_available():
@@ -691,7 +690,7 @@ class TestACLGraphWhileLoop(unittest.TestCase):
 
     def test_condition_update_requires_capture(self):
         graph = torch.npu.NPUGraph()
-        with torch.npu.stream(torch.npu.Stream()), self.assertRaisesRegex(RuntimeError, "not capturing"):
+        with torch.npu.stream(torch.npu.Stream()), self.assertRaisesRegex(RuntimeError, "No active NPU graph conditional node"):
             graph.set_conditional_handle_for_current_node(torch.tensor(True, device="npu"))
 
     def _check_while_replays(self, fn, cases):
@@ -721,6 +720,7 @@ class TestACLGraphWhileLoop(unittest.TestCase):
                 torch.testing.assert_close(acc.cpu(), original)
                 self.assertEqual(limit.item(), count)
 
+    @unittest.skip("Conditional ModelRI RTS interfaces are unavailable in the current UT environment")
     def test_while_replay_uses_runtime_condition(self):
         def fn(acc, limit):
             def body_fn(value, remaining):
@@ -730,6 +730,7 @@ class TestACLGraphWhileLoop(unittest.TestCase):
 
         self._check_while_replays(fn, ((3, 4), (0, 1), (5, 6)))
 
+    @unittest.skip("Conditional ModelRI RTS interfaces are unavailable in the current UT environment")
     def test_while_nested_in_while(self):
         def fn(acc, limit):
             def body_fn(value, remaining):
@@ -748,6 +749,7 @@ class TestACLGraphWhileLoop(unittest.TestCase):
 
         self._check_while_replays(fn, ((3, 13), (0, 1), (5, 21)))
 
+    @unittest.skip("Conditional ModelRI RTS interfaces are unavailable in the current UT environment")
     def test_while_nested_in_if(self):
         def fn(acc, limit):
             def true_fn(value, count):
@@ -763,6 +765,7 @@ class TestACLGraphWhileLoop(unittest.TestCase):
 
         self._check_while_replays(fn, ((2, 5), (3, -2), (0, 1), (4, 9)))
 
+    @unittest.skip("Conditional ModelRI RTS interfaces are unavailable in the current UT environment")
     def test_if_nested_in_while(self):
         def fn(acc, limit):
             def body_fn(value, step):
@@ -775,6 +778,7 @@ class TestACLGraphWhileLoop(unittest.TestCase):
         self._check_while_replays(fn, ((3, 5), (0, 1), (5, 7)))
 
 
+    @unittest.skip("Conditional ModelRI RTS interfaces are unavailable in the current UT environment")
     def test_conditional_body_gets_its_own_save_stream(self):
         import torch_npu
         import torch_npu.npu.graphs as npu_graphs

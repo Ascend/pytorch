@@ -123,8 +123,10 @@ def while_loop_node(cond_fn, body_fn, carried_inputs, additional_inputs):
             "NPU graph while_loop conditional nodes only support tensor carried_inputs"
         )
 
-    flat_loop_carried = [inp.clone() for inp in flat_carried_inputs]
-    loop_carried = pytree.tree_unflatten(flat_loop_carried, carried_spec)
+    loop_carried = pytree.tree_map_only(
+        torch.Tensor, lambda inp: inp.clone(), carried_inputs
+    )
+    flat_loop_carried = pytree.tree_leaves(loop_carried)
 
     pred = cond_fn(*loop_carried, *additional_inputs)
     if not _is_boolean_scalar_npu_tensor(pred):
