@@ -406,6 +406,50 @@ def _patch_has_triton(*, force_false: bool = False, **kwargs):
     return _dynamo.has_triton(**kwargs)
 
 
+def _patch_triton_nvidia_driver():
+    # transfer_to_npu aliases torch.cuda.is_available onto torch.npu's, so
+    # Triton's CUDA driver and the Ascend driver both report active and
+    # triton.runtime.driver raises "RuntimeError: 2 active drivers".
+    #
+    # triton-ascend builds triton.backends.backends by loading each backend's
+    # driver.py with importlib under the bare backend name (e.g. "nvidia")
+    # without registering the module, so the class stored in the registry is a
+    # different object from triton.backends.nvidia.driver.CudaDriver. Patching
+    # only the importable class therefore leaves the registry untouched;
+    # disable the registry entries themselves.
+    #
+    # Only meaningful on NPU machines; leave the NVIDIA Triton driver alone
+    # elsewhere so CUDA-only runs keep their natural behavior.
+    if not torch.npu.is_available():
+        return
+    try:
+        import triton.backends
+    except Exception:
+        return
+    registry = getattr(triton.backends, "backends", None)
+    if isinstance(registry, dict):
+        for backend_name in ("nvidia", "amd"):
+            driver = getattr(registry.get(backend_name), "driver", None)
+            if driver is None:
+                continue
+            try:
+                if isinstance(driver, type):
+                    driver.is_active = staticmethod(lambda: False)
+                else:
+                    driver.is_active = lambda: False
+            except Exception:
+                pass
+    # Keep patching the importable class as well: some Triton layouts only
+    # expose the driver through triton.backends.nvidia.driver, and Triton
+    # versions whose registry is not a plain dict are covered by this path.
+    try:
+        from triton.backends.nvidia import driver as _nvidia_driver
+
+        _nvidia_driver.CudaDriver.is_active = staticmethod(lambda: False)
+    except Exception:
+        pass
+
+
 @functools.lru_cache(None)
 def _get_npu_type():
     # Kept cached (with cache_clear) because torch_npu's inductor patch_is_gpu
@@ -692,23 +736,6 @@ def _init():
     torch._inductor.fx_passes.post_grad.get_gpu_type = _get_npu_type
     torch._inductor.fx_passes.joint_graph.get_gpu_type = _get_npu_type
     torch._inductor.autotune_process.get_gpu_type = _get_npu_type
-
-    # transfer_to_npu aliases torch.cuda.* onto torch.npu.*, so Triton's CUDA
-    # backend sees torch.cuda.is_available() == True and wrongly reports itself
-    # as an active driver, conflicting with the Ascend driver at kernel launch.
-    # Force the NVIDIA Triton driver inactive so CUDA-originated Triton code
-    # runs on the NPU backend unmodified.
-    def _patch_triton_nvidia_driver():
-        # Only meaningful on NPU machines; leave the NVIDIA Triton driver alone
-        # elsewhere so CUDA-only runs keep their natural behavior.
-        if not torch.npu.is_available():
-            return
-        try:
-            from triton.backends.nvidia import driver as _nvidia_driver
-
-            _nvidia_driver.CudaDriver.is_active = staticmethod(lambda: False)
-        except Exception:
-            pass
 
     _patch_triton_nvidia_driver()
 
