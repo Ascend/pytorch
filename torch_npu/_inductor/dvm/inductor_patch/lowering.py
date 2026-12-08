@@ -1851,6 +1851,11 @@ def neg(a):
     return make_pointwise(fn)(a)
 
 
+# Inductor's FMA primitive is represented as prims.fma in the traced IR.
+fma = register_lowering(prims.fma.default, broadcast=True)(
+    make_pointwise(register_fn_to_aten_fn(ops.fma, prims.fma.default))
+)
+
 rsqrt = register_pointwise_numeric(aten.rsqrt)  # noqa: F811
 exp = register_pointwise_numeric_ldf64(aten.exp)
 exp2 = register_pointwise_numeric(aten.exp2)
