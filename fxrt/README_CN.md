@@ -22,7 +22,7 @@ bash ci/build.sh --python=3.10
 
 如需构建不带 FXRT 的 torch_npu，传入 `--disable_fxrt`。FXRT 额外的构建依赖只有
 nanobind，已在 torch_npu 的 `requirements*-build.txt` 中声明，且仅构建时需要。
-详见 [源码构建指南](../docs/zh/installation_guide/building_from_source.md)。
+详见 [源码构建指南](https://gitcode.com/Ascend/pytorch/blob/v2.15.0-26.3.0/docs/zh/installation_guide/references/building_from_source.md)。
 
 FXRT 通过 `torch_npu.fxrt` 导入。仅 `import torch_npu` 不会加载 FXRT；导入
 `torch_npu.fxrt` 之后，同一个包也可以通过 `fxrt` 访问。

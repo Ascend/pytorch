@@ -12,9 +12,9 @@
   <a href="#supported-pytorch-versions">Supported Versions</a> ·
   <a href="#installation">Installation</a> ·
   <a href="#quick-start">Quick Start</a> ·
-  <a href="./COMPATIBILITY.en.md">Version Compatibility</a> ·
-  <a href="./SUPPORT.en.md">Support</a> ·
-  <a href="./CONTRIBUTING.en.md">Contribution</a> ·
+  <a href="https://gitcode.com/Ascend/pytorch/blob/master/COMPATIBILITY.en.md">Version Compatibility</a> ·
+  <a href="https://gitcode.com/Ascend/pytorch/blob/master/SUPPORT.en.md">Support</a> ·
+  <a href="https://gitcode.com/Ascend/pytorch/blob/master/CONTRIBUTING.en.md">Contribution</a> ·
   <a href="https://www.hiascend.com/developer/software/ai-frameworks/pytorch/document">Docs</a> ·
   <a href="https://www.hiascend.com/en/developer/software/ai-frameworks/pytorch">Community</a>
 </p>
@@ -45,7 +45,7 @@ Ascend provides an end-to-end AI computing infrastructure for industry applicati
 TorchNPU fully inherits and reuses the mature capabilities of upstream PyTorch and, on this basis, is deeply adapted and optimized for Ascend NPUs. The following figure shows the main functional modules of TorchNPU:
 
 <div align="center">
-  <img src="docs/en/figures/architecture.svg" alt="TorchNPU Architecture" width="900">
+  <img src="figures/architecture_en.svg" alt="TorchNPU Architecture" width="900">
 </div>
 
 **Key Modules:**
@@ -58,44 +58,41 @@ TorchNPU fully inherits and reuses the mature capabilities of upstream PyTorch a
 
 ## Latest News
 
+- 📢 [2026-11-28] Ascend for PyTorch released a Weekly version, following the new features and bug fixes of the PyTorch community 2.15 release. [🔗 Learn more](https://gitcode.com/Ascend/pytorch/releases/compatibility_release-pytorch2.15.0)
+- 📢 [2026-11-19] Ascend for PyTorch Community Edition 26.2.0 released, adding support for PyTorch 2.13.0 and 2.14.0. [🔗 Learn more](https://www.hiascend.com/document/detail/zh/Pytorch/latest/releasenote/docs/zh/release_notes.md)
+- 📢 [2026-07-28] Ascend for PyTorch Community Edition 26.1.0 released, adding support for PyTorch 2.12.0 and 2.11.0. [🔗 Learn more](https://www.hiascend.com/productbulletins/detail/812)
 - 📢 [2026-06-30] Advance notice on standardizing the naming conventions of components in the Ascend for PyTorch community. [🔗 Learn more](https://www.hiascend.com/productbulletins/detail/791)
 - 📢 [2026-04-30] TorchNPU 26.0.0 is released, adding support for PyTorch 2.10.0 and Python 3.13, and new features such as group dispatch for P2P communication and DTensor strategy extensions. [🔗 Learn more](https://www.hiascend.com/productbulletins/detail/779)
 
 ## Supported PyTorch Versions
 
-This branch adapts to multiple PyTorch versions from a single source tree. The list of supported PyTorch versions is declared in [version.txt](./version.txt), which is the single source of truth and is updated synchronously with version adaptation.
+The current branch is compatible with PyTorch 2.14.0; please refer to [version.txt](./version.txt) for the corresponding TorchNPU package version.
 
-For the version compatibility of released packages (TorchNPU/PyTorch/CANN/Python), see [Version Compatibility](./COMPATIBILITY.en.md).
+For the version compatibility of released packages (TorchNPU/PyTorch/CANN/Python), see [Version Compatibility](https://gitcode.com/Ascend/pytorch/blob/master/COMPATIBILITY.en.md).
 
 ## Installation
 
-### From Binary
+### Install CANN
 
-Take installing TorchNPU 2.12.0 as an example. Run the following commands to install it. To download other versions, see the community download page [TorchNPU Download](https://www.hiascend.com/developer/software/ai-frameworks/pytorch/download).
+Install CANN 9.3.0 and the NPU driver and firmware that match your hardware, and select a compatible Python version based on [Version Compatibility](https://gitcode.com/Ascend/pytorch/blob/master/COMPATIBILITY.en.md). For detailed steps, see the [CANN Installation Guide](https://www.hiascend.com/cann/download).
 
-#### Install CANN
+### Install PyTorch
 
-Install CANN 9.1.0 and the NPU driver and firmware that match your hardware, and select a compatible Python version based on [Version Compatibility](./COMPATIBILITY.en.md). For detailed steps, see the [CANN Installation Guide](https://www.hiascend.com/cann/download).
-
-#### Install PyTorch
-
-Run the following command to install PyTorch 2.12.0:
+Run the following command to install PyTorch 2.14.0:
 
 ```bash
-pip install torch==2.12.0 --index-url https://download.pytorch.org/whl/cpu
+pip install torch==2.14.0 --index-url https://download.pytorch.org/whl/cpu
 ```
 
-#### Install TorchNPU
+### Install TorchNPU
 
-Run the following command to install TorchNPU 2.12.0:
+Run the following command to install TorchNPU:
 
 ```bash
-pip install torch-npu==2.12.0
+pip install torch-npu==2.14.0.post1
 ```
 
-### From Source
-
-For detailed steps on compiling TorchNPU from source, see [Source Installation](./docs/en/installation_guide/building_from_source.md).
+For instructions on building from source, please refer to [Building from Source](https://gitcode.com/Ascend/pytorch/blob/v2.15.0-26.3.0/docs/zh/installation_guide/references/building_from_source.md). When building this branch, please update the branch name in the `git clone` command provided in the guide to `v2.14.0-26.3.0`.
 
 ## Quick Start
 
