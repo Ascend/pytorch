@@ -55,7 +55,6 @@ jobs:
           fetch-depth: 1
           submodules: true
           path: ./
-          allow-unsafe-pr-checkout: true
 
       - name: Download build artifact
         uses: download-artifact

@@ -40,7 +40,6 @@ jobs:
           ref: refs/merge-requests/${{ inputs.pr_id }}/merge
           fetch-depth: 1
           submodules: recursive
-          allow-unsafe-pr-checkout: true
 
       - name: compile_3.9
         run: |

@@ -71,7 +71,7 @@ stages:
             with:
               ref: refs/merge-requests/${{ env.pr_id }}/merge
               fetch-depth: 0
-              allow-unsafe-pr-checkout: true
+
           - name: Only_doc_commit
             id: filter
             uses: paths-changes-filter
@@ -120,10 +120,6 @@ stages:
               overwrite: true
 
       associate_pr_comment:
-        permissions:
-          repository: read
-          pr: write
-          note: write
         name: associate_pr_comment
         select: selected_by_default
         runs-on: [ self-hosted, default, x86, cpu=2 ]
@@ -159,7 +155,6 @@ stages:
             with:
               ref: refs/merge-requests/${{ env.pr_id }}/merge
               fetch-depth: 0
-              allow-unsafe-pr-checkout: true
 
           - name: lintrunner
             run: |
@@ -669,10 +664,6 @@ stages:
 post:
   jobs:
     query_pipeline:
-      permissions:
-        repository: read
-        pr: write
-        action: read
       steps:
         - name: query_pipeline
           id: query_pipeline

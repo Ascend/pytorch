@@ -48,7 +48,6 @@ jobs:
           fetch-depth: 1
           submodules: true
           path: ./
-          allow-unsafe-pr-checkout: true
 
       - name: Download torch_npu artifact
         uses: download-artifact

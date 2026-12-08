@@ -21,7 +21,6 @@ jobs:
         with:
           ref: refs/merge-requests/${{ atomgit.event.pull_request.number }}/merge
           fetch-depth: 1
-          allow-unsafe-pr-checkout: true
 
       - name: download modify_files.txt
         continue-on-error: true

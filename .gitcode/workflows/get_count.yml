@@ -26,7 +26,6 @@ jobs:
         with:
           ref: refs/merge-requests/${{ atomgit.event.pull_request.number }}/merge
           path: CODE
-          allow-unsafe-pr-checkout: true
 
       - name: download modify_files.txt
         uses: download-artifact
