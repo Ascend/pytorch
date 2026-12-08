@@ -517,7 +517,7 @@
 **产品支持情况**：
 
 <!-- npu="950" id347 -->
-- <term>Ascend 950DT系列产品</term>：支持
+- <term>Ascend 950DT系列产品</term>：不支持
 <!-- end id347 -->
 
 </div>
