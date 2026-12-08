@@ -5,7 +5,7 @@
 	branch = 26.3.0
 [submodule "third_party/googletest"]
 	path = third_party/googletest
-	url = https://gitcode.com/GitHub_Trending/go/googletest.git
+	url = https://atomgit.com/google/googletest.git
 [submodule "third_party/torchair/torchair"]
 	path = third_party/torchair/torchair
 	url = https://gitcode.com/ascend/torchair.git
@@ -15,13 +15,13 @@
 	url = https://gitcode.com/ascend/Tensorpipe.git
 [submodule "third_party/fmt"]
 	path = third_party/fmt
-	url = https://gitcode.com/GitHub_Trending/fm/fmt.git
+	url = https://atomgit.com/fmtlib/fmt.git
 [submodule "third_party/nlohmann"]
 	path = third_party/nlohmann
-	url = https://gitcode.com/GitHub_Trending/js/json.git
+	url = https://atomgit.com/nlohmann/json.git
 [submodule "third_party/torch-mlir"]
 	path = third_party/torch-mlir
-	url = https://gitcode.com/gh_mirrors/to/torch-mlir.git
+	url = https://atomgit.com/llvm/torch-mlir.git
 	update = none
 [submodule "third_party/dvm/dvm"]
 	path = third_party/dvm/dvm
