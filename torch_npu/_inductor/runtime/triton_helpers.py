@@ -106,7 +106,31 @@ def welford(mean, m2, weight, dim):
 
     NPU's Triton compiler (TritonOpConverter.cpp) asserts srcs.size() <= 2,
     but upstream welford uses tl.reduce((mean,m2,weight), dim, welford_combine)
-    with 3 operands. This version decomposes into 3 single-operand reduces.
+    with 3 operands. Merge the partial states in two passes: first compute
+    the global mean, then sum the centered M2 contributions. Reconstructing
+    raw second moments here would undo Welford's numerical stability.
+
+    This is the default merge; welford_raw keeps the legacy raw-moment merge
+    and is selected with TORCHINDUCTOR_ASCEND_WELFORD_TWO_PASS=0.
+    """
+    sum_x = weight * mean
+    total_sum_x = tl.reduce(sum_x, dim, _welford_sum_combine)
+    total_weight = tl.reduce(weight, dim, _welford_sum_combine)
+    new_mean = tl.where(total_weight == 0.0, 0.0, total_sum_x / total_weight)
+    mean_bcast = _restore_reduced_dim(new_mean, dim, len(mean.shape))
+    delta = tl.where(weight == 0.0, 0.0, mean - mean_bcast)
+    centered_m2 = m2 + weight * delta * delta
+    new_m2 = tl.reduce(centered_m2, dim, _welford_sum_combine)
+    return new_mean, new_m2, total_weight
+
+
+@triton.jit
+def welford_raw(mean, m2, weight, dim):
+    """Legacy welford merge through raw second moments.
+
+    Selected with TORCHINDUCTOR_ASCEND_WELFORD_TWO_PASS=0. It issues the same number
+    of reduces with fewer elementwise ops, but subtracts two large numbers, so
+    it loses precision when the squared mean dominates the variance.
     """
     sum_x = weight * mean
     sum_x2 = m2 + weight * mean * mean

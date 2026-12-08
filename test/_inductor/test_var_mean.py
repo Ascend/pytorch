@@ -148,7 +148,7 @@ class TestVarMean(TestUtils):
             self.assertIn("X1BLOCK_SUB", code)
             self.assertIn("_acc_sum = tl.zeros([", code)
             self.assertIn(", 1], tl.float32)", code)
-            self.assertIn("_acc_sum_sq", code)
+            self.assertIn("_acc_m2", code)
             self.assertIn("axis=1, keep_dims=True", code)
             self.assertIn("npu_kernel_type': 'simd'", code)
             self.assertIn("'vectorized_welford_axis':", code)
@@ -420,9 +420,9 @@ class TestVarMean(TestUtils):
 
             self.assertEqual(expected, actual, atol=1e-2, rtol=1e-2)
             code = "\n".join(codes)
-            # Full-static Welford uses sum(x**2) - sum(x)**2/N, which
-            # requires the raw-moment accumulator after the algorithm rollback.
-            self.assertIn("_acc_sum_sq", code)
+            # Full-static Welford accumulates the centered second moment with
+            # the two-pass algorithm, which is the default.
+            self.assertIn("_acc_m2", code)
         finally:
             npu_config.enable_welford = previous
             torch._dynamo.reset()
@@ -494,7 +494,7 @@ class TestVarMean(TestUtils):
             self.assertNotIn("for loop_r", code)
             self.assertNotIn("_acc_count = tl.zeros", code)
             self.assertIn("_acc_sum = tl.zeros([", code)
-            self.assertIn("_acc_sum_sq", code)
+            self.assertIn("_acc_m2", code)
             self.assertEqual(code.count("tl.load(in_ptr0"), 1)
         finally:
             npu_config.enable_welford = previous
