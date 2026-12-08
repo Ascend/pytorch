@@ -214,7 +214,9 @@
 
                     > [!NOTE]
                     >
-                    > 安装指导可参见[安装gcc](https://ubuntu.com/developers/docs/howto/gcc-setup/)和[安装cmake](https://cmake.org/download/)。
+                    > 请按表1中对应的PyTorch版本和系统架构选择GCC、CMake版本。GCC安装方法可参见[GCC官方安装指南](https://gcc.gnu.org/install/)，并使用所选版本源码包附带的安装说明；CMake可从[官方历史版本目录](https://cmake.org/files/)获取指定版本。
+                    >
+                    > 安装完成后，执行`gcc --version`、`g++ --version`和`cmake --version`核对当前环境实际使用的版本，再进行编译。
 
     2. 编译生成TorchNPU插件的Whl安装包。
         1. 下载v2.14.0-26.2.0分支代码并进入TorchNPU插件根目录。
