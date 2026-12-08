@@ -3328,8 +3328,8 @@ bool ProcessGroupHCCL::createHCCLCommSub(
 #ifndef BUILD_LIBTORCH
                 torch_npu::toolkit::profiler::Utils::safe_strcpy_s(commConfig->hcclUdi, p2pName.c_str(), UDI_MAX_LENGTH);
 #else
-                strncpy(commConfig->hcclUdi, p2pName.c_str(), COMM_NAME_MAX_LENGTH - 1);
-                commConfig->hcclUdi[COMM_NAME_MAX_LENGTH - 1] = '\0';
+                strncpy(commConfig->hcclUdi, p2pName.c_str(), UDI_MAX_LENGTH - 1);
+                commConfig->hcclUdi[UDI_MAX_LENGTH - 1] = '\0';
 #endif
             }
             subComm = HCCLComm::createSubHcclComm(globalHcclComm, numRanks, p2pRanks.data(), hcclid, rank, commConfig);
