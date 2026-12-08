@@ -4,6 +4,7 @@
  */
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <iterator>
 #include <limits>
@@ -15,6 +16,7 @@
 #include "exe_graph/execute_graph_builder.h"
 #include "exe_graph/graph_builder_utils.h"
 #include "exe_graph/graph_skeleton_builder.h"
+#include "exe_graph/runtime/shape.h"
 #include "lowering/common/wiring.h"
 #include "lowering/op_lowering.h"
 #include "lowering/op_lowering_registry.h"
@@ -43,6 +45,18 @@ struct TensorArg {
 };
 
 constexpr size_t kCompiledKernelRealArgOffset = 2U;
+
+// gert::Shape::SetDimNum is a no-op when dim_num > kMaxDimNum and leaves the
+// shape at rank 0. Split hop scalars into chunks of that size. Tiling and
+// launch already concatenate StorageShape dims in input order, which is the
+// hop-scalar order the adapter indexes.
+constexpr size_t kDynShapeChunkMax = gert::Shape::kMaxDimNum;
+
+struct DynShapeChunk {
+  fx_converter::Node *node = nullptr;
+  uint64_t symbol = 0;
+  int32_t out = 0;
+};
 
 bool ReadStringAttr(const fxrt::ir::NodePtr &node, const char *name, std::string *value) {
   if (node == nullptr || value == nullptr || name == nullptr) {
@@ -390,6 +404,39 @@ fx_converter::Node *AddDynShapeInfer(const std::string &tag, const std::vector<f
   return infer;
 }
 
+// One InferShape node per chunk, in hop-scalar order. A single chunk keeps the
+// historical node names so kernels that fit in one gert::Shape lower unchanged.
+bool BuildDynShapeChunks(const std::string &tag, const std::vector<fxrt::ir::NodePtr> &scalars, LoweringContext &ctx,
+                         std::vector<DynShapeChunk> *chunks, std::string *err) {
+  if (chunks == nullptr) {
+    return ReportError(err, "compiled_kernel_mutation dyn-shape chunks are missing");
+  }
+  const size_t chunk_count = (scalars.size() + kDynShapeChunkMax - 1U) / kDynShapeChunkMax;
+  chunks->reserve(chunk_count);
+  for (size_t chunk_index = 0U; chunk_index < chunk_count; ++chunk_index) {
+    const size_t begin = chunk_index * kDynShapeChunkMax;
+    const size_t end = std::min(scalars.size(), begin + kDynShapeChunkMax);
+    const std::vector<fxrt::ir::NodePtr> chunk(scalars.begin() + static_cast<std::ptrdiff_t>(begin),
+                                               scalars.begin() + static_cast<std::ptrdiff_t>(end));
+    auto rule = BuildDynShapeRule(chunk, ctx.symbol_env, err);
+    if (rule == nullptr) {
+      return false;
+    }
+    if (chunk_count > 1U) {
+      rule->source += "_" + std::to_string(chunk_index);
+    }
+    const std::string chunk_tag = chunk_count == 1U ? tag : tag + "_c" + std::to_string(chunk_index);
+    DynShapeChunk created;
+    created.node = AddDynShapeInfer(chunk_tag, chunk, ctx, rule, &created.symbol);
+    created.out = 0;
+    if (created.node == nullptr) {
+      return ReportError(err, "compiled_kernel_mutation failed to lower a dynamic shape chunk");
+    }
+    chunks->push_back(created);
+  }
+  return true;
+}
+
 bool ValidateMutationArguments(const std::vector<fxrt::ir::NodePtr> &args, const std::vector<size_t> &mutated,
                                std::string *err) {
   const size_t kernel_arg_num = args.size() - kCompiledKernelRealArgOffset;
@@ -452,16 +499,17 @@ struct AutofusePrepareNodes {
 
 AutofusePrepareNodes AddAutofusePrepare(const std::string &tag, const std::vector<TensorArg> &tensors,
                                         const AutofuseConstants &constants, fx_converter::Node *resource_node,
-                                        uint64_t resource_symbol, fx_converter::Node *dyn_shape_node,
-                                        uint64_t dyn_shape_symbol, int32_t dyn_shape_out, LoweringContext &ctx) {
+                                        uint64_t resource_symbol, const std::vector<DynShapeChunk> &dyn_shapes,
+                                        LoweringContext &ctx) {
   AutofusePrepareNodes nodes;
   const ge::TensorDesc empty_td;
   auto tiling_desc = std::make_shared<fx_converter::FxNodeSpec>("autofuse_tiling_" + tag, "InductorAutofuseTiling");
   tiling_desc->AddInputDesc(empty_td);
   tiling_desc->AddInputDesc(empty_td);
-  // Dyn dims for adapter tiling maps: one StorageShape whose dims are the hop
-  // scalar args (SymInt sizes), NOT the flattened tensor StorageShapes.
-  if (dyn_shape_node != nullptr) {
+  // Dyn dims for adapter tiling maps: StorageShape chunks of the hop scalar
+  // args (SymInt sizes), NOT the flattened tensor StorageShapes. Input 2, 3, ...
+  // are concatenated in order by InductorAutofuseTiling.
+  for (size_t i = 0U; i < dyn_shapes.size(); ++i) {
     tiling_desc->AddInputDesc(empty_td);
   }
   tiling_desc->AddOutputDesc(empty_td);
@@ -472,15 +520,16 @@ AutofusePrepareNodes AddAutofusePrepare(const std::string &tag, const std::vecto
   nodes.block_symbol = (*ctx.sym_gen)++;
   nodes.tiling_symbol = (*ctx.sym_gen)++;
   std::vector<uint64_t> tiling_symbols{resource_symbol, constants.slot_num->GetExtendInfo()->GetOutputSymbol(0)};
-  if (dyn_shape_node != nullptr) {
-    tiling_symbols.push_back(dyn_shape_symbol);
+  for (const auto &chunk : dyn_shapes) {
+    tiling_symbols.push_back(chunk.symbol);
   }
   WireSymbols(nodes.tiling, tiling_symbols,
               {nodes.workspace_size_symbol, nodes.block_symbol, nodes.tiling_symbol});
   fx_converter::AddDataEdge(ctx.main, resource_node, 0, nodes.tiling, 0);
   fx_converter::AddDataEdge(ctx.main, constants.slot_num, 0, nodes.tiling, 1);
-  if (dyn_shape_node != nullptr) {
-    fx_converter::AddDataEdge(ctx.main, dyn_shape_node, dyn_shape_out, nodes.tiling, 2);
+  for (size_t i = 0U; i < dyn_shapes.size(); ++i) {
+    fx_converter::AddDataEdge(ctx.main, dyn_shapes[i].node, dyn_shapes[i].out, nodes.tiling,
+                              static_cast<int32_t>(2U + i));
   }
   (void)tensors;
 
@@ -499,16 +548,17 @@ AutofusePrepareNodes AddAutofusePrepare(const std::string &tag, const std::vecto
 
 fx_converter::Node *AddAutofuseLaunch(const std::string &tag, const std::vector<TensorArg> &tensors,
                                 const AutofuseConstants &constants, const AutofusePrepareNodes &prepare,
-                                fx_converter::Node *resource_node, uint64_t resource_symbol, fx_converter::Node *dyn_shape_node,
-                                uint64_t dyn_shape_symbol, int32_t dyn_shape_out, LoweringContext &ctx) {
+                                fx_converter::Node *resource_node, uint64_t resource_symbol,
+                                const std::vector<DynShapeChunk> &dyn_shapes, LoweringContext &ctx) {
   constexpr size_t kFixedInputCount = 7U;
   const ge::TensorDesc empty_td;
-  const size_t shape_slots = dyn_shape_node != nullptr ? 1U : tensors.size();
+  const bool use_dyn_shapes = !dyn_shapes.empty();
+  const size_t shape_slots = use_dyn_shapes ? dyn_shapes.size() : tensors.size();
   auto launch_desc = std::make_shared<fx_converter::FxNodeSpec>("autofuse_launch_" + tag, "InductorAutofuseLaunch");
   // OM2 collection needs to distinguish the normal [tensor_0..N, shape_0..N]
-  // layout from the dynamic-scalar layout [tensor_0..N, shared_shape]. Keep
+  // layout from the dynamic-scalar layout [tensor_0..N, dyn_chunk_0..]. Keep
   // this distinction explicit instead of inferring it from an odd input count.
-  (void)fx_converter::FxAttrUtils::SetBool(launch_desc, "fx_shared_shape", dyn_shape_node != nullptr);
+  (void)fx_converter::FxAttrUtils::SetBool(launch_desc, "fx_shared_shape", use_dyn_shapes);
   for (size_t i = 0; i < kFixedInputCount + tensors.size() + shape_slots; ++i) {
     launch_desc->AddInputDesc(empty_td);
   }
@@ -522,8 +572,10 @@ fx_converter::Node *AddAutofuseLaunch(const std::string &tag, const std::vector<
   // activation of zeros. NetOutput copies the producer buffer after this launch.
   std::transform(tensors.begin(), tensors.end(), std::back_inserter(launch_symbols),
                  [](const TensorArg &tensor) { return tensor.addr_symbol; });
-  if (dyn_shape_node != nullptr) {
-    launch_symbols.push_back(dyn_shape_symbol);
+  if (use_dyn_shapes) {
+    for (const auto &chunk : dyn_shapes) {
+      launch_symbols.push_back(chunk.symbol);
+    }
   } else {
     std::transform(tensors.begin(), tensors.end(), std::back_inserter(launch_symbols),
                    [](const TensorArg &tensor) { return tensor.shape_symbol; });
@@ -533,9 +585,11 @@ fx_converter::Node *AddAutofuseLaunch(const std::string &tag, const std::vector<
     fx_converter::AddDataEdge(ctx.main, tensors[i].addr, tensors[i].addr_out, launch,
                               static_cast<int32_t>(i + kFixedInputCount));
   }
-  if (dyn_shape_node != nullptr) {
-    fx_converter::AddDataEdge(ctx.main, dyn_shape_node, dyn_shape_out, launch,
-                              static_cast<int32_t>(kFixedInputCount + tensors.size()));
+  if (use_dyn_shapes) {
+    for (size_t i = 0U; i < dyn_shapes.size(); ++i) {
+      fx_converter::AddDataEdge(ctx.main, dyn_shapes[i].node, dyn_shapes[i].out, launch,
+                                static_cast<int32_t>(kFixedInputCount + tensors.size() + i));
+    }
   } else {
     for (size_t i = 0; i < tensors.size(); ++i) {
       fx_converter::AddDataEdge(ctx.main, tensors[i].shape, tensors[i].shape_out, launch,
@@ -678,14 +732,9 @@ class CompiledKernelMutationLowering final : public OpLowering {
     }
     std::vector<fxrt::ir::NodePtr> scalars;
     CollectScalarArguments(args, &scalars);
-    fx_converter::Node *dyn_shape_node = nullptr;
-    uint64_t dyn_shape_symbol = 0;
-    if (!scalars.empty()) {
-      auto dyn_rule = BuildDynShapeRule(scalars, ctx.symbol_env, err);
-      if (dyn_rule == nullptr) {
-        return false;
-      }
-      dyn_shape_node = AddDynShapeInfer(tag, scalars, ctx, dyn_rule, &dyn_shape_symbol);
+    std::vector<DynShapeChunk> dyn_shapes;
+    if (!scalars.empty() && !BuildDynShapeChunks(tag, scalars, ctx, &dyn_shapes, err)) {
+      return false;
     }
     fxrt::ir::NodePtr shape_node;
     if (!ResolveAutofuseShapeNode(node, args, mutated, &shape_node, err)) {
@@ -712,13 +761,12 @@ class CompiledKernelMutationLowering final : public OpLowering {
       return false;
     }
     const auto constants = AddAutofuseConstants(tag, tensors, mutated, ctx);
-    const auto prepare = AddAutofusePrepare(tag, tensors, constants, resource_node, resource_symbol, dyn_shape_node,
-                                            dyn_shape_symbol, 0, ctx);
+    const auto prepare = AddAutofusePrepare(tag, tensors, constants, resource_node, resource_symbol, dyn_shapes, ctx);
 
     // In-place on the producer buffer. NetOutput copies a returned buffer after
     // this launch; writing straight into a new model output reads zeros.
-    auto *launch = AddAutofuseLaunch(tag, tensors, constants, prepare, resource_node, resource_symbol, dyn_shape_node,
-                                     dyn_shape_symbol, 0, ctx);
+    auto *launch = AddAutofuseLaunch(tag, tensors, constants, prepare, resource_node, resource_symbol, dyn_shapes,
+                                     ctx);
     if (!SetAutofuseOutput(node, tensors, mutated, out, err)) {
       return false;
     }
