@@ -8,10 +8,6 @@ is the registry, not a second list of op names in Python.
 FX_CONVERTER_FORCE_CUSTOM_CALL is a comma-separated list of logical op names
 (for example ``sin,cos``). Those names are demoted even when the catalog can
 lower them, so a test can exercise custom_call without removing the row.
-
-A row is also demoted when GE would launch it through the aicore MIX path but the
-runtime cannot hand out the hardware sync address that path needs
-(``aclrtGetHardwareSyncAddr``). See ``_HARDWARE_SYNC_ADDRESS_OPS``.
 """
 
 from __future__ import annotations
@@ -36,39 +32,6 @@ _FORCE_CUSTOM_CALL_ENV = "FX_CONVERTER_FORCE_CUSTOM_CALL"
 
 _CONVERTER_SUPPORTED_LOGICAL_OPS = None
 
-# Catalog rows that GE lowers to an AscendC MIX kernel. The aicore launch path
-# fetches the cross-core hardware sync address of such a kernel through
-# aclrtGetHardwareSyncAddr and fails the whole run (UpdateEachArgsInfo, GE status
-# 1343225857) where the runtime rejects that call with
-# ACL_ERROR_RT_FEATURE_NOT_SUPPORT. On those devices the row runs through
-# custom_call (the registered torch fallback) instead.
-_HARDWARE_SYNC_ADDRESS_OPS = frozenset({"topk", "cumsum_ext"})
-
-_HARDWARE_SYNC_ADDRESS_SUPPORTED = None
-
-
-def _hardware_sync_addr_supported() -> bool:
-    """Whether aclrtGetHardwareSyncAddr works on this device; probed once.
-
-    The first graph build already runs with the NPU device selected, and the probe
-    answers with the same status the GE launch path gets. A missing library or a
-    failing probe assumes support, which keeps the catalog lowering.
-    """
-    global _HARDWARE_SYNC_ADDRESS_SUPPORTED  # pylint: disable=global-statement
-    if _HARDWARE_SYNC_ADDRESS_SUPPORTED is None:
-        try:
-            import ctypes  # pylint: disable=import-outside-toplevel
-
-            acl = ctypes.CDLL("libascendcl.so")
-            query = acl.aclrtGetHardwareSyncAddr
-            query.argtypes = [ctypes.POINTER(ctypes.c_void_p)]
-            query.restype = ctypes.c_int
-            address = ctypes.c_void_p()
-            _HARDWARE_SYNC_ADDRESS_SUPPORTED = query(ctypes.byref(address)) == 0
-        except Exception:  # pylint: disable=broad-except
-            _HARDWARE_SYNC_ADDRESS_SUPPORTED = True
-    return _HARDWARE_SYNC_ADDRESS_SUPPORTED
-
 
 def _environment_forced_names():
     """Logical names listed in FX_CONVERTER_FORCE_CUSTOM_CALL, read on each build."""
@@ -77,15 +40,8 @@ def _environment_forced_names():
 
 
 def _forced_custom_call_names():
-    """Logical names demoted to custom_call for this build.
-
-    The environment list always applies. Rows whose MIX-kernel launch needs a
-    hardware sync address join it when the runtime cannot provide one.
-    """
-    names = _environment_forced_names()
-    if not _hardware_sync_addr_supported():
-        names = names | _HARDWARE_SYNC_ADDRESS_OPS
-    return names
+    """Logical names demoted to custom_call for this build."""
+    return _environment_forced_names()
 
 
 def _refresh_converter_supported_logical_ops() -> None:
@@ -137,13 +93,7 @@ def _converter_op_support_hook(op, output_value, input_nodes, fx_node=None):
     if not hasattr(op, "name"):
         return op
     if op.name in _forced_custom_call_names():
-        if op.name in _environment_forced_names():
-            _logger.info("Op %s forced to custom_call by %s", op.name, _FORCE_CUSTOM_CALL_ENV)
-        else:
-            _logger.info(
-                "Op %s demoted to custom_call: aclrtGetHardwareSyncAddr is unsupported",
-                op.name,
-            )
+        _logger.info("Op %s forced to custom_call by %s", op.name, _FORCE_CUSTOM_CALL_ENV)
         return fallback()
     if op.name == "empty_strided":
         # When dynamic=True, the stride of empty_strided may be a SymInt expression.
