@@ -1,8 +1,8 @@
-# TorchNPU插件 安全声明
+# TorchNPU安全声明
 
 ## 系统安全加固
 
-建议用户在系统中配置开启ASLR（级别2 ），又称**全随机地址空间布局随机化**，可参考以下方式进行配置：
+建议用户在系统中配置开启ASLR（级别2），又称**全随机地址空间布局随机化**，可参考以下方式进行配置：
 
     echo 2 > /proc/sys/kernel/randomize_va_space
 
@@ -46,9 +46,9 @@
 
 TorchNPU内集成性能分析工具profiler：
 
-- 集成原因：对标PyTorch原生支持能力，提供NPU PyTorch框架开发性能分析能力，加速性能分析调试过程。
-- 使用场景：默认不采集，如用户需要进行性能分析时，可在模型训练脚本中添加TorchNPU Profiler接口，执行训练的同时采集性能数据，完成训练后直接输出可视化的性能数据文件。
-- 风险提示：使用该功能会在本地生成性能数据，用户需加强对相关性能数据的保护，请在需要模型性能分析时使用，分析完成后及时关闭。Profiler工具具体细节请参考[《PyTorch 性能分析工具介绍》](https://www.hiascend.com/document/detail/zh/Pytorch/710/ptmoddevg/trainingmigrguide/performance_tuning_0014.html)。
+ - 集成原因：对标PyTorch原生支持能力，提供NPU PyTorch框架开发性能分析能力，加速性能分析调试过程。
+ - 使用场景：默认不采集，如用户需要进行性能分析时，可在模型训练脚本中添加TorchNPU Profiler接口，执行训练的同时采集性能数据，完成训练后直接输出可视化的性能数据文件。
+ - 风险提示：使用该功能会在本地生成性能数据，用户需加强对相关性能数据的保护，请在需要模型性能分析时使用，分析完成后及时关闭。Profiler工具具体细节请参考[《PyTorch 性能分析工具介绍》](https://gitcode.com/Ascend/ModelZoo-PyTorch/blob/master/PyTorch/docs/zh/performance_tuning/performance_tuning_process.md#%E6%80%A7%E8%83%BD%E8%B0%83%E4%BC%98%E5%B7%A5%E5%85%B7%E4%BB%8B%E7%BB%8D)。
 
 ## 数据安全声明
 
@@ -71,42 +71,41 @@ TorchNPU支持源码编译安装，在编译时会下载依赖第三方库并执
 
 ### 公网地址
 
-| 类型   | 开源代码地址                                                                                                                                                                                                                         | 文件名                                    | 公网IP地址/公网URL地址/域名/邮箱地址                                                         | 用途说明                           |
-|------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|----------------------------------------|--------------------------------------------------------------------------------|--------------------------------|
-| 自研   | 不涉及                                                                                                                                                                                                                            | .gitmodules                            | https://gitcode.com/ascend/op-plugin.git                                       | 依赖的开源代码仓                       |
-| 自研   | 不涉及                                                                                                                                                                                                                            | .gitmodules                            | https://gitcode.com/GitHub_Trending/go/googletest.git                                       | 依赖的开源代码仓                       |
-| 自研   | 不涉及                                                                                                                                                                                                                            | .gitmodules                            | https://gitcode.com/ascend/torchair.git                                          | 依赖的开源代码仓                       |
-| 自研   | 不涉及                                                                                                                                                                                                                            | .gitmodules                            | https://gitcode.com/ascend/Tensorpipe.git                                      | 依赖的开源代码仓                       |
-| 自研   | 不涉及                                                                                                                                                                                                                            | .gitmodules                            | https://gitcode.com/GitHub_Trending/fm/fmt.git                                              | 依赖的开源代码仓                       |
-| 自研   | 不涉及                                                                                                                                                                                                                            | .gitmodules                            | https://gitcode.com/GitHub_Trending/js/json.git                                    | 依赖的开源代码仓                       |
-| 自研   | 不涉及                                                                                                                                                                                                                            | .gitmodules                            | https://gitcode.com/gh_mirrors/to/torch-mlir.git                                   | 依赖的开源代码仓                       |
-| 自研   | 不涉及                                                                                                                                                                                                                            | .gitmodules                            | https://gitcode.com/cann/runtime.git                                           | 依赖的开源代码仓                       |
-| 自研   | 不涉及                                                                                                                                                                                                                            | .gitmodules                            | https://gitcode.com/cann/ge.git                                               | 依赖的开源代码仓                       |
-| 自研   | 不涉及                                                                                                                                                                                                                            | .gitmodules                            | https://gitcode.com/cann/graph-autofusion.git                                   | 依赖的开源代码仓                       |
-| 自研   | 不涉及                                                                                                                                                                                                                            | ci\docker\X86\Dockerfile               | https://mirrors.huaweicloud.com/repository/pypi/simple                         | docker配置文件，用于配置pip源            |
-| 自研   | 不涉及                                                                                                                                                                                                                            | ci\docker\X86\Dockerfile               | https://download.pytorch.org/whl/cpu                                           | docker配置源，用于配置torch下载连接        |
-| 自研   | 不涉及                                                                                                                                                                                                                            | ci\docker\ARM\Dockerfile               | https://mirrors.huaweicloud.com/repository/pypi/simple                         | docker配置文件，用于配置pip源            |
-| 自研   | 不涉及                                                                                                                                                                                                                            | ci\docker\X86\Dockerfile               | https://mirrors.wlnmp.com/centos/Centos7-aliyun-altarch.repo                   | docker配置文件，用于配置yum源            |
-| 自研   | 不涉及                                                                                                                                                                                                                            | ci\docker\ARM\Dockerfile               | https://mirrors.wlnmp.com/centos/Centos7-aliyun-altarch.repo                   | docker配置文件，用于配置yum源            |
-| 自研   | 不涉及                                                                                                                                                                                                                            | .github\workflows\_build-and-test.yml  | https://mirrors.huaweicloud.com/repository/pypi/simple                         | workflow配置文件，用于配置pip源          |
-| 自研   | 不涉及                                                                                                                                                                                                                            | setup.cfg                              | https://gitcode.com/ascend/pytorch                                             | 用于打包whl的url入参                  |
-| 自研   | 不涉及                                                                                                                                                                                                                            | setup.cfg                              | https://gitcode.com/ascend/pytorch/tags                                        | 用于打包whl的download_url入参         |
-| 自研   | 不涉及                                                                                                                                                                                                                            | third_party\op-plugin\ci\build.sh      | https://gitcode.com/ascend/pytorch.git                                         | 编译脚本根据TorchNPU仓库地址拉取代码进行编译    |
-| 自研   | 不涉及                                                                                                                                                                                                                            | third_party\op-plugin\ci\exec_ut.sh    | https://gitcode.com/ascend/pytorch.git                                         | UT脚本根据TorchNPU仓库地址拉取代码进行UT测试 |
-| 开源引入 | https://github.com/pytorch/pytorch/blob/v2.8.0/test/nn/test_convolution.py <br> https://github.com/pytorch/pytorch/blob/v2.8.0/test/test_mps.py <br> https://github.com/pytorch/pytorch/blob/v2.8.0/test/test_serialization.py | test\url.ini                           | https://download.pytorch.org/test_data/legacy_conv2d.pt                        | 用于test脚本下载相关pt文件               |
-| 开源引入 | https://github.com/pytorch/pytorch/blob/v2.8.0/test/test_serialization.py                                                                                                                                                      | test\url.ini                           | https://download.pytorch.org/test_data/legacy_serialized.pt                    | 用于test脚本下载相关pt文件               |
-| 开源引入 | https://github.com/pytorch/pytorch/blob/v2.8.0/test/test_serialization.py                                                                                                                                                      | test\url.ini                           | https://download.pytorch.org/test_data/gpu_tensors.pt                          | 用于test脚本下载相关pt文件               |
-| 开源引入 | https://github.com/pytorch/pytorch/blob/v2.8.0/test/onnx/test_utility_funs.py                                                                                                                                                  | test\url.ini                           | https://github.com/pytorch/pytorch/issues/new?template=bug-report.yml          | issue的链接                       |
-| 开源引入 | https://github.com/pytorch/pytorch/blob/v2.8.0/test/test_nn.py <br> https://github.com/pytorch/pytorch/blob/v2.8.0/test/test_serialization.py                                                                                  | test\url.ini                           | https://download.pytorch.org/test_data/linear.pt                               | 用于test脚本下载相关pt文件               |
-| 自研   | 不涉及                                                                                                                                                                                                                            | torch_npu\npu\config.yaml              | https://raw.githubusercontent.com/brendangregg/FlameGraph/master/flamegraph.pl | 火焰图脚本下载路径                      |
-| 自研   | 不涉及                                                                                                                                                                                                                            | test\requirements.txt                  | https://download.pytorch.org/whl/cpu                                           | 下载链接，用于下载torch-cpu版本           |
-| 自研   | 不涉及                                                                                                                                                                                                                            | test\requirements.txt                  | https://data.pyg.org/whl/torch-2.7.0+cpu.html                                  | 下载链接，用于下载torch-scatter的cpu版本   |
-| 自研   | 不涉及                                                                                                                                                                                                                            | requirements.txt                       | https://download.pytorch.org/whl/cpu                                           | 下载链接，用于下载torch-cpu版本           |
-| 自研   | 不涉及                                                                                                                                                                                                                            | test\get_synchronized_files.sh         | https://github.com/pytorch/pytorch.git                                         | 下载链接，用于下载PyTorch的测试用例          |
+| 类型   | 开源代码地址                                                                                                                                                                                                                   | 文件名                                    | 公网IP地址/公网URL地址/域名/邮箱地址                                                         | 用途说明                           |
+|------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|----------------------------------------|--------------------------------------------------------------------------------|--------------------------------|
+| 自研   | 不涉及                                                                                                                                                                                                                            | .gitmodules                   | https://gitcode.com/ascend/op-plugin.git                                       | 依赖的开源代码仓            |
+| 自研   | 不涉及                                                                                                                                                                                                                            | .gitmodules                   | https://gitcode.com/GitHub_Trending/go/googletest.git                                       | 依赖的开源代码仓            |
+| 自研   | 不涉及                                                                                                                                                                                                                            | .gitmodules                   | https://gitcode.com/ascend/torchair.git                                          | 依赖的开源代码仓            |
+| 自研   | 不涉及                                                                                                                                                                                                                            | .gitmodules                   | https://gitcode.com/ascend/Tensorpipe.git                                      | 依赖的开源代码仓            |
+| 自研   | 不涉及                                                                                                                                                                                                                            | .gitmodules                   | https://gitcode.com/GitHub_Trending/fm/fmt.git                                              | 依赖的开源代码仓            |
+| 自研   | 不涉及                                                                                                                                                                                                                            | .gitmodules                   | https://gitcode.com/GitHub_Trending/js/json.git                                    | 依赖的开源代码仓            |
+| 自研   | 不涉及                                                                                                                                                                                                                            | .gitmodules                            | https://gitcode.com/gh_mirrors/to/torch-mlir.git                                    | 依赖的开源代码仓                      |
+| 自研   | 不涉及                                                                                                                                                                                                                            | .gitmodules                   | https://gitcode.com/cann/runtime.git                                      | 依赖的开源代码仓            |
+| 自研   | 不涉及                                                                                                                                                                                                                            | .gitmodules                   | https://gitcode.com/cann/ge.git                                              | 依赖的开源代码仓            |
+| 自研   | 不涉及                                                                                                                                                                                                                            | .gitmodules                   | https://gitcode.com/cann/graph-autofusion.git                                    | 依赖的开源代码仓            |
+| 自研   | 不涉及                                                                                                                                                                                                                      | ci\docker\X86\Dockerfile               | https://mirrors.huaweicloud.com/repository/pypi/simple                         | docker配置文件，用于配置pip源            |
+| 自研   | 不涉及                                                                                                                                                                                                                      | ci\docker\X86\Dockerfile               | https://download.pytorch.org/whl/cpu                                           | docker配置源，用于配置torch下载连接        |
+| 自研   | 不涉及                                                                                                                                                                                                                      | ci\docker\ARM\Dockerfile               | https://mirrors.huaweicloud.com/repository/pypi/simple                         | docker配置文件，用于配置pip源            |
+| 自研   | 不涉及                                                                                                                                                                                          | ci\docker\X86\Dockerfile                      | https://mirrors.wlnmp.com/centos/Centos7-aliyun-altarch.repo                   | docker配置文件，用于配置yum源            |
+| 自研   | 不涉及                                                                                                                                                                                          | ci\docker\ARM\Dockerfile                      | https://mirrors.wlnmp.com/centos/Centos7-aliyun-altarch.repo                   | docker配置文件，用于配置yum源            |
+| 自研   | 不涉及                                                                                                                                                                                                                      | .github\workflows\\_build-and-test.yml | https://mirrors.huaweicloud.com/repository/pypi/simple                         | workflow配置文件，用于配置pip源          |
+| 自研   | 不涉及                                                                                                                                                                                                                      | setup.cfg                              | https://gitcode.com/ascend/pytorch                                             | 用于打包whl的url入参                  |
+| 自研   | 不涉及                                                                                                                                                                                                                      | setup.cfg                              | https://gitcode.com/ascend/pytorch/tags                                        | 用于打包whl的download_url入参         |
+| 自研   | 不涉及                                                                                                                                                                                                                      | third_party\op-plugin\ci\build.sh      | https://gitcode.com/ascend/pytorch.git                                         | 编译脚本根据TorchNPU仓库地址拉取代码进行编译    |
+| 自研   | 不涉及                                                                                                                                                                                                                      | third_party\op-plugin\ci\exec_ut.sh    | https://gitcode.com/ascend/pytorch.git                                         | UT脚本根据TorchNPU仓库地址拉取代码进行UT测试 |
+| 开源引入 | https://github.com/pytorch/pytorch/blob/release/2.14/test/nn/test_convolution.py <br> https://github.com/pytorch/pytorch/blob/release/2.14/test/test_mps.py <br> https://github.com/pytorch/pytorch/blob/main/test/test_serialization.py | test\url.ini                           | https://download.pytorch.org/test_data/legacy_conv2d.pt                        | 用于test脚本下载相关pt文件               |
+| 开源引入 | https://github.com/pytorch/pytorch/blob/release/2.14/test/test_serialization.py                                                                                                                                                  | test\url.ini                           | https://download.pytorch.org/test_data/legacy_serialized.pt                    | 用于test脚本下载相关pt文件               |
+| 开源引入 | https://github.com/pytorch/pytorch/blob/release/2.14/test/test_serialization.py                                                                                                                                                  | test\url.ini                           | https://download.pytorch.org/test_data/gpu_tensors.pt                          | 用于test脚本下载相关pt文件               |
+| 开源引入 | https://github.com/pytorch/pytorch/blob/release/2.14/test/onnx/test_utility_funs.py                                                                                                                                              | test\url.ini                           | https://github.com/pytorch/pytorch/issues/new?template=bug-report.yml          | issue的链接                       |
+| 开源引入 | https://github.com/pytorch/pytorch/blob/release/2.14/test/test_nn.py <br> https://github.com/pytorch/pytorch/blob/main/test/test_serialization.py                                                                                | test\url.ini                           | https://download.pytorch.org/test_data/linear.pt                               | 用于test脚本下载相关pt文件               |
+| 自研   | 不涉及                                                                                                                                                                                                                      | TorchNPU\npu\config.yaml              | https://raw.githubusercontent.com/brendangregg/FlameGraph/master/flamegraph.pl | 火焰图脚本下载路径                      |
+| 自研   | 不涉及                                                                                                                                                                                                                      | test\requirements.txt                  | https://download.pytorch.org/whl/nightly/cpu                                   | 下载链接，用于下载torch-cpu版本           |
+| 自研   | 不涉及                                                                                                                                                                                                                      | requirements.txt                       | https://download.pytorch.org/whl/nightly/cpu                                   | 下载链接，用于下载torch-cpu版本           |
+| 自研   | 不涉及                                                                                                                                                                                                                      | test\get_synchronized_files.sh         | https://github.com/pytorch/pytorch.git                                         | 下载链接，用于下载PyTorch的测试用例        |
 
 ## 公开接口声明
 
-TorchNPU是PyTorch适配插件，支持用户使用PyTorch在昇腾设备上进行训练和推理。TorchNPU适配后支持用户使用PyTorch原生接口。除了原生PyTorch接口外，TorchNPU提供了部分自定义接口，包括自定义算子、亲和库和其他接口，支持PyTorch接口和自定义接口连接，具体可参见[《TorchNPU自定义API参考》](https://www.hiascend.com/document/detail/zh/Pytorch/710/apiref/torchnpuCustomsapi/context/%E6%A6%82%E8%BF%B0.md)以及[《PyTorch原生接口清单》](https://www.hiascend.com/document/detail/zh/Pytorch/710/apiref/PyTorchNativeapi/ptaoplist_000003.html)。
+TorchNPU是PyTorch适配插件，支持用户使用PyTorch在昇腾设备上进行训练和推理。TorchNPU适配后支持用户使用PyTorch原生接口。除了原生PyTorch接口外，TorchNPU提供了部分自定义接口，包括自定义算子、亲和库和其他接口，支持PyTorch接口和自定义接口连接，具体可参见[《TorchNPU自定义API参考》](https://gitcode.com/Ascend/op-plugin/blob/26.3.0/docs/zh/custom_APIs/overview.md)以及[《PyTorch原生接口清单》](https://gitcode.com/Ascend/pytorch/blob/v2.15.0-26.3.0/docs/zh/api/native_api/_menu_pt_native_apis.md)。
 
 参考[PyTorch社区公开接口规范](https://github.com/pytorch/pytorch/wiki/Public-API-definition-and-documentation)，TorchNPU提供了对外的自定义接口。如果一个函数看起来符合公开接口的标准且在文档中有展示，则该接口是公开接口。否则，使用该功能前可以在社区询问该功能是否确实是公开的或意外暴露的接口，因为这些未暴露接口将来可能会被修改或者删除。
 
@@ -216,29 +215,29 @@ PyTorch提供分布式训练能力，支持在单机和多机场景下进行训�
 
 | 组件                  |  PyTorch                             |  HCCL                                |
 | --------------------- | ------------------------------------ | ------------------------------------ |
-| 源设备                | 运行torch_npu进程的服务器              | 运行torch_npu进程的服务器             |
+| 源设备                | 运行TorchNPU进程的服务器              | 运行TorchNPU进程的服务器             |
 | 源IP                  | 设备地址IP                            | 设备地址IP                            |
 | 源端口                | 操作系统自动分配，分配范围由操作系统的自身配置决定      | 默认值为60000，取值范围[1024,65520]。用户可以通过HCCL_IF_BASE_PORT环境变量指定Host网卡起始端口号，配置后系统默认占用以该端口起始的16个端口      |
-| 目的设备              | 运行torch_npu进程的服务器              | 运行torch_npu进程的服务器              |
+| 目的设备              | 运行TorchNPU进程的服务器              | 运行TorchNPU进程的服务器              |
 | 目的IP                | 设备地址IP                            | 设备地址IP                            |
 | 目的端口 （侦听）      | 默认29500/29400，用户可以设定端口号     | 默认值为60000，取值范围[1024,65520]。用户可以通过HCCL_IF_BASE_PORT环境变量指定Host网卡起始端口号，配置后系统默认占用以该端口起始的16个端口      |
 | 协议                  | TCP                                  | TCP                                   |
-| 端口说明              | 分布式场景下 <br> 1. torchrun/torch.distributed.launch <br> (1) backend为static时（默认该backend），目的端口（默认29500）用于接收和发送数据，源端口用于接收和发送数据。使用master-addr指定地址，master-port指定端口 <br> (2) backend为c10d时，目的端口（默认29400）用于接收和发送数据，源端口用于接收和发送数据。使用rdzv_endpoint指定地址和端口号，格式为"地址:端口号" <br> 2. torch_npu_run:目的端口（默认29500）用于接收和发送数据，源端口用于接收和发送数据。使用master-addr指定地址，master-port指定端口       | 默认值为60000，取值范围[1024,65520]。用户可以通过HCCL_IF_BASE_PORT环境变量指定Host网卡起始端口号，配置后系统默认占用以该端口起始的16个端口       |
+| 端口说明              | 分布式场景下 <br> 1. torchrun/torch.distributed.launch <br> (1) backend为static时（默认该backend），目的端口（默认29500）用于接收和发送数据，源端口用于接收和发送数据。使用master-addr指定地址，master-port指定端口 <br> (2) backend为c10d时，目的端口（默认29400）用于接收和发送数据，源端口用于接收和发送数据。使用rdzv_endpoint指定地址和端口号，格式为"地址:端口号" <br> 2. TorchNPU_run:目的端口（默认29500）用于接收和发送数据，源端口用于接收和发送数据。使用master-addr指定地址，master-port指定端口       | 默认值为60000，取值范围[1024,65520]。用户可以通过HCCL_IF_BASE_PORT环境变量指定Host网卡起始端口号，配置后系统默认占用以该端口起始的16个端口       |
 | 侦听端口是否可更改     | 是                                    | 是                                    |
 | 认证方式              | 无认证方式                             | 无认证方式                             |
 | 加密方式              | 无                                    | 无                                    |
 | 所属平面              | 不涉及                                | 不涉及                                 |
 | 版本                  | 所有版本                              | 所有版本                               |
 | 特殊场景              | 无                                    | 无                                     |
-| 备注                  | 该通信过程由开源软件PyTorch控制，配置为PyTorch原生设置，可参考[PyTorch文档](https://pytorch.org/docs/stable/distributed.html#launch-utility)。源端口由操作系统自动分配，分配范围由操作系统的配置决定，例如ubuntu：采用/proc/sys/net/ipv4/ipv4_local_port_range文件指定，可通过cat /proc/sys/net/ipv4/ipv4_local_port_range或sysctl net.ipv4.ip_local_port_range查看       | 该通信过程由CANN中HCCL组件控制，TorchNPU不进行控制，端口范围可参考[《环境变量参考》](https://www.hiascend.com/document/detail/zh/canncommercial/82RC1/maintenref/envvar/envref_07_0001.html)的“执行相关 > 集合通信 >HCCL_IF_BASE_PORT”          |
+| 备注                  | 该通信过程由开源软件PyTorch控制，配置为PyTorch原生设置，可参考[PyTorch文档](https://pytorch.org/docs/stable/distributed.html#launch-utility)。源端口由操作系统自动分配，分配范围由操作系统的配置决定，例如ubuntu：采用/proc/sys/net/ipv4/ipv4_local_port_range文件指定，可通过cat /proc/sys/net/ipv4/ipv4_local_port_range或sysctl net.ipv4.ip_local_port_range查看       | 该通信过程由CANN中HCCL组件控制，TorchNPU不进行控制，端口范围可参考[HCCL_IF_BASE_PORT](https://gitcode.com/cann/hccl/blob/9.3.0/docs/zh/user_guide/hccl_env/HCCL_IF_BASE_PORT.md)的“执行相关 > 集合通信 >HCCL_IF_BASE_PORT”          |
 
 ## 漏洞机制说明
 
-Ascend for PyTorch 社区非常重视社区版本的安全性，专门设置了漏洞管理专员负责处理漏洞相关的事务，同时为了构建更安全的AI全流程工具链，我们也欢迎您一起参与。
+TorchNPU社区非常重视社区版本的安全性，专门设置了漏洞管理专员负责处理漏洞相关的事务，同时为了构建更安全的AI全流程工具链，我们也欢迎您一起参与。
 
 ### 漏洞处理流程
 
-对于每一个安全漏洞，Ascend for PyTorch 社区会安排人员进行跟踪和处理，漏洞处理的端到端流程如下图所示。
+对于每一个安全漏洞，TorchNPU社区会安排人员进行跟踪和处理，漏洞处理的端到端流程如下图所示。
 
 ![漏洞处理流程](./figures/cve.png)
 
@@ -246,22 +245,22 @@ Ascend for PyTorch 社区非常重视社区版本的安全性，专门设置了�
 
 ### 漏洞上报
 
-您可以通过提交issue的方式联系 Ascend for PyTorch 社区团队，我们将会第一时间安排安全漏洞专项人员向您联系。
+您可以通过提交issue的方式联系TorchNPU社区团队，我们将会第一时间安排安全漏洞专项人员向您联系。
 注意，为了确保安全性，请不要在issue中描述涉及安全隐私的具体信息。
 
 #### 上报响应
 
-1. Ascend for PyTorch 社区会在3个工作日内确认、分析、上报安全漏洞问题，同时启动安全处理流程。
+1. TorchNPU 社区会在3个工作日内确认、分析、上报安全漏洞问题，同时启动安全处理流程。
 2. TorchNPU 安全团队在确认安全漏洞问题后，会对问题进行分发和跟进。
 3. 在安全漏洞问题从分类、确定、修复和发布的过程中，我们会及时更新报告。
 
 ### 漏洞评估
 
-业界普遍使用 CVSS 标准评估漏洞的严重性，TorchNPU 在使用 CVSS v3.1 进行漏洞评估时，需要设定漏洞攻击场景，基于在该攻击场景下的实际影响进行评估。漏洞严重等级评估是指针对漏洞利用难易程度，以及利用后对机密性、完整性、可用性的影响进行评估，并生成一个评分值。
+业界普遍使用CVSS标准评估漏洞的严重性，TorchNPU在使用CVSS v3.1进行漏洞评估时，需要设定漏洞攻击场景，基于在该攻击场景下的实际影响进行评估。漏洞严重等级评估是指针对漏洞利用难易程度，以及利用后对机密性、完整性、可用性的影响进行评估，并生成一个评分值。
 
 #### 漏洞评估标准
 
-TorchNPU 通过以下向量评估一个漏洞的严重等级：
+TorchNPU通过以下向量评估一个漏洞的严重等级：
 
 - 攻击向量（AV）：表示攻击的“远程性”以及如何利用此漏洞。
 - 攻击复杂性（AC）：讲述攻击执行的难度以及成功进行攻击需要哪些因素。
@@ -304,8 +303,8 @@ TorchNPU 通过以下向量评估一个漏洞的严重等级：
 
 ### 漏洞披露
 
-安全漏洞修复后 Ascend for PyTorch 社区会发布安全公告 （SA）以及安全说明（SN） ，安全公告内容包括该漏洞的技术细节、类型、上报人、CVE ID 以及受到该漏洞影响的版本和修复版本等信息。
-为了保护 TorchNPU 用户的安全，在进行调查、修复和发布安全公告之前， Ascend for PyTorch 社区不会公开披露、讨论或确认 TorchNPU 产品的安全问题。
+安全漏洞修复后TorchNPU社区会发布安全公告（SA）以及安全说明（SN），安全公告内容包括该漏洞的技术细节、类型、上报人、CVE ID以及受到该漏洞影响的版本和修复版本等信息。
+为了保护TorchNPU用户的安全，在进行调查、修复和发布安全公告之前，TorchNPU 社区不会公开披露、讨论或确认TorchNPU产品的安全问题。
 
 ### 附录
 
