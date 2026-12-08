@@ -35,6 +35,7 @@
 #include "torch_npu/csrc/core/npu/CachingHostAllocator.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/aten/CustomFunctions.h"
+#include "op_plugin/utils/op_api_common.h"
 
 namespace at_npu {
 namespace native {
@@ -82,8 +83,33 @@ bool try_to_optimize_copy_with_any_format(at::Tensor& self, const at::Tensor& sr
 // the dst and src maybe non-contiguous
 void copy_d2d_last_method(at::Tensor& self, const at::Tensor& src, bool same_type, bool non_blocking) {
   // general copy method but Low performance
-  RECORD_FUNCTION("contiguous_d_ViewCopy", std::vector<c10::IValue>({src}));
-  op_plugin::npu_view_copy(self, src, non_blocking);
+  if (c10_npu::GetSocVersion() >= c10_npu::SocVersion::Ascend950) {
+    at::Tensor src_contig;
+    {
+      c10_npu::NPUGuard src_guard(src.device());
+      src_contig = src.expand_as(self).contiguous();
+    }
+
+    at::Tensor dst_contig;
+    {
+      c10_npu::NPUGuard dst_guard(self.device());
+      dst_contig = at::empty(self.sizes(), self.options());
+    }
+    const auto self_device_idx = self.device().index();
+    const auto src_device_idx = src.device().index();
+    copy_d2d_by_memcpy(dst_contig, src_contig, self.numel());
+
+    c10_npu::NPUGuard src_guard(src.device());
+    NPU_CHECK_ERROR(c10_npu::acl::AclrtSynchronizeStreamWithTimeout(c10_npu::getCurrentNPUStream(src_device_idx)));
+
+    {
+      c10_npu::NPUGuard dst_guard(self.device());
+      EXEC_NPU_CMD(aclnnInplaceCopy, self, dst_contig);
+    }
+  } else {
+    RECORD_FUNCTION("contiguous_d_ViewCopy", std::vector<c10::IValue>({src}));
+    op_plugin::npu_view_copy(self, src, non_blocking);
+  }
 }
 
 // the dst and src are same format now
