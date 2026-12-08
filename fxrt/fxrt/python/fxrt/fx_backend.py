@@ -1685,6 +1685,24 @@ def mod_op_hook(op, node, input_nodes, executor):
         return Op.remainder_tensor_scalar
     return Op.remainder_tensor_tensor
 
+
+# pylint: disable=unused-argument
+def pow_op_hook(op, node, input_nodes, executor):
+    """Route pow to pow_scalar or pow_tensor.
+
+    ``_operator.pow`` (Dynamo's ``operator.pow`` / ``**``) and ``torch.pow`` share
+    this hook. ``pow_scalar`` is aclnnPowTensorScalar, so only a tensor base with a
+    scalar exponent uses it. Two tensors use ``pow_tensor``. A scalar base
+    (``scalar ** tensor``) has no native kernel and stays on torch fallback.
+    """
+    if len(node.args) < 2:
+        return op
+    if _is_scalar_arg(node.args[0]):
+        return Op.custom_call
+    if _is_scalar_arg(node.args[1]):
+        return Op.pow_scalar
+    return Op.pow_tensor
+
 # pylint: disable=unused-argument
 def div_mod_op_hook(op, node, input_nodes, executor):
     """Get the div_mod op for a given node."""
@@ -1753,6 +1771,7 @@ def _init_ops_mapping_hooks():
     register_ops_mapping_hook(Op.div, div_op_hook)
     register_ops_mapping_hook(Op.div_mod, div_mod_op_hook)
     register_ops_mapping_hook(Op.remainder_tensor_tensor, mod_op_hook)
+    register_ops_mapping_hook(Op.pow_scalar, pow_op_hook)
     register_ops_mapping_hook(Op.inplace_add, inplace_add_op_hook)
     register_ops_mapping_hook(Op.dequant_swiglu_quant, dequant_swiglu_quant_op_hook)
 
@@ -1997,6 +2016,7 @@ _OP_MAP = {
     operator.invert: Op.bitwise_not,
     operator.mod: Op.remainder_tensor_tensor,
     operator.floordiv: Op.div_mod,
+    operator.pow: Op.pow_scalar,
     # tensor methods (as strings)
     "size": Op.size,
     "add": Op.add,
@@ -2157,6 +2177,7 @@ def _convert_operator_to_torch_op(op):
         operator.invert: torch.bitwise_not,
         operator.mod: torch.remainder,
         operator.floordiv: torch.floor_divide,
+        operator.pow: torch.pow,
     }
     if op in operator_map:
         return operator_map[op]
