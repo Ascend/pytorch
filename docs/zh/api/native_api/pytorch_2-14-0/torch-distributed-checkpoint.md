@@ -43,7 +43,6 @@
 </div>
 <!-- end id245 -->
 
-<!-- npu="950" id373 -->
 ### <code><i>class</i></code> torch.distributed.checkpoint.state\_dict\_saver.AsyncCheckpointerType
 
 <div style="margin-left: 2em">
@@ -52,13 +51,17 @@
 
 **产品支持情况**：
 
-<!-- npu="950" id372 -->
-- <term>Ascend 950DT系列产品</term>：支持
+<!-- npu="910b" id372 -->
+- <term>Atlas A2训练系列产品</term>：支持
 <!-- end id372 -->
+<!-- npu="A3" id373 -->
+- <term>Atlas A3训练系列产品</term>：支持
+<!-- end id373 -->
+<!-- npu="950" id376 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id376 -->
 
 </div>
-
-<!-- end id373 -->
 
 ### torch.distributed.checkpoint.state_dict_saver.save
 
@@ -1946,5 +1949,26 @@
 <!-- npu="950" id371 -->
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id371 -->
+<a class="method_anchor" id="torch_distributed_checkpoint_format_utils_DynamicMetaLoadPlanner_set_up_planner"></a>
+
+> <font size="3">set_up_planner()</font>
+
+<div style="margin-left: 2em">
+
+**原生文档**：[torch.distributed.checkpoint.format_utils.DynamicMetaLoadPlanner.set_up_planner](https://docs.pytorch.org/docs/2.14/distributed.checkpoint.html#torch.distributed.checkpoint.format_utils.DynamicMetaLoadPlanner.set_up_planner)
+
+**产品支持情况**：
+
+<!-- npu="910b" id377 -->
+- <term>Atlas A2训练系列产品</term>：支持
+<!-- end id377 -->
+<!-- npu="A3" id378 -->
+- <term>Atlas A3训练系列产品</term>：支持
+<!-- end id378 -->
+<!-- npu="950" id379 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id379 -->
+
+</div>
 
 </div>
