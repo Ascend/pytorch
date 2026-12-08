@@ -371,14 +371,7 @@ def erf(a: Tensor) -> Tensor:
     return out
 
 
-def expm1(x):
-    tensor = torch.exp(x) - torch.ones_like(x)
-    return tensor
-
-
 dvm_decompositions = {
-    aten.expm1.default: expm1,
-    aten.expm1.out: expm1,
     aten._softmax_backward_data.default: npu__softmax_backward_data,
     aten.erf.default: erf,
     aten.sigmoid.default: sigmoid,

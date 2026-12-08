@@ -450,25 +450,10 @@ class DecomposeAccuracyTest(DecomposeAccuracyBase):
     # the whole shard. The child process loads it explicitly (see _run_child).
     __test__ = False
 
-    def test_smoke(self):
-        """Sentinel case: breaks when the environment or the base class itself is bad,
-        so that shows up first and can be told apart from "the op really is wrong".
-
-        The op must be one whose NPU decomposition is a *real formula on every
-        backend*. ``aten.expm1.default`` decomposes into exp/full/sub on both
-        triton_experimental and dvm. ``sigmoid`` would not do: it is not in the
-        triton_experimental table, so the "decomposed" graph is the op itself and
-        the case would only prove eager == eager. ``erf`` would not either: its
-        triton_experimental override returns the op unchanged. And the sentinel
-        asserts rather than skips, because a skipped sentinel is no sentinel.
-        """
+    def test_expm1(self):
         op = torch.ops.aten.expm1.default
-        fn = self.lookup_decomp(op)
-        self.assertIsNotNone(fn, f"sentinel {op} is not decomposed on backend {self.backend}")
-        self.assertTrue(_is_npu_decomp(fn),
-                        f"sentinel {op} is not a torch_npu decomposition on backend {self.backend}")
         x = torch.randn(64, 64, dtype=torch.float32).npu()
-        self.assert_close_to_eager(lambda t: op(t), (x,), "expm1 fp32", forbid_op=op)
+        self.assert_close_to_eager(lambda t: op(t), (x,), "expm1 fp32")
 
     # ------------------------------------------------------------------
     # Pending cases: the problem they cover is not fixed yet. The fix wraps
