@@ -245,9 +245,37 @@ class NpuDvmSchedulingKernel(NpuTritonKernel):
         super().remove_kernel_local_buffers()
 
 
+def _inline_pointwise_inputs(buffers):
+    """Match DVM's tensor placeholders to the loads captured by Inductor."""
+    # Producer order also handles a zero-read Pointwise inlined into another.
+    closed_producers = {}
+    for buf in buffers:
+        if not isinstance(buf, ir.ComputedBuffer) or buf.get_device().type != "npu":
+            continue
+        graph = getattr(buf.data, "traced_graph", None)
+        if graph is None:
+            continue
+        inputs = graph.get_placeholder_names()
+        candidates = inputs.intersection(closed_producers)
+        if candidates:
+            # These are the original loader reads, before scheduler mutation renames.
+            inlined = candidates - buf.get_read_names()
+            if inlined:
+                graph = graph.inline_inputs({name: closed_producers[name] for name in sorted(inlined)})
+                buf.data._post_init_setattr("traced_graph", graph)
+                inputs -= inlined
+        if not inputs and isinstance(buf.data, ir.Pointwise) and buf.num_reads() == 0:
+            closed_producers[buf.get_name()] = graph
+
+
 class NpuDvmScheduling(SIMDScheduling):
     kernel_type = NpuDvmSchedulingKernel
     meta_kernel_type = NpuDvmKernel
+
+    def __init__(self, scheduler):
+        super().__init__(scheduler)
+        if scheduler is not None:
+            _inline_pointwise_inputs(V.graph.buffers)
 
     def _handle_complete_fallback_mode(
         self, compile_wrapper, name, meta, wrapper, metadata_comment, mlir_kernel,

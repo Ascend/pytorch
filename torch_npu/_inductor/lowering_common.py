@@ -159,6 +159,26 @@ class TracedGraph:
     def __str__(self):
         return str(self.graph)
 
+    def inline_inputs(self, producers: Dict[str, TracedGraph]) -> TracedGraph:
+        """Copy this trace, binding the named placeholders to producer results."""
+        result = TracedGraph()
+        nodes: Dict[str, torch.fx.Node] = {}
+
+        def copy_graph(source):
+            for node in source.graph.nodes:
+                if node.name in nodes or node.op == "output":
+                    continue
+                copied = result.graph.node_copy(node, lambda arg: nodes[arg.name])
+                nodes[node.name] = copied
+                if node.name in source.sym_nodes:
+                    result.sym_nodes[node.name] = copied
+            return nodes[source.last_node.name]
+
+        for name, producer in producers.items():
+            nodes[name] = copy_graph(producer)
+        result.last_node = copy_graph(self)
+        return result
+
     def get_placeholder_names(self):
         placeholder_names = set()
         for node in self.graph.nodes:

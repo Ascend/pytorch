@@ -6,10 +6,40 @@ from unittest import mock
 
 import torch
 import torch_npu  # noqa: F401
-from torch._inductor import config
+from torch._inductor import config, memory
 
 
 class TestDvmLowering(unittest.TestCase):
+    @mock.patch.dict(os.environ, TORCHINDUCTOR_NPU_BACKEND="dvm")
+    def test_inline_shared_pointwise_outputs(self):
+        torch._dynamo.reset()
+        self.addCleanup(torch._dynamo.reset)
+
+        def fn(x, y, mask):
+            fill = torch.full_like(x, 1.25)
+            bias = fill * fill - 0.5
+            return torch.where(mask, bias, x), torch.where(mask, y, bias), fill, bias
+
+        def place_output_only_fills_last(nodes, *args, **kwargs):
+            def output_only(node):
+                return not node.read_writes.reads and all(
+                    user.node.get_name() == "OUTPUT"
+                    for output in node.get_outputs() for user in output.users
+                )
+
+            # Output-only fills can legally run after both where operations.
+            return sorted(nodes, key=output_only)
+
+        with (
+            config.patch(fx_graph_cache=False, joint_graph_constant_folding=False, reorder_for_peak_memory=True),
+            mock.patch.object(memory, "reorder_for_peak_memory", place_output_only_fills_last),
+        ):
+            compiled = torch.compile(fn, dynamic=True, fullgraph=True)
+            for width in (7, 13):
+                x, y = (torch.randn(3, width, device="npu") for _ in range(2))
+                mask = x > y
+                torch.testing.assert_close(compiled(x, y, mask), fn(x, y, mask), rtol=0, atol=0)
+
     @mock.patch.dict(os.environ, TORCHINDUCTOR_NPU_BACKEND="dvm")
     def test_sym_size_with_int_metadata(self):
         """A static aten.sym_size.int query in a dynamic graph can have int metadata."""
