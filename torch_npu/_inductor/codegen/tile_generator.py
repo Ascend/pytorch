@@ -122,7 +122,8 @@ class TileGenerator:
         # Runtime pins belong to this search, not the caller's codegen metadata.
         self.no_loop_axis = list(no_loop_axis)
         self.split_axis = split_axis
-        self.low_dims = low_dims
+        # Search split-axis subblocks independently of the joint low-dimension descent.
+        self.low_dims = [axis for axis in low_dims if axis not in split_axis]
         self.configs = []
         self.dtype_bytes = get_byte_per_numel(dtype)
         self.persistent_reduction = persistent_reduction
