@@ -1,19 +1,10 @@
-"""DVM initialization and shared Inductor patch installation.
+"""Install shared Inductor patches before loading DVM fusion."""
 
-The loader calls _initialize_dvm() once before importing DVM fusion. Importing
-this module captures upstream fallback references; shared lowering/IR/scheduler
-imports stay inside the initializer, after prerequisite hooks are installed.
-"""
-
-import atexit
 import functools
 
 from torch._dynamo.backends.common import AotAutograd
-from torch._inductor.async_compile import shutdown_compile_workers
 from torch._inductor import config
-from torch._dynamo.device_interface import register_interface_for_device
 from torch_npu.utils._dynamo import run_once
-from torch_npu.utils._dynamo_device import NpuInterface
 
 from ..decomposition import disable_implicit_decomposition
 from . import config as dvm_config
@@ -36,9 +27,6 @@ def _initialize_dvm():
     # Migrated from ascend_npu_ir/ascend_npu_ir/config.py.
     config.allow_buffer_reuse = False
 
-    # Remaining installation sequence migrated from
-    # ascend_npu_ir/ascend_npu_ir/npu/npu_inductor_plugin.py.
-    atexit.register(shutdown_compile_workers)
     config.layout_optimization = False
     config.size_asserts = False
     config.fallback_random = True
@@ -46,7 +34,6 @@ def _initialize_dvm():
     if dvm_config.online_acc_comp:
         config.fx_graph_cache = False
 
-    register_interface_for_device("npu", NpuInterface)
     _register_dvm_decompositions()
     disable_implicit_decomposition()
     AotAutograd.__call__ = wrap_aot_autograd(AotAutograd.__call__)

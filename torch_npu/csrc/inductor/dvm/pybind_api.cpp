@@ -22,6 +22,7 @@
 #include <utility>
 #include "torch_npu/csrc/core/npu/NPUGraphsUtils.h"
 #include "torch_npu/csrc/core/npu/NPUStream.h"
+#include "torch_npu/csrc/core/npu/NpuVariables.h"
 #include "torch_npu/csrc/framework/OpCommand.h"
 
 template <typename T>
@@ -35,6 +36,7 @@ void TORCH_NPU_API THDVM_init(PyObject* module) {
 
   pybind11::class_<TorchKernelPy, KernelPy, std::shared_ptr<TorchKernelPy>>(dvm_m, "TorchKernel")
       .def(py::init<int, uint32_t>())
+      .def("div", &TorchKernelPy::Div, "emit div")
       .def("set_kernel_info", &TorchKernelPy::SetKernelInfo, "set_kernel_info")
       .def("setup", &TorchKernelPy::Setup, "setup")
       .def("run", &TorchKernelPy::Run, "run kernel")
@@ -221,6 +223,19 @@ py::object TorchKernelPy::ViewStore(py::object obj, py::object stride, DataTypeP
   }
   auto op = kernel_.Store(nullptr, in_obj, GetShapeRef(stride));
   return ObjToPy(stores_.emplace_back(op));
+}
+
+py::object TorchKernelPy::Div(py::object lhs, py::object rhs) {
+  if (c10_npu::GetSocVersion() >= c10_npu::SocVersion::Ascend950) {
+    if (PyFloat_CheckExact(rhs.ptr())) {
+      const auto reciprocal = static_cast<float>(1.0 / rhs.cast<double>());
+      return ObjToPy(kernel_.Binary<kMul>(PyToObj(lhs), reciprocal));
+    }
+    if (PyLong_CheckExact(rhs.ptr()) || py::isinstance<ScalarRefPy>(rhs)) {
+      return Binary<kHpDiv>(lhs, rhs);
+    }
+  }
+  return Binary<kDiv>(lhs, rhs);
 }
 
 void TorchKernelPy::Setup() {
