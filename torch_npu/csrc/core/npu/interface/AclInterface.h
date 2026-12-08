@@ -488,6 +488,15 @@ aclError AclrtMemSet(void* devPtr, size_t maxCount, int32_t value, size_t count)
 
 aclError AclrtMemSetAsync(void* devPtr, size_t maxCount, int32_t value, size_t count, aclrtStream stream);
 
+bool IsExistAclrtLaunchKernelWithArgsArray();
+
+aclError AclrtLaunchKernelWithArgsArray(
+    aclrtFuncHandle funcHandle,
+    uint32_t numBlocks,
+    aclrtStream stream,
+    aclrtLaunchKernelCfg* cfg,
+    void** args);
+
 C10_NPU_API bool IsExistAclrtLaunchKernelWithHostArgs();
 
 C10_NPU_API aclError AclrtBinaryLoadFromData(

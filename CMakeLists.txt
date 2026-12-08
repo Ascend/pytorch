@@ -408,11 +408,10 @@ target_link_libraries(${PLUGIN_NAME} PUBLIC torch_npu_objs)
 target_link_options(${PLUGIN_NAME} PRIVATE "-Wl,-Bsymbolic-functions,--no-as-needed")
 
 if (TARGET torch_npu_symm_mem_kernels)
-  target_sources(${PLUGIN_NAME} PRIVATE "${_symm_mem_object}")
-  target_link_libraries(${PLUGIN_NAME} PRIVATE ${_symm_mem_runtime_libraries})
   set_property(SOURCE "${_symm_mem_source_dir}/NPUSHMEMSymmetricMemory.cpp"
     APPEND PROPERTY COMPILE_DEFINITIONS USE_NPU_SYMM_MEM)
-  add_dependencies(${PLUGIN_NAME} torch_npu_symm_mem_kernels)
+  target_sources(torch_npu_objs PRIVATE "${_symm_mem_source_dir}/NPUSHMEMSignalLauncher.cc")
+  target_link_libraries(${PLUGIN_NAME} PRIVATE torch_npu_symm_mem_kernels)
 endif()
 
 # Shared library: link step, dvm / torchair deps only gate linking, not compilation.
@@ -440,6 +439,9 @@ endif()
 if (NOT DEFINED BUILD_LIBTORCH)
   include(GNUInstallDirs)
   install(TARGETS ${PLUGIN_NAME} LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR})
+  if(TARGET torch_npu_symm_mem_kernels)
+    install(TARGETS torch_npu_symm_mem_kernels LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR})
+  endif()
 endif()
 
 add_subdirectory(${TORCHNPU_ROOT}/toolkit)
