@@ -37,7 +37,6 @@ class DvmCodegenInterpreter(torch.fx.Interpreter):
         ktype: str,
         is_dynamic: bool | None = None,
     ):
-        self.original_gm = gm
         self.gm = self._dvm_pass(torch.fx.GraphModule(gm, copy.deepcopy(gm.graph)))
         super().__init__(self.gm)
         self.view_fusion_level = dvm_config.view_fusion_level

@@ -73,6 +73,7 @@ class TorchKernelPy : public KernelPy {
   py::object GatherLoad(py::object shape, py::object index, DataTypePy type, int axis, int gather_mode) override;
   py::object Store(py::object obj, DataTypePy type) override;
   py::object ViewStore(py::object obj, py::object stride, DataTypePy type) override;
+  py::object Div(py::object lhs, py::object rhs);
   IntArrayRef* GetShapeRef(py::object shape) override;
 
   void SetKernelInfo(const std::string& op_name, const std::string& op_fullname) {

@@ -1,4 +1,3 @@
-import functools
 from typing import Optional
 from torch._inductor.virtualized import V
 from torch._inductor import config, ir
@@ -22,12 +21,6 @@ from . import fx_fallback
 
 
 class NpuDvmWrapperCodeGen(PythonWrapperCodegen):
-    def __init__(self):
-        super().__init__()
-        self.write_get_raw_stream = functools.lru_cache(None)(  # type: ignore[assignment]
-            self.write_get_raw_stream
-        )
-
     @staticmethod
     def create(
         is_subgraph: bool,

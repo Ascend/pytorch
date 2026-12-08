@@ -18,8 +18,6 @@ def patch_gm_placeholder_strides_from_codegen_args(
     placeholders = [n for n in gm.graph.nodes if n.op == "placeholder"]
     for node, name in zip(placeholders, arg_names):
         val = node.meta.get("val")
-        if isinstance(val, (torch.SymInt, torch.SymFloat)):
-            continue
         if not isinstance(val, torch.Tensor):
             continue
         buf = V.graph.try_get_buffer(name)

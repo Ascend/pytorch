@@ -10,7 +10,7 @@ from torch._inductor import decomposition as inductor_decomp
 from torch._inductor import inductor_prims
 from torch._inductor.decomposition import pw_cast_for_opmath
 
-from . import config as dvm_config
+from . import config as dvm_config, is_ascend950
 
 aten = torch.ops.aten
 prims = torch.ops.prims
@@ -67,6 +67,14 @@ decomps_to_exclude_npu = [
     torch.ops.npu.npu_rotary_mul,
     torch.ops.npu.npu_rotary_mul_backward,
 ]
+
+decomps_to_exclude_npu_950 = [
+    aten.native_layer_norm,
+    aten.native_layer_norm_backward,
+]
+
+if is_ascend950:
+    decomps_to_exclude_npu.extend(decomps_to_exclude_npu_950)
 
 cia_decomps_to_exclude_npu = [
     aten.silu_backward.default,
