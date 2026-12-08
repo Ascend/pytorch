@@ -7178,9 +7178,9 @@ def {combine_name}(in_ptr0, out_ptr0, xnumel, r0_numel, XBLOCK : tl.constexpr, R
                 cands = []
                 if isinstance(length, (int, sympy.Integer)):
                     L = int(length)
-                    for D in range(2, L):
-                        if L % D == 0:
-                            cands.append(sympy.Integer(D))
+                    if L > 2:
+                        # Keep ascending order for the first-match search below.
+                        cands.extend(map(sympy.Integer, sympy.divisors(L)[1:-1]))
                 else:
                     # Symbolic: each proper sub-product of the Mul factors.
                     factors = list(sympy.Mul.make_args(length))

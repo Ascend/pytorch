@@ -11,6 +11,7 @@ from torch._inductor.fx_passes.control_dependencies import control_deps
 from torch._inductor.utils import run_and_get_code
 from torch.testing._internal.common_utils import TestCase, run_tests
 from torch.utils._ordered_set import OrderedSet
+from torch.utils._sympy.functions import FloorDiv, ModularIndexing
 
 import torch_npu  # noqa: F401
 import torch_npu._inductor  # noqa: F401
@@ -122,6 +123,55 @@ class TestCodegenRegressions(TestCase):
                     if part.strip()
                 )
                 self.assertEqual(emitted_shape, result.expand_shape)
+
+    def test_expand_divmod_static_axis_keeps_first_match(self):
+        length = sympy.Integer(24)
+        index = sympy.Symbol("x0")
+
+        def divmod_expr(divisor):
+            quotient = FloorDiv(index, divisor)
+            remainder = ModularIndexing(index, 1, divisor)
+            return f"{quotient} + {remainder}"
+
+        # Factor order still decides the match when the larger pattern comes first.
+        larger = f"larger = {divmod_expr(8)}"
+        body = SimpleNamespace(_lines=[larger, f"smaller = {divmod_expr(3)}"])
+        node = SimpleNamespace(name=index.name, divisor=sympy.Integer(1), length=length)
+        tree = SimpleNamespace(
+            is_reduction=False,
+            is_loop=False,
+            nodes={index.name: node},
+            tree_node_mapping={},
+            lookup=mock.Mock(
+                side_effect=[SimpleNamespace(name="inner"), SimpleNamespace(name="outer")]
+            ),
+        )
+        kernel = SimpleNamespace(
+            range_trees=[tree],
+            body=body,
+            indexing_code=None,
+            loads=None,
+            compute=None,
+            stores=None,
+            suffix=None,
+            rename_indexing=lambda expr: expr,
+        )
+        sizevars = SimpleNamespace(statically_known_equals=lambda lhs, rhs: lhs == rhs)
+        virtualized = SimpleNamespace(graph=SimpleNamespace(sizevars=sizevars))
+        scheduling = object.__new__(npu_triton_codegen.NPUTritonScheduling)
+
+        with (
+            mock.patch.object(npu_triton_codegen, "V", virtualized),
+            mock.patch.object(npu_triton_codegen, "texpr", str),
+        ):
+            scheduling._expand_divmod_nodes(kernel, {})
+
+        tree.lookup.assert_has_calls([mock.call(1, 3), mock.call(3, 8)])
+        self.assertEqual(
+            tree.tree_node_mapping[index.name],
+            sympy.Symbol("inner") + 3 * sympy.Symbol("outer"),
+        )
+        self.assertEqual(body._lines, [larger, "smaller = outer + inner"])
 
     def test_codegen_scalar_pointwise_grid_clamp_contract(self):
         cases = (
