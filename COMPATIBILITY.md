@@ -1,6 +1,6 @@
 # 版本配套
 
-TorchNPU需与特定版本的PyTorch、CANN、Python及固件与驱动配合使用。各版本间的匹配关系由昇腾社区统一维护，建议优先使用推荐版本组合以确保最佳兼容性和性能。固件与驱动的版本配套与所使用的昇腾硬件及CANN版本相关，具体选择请参考 [固件与驱动安装页面](https://www.hiascend.com/hardware/firmware-drivers/commercial)。
+TorchNPU需与特定版本的PyTorch、CANN、Python及固件与驱动配合使用。各版本间的匹配关系由昇腾社区统一维护，建议优先使用推荐版本组合以确保最佳兼容性和性能。请访问[版本配套查询助手](https://www.hiascend.com/developer/download/compatibility)，根据所使用的昇腾硬件和CANN版本，查询配套的固件与驱动（Ascend HDK）版本。
 
 ## 推荐版本组合
 
