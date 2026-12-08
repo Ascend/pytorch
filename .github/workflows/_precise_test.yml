@@ -100,7 +100,10 @@ jobs:
       run:
         shell: bash
     container:
-      image: swr.cn-north-4.myhuaweicloud.com/frameworkptadapter/pytorch:torch-npu-test-aarch64-cann-a3-py3.11-torch-master-cann9.3.0.p253-202612070226-f0010549
+      # Reverted to the pre-CANN-9.3 tag with the PR-gate chain (the
+      # receive-trigger part of the 465a5f494b switch); this workflow is
+      # only called by receive-trigger.yml.
+      image: swr.cn-north-4.myhuaweicloud.com/frameworkptadapter/pytorch:torch-npu-test-aarch64-cann-a3-py3.11-torch-master-cann9.2.0-20260910200430-202610160225-8a315d17
       options: --network host
     env:
       github_pr: ${{ needs.prepare.outputs.github_pr }}
