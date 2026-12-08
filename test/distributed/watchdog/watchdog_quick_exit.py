@@ -1,13 +1,11 @@
 import os
-import time
 import datetime
 import torch.distributed as dist
 import torch
-import torch_npu
+import torch_npu  # noqa: F401
 
 
 def main():
-    torch.npu.set_compile_mode(jit_compile=True)
     rank = int(os.environ['RANK'])
     local_rank = int(os.environ['LOCAL_RANK'])
     device = torch.device('npu:{}'.format(local_rank))
@@ -16,10 +14,9 @@ def main():
     tensor = torch.tensor(1).npu()
     dist.all_reduce(tensor)
     if rank == 0:
-        x1 = torch.randn(3).float().npu()
-        x2 = torch.randn(1).long().npu()
-        x3 = torch.randn(1).float().npu()
-        y = torch.addcmul(x1, x2, x3)
+        # Use incompatible dtypes to fail the NPU matmul before the next all-reduce.
+        matrix = torch.ones((2, 2), device=device)
+        torch.mm(matrix, matrix.bool())
         dist.all_reduce(tensor)
 
 
