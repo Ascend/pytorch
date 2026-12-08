@@ -210,6 +210,7 @@ void NPUEvent::synchronize() const
         if (task_queue_enable) {
             NPUEventManager& mgr = c10_npu::NPUEventManager::GetInstance();
             while (!mgr.IsEventRecorded(event_)) {
+                std::this_thread::sleep_for(std::chrono::microseconds(10));
             }
         }
         NPU_CHECK_ERROR(aclrtSynchronizeEvent(event_));
