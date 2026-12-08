@@ -1553,7 +1553,7 @@
 - `self`仅支持fp16，fp32
 
 <!-- npu="950" id1386 -->
-- 在<term>Ascend 950DT系列产品</term>上，使用默认高性能实现时，`fp32`输入的计算结果与GPU实现及<term>Atlas A2训练系列产品</term>/<term>Atlas A3训练系列产品</term>可能存在精度差异。可将`cube_math_type`设为`4`，切换至高精度模式以对齐精度，但性能会降低
+- 在<term>Ascend 950DT系列产品</term>上，左、右矩阵`2d/fp32/nd`输入，默认（不设置`cube_math_type`与`allow_hf32`时）或者设置`cube_math_type`为`USE_FP32_ADD`，将使能高精度`fp32 vector`，此模式下将提升精度，但性能可能会降低。若`cube_math_type`设置为`KEEP_DTYPE`，将使能高性能`fp32 cube`，此模式下`fp32`输入的计算结果与GPU实现及<term>Atlas A2训练系列产品</term>/<term>Atlas A3训练系列产品</term>可能存在精度差异。
 <!-- end id1386 -->
 
 </div>
@@ -1578,7 +1578,13 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id120 -->
 
-**限制与说明**： `self`仅支持fp16，fp32
+**限制与说明**：
+
+- `self`仅支持fp16，fp32
+
+<!-- npu="950" id1631 -->
+- 在<term>Ascend 950DT系列产品</term>上，左、右矩阵`2d/fp32/nd`输入，默认（不设置`cube_math_type`与`allow_hf32`时）或者设置`cube_math_type`为`USE_FP32_ADD`，将使能高精度`fp32 vector`，此模式下将提升精度，但性能可能会降低。若`cube_math_type`设置为`KEEP_DTYPE`，将使能高性能`fp32 cube`，此模式下`fp32`输入的计算结果与GPU实现及<term>Atlas A2训练系列产品</term>/<term>Atlas A3训练系列产品</term>可能存在精度差异。
+<!-- end id1631 -->
 
 </div>
 
@@ -7790,7 +7796,12 @@
 **限制与说明**：
 
 - `self`仅支持bf16，fp16，fp32
+
 - 支持Named Tensor
+
+<!-- npu="950" id1632 -->
+- 在<term>Ascend 950DT系列产品</term>上，左、右矩阵`2d/fp32/nd`输入，默认（不设置`cube_math_type`与`allow_hf32`时）或者设置`cube_math_type`为`USE_FP32_ADD`，将使能高精度`fp32 vector`，此模式下将提升精度，但性能可能会降低。若`cube_math_type`设置为`KEEP_DTYPE`，将使能高性能`fp32 cube`，此模式下`fp32`输入的计算结果与GPU实现及<term>Atlas A2训练系列产品</term>/<term>Atlas A3训练系列产品</term>可能存在精度差异。
+<!-- end id1632 -->
 
 </div>
 
@@ -8014,7 +8025,7 @@
 - `self`仅支持fp16，fp32
 
 <!-- npu="950" id1398 -->
-- 在<term>Ascend 950DT系列产品</term>上，使用默认高性能实现时，`fp32`输入的计算结果与GPU实现及<term>Atlas A2训练系列产品</term>/<term>Atlas A3训练系列产品</term>可能存在精度差异。可将`cube_math_type`设为`4`，切换至高精度模式以对齐精度，但性能会降低。
+- 在<term>Ascend 950DT系列产品</term>上，左、右矩阵`2d/fp32/nd`输入，默认（不设置`cube_math_type`与`allow_hf32`时）或者设置`cube_math_type`为`USE_FP32_ADD`，将使能高精度`fp32 vector`，此模式下将提升精度，但性能可能会降低。若`cube_math_type`设置为`KEEP_DTYPE`，将使能高性能`fp32 cube`，此模式下`fp32`输入的计算结果与GPU实现及<term>Atlas A2训练系列产品</term>/<term>Atlas A3训练系列产品</term>可能存在精度差异。
 <!-- end id1398 -->
 
 </div>
