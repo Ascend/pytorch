@@ -105,7 +105,7 @@ TorchNPU支持源码编译安装，在编译时会下载依赖第三方库并执
 
 ## 公开接口声明
 
-TorchNPU是PyTorch适配插件，支持用户使用PyTorch在昇腾设备上进行训练和推理。TorchNPU适配后支持用户使用PyTorch原生接口。除了原生PyTorch接口外，TorchNPU提供了部分自定义接口，包括自定义算子、亲和库和其他接口，支持PyTorch接口和自定义接口连接，具体可参见[《TorchNPU自定义API参考》](https://gitcode.com/Ascend/op-plugin/blob/master/docs/zh/custom_APIs/overview.md)以及[《PyTorch原生接口清单》](./docs/zh/api/native_api/_menu_pt_native_apis.md)。
+TorchNPU是PyTorch适配插件，支持用户使用PyTorch在昇腾设备上进行训练和推理。TorchNPU适配后支持用户使用PyTorch原生接口。除了原生PyTorch接口外，TorchNPU提供了部分自定义接口，包括自定义算子、亲和库和其他接口，支持PyTorch接口和自定义接口连接，具体可参见[《TorchNPU自定义API参考》](https://gitcode.com/Ascend/op-plugin/blob/26.3.0/docs/zh/custom_APIs/overview.md)以及[《PyTorch原生接口清单》](https://gitcode.com/Ascend/pytorch/blob/v2.15.0-26.3.0/docs/zh/api/native_api/_menu_pt_native_apis.md)。
 
 参考[PyTorch社区公开接口规范](https://github.com/pytorch/pytorch/wiki/Public-API-definition-and-documentation)，TorchNPU提供了对外的自定义接口。如果一个函数看起来符合公开接口的标准且在文档中有展示，则该接口是公开接口。否则，使用该功能前可以在社区询问该功能是否确实是公开的或意外暴露的接口，因为这些未暴露接口将来可能会被修改或者删除。
 
@@ -229,7 +229,7 @@ PyTorch提供分布式训练能力，支持在单机和多机场景下进行训�
 | 所属平面              | 不涉及                                | 不涉及                                 |
 | 版本                  | 所有版本                              | 所有版本                               |
 | 特殊场景              | 无                                    | 无                                     |
-| 备注                  | 该通信过程由开源软件PyTorch控制，配置为PyTorch原生设置，可参考[PyTorch文档](https://pytorch.org/docs/stable/distributed.html#launch-utility)。源端口由操作系统自动分配，分配范围由操作系统的配置决定，例如ubuntu：采用/proc/sys/net/ipv4/ipv4_local_port_range文件指定，可通过cat /proc/sys/net/ipv4/ipv4_local_port_range或sysctl net.ipv4.ip_local_port_range查看       | 该通信过程由CANN中HCCL组件控制，TorchNPU不进行控制，端口范围可参考[HCCL_IF_BASE_PORT](https://gitcode.com/cann/hccl/blob/master/docs/zh/user_guide/hccl_env/HCCL_IF_BASE_PORT.md)的“执行相关 > 集合通信 >HCCL_IF_BASE_PORT”          |
+| 备注                  | 该通信过程由开源软件PyTorch控制，配置为PyTorch原生设置，可参考[PyTorch文档](https://pytorch.org/docs/stable/distributed.html#launch-utility)。源端口由操作系统自动分配，分配范围由操作系统的配置决定，例如ubuntu：采用/proc/sys/net/ipv4/ipv4_local_port_range文件指定，可通过cat /proc/sys/net/ipv4/ipv4_local_port_range或sysctl net.ipv4.ip_local_port_range查看       | 该通信过程由CANN中HCCL组件控制，TorchNPU不进行控制，端口范围可参考[HCCL_IF_BASE_PORT](https://gitcode.com/cann/hccl/blob/9.3.0/docs/zh/user_guide/hccl_env/HCCL_IF_BASE_PORT.md)的“执行相关 > 集合通信 >HCCL_IF_BASE_PORT”          |
 
 ## 漏洞机制说明
 
