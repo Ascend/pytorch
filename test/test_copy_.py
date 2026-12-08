@@ -505,6 +505,35 @@ class TestTensorCopy_(TestCase):
         dst.copy_(src)
         self.assertEqual(dst.shape, torch.Size([0, 3]))
 
+    def _cross_device(self):
+        if not torch.npu.is_available() or torch.npu.device_count() < 2:
+            self.skipTest("Two NPUs are required for cross-device copy")
+        current = torch.npu.current_device()
+        return torch.device(self.device_name, (current + 1) % torch.npu.device_count())
+
+    def test_copy_npu_cross_device_non_contiguous_dst(self):
+        other = self._cross_device()
+        for dtype in (torch.float32, torch.float16):
+            for non_blocking in (False, True):
+                expected = torch.randn(4, 6, dtype=dtype)
+                src = expected.to(other)
+                base = torch.full((6, 4), -99.0, dtype=dtype, device=self.device)
+                dst = base.t()
+                expected_base = expected.t().contiguous()
+
+                self.assertFalse(dst.is_contiguous())
+                self.assertNotEqual(src.device, dst.device)
+                self.assertEqual(src.dtype, dst.dtype)
+                before_ptr = dst.data_ptr()
+                ret = dst.copy_(src, non_blocking=non_blocking)
+                torch_npu.npu.synchronize(self.device)
+                torch_npu.npu.synchronize(other)
+
+                self.assertIs(ret, dst)
+                self.assertEqual(dst.data_ptr(), before_ptr)
+                self.assertEqual(dst.cpu(), src.cpu())
+                self.assertEqual(base.cpu(), expected_base)
+
     def test_copy_npu_float16(self):
         dst = torch.empty(2, 3, dtype=torch.float16, device=self.device)
         src = torch.randn(2, 3, dtype=torch.float16, device=self.device)
