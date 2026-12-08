@@ -2261,7 +2261,7 @@
 </div>
 <!-- end id409 -->
 
-**限制与说明**：`self`支持uint8
+**限制与说明**：`torch.QUInt8Storage.dtype` 返回 `torch.quint8`。
 
 </div>
 <!-- end id433 -->

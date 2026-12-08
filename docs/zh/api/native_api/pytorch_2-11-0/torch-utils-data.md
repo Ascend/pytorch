@@ -64,7 +64,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id45 -->
 
-**限制与说明**： `input`仅支持fp16、fp32、fp64、uint8、int8、int16、int32、int64
+**限制与说明**：`input`仅支持fp16、fp32、fp64、uint8、int8、int16、int32、int64
 
 </div>
 
@@ -409,7 +409,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id33 -->
 
-**限制与说明**： `weights`仅支持fp32
+**限制与说明**：`weights`仅支持fp32
 
 </div>
 

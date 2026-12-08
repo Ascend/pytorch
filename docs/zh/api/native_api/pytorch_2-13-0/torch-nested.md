@@ -40,7 +40,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id3 -->
 
-**限制与说明**： 目前 `torch.nested.nested_tensor` 仅支持创建嵌套张量；其他嵌套张量操作的支持情况请参见各API说明。
+**限制与说明**：目前 `torch.nested.nested_tensor` 仅支持创建嵌套张量；其他嵌套张量操作的支持情况请参见各API说明。
 
 </div>
 

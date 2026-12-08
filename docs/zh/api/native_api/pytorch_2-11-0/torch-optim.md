@@ -224,7 +224,7 @@
 **限制与说明**：
 
 - `params`仅支持bf16、fp16、fp32
-- 优化器在启动`foreach`的情况下（`foreach=None`或`foreach=True`），当被优化的参数分组过多时由于`foreach`算子的特性会导致性能下降。这种情况建议设置为`foreach=False`，例如：
+- 优化器在启用`foreach`的情况下（`foreach=None`或`foreach=True`），当被优化的参数分组过多时由于`foreach`算子的特性会导致性能下降。这种情况建议设置为`foreach=False`，例如：
 
   ```python
   # 参数分组较多时，建议关闭foreach避免性能下降
@@ -3538,7 +3538,7 @@
   optimizer = torch.optim.SGD(model.parameters(), lr=1e-3, foreach=False)
   ```
 
-- 优化器支持启动`fused`，即（`fused=True`）。
+- 优化器支持启用`fused`（`fused=True`）。
 
 <a class="method_anchor" id="torch_optim_SGD_add_param_group"></a>
 
@@ -4072,7 +4072,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id498 -->
 
-**限制与说明**： `lr`仅支持fp32
+**限制与说明**：`lr`仅支持fp32
 
 </div>
 
