@@ -3,6 +3,7 @@
 import os
 
 import torch
+from torch._inductor import inductor_prims
 from torch._higher_order_ops.triton_kernel_wrap import triton_kernel_wrapper_mutation
 from torch._inductor.fx_passes.control_dependencies import control_deps
 
@@ -53,6 +54,8 @@ online_acc_comp = os.environ.get("INDUCTOR_ASCEND_CHECK_ACCURACY", "0") == "1"
 enable_full_lowering_fallback = os.environ.get("NPU_INDUCTOR_FALLBACK_LIST", "")
 
 GENERATE_LIST = [
+    inductor_prims.fma,
+    prims.fma,
     control_deps,
     aten._assert_scalar,
     aten.mul,
