@@ -93,6 +93,7 @@ private:
     uint64_t CheckFeatureConfig(uint64_t datatype_config);
     void StartDataReceiver(const std::string &fwk_path);
     void StopDataReceiver();
+    static void ForkChildReset();
 
 private:
     static std::map<std::string, aclprofAicoreMetrics> npu_metrics_map_;

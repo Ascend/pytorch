@@ -4,8 +4,14 @@
 #include "torch_npu/csrc/core/npu/npu_log.h"
 #include "torch_npu/csrc/core/npu/NPUStream.h"
 #include "torch_npu/csrc/toolkit/profiler/common/utils.h"
+#include "torch_npu/csrc/toolkit/profiler/inc/report_object_pool.h"
 #include "torch_npu/csrc/core/npu/NPUFunctions.h"
 #include "torch_npu/csrc/profiler/feature_mgr.h"
+
+#include <new>
+#if defined(__linux__)
+#include <pthread.h>
+#endif
 
 namespace torch_npu {
 namespace profiler {
@@ -60,6 +66,15 @@ aclprofAicoreMetrics CheckAicMetricsFeature(aclprofAicoreMetrics aic_metrics, in
     return aic_metrics;
 }
 
+namespace {
+#if defined(__linux__)
+// Captured when profiling starts (see StartDataReceiver) so the atfork child
+// handler never re-enters the function-local static guard of GetInstance()
+// after a fork.
+ProfilerMgr* g_profiler_mgr_for_fork = nullptr;
+#endif
+} // namespace
+
 ProfilerMgr::ProfilerMgr()
     : report_enable_(false),
       npu_trace_(false),
@@ -67,13 +82,38 @@ ProfilerMgr::ProfilerMgr()
       profile_memory_(false),
       msprof_tx_(false),
       enable_warmup_(false),
-      profConfig_(nullptr) {}
+      profConfig_(nullptr)
+{}
 
 ProfilerMgr *ProfilerMgr::GetInstance()
 {
     static ProfilerMgr instance;
     return &instance;
 }
+
+#if defined(__linux__)
+void ProfilerMgr::ForkChildReset()
+{
+    // Drain-side threads do not survive fork and the producer locks below may
+    // have been copied while locked by a thread that no longer exists. Reset
+    // them and make the child's reporters drop, so the child never blocks on an
+    // orphaned lock. Mirrors ReportObjectPool/OpNameInterner fork handling.
+    auto* self = g_profiler_mgr_for_fork;
+    if (self == nullptr) {
+        return;
+    }
+    new (&self->reportDataMutex_) std::mutex();
+    self->dataReceiver_.ResetForForkChild();
+    self->dataReceiverWithLock_.ResetForForkChild();
+    self->traceDataReceiver_.ResetForForkChild();
+    // The child has no dumper consumer: close the reporting gates so per-op
+    // callbacks short-circuit instead of paying pool Acquire / intern / mutex
+    // cost only to be dropped. An explicit Start() in the child reopens them.
+    self->report_enable_.store(false);
+    self->profile_memory_.store(false);
+    self->msprof_tx_.store(false);
+}
+#endif
 
 void ProfilerMgr::Init(const std::string &path, bool npu_trace)
 {
@@ -363,6 +403,18 @@ void ProfilerMgr::Finalize()
 
 void ProfilerMgr::StartDataReceiver(const std::string &fwk_path)
 {
+#if defined(__linux__)
+    // Register the fork child handler lazily, only when profiling actually
+    // starts: the producer locks can only be held from here on, so a process
+    // that never enables profiling (even though ProfilerMgr may be constructed
+    // by GetTraceLevel / mstx) never registers it. std::call_once keeps a single
+    // registration across repeated profiling windows.
+    g_profiler_mgr_for_fork = this;
+    static std::once_flag atfork_once;
+    std::call_once(atfork_once, []() {
+        (void)pthread_atfork(nullptr, nullptr, &ProfilerMgr::ForkChildReset);
+    });
+#endif
     dataReceiver_.Init(fwk_path, capacity_);
     dataReceiver_.Start();
     traceDataReceiver_.Init(fwk_path, trace_capacity_);
@@ -384,6 +436,8 @@ void ProfilerMgr::StopDataReceiver()
 void ProfilerMgr::Upload(std::unique_ptr<torch_npu::toolkit::profiler::BaseReportData> data)
 {
     if (enable_warmup_.load()) {
+        // Recycle pooled objects on the warmup drop path (others are destroyed).
+        torch_npu::toolkit::profiler::ReportPoolRelease(std::move(data));
         return;
     }
     dataReceiver_.Report(std::move(data));
@@ -392,6 +446,7 @@ void ProfilerMgr::Upload(std::unique_ptr<torch_npu::toolkit::profiler::BaseRepor
 void ProfilerMgr::UploadWithLock(std::unique_ptr<torch_npu::toolkit::profiler::BaseReportData> data)
 {
     if (enable_warmup_.load()) {
+        torch_npu::toolkit::profiler::ReportPoolRelease(std::move(data));
         return;
     }
     std::lock_guard<std::mutex> lock(reportDataMutex_);

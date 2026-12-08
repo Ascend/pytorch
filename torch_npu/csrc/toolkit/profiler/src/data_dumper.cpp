@@ -7,6 +7,7 @@
 #include <sys/stat.h>
 
 #include "torch_npu/csrc/toolkit/profiler/inc/data_dumper.h"
+#include "torch_npu/csrc/toolkit/profiler/inc/report_object_pool.h"
 #include "torch_npu/csrc/toolkit/profiler/common/utils.h"
 #include "torch_npu/csrc/core/npu/npu_log.h"
 
@@ -17,20 +18,32 @@ DataDumper::DataDumper() : path_(""), start_(false), init_(false) {}
 
 DataDumper::~DataDumper()
 {
+    Stop();
     UnInit();
 }
 
-void DataDumper::Init(const std::string &path, size_t capacity = kDefaultRingBuffer)
+void DataDumper::Init(const std::string &path, size_t capacity)
 {
     path_ = path;
     data_chunk_buf_.Init(capacity);
+    teardown_.store(false); // reopen admission for a new profiling window
     init_.store(true);
 }
 
 void DataDumper::UnInit()
 {
     if (init_.load()) {
-        data_chunk_buf_.UnInit();
+        // Stop admitting new events, then atomically drain + clear the ring.
+        // UnInitAndDrain holds the ring's producer lock, so a Push that already
+        // passed the teardown_ check either lands before the drain (and is
+        // recycled here) or fails after the clear (and goes through Abandon).
+        // Neither path can leave a pooled object cleared-without-recycling, so
+        // its in-flight count is never leaked.
+        teardown_.store(true, std::memory_order_seq_cst);
+        auto leftover = data_chunk_buf_.UnInitAndDrain();
+        for (auto &item : leftover) {
+            ReportPoolRelease(std::move(item));
+        }
         init_.store(false);
         start_.store(false);
         for (auto &f : fd_map_) {
@@ -41,6 +54,16 @@ void DataDumper::UnInit()
         }
         fd_map_.clear();
     }
+}
+
+void DataDumper::ResetForForkChild()
+{
+    // Forked child: no dumper thread survives and the ring lock may have been
+    // inherited while held. Reset the lock and make Report short-circuit via
+    // start_/teardown_ so the child drops events before ever touching the ring.
+    data_chunk_buf_.ResetForForkChild();
+    teardown_.store(true, std::memory_order_seq_cst);
+    start_.store(false);
 }
 
 void DataDumper::Start()
@@ -78,6 +101,8 @@ void DataDumper::GatherAndDumpData()
         } else {
             iter->second.insert(iter->second.end(), encodeData.cbegin(), encodeData.cend());
         }
+        // Recycle after encode; tag is read above, data must not be used below.
+        ReportPoolRelease(std::move(data));
     }
     if (dataMap.size() > 0) {
         static bool create_flag = true;
@@ -111,10 +136,30 @@ void DataDumper::Flush()
 
 void DataDumper::Report(std::unique_ptr<BaseReportData> data)
 {
-    if (C10_UNLIKELY(!start_.load() || data == nullptr)) {
+    // Reject points (dumper not running / tearing down) recycle pooled objects:
+    // destroying one leaks its in-flight count and eventually disables Acquire.
+    // Non-pooled types are destroyed by the router, as before.
+    if (C10_UNLIKELY(!start_.load() || teardown_.load(std::memory_order_acquire) || data == nullptr)) {
+        ReportPoolRelease(std::move(data));
         return;
     }
-    data_chunk_buf_.Push(std::move(data));
+    ReportPoolId pool_id = ReportPoolId::kOpRangeData;
+    const bool pooled = ReportPoolIdOfType(data->type_, pool_id);
+    // Re-check teardown right before Push so an event admitted just before
+    // UnInit cannot be pushed into a ring that is about to be torn down (which
+    // would destroy it without recycling its in-flight count).
+    if (C10_UNLIKELY(teardown_.load(std::memory_order_acquire))) {
+        ReportPoolRelease(std::move(data));
+        return;
+    }
+    if (C10_LIKELY(data_chunk_buf_.Push(std::move(data)))) {
+        return;
+    }
+    // Push failed and destroyed the object inside Push (TOCTOU window): give the
+    // in-flight count back so Acquire is never locked out.
+    if (pooled) {
+        ReportPoolAbandon(pool_id);
+    }
 }
 
 void DataDumper::Dump(const std::map<std::string, std::vector<uint8_t>> &dataMap)
@@ -145,6 +190,7 @@ TraceDataDumper::TraceDataDumper() : path_(""), start_(false), init_(false), tra
 
 TraceDataDumper::~TraceDataDumper()
 {
+    Stop();
     UnInit();
 }
 
@@ -169,6 +215,14 @@ void TraceDataDumper::UnInit()
         }
         fd_map_.clear();
     }
+}
+
+void TraceDataDumper::ResetForForkChild()
+{
+    // Forked child: no dumper thread survives and the ring lock may have been
+    // inherited while held. Reset the lock and stop admitting events.
+    trace_data_buf_.ResetForForkChild();
+    start_.store(false);
 }
 
 void TraceDataDumper::Start()

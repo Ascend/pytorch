@@ -3,8 +3,12 @@
 
 #include "torch_npu/csrc/profiler/containers.h"
 #include "torch_npu/csrc/profiler/python_tracer_types.h"
+#include "torch_npu/csrc/toolkit/profiler/inc/op_name_interner.h"
 
 #include <stdint.h>
+#include <array>
+#include <sstream>
+#include <string_view>
 #include <vector>
 #include <unordered_map>
 #include <string>
@@ -240,20 +244,25 @@ inline void encodeOptimizerParams(uint16_t type, std::vector<OptimizerParam> par
     encodeStrData(type, str, result);
 }
 
-struct BaseReportData {
-    int32_t device_id{ 0 };
-    std::string tag;
-    BaseReportData(int32_t device_id, std::string tag) : device_id(device_id), tag(std::move(tag)) {}
-    virtual ~BaseReportData() = default;
-    virtual std::vector<uint8_t> encode() = 0;
-};
-
 enum class FwkDataType {
     OP_RANGE_DATA = 1,
     OP_MARK_DATA = 2,
     MEMORY_DATA = 3,
     PYTHON_TRACER_HASH_DATA = 4,
     PARAM_TENSOR_DATA = 5,
+    PYTHON_TRACER_FUNC_DATA = 6, // not serialized as a TLV outer type; only for type_ routing
+};
+
+// Stamped by the derived ctor; the dumper routes pooled objects back to their
+// pool via it (no string compare, no virtual call).
+struct BaseReportData {
+    int32_t device_id{ 0 };
+    std::string tag;
+    FwkDataType type_;
+    BaseReportData(int32_t device_id, std::string tag, FwkDataType type)
+        : device_id(device_id), tag(std::move(tag)), type_(type) {}
+    virtual ~BaseReportData() = default;
+    virtual std::vector<uint8_t> encode() = 0;
 };
 
 enum class OpRangeDataType {
@@ -270,7 +279,59 @@ enum class OpRangeDataType {
     RESERVED = 30,
 };
 
+// c10::ScalarType values (< 200) double as tags; non-tensor inputs use the
+// 200+ reserved range, restored on decode.
+enum class DTypeTag : uint8_t {
+    None = 200, // original output "None"
+    TensorList = 201, // original output "TensorList"
+    Scalar = 202, // original output "Scalar"
+    ScalarList = 203, // original output "ScalarList"
+};
+
+inline bool IsTensorDType(uint8_t tag)
+{
+    return tag < static_cast<uint8_t>(DTypeTag::None);
+}
+
+// compile-time guard: ScalarType values must stay below the reserved range
+static_assert(
+    static_cast<uint8_t>(c10::ScalarType::NumOptions) < static_cast<uint8_t>(DTypeTag::None),
+    "ScalarType values collide with DTypeTag reserved range");
+
+// allocation-free shape buffer; ranks > 8 take the overflow path (NPU tensors
+// are capped at 8 dims, so every NPU tensor stays on the compact path)
+constexpr size_t kOpShapeMaxRank = 8;
+struct CompactShape {
+    int8_t rank{ -1 }; // -1 = no shape, encodes like the original empty vector
+    int64_t dims[kOpShapeMaxRank]; // bounded by rank on read, no zeroing needed
+};
+
+// beyond it the overflow slow path applies
+constexpr size_t kOpInputsMax = 16;
+
+// Default-filled tags: None (not 0 = Undefined) so that even a misread past
+// input_count restores a legal "None".
+constexpr std::array<uint8_t, kOpInputsMax> MakeNoneDtypeTags()
+{
+    std::array<uint8_t, kOpInputsMax> tags{};
+    for (size_t i = 0; i < kOpInputsMax; ++i) {
+        tags[i] = static_cast<uint8_t>(DTypeTag::None);
+    }
+    return tags;
+}
+
 struct OpRangeData : BaseReportData {
+    // Capacity limit: in-flight ~ 6144 (Global + HeapFallback, approximate;
+    // ~9.5MB at ~1.5KB each), so Acquire drops before the ring (2^20) fills.
+    // Withstand window = 6144 / event rate (~61ms at 1e5/s, ~6ms at 1e6/s).
+    // Global caps free_list_ (idle objects); HeapFallback > Global because a
+    // steady-state free_list is usually empty (live objects sit in the ring).
+    static constexpr size_t kPoolGlobalCap = 2048;
+    // TLS is refilled only when empty, one kRefillBatch (16) at a time, so it
+    // never holds more than 16 -- this cap states the real resident bound.
+    static constexpr size_t kPoolTlsCap = 16;
+    static constexpr size_t kPoolHeapFallbackCap = 4096;
+
     int64_t start_ns{ 0 };
     int64_t end_ns{ 0 };
     int64_t sequence_number{ 0 };
@@ -279,29 +340,57 @@ struct OpRangeData : BaseReportData {
     uint64_t end_thread_id{ 0 };
     uint64_t forward_thread_id{ 0 };
     bool is_async{ false };
-    std::string name;
+    // ---- compact hot path: intern id + fixed-size buffers, no heap allocation
+    // kOverflowId, not 0: a missed backfill must encode an empty string rather
+    // than the name bound to id 0 (same sentinel as ResetForReuse).
+    uint32_t name_id{ kOverflowId };
     uint8_t scope{ 0 };
-    std::vector<std::string> input_dtypes;
-    std::vector<std::vector<int64_t>> input_shapes;
+    uint8_t input_count{ 0 }; // valid inputs (<= kOpInputsMax)
+    uint8_t shape_overflow{ 0 }; // 1 = a precheck limit was hit, event takes the slow path
+    std::array<uint8_t, kOpInputsMax> input_dtype_tags = MakeNoneDtypeTags(); // DTypeTag or c10::ScalarType
+    std::array<CompactShape, kOpInputsMax> input_shapes_buf{};
+    // ---- overflow slow path (mutually exclusive with the compact path);
+    // ---- name_overflow_ carries the raw string when the intern table is full
+    std::vector<std::string> input_dtypes_overflow;
+    std::vector<std::vector<int64_t>> input_shapes_overflow;
+    std::string name_overflow_;
+    // ---- only under report_details (shapes && (stack||modules) && memory)
     std::vector<TensorMetadata> input_tensors;
     std::vector<std::vector<TensorMetadata>> input_tensorlists;
     std::vector<std::string> input_scalars;
     std::vector<std::string> stack;
     std::vector<std::string> module_hierarchy;
     std::unordered_map<std::string, c10::IValue> extra_args;
-    OpRangeData(int64_t start_ns, int64_t end_ns, int64_t sequence_number, uint64_t process_id,
-        uint64_t start_thread_id, uint64_t end_thread_id, uint64_t forward_thread_id, bool is_async, std::string name)
-        : BaseReportData(0, "torch.op_range"),
-          start_ns(start_ns),
-          end_ns(end_ns),
-          sequence_number(sequence_number),
-          process_id(process_id),
-          start_thread_id(start_thread_id),
-          end_thread_id(end_thread_id),
-          forward_thread_id(forward_thread_id),
-          is_async(is_async),
-          name(std::move(name))
-    {}
+    OpRangeData() : BaseReportData(0, "torch.op_range", FwkDataType::OP_RANGE_DATA) {}
+
+    // Pool contract: Acquire hands out clean objects; caller-owned fields
+    // (start_ns etc.) are assigned right after. end_ns is cleared because only
+    // the end callback sets it.
+    void ResetForReuse()
+    {
+        end_ns = 0;
+        // sentinel: a missed name backfill encodes an empty string, never the
+        // name bound to id 0
+        name_id = kOverflowId;
+        scope = 0;
+        input_count = 0;
+        shape_overflow = 0;
+        // defensive: tags to None, ranks to -1 (a misread restores legal values)
+        input_dtype_tags.fill(static_cast<uint8_t>(DTypeTag::None));
+        for (auto &sh : input_shapes_buf) {
+            sh.rank = -1;
+        }
+        input_tensors.clear();
+        input_tensorlists.clear();
+        input_scalars.clear();
+        stack.clear();
+        module_hierarchy.clear();
+        extra_args.clear();
+        input_dtypes_overflow.clear();
+        input_shapes_overflow.clear();
+        name_overflow_.clear();
+    }
+
     std::vector<uint8_t> encode();
 };
 
@@ -310,26 +399,42 @@ enum class OpMarkDataType {
 };
 
 struct OpMarkData : BaseReportData {
+    // Op marks are user-driven and low-frequency: keep the pool small so idle
+    // objects do not inflate memory. Hard in-flight bound = Global + HeapFallback.
+    static constexpr size_t kPoolGlobalCap = 256;
+    static constexpr size_t kPoolTlsCap = 16;
+    static constexpr size_t kPoolHeapFallbackCap = 1024;
+
     int64_t time_ns{ 0 };
     uint64_t category{ 0 };
     uint64_t correlation_id{ 0 };
     uint64_t thread_id{ 0 };
     uint64_t process_id{ 0 };
     std::string name;
-    OpMarkData(int64_t time_ns, uint64_t category, uint64_t correlation_id, uint64_t thread_id, uint64_t process_id,
-        const std::string &name)
-        : BaseReportData(0, "torch.op_mark"),
-          time_ns(time_ns),
-          category(category),
-          correlation_id(correlation_id),
-          thread_id(thread_id),
-          process_id(process_id),
-          name(name)
-    {}
+    OpMarkData() : BaseReportData(0, "torch.op_mark", FwkDataType::OP_MARK_DATA) {}
+
+    // Pool contract: every field is assigned right after Acquire, so reset all
+    // here to guarantee a clean object. name.clear() keeps capacity for reuse.
+    void ResetForReuse()
+    {
+        time_ns = 0;
+        category = 0;
+        correlation_id = 0;
+        thread_id = 0;
+        process_id = 0;
+        name.clear();
+    }
+
     std::vector<uint8_t> encode();
 };
 
 struct MemoryData : BaseReportData {
+    // Small (~100B) and high-frequency: allow a larger in-flight bound than
+    // OpRangeData while staying bounded (Global caps idle, Heap the rest).
+    static constexpr size_t kPoolGlobalCap = 2048;
+    static constexpr size_t kPoolTlsCap = 16;
+    static constexpr size_t kPoolHeapFallbackCap = 4096;
+
     int64_t ptr{ 0 };
     int64_t time_ns{ 0 };
     int64_t alloc_size{ 0 };
@@ -344,25 +449,27 @@ struct MemoryData : BaseReportData {
     uint8_t allocator_type{ 0 };
     uint64_t thread_id{ 0 };
     uint64_t process_id{ 0 };
-    MemoryData(int64_t ptr, int64_t time_ns, int64_t alloc_size, int64_t total_allocated, int64_t total_reserved,
-        int64_t total_active, int64_t stream_ptr, int8_t device_type, int8_t device_index, uint8_t component_type,
-        uint8_t data_type, uint8_t allocator_type, uint64_t thread_id, uint64_t process_id)
-        : BaseReportData(0, "torch.memory_usage"),
-          ptr(ptr),
-          time_ns(time_ns),
-          alloc_size(alloc_size),
-          total_allocated(total_allocated),
-          total_reserved(total_reserved),
-          total_active(total_active),
-          stream_ptr(stream_ptr),
-          device_type(device_type),
-          device_index(device_index),
-          component_type(component_type),
-          data_type(data_type),
-          allocator_type(allocator_type),
-          thread_id(thread_id),
-          process_id(process_id)
-    {}
+    MemoryData() : BaseReportData(0, "torch.memory_usage", FwkDataType::MEMORY_DATA) {}
+
+    // Pool contract: fields are assigned right after Acquire; reset all here.
+    void ResetForReuse()
+    {
+        ptr = 0;
+        time_ns = 0;
+        alloc_size = 0;
+        total_allocated = 0;
+        total_reserved = 0;
+        total_active = 0;
+        stream_ptr = 0;
+        device_type = 0;
+        device_index = 0;
+        component_type = 0;
+        data_type = 0;
+        allocator_type = 0;
+        thread_id = 0;
+        process_id = 0;
+    }
+
     std::vector<uint8_t> encode();
 };
 
@@ -371,7 +478,8 @@ struct C10_NPU_API PythonTracerFuncData : BaseReportData {
     torch_npu::profiler::AppendOnlyList<torch_npu::profiler::python_tracer::TraceEvent> events;
     PythonTracerFuncData(uint64_t process_id,
         torch_npu::profiler::AppendOnlyList<torch_npu::profiler::python_tracer::TraceEvent> &&events)
-        : BaseReportData(0, "torch.python_tracer_func"), process_id(process_id), events(std::move(events))
+        : BaseReportData(0, "torch.python_tracer_func", FwkDataType::PYTHON_TRACER_FUNC_DATA),
+          process_id(process_id), events(std::move(events))
     {}
     std::vector<uint8_t> encode();
 };
@@ -381,7 +489,8 @@ enum class PythonTracerHashDataType { VALUE = 1 };
 struct C10_NPU_API PythonTracerHashData : BaseReportData {
     std::vector<std::pair<uint64_t, std::string>> hash_data;
     PythonTracerHashData(std::vector<std::pair<uint64_t, std::string>> hash_data)
-        : BaseReportData(0, "torch.python_tracer_hash"), hash_data(std::move(hash_data))
+        : BaseReportData(0, "torch.python_tracer_hash", FwkDataType::PYTHON_TRACER_HASH_DATA),
+          hash_data(std::move(hash_data))
     {}
     std::vector<uint8_t> encode();
 };
@@ -393,7 +502,7 @@ struct C10_NPU_API ParamTensorData : BaseReportData {
     std::vector<std::pair<uint64_t, std::vector<OptimizerParam>>> optimizer_param_data;
     ParamTensorData(std::vector<std::pair<uint64_t, std::vector<ModuleParam>>> module_param_data,
         std::vector<std::pair<uint64_t, std::vector<OptimizerParam>>> optimizer_param_data)
-        : BaseReportData(0, "torch.param_tensor_info"),
+        : BaseReportData(0, "torch.param_tensor_info", FwkDataType::PARAM_TENSOR_DATA),
           module_param_data(std::move(module_param_data)),
           optimizer_param_data(std::move(optimizer_param_data))
     {}

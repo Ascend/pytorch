@@ -1,3 +1,5 @@
+#include <cstring>
+
 #include <c10/util/Exception.h>
 #include <torch/csrc/profiler/util.h>
 #include <torch/csrc/profiler/api.h>
@@ -16,6 +18,8 @@
 
 #include "torch_npu/csrc/toolkit/profiler/common/utils.h"
 #include "torch_npu/csrc/toolkit/profiler/inc/data_reporter.h"
+#include "torch_npu/csrc/toolkit/profiler/inc/op_name_interner.h"
+#include "torch_npu/csrc/toolkit/profiler/inc/report_object_pool.h"
 namespace torch_npu {
 namespace profiler {
 namespace python_tracer {
@@ -37,6 +41,13 @@ void call(Command c)
 } // python_tracer
 using torch_npu::toolkit::profiler::Utils;
 using torch_npu::toolkit::profiler::OpRangeData;
+using torch_npu::toolkit::profiler::DTypeTag;
+using torch_npu::toolkit::profiler::kOpInputsMax;
+using torch_npu::toolkit::profiler::kOpShapeMaxRank;
+using torch_npu::toolkit::profiler::ReportObjectPool;
+using torch_npu::toolkit::profiler::ReportPoolAcquire;
+using torch_npu::toolkit::profiler::ReportPoolId;
+using torch_npu::toolkit::profiler::ReportPoolRelease;
 using torch_npu::toolkit::profiler::TensorMetadata;
 using torch::autograd::profiler::ProfilerConfig;
 using torch::autograd::profiler::ProfilerState;
@@ -46,9 +57,55 @@ using torch::profiler::impl::ActiveProfilerType;
 struct NpuObserverContext : public at::ObserverContext {
     explicit NpuObserverContext(std::unique_ptr<torch_npu::toolkit::profiler::OpRangeData> data)
         : data_(std::move(data)) {}
+    // Backstop: a throw between Acquire and the end callback (stack/module
+    // collection, input parsing) must not leak the pool slot. Every normal path
+    // moves data_ out first, so this is a no-op there.
+    ~NpuObserverContext() override {
+        if (data_ != nullptr) {
+            ReportPoolRelease(std::move(data_));
+        }
+    }
     std::unique_ptr<torch_npu::toolkit::profiler::OpRangeData> data_;
     bool mstx_range_pushed_ = false;
 };
+
+// Shared memory-event upload: pool Acquire (zero heap in steady state), fill the
+// fixed fields, then hand off under the reporter lock. Over the hard bound the
+// event is dropped (rare; memory events are frequent but in-flight is bounded).
+static void uploadMemoryData(int64_t ptr, int64_t alloc_size, int64_t total_allocated, int64_t total_reserved,
+    int64_t total_active, int64_t stream_ptr, int8_t device_type, int8_t device_index, uint8_t component_type,
+    uint8_t data_type, uint8_t allocator_type)
+{
+    using torch_npu::toolkit::profiler::MemoryData;
+    auto base = ReportPoolAcquire(ReportPoolId::kMemoryData);
+    if (base == nullptr) {
+        // Hard bound exceeded (controlled drop): log throttled (1,2,4,8,...);
+        // this runs inside the allocator lock, so keep logging rare.
+        static std::atomic<uint64_t> drop_cnt{0};
+        const uint64_t dropped = drop_cnt.fetch_add(1, std::memory_order_relaxed) + 1;
+        if (dropped == 1 || (dropped & (dropped - 1)) == 0) {
+            ASCEND_LOGW("Torch memory_usage object pool hard bound hit; dropping events (dropped=%llu).",
+                        static_cast<unsigned long long>(dropped));
+        }
+        return;
+    }
+    auto data = ReportObjectPool<MemoryData>::Downcast(std::move(base));
+    data->ptr = ptr;
+    data->time_ns = static_cast<int64_t>(Utils::GetClockTime());
+    data->alloc_size = alloc_size;
+    data->total_allocated = total_allocated;
+    data->total_reserved = total_reserved;
+    data->total_active = total_active;
+    data->stream_ptr = stream_ptr;
+    data->device_type = device_type;
+    data->device_index = device_index;
+    data->component_type = component_type;
+    data->data_type = data_type;
+    data->allocator_type = allocator_type;
+    data->thread_id = Utils::GetTid();
+    data->process_id = Utils::GetPid();
+    ProfilerMgr::GetInstance()->UploadWithLock(std::move(data));
+}
 
 struct NpuProfilerThreadLocalState : public ProfilerStateBase {
     explicit NpuProfilerThreadLocalState(
@@ -79,18 +136,20 @@ struct NpuProfilerThreadLocalState : public ProfilerStateBase {
 
     std::unique_ptr<NpuObserverContext> newOpEvent(const at::RecordFunction &fn)
     {
-        return std::make_unique<NpuObserverContext>(
-            std::make_unique<torch_npu::toolkit::profiler::OpRangeData>(
-                static_cast<int64_t>(Utils::GetClockTime()),
-                0,
-                fn.seqNr(),
-                Utils::GetPid(),
-                Utils::GetTid(),
-                0,
-                fn.forwardThreadId(),
-                fn.isAsync(),
-                fn.name())
-        );
+        // Pool Acquire: steady-state op path has no heap allocation. nullptr =
+        // hard bound exceeded (controlled drop); a data_-less context degrades.
+        auto base = ReportPoolAcquire(ReportPoolId::kOpRangeData);
+        std::unique_ptr<OpRangeData> data;
+        if (base != nullptr) {
+            data = ReportObjectPool<OpRangeData>::Downcast(std::move(base));
+            data->start_ns = static_cast<int64_t>(Utils::GetClockTime());
+            data->sequence_number = fn.seqNr();
+            data->process_id = Utils::GetPid();
+            data->start_thread_id = data->end_thread_id = Utils::GetTid();
+            data->forward_thread_id = fn.forwardThreadId();
+            data->is_async = fn.isAsync();
+        }
+        return std::make_unique<NpuObserverContext>(std::move(data));
     }
 
     bool memoryProfilingEnabled() const
@@ -127,22 +186,9 @@ struct NpuProfilerThreadLocalState : public ProfilerStateBase {
         c10::Device device)
     {
         if (config_.profile_memory && ProfilerMgr::GetInstance()->ReportEnable().load(std::memory_order_relaxed)) {
-            ProfilerMgr::GetInstance()->UploadWithLock(std::make_unique<torch_npu::toolkit::profiler::MemoryData>(
-                reinterpret_cast<int64_t>(ptr),
-                static_cast<int64_t>(Utils::GetClockTime()),
-                alloc_size,
-                static_cast<int64_t>(total_allocated),
-                static_cast<int64_t>(total_reserved),
-                0,
-                0,
-                static_cast<int8_t>(device.type()),
-                device.index(),
-                0,
-                0,
-                0,
-                Utils::GetTid(),
-                Utils::GetPid()
-            ));
+            uploadMemoryData(reinterpret_cast<int64_t>(ptr), alloc_size, static_cast<int64_t>(total_allocated),
+                static_cast<int64_t>(total_reserved), 0, 0, static_cast<int8_t>(device.type()), device.index(),
+                0, 0, 0);
         }
     }
 
@@ -219,9 +265,11 @@ static std::vector<TensorMetadata> getTensorList(const c10::IValue value)
     return tensor_list;
 }
 
-static void parseInputShapesAndDtypes(const at::RecordFunction &fn,
-                                      OpRangeData *data,
-                                      bool report_details)
+// Overflow slow path: fills the whole event when a precheck limit is
+// exceeded; same logic as the original parseInputShapesAndDtypes.
+static void FillInputsSlow(const at::RecordFunction &fn,
+                           OpRangeData *data,
+                           bool report_details)
 {
     auto inputs = fn.inputs();
     for (const auto &value : inputs) {
@@ -254,9 +302,88 @@ static void parseInputShapesAndDtypes(const at::RecordFunction &fn,
                 dtype = "ScalarList";
             }
         }
-        data->input_dtypes.emplace_back(std::move(dtype));
-        data->input_shapes.emplace_back(std::move(shape));
+        data->input_dtypes_overflow.emplace_back(std::move(dtype));
+        data->input_shapes_overflow.emplace_back(std::move(shape));
     }
+}
+
+// Compact path: dtype/shape as tags + fixed buffers, restored byte-identically
+// by encode() on the dumper thread; zero heap allocation, one pass.
+static void FillCompactInputs(const at::RecordFunction &fn, OpRangeData &data, bool report_details)
+{
+    const auto &inputs = fn.inputs();
+
+    // count exceeded: nothing written yet, take the slow path
+    if (inputs.size() > kOpInputsMax) {
+        FillInputsSlow(fn, &data, report_details);
+        data.shape_overflow = 1;
+        return;
+    }
+
+    uint8_t n = 0;
+    for (const auto &value : inputs) {
+        uint8_t tag = static_cast<uint8_t>(DTypeTag::None);
+        const at::Tensor *tensor = nullptr;
+        // Hold the tensor for the whole iteration: value.toTensor() returns by
+        // value, so binding a reference to that temporary and storing its
+        // address would dangle once this if-block ends (later *tensor /
+        // tensor->sizes() reads would be use-after-free).
+        at::Tensor tensor_holder;
+        if (value.isTensor()) {
+            tensor_holder = value.toTensor();
+            const at::Tensor &t = tensor_holder;
+            if (isValidTensor(t)) {
+                if (C10_UNLIKELY(t.sizes().size() > kOpShapeMaxRank)) {
+                    // slow path refills everything: clear details to avoid duplicates
+                    // (stale compact data is masked by shape_overflow=1)
+                    data.input_tensors.clear();
+                    data.input_tensorlists.clear();
+                    data.input_scalars.clear();
+                    FillInputsSlow(fn, &data, report_details);
+                    data.shape_overflow = 1;
+                    return;
+                }
+                // the ScalarType value is the encoding, no string construction
+                tag = static_cast<uint8_t>(t.scalar_type());
+                tensor = &tensor_holder;
+            }
+        } else if (value.isTensorList()) {
+            tag = static_cast<uint8_t>(DTypeTag::TensorList);
+        } else if (value.isScalar()) {
+            tag = static_cast<uint8_t>(DTypeTag::Scalar);
+        } else if (value.isList()) {
+            // non-Scalar head encodes as None (original behavior)
+            auto listRef = value.toListRef();
+            if (listRef.empty() || listRef[0].isScalar()) {
+                tag = static_cast<uint8_t>(DTypeTag::ScalarList);
+            }
+        }
+
+        if (report_details) {
+            // same items as the original parseInputShapesAndDtypes
+            if (tensor != nullptr) {
+                data.input_tensors.emplace_back(*tensor);
+            } else if (value.isTensorList()) {
+                data.input_tensorlists.emplace_back(std::move(getTensorList(value)));
+            } else if (value.isScalar()) {
+                data.input_scalars.emplace_back(std::move(parseTypeName(value)));
+            }
+        }
+
+        data.input_dtype_tags[n] = tag;
+        auto &sh = data.input_shapes_buf[n];
+        if (tensor != nullptr) {
+            const auto sizes = tensor->sizes(); // taken now, restored on the dumper thread
+            sh.rank = static_cast<int8_t>(sizes.size()); // precheck guarantees <= kOpShapeMaxRank
+            for (size_t i = 0; i < sizes.size(); ++i) {
+                sh.dims[i] = sizes[i];
+            }
+        } else {
+            sh.rank = -1;
+        }
+        ++n;
+    }
+    data.input_count = n;
 }
 
 static void pushRecordFunctionMstxRange(const at::RecordFunction& fn, NpuObserverContext* ctx_ptr) {
@@ -278,11 +405,38 @@ static std::unique_ptr<at::ObserverContext> startProfilerCallbackFull(const at::
     const auto& config = state_ptr->config();
     auto ctx_ptr = state_ptr->newOpEvent(fn);
     auto& data_ptr = ctx_ptr->data_;
+    if (data_ptr == nullptr) {
+        // hard bound exceeded (controlled drop): keep the context so mstx still
+        // runs; the end callback skips a data_-less context. A drop makes
+        // torch.op_range silently missing, so log it at a throttled rate
+        // (1, 2, 4, 8, ... occurrences) instead of staying invisible.
+        static std::atomic<uint64_t> drop_cnt{0};
+        const uint64_t dropped = drop_cnt.fetch_add(1, std::memory_order_relaxed) + 1;
+        if (dropped == 1 || (dropped & (dropped - 1)) == 0) {
+            ASCEND_LOGW("Torch op_range object pool hard bound hit; dropping events (dropped=%llu).",
+                        static_cast<unsigned long long>(dropped));
+        }
+        pushRecordFunctionMstxRange(fn, ctx_ptr.get());
+        return ctx_ptr;
+    }
     data_ptr->scope = static_cast<uint8_t>(fn.scope());
+
+    // TLS hit is lock-free; a full table (kOverflowId) keeps the raw string
+    const char* name_str = fn.name();
+    if (C10_UNLIKELY(name_str == nullptr)) {
+        // stays empty: the original impl was UB here
+        data_ptr->name_id = torch_npu::toolkit::profiler::kOverflowId;
+    } else {
+        data_ptr->name_id = torch_npu::toolkit::profiler::OpNameInterner::Get().Intern(name_str, std::strlen(name_str));
+        if (C10_UNLIKELY(data_ptr->name_id == torch_npu::toolkit::profiler::kOverflowId)) {
+            data_ptr->name_overflow_ = name_str;
+        }
+    }
+
     if (C10_UNLIKELY(config.report_input_shapes)) {
         bool report_details =
             config.report_input_shapes && (config.with_stack || config.with_modules) && config.profile_memory;
-        parseInputShapesAndDtypes(fn, data_ptr.get(), report_details);
+        FillCompactInputs(fn, *data_ptr, report_details);
     }
     if (C10_UNLIKELY(config.with_stack && fn.scope() != at::RecordScope::BACKWARD_FUNCTION)) {
         auto cs = torch::profiler::impl::prepareCallstack(torch::jit::currentCallstack());
@@ -309,6 +463,16 @@ static std::unique_ptr<at::ObserverContext> startProfilerCallbackMstxOnly(const 
 static void endProfilerCallback(const at::RecordFunction&, at::ObserverContext* ctx_ptr) {
     auto state_ptr = NpuProfilerThreadLocalState::getTLS();
     if (!state_ptr) {
+        // State already gone (e.g. stop() inside an op scope): the context still
+        // owns a pooled object, so return it instead of destroying. Pop the mstx
+        // range pushed at op start, or it stays open.
+        if (ctx_ptr != nullptr) {
+            auto* npu_ctx_ptr = static_cast<NpuObserverContext*>(ctx_ptr);
+            if (npu_ctx_ptr->mstx_range_pushed_) {
+                mstxRangePop(DOMAIN_RECORD_FUNCTION.c_str());
+            }
+            ReportPoolRelease(std::move(npu_ctx_ptr->data_));
+        }
         return;
     }
     auto* npu_ctx_ptr = static_cast<NpuObserverContext*>(ctx_ptr);
@@ -324,6 +488,9 @@ static void endProfilerCallback(const at::RecordFunction&, at::ObserverContext* 
     data_ptr->end_thread_id = Utils::GetTid();
     if (ProfilerMgr::GetInstance()->ReportEnable().load(std::memory_order_relaxed)) {
         ProfilerMgr::GetInstance()->Upload(std::move(data_ptr));
+    } else {
+        // reporting off: return to the pool instead of destroying
+        ReportPoolRelease(std::move(data_ptr));
     }
 }
 
@@ -471,14 +638,27 @@ void finalizeNpuProfiler()
 
 void reportMarkDataToNpuProfiler(uint32_t category, const std::string &msg, uint64_t correlation_id)
 {
-    ProfilerMgr::GetInstance()->UploadWithLock(std::make_unique<torch_npu::toolkit::profiler::OpMarkData>(
-        static_cast<int64_t>(Utils::GetClockTime()),
-        category,
-        correlation_id,
-        Utils::GetTid(),
-        Utils::GetPid(),
-        msg
-    ));
+    using torch_npu::toolkit::profiler::OpMarkData;
+    auto base = ReportPoolAcquire(ReportPoolId::kOpMarkData);
+    if (base == nullptr) {
+        // Over the pool hard bound: controlled drop; log throttled (1,2,4,8,...)
+        // so a dropped torch.op_mark is not silent.
+        static std::atomic<uint64_t> drop_cnt{0};
+        const uint64_t dropped = drop_cnt.fetch_add(1, std::memory_order_relaxed) + 1;
+        if (dropped == 1 || (dropped & (dropped - 1)) == 0) {
+            ASCEND_LOGW("Torch op_mark object pool hard bound hit; dropping events (dropped=%llu).",
+                        static_cast<unsigned long long>(dropped));
+        }
+        return;
+    }
+    auto data = ReportObjectPool<OpMarkData>::Downcast(std::move(base));
+    data->time_ns = static_cast<int64_t>(Utils::GetClockTime());
+    data->category = category;
+    data->correlation_id = correlation_id;
+    data->thread_id = Utils::GetTid();
+    data->process_id = Utils::GetPid();
+    data->name = msg;
+    ProfilerMgr::GetInstance()->UploadWithLock(std::move(data));
 }
 
 void reportMemoryDataToNpuProfiler(const MemoryUsage& data)
@@ -497,22 +677,8 @@ void reportMemoryDataToNpuProfiler(const MemoryUsage& data)
     } else {
         stream_id = reinterpret_cast<int64_t>(data.stream);
     }
-    ProfilerMgr::GetInstance()->UploadWithLock(std::make_unique<torch_npu::toolkit::profiler::MemoryData>(
-        data.ptr,
-        static_cast<int64_t>(Utils::GetClockTime()),
-        data.alloc_size,
-        data.total_allocated,
-        data.total_reserved,
-        data.total_active,
-        stream_id,
-        data.device_type,
-        data.device_index,
-        data.component_type,
-        data.data_type,
-        data.allocator_type,
-        Utils::GetTid(),
-        Utils::GetPid()
-    ));
+    uploadMemoryData(data.ptr, data.alloc_size, data.total_allocated, data.total_reserved, data.total_active,
+        stream_id, data.device_type, data.device_index, data.component_type, data.data_type, data.allocator_type);
 }
 } // profiler
 } // torch_npu

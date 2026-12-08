@@ -12,7 +12,6 @@
 namespace torch_npu {
 namespace toolkit {
 namespace profiler {
-constexpr uint32_t kDefaultRingBuffer = 1024;
 constexpr uint32_t kBatchMaxLen = 5 * 1024 * 1024; // 5 MB
 constexpr uint32_t kMaxWaitTimeUs = 1024;
 constexpr uint32_t kNotifyInterval = 256;
@@ -26,6 +25,7 @@ public:
     void Report(std::unique_ptr<BaseReportData> data);
     void Start();
     void Stop();
+    void ResetForForkChild();
 
 private:
     void Flush();
@@ -37,6 +37,7 @@ private:
     std::string path_;
     std::atomic<bool> start_;
     std::atomic<bool> init_;
+    std::atomic<bool> teardown_{ false }; // set on UnInit / ResetForForkChild; Report re-checks it
     RingBuffer<std::unique_ptr<BaseReportData>> data_chunk_buf_;
     std::map<std::string, FILE *> fd_map_;
 };
@@ -52,6 +53,7 @@ public:
     void ReportParam(std::unique_ptr<ParamTensorData> data);
     void Start();
     void Stop();
+    void ResetForForkChild();
 
 private:
     void CreateDumpDir();

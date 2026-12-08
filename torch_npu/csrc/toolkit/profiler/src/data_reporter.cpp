@@ -1,8 +1,31 @@
 #include "torch_npu/csrc/toolkit/profiler/inc/data_reporter.h"
 
+#include "torch_npu/csrc/toolkit/profiler/inc/op_name_interner.h"
+
 namespace torch_npu {
 namespace toolkit {
 namespace profiler {
+namespace {
+// Dtype tag -> original string (TypeMeta::name() views static tables, so the
+// view is safe); identical to the original output.
+std::string_view RestoreDtypeName(uint8_t tag)
+{
+    if (IsTensorDType(tag)) {
+        return c10::scalarTypeToTypeMeta(static_cast<c10::ScalarType>(tag)).name();
+    }
+    switch (static_cast<DTypeTag>(tag)) {
+        case DTypeTag::TensorList:
+            return "TensorList";
+        case DTypeTag::Scalar:
+            return "Scalar";
+        case DTypeTag::ScalarList:
+            return "ScalarList";
+        default:
+            return "None";
+    }
+}
+} // namespace
+
 TensorMetadata::TensorMetadata(const at::Tensor &t)
 {
     WeakTensor weak_t = WeakTensor(t);
@@ -27,12 +50,46 @@ std::vector<uint8_t> OpRangeData::encode()
     encodeFixedData<uint64_t>({process_id, start_thread_id, end_thread_id, forward_thread_id}, result);
     encodeFixedData<uint8_t>({scope}, result);
     result.push_back(is_async);
-    encodeStrData(static_cast<uint16_t>(OpRangeDataType::NAME), name, result);
-    if (!input_dtypes.empty()) {
-        encodeStrArrayData(static_cast<uint16_t>(OpRangeDataType::INPUT_DTYPES), input_dtypes, result);
+
+    // NAME: copy under the shared lock, encode outside it -- no pointer escapes.
+    const std::string *name = &name_overflow_;
+    std::string name_copy;
+    if (name_id != kOverflowId && OpNameInterner::Get().CopyName(name_id, name_copy)) {
+        name = &name_copy;
     }
-    if (!input_shapes.empty()) {
-        encode2DIntegerMatrixDatas<int64_t>(static_cast<uint16_t>(OpRangeDataType::INPUT_SHAPES), input_shapes, result);
+    encodeStrData(static_cast<uint16_t>(OpRangeDataType::NAME), *name, result);
+
+    // INPUT_DTYPES / INPUT_SHAPES: restored through the original encoding
+    // helpers, so the byte stream is unchanged.
+    if (shape_overflow != 0) {
+        // overflow slow path: vector fields, encoded exactly as before
+        if (!input_dtypes_overflow.empty()) {
+            encodeStrArrayData(static_cast<uint16_t>(OpRangeDataType::INPUT_DTYPES), input_dtypes_overflow, result);
+        }
+        if (!input_shapes_overflow.empty()) {
+            encode2DIntegerMatrixDatas<int64_t>(
+                static_cast<uint16_t>(OpRangeDataType::INPUT_SHAPES), input_shapes_overflow, result);
+        }
+    } else if (input_count > 0) {
+        // compact path: reads bounded by input_count (Reset keeps tags/ranks clean)
+        std::vector<std::string> dtype_strs;
+        dtype_strs.reserve(input_count);
+        for (uint8_t i = 0; i < input_count; ++i) {
+            dtype_strs.emplace_back(RestoreDtypeName(input_dtype_tags[i]));
+        }
+        encodeStrArrayData(static_cast<uint16_t>(OpRangeDataType::INPUT_DTYPES), dtype_strs, result);
+
+        std::vector<std::vector<int64_t>> shape_vecs;
+        shape_vecs.reserve(input_count);
+        for (uint8_t i = 0; i < input_count; ++i) {
+            const auto &sh = input_shapes_buf[i];
+            if (sh.rank < 0) {
+                shape_vecs.emplace_back(); // no shape: empty vector, as before
+                continue;
+            }
+            shape_vecs.emplace_back(sh.dims, sh.dims + sh.rank);
+        }
+        encode2DIntegerMatrixDatas<int64_t>(static_cast<uint16_t>(OpRangeDataType::INPUT_SHAPES), shape_vecs, result);
     }
     if (!input_tensors.empty()) {
         encodeTensors(static_cast<uint16_t>(OpRangeDataType::INPUT_TENSORS), input_tensors, result);
