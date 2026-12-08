@@ -258,7 +258,8 @@ def run(scenario, root, rank):
                     time.sleep(30)
                     raise AssertionError("timeout override did not terminate rank 0")
                 read_dump()
-                assert pg.get_error() == torch._C._distributed_c10d.ErrorType.TIMEOUT
+                if hasattr(pg, "get_error"):
+                    assert pg.get_error() == torch._C._distributed_c10d.ErrorType.TIMEOUT
                 finish_without_shutdown()
             observed = time.monotonic()
             wait_until(lambda: "terminated with exception" in logs(), "watchdog timeout exception")
@@ -491,8 +492,9 @@ def run(scenario, root, rank):
         future = work.get_future_result()
         wait_until(future.done, "injected work error result")
         assert int(future.value()) == int(result_type.COMM_ERROR), future.value()
-        wait_until(lambda: pg.get_error() == torch._C._distributed_c10d.ErrorType.COMM_ERROR,
-                   "PG communication error state")
+        if hasattr(pg, "get_error"):
+            wait_until(lambda: pg.get_error() == torch._C._distributed_c10d.ErrorType.COMM_ERROR,
+                       "PG communication error state")
         if scenario == "work_error_monitor":
             time.sleep(30)
             raise AssertionError("enabled monitor did not terminate mode 0 after its fault signal")

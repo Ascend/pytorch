@@ -142,6 +142,7 @@ TORCH_NPU_LOAD_FUNC(aclrtBinaryLoadFromData)
 TORCH_NPU_LOAD_FUNC(aclrtBinaryGetFunction)
 TORCH_NPU_LOAD_FUNC(aclrtBinaryUnLoad)
 TORCH_NPU_LOAD_FUNC(aclrtGetHardwareSyncAddr)
+TORCH_NPU_LOAD_FUNC(aclrtLaunchKernelWithArgsArray)
 TORCH_NPU_LOAD_FUNC(aclrtLaunchKernelWithHostArgs)
 
 aclprofStepInfoPtr init_stepinfo() {
@@ -1994,6 +1995,25 @@ aclError AclrtGetLogicDevIdByUserDevId(const int32_t userDevid, int32_t* const l
   TORCH_CHECK(func, "Failed to find function aclrtGetLogicDevIdByUserDevId", PTA_ERROR(ErrCode::NOT_FOUND));
   return func(userDevid, logicDevId);
 }
+
+bool IsExistAclrtLaunchKernelWithArgsArray() {
+  using Func = decltype(&aclrtLaunchKernelWithArgsArray);
+  static Func func = (Func)TORCH_NPU_GET_FUNC(aclrtLaunchKernelWithArgsArray);
+  return func != nullptr;
+}
+
+aclError AclrtLaunchKernelWithArgsArray(
+    aclrtFuncHandle funcHandle,
+    uint32_t numBlocks,
+    aclrtStream stream,
+    aclrtLaunchKernelCfg* cfg,
+    void** args) {
+  using Func = decltype(&aclrtLaunchKernelWithArgsArray);
+  static Func func = (Func)TORCH_NPU_GET_FUNC(aclrtLaunchKernelWithArgsArray);
+  TORCH_CHECK(func, "Failed to find function aclrtLaunchKernelWithArgsArray", PTA_ERROR(ErrCode::NOT_FOUND));
+  return func(funcHandle, numBlocks, stream, cfg, args);
+}
+
 bool IsExistAclrtLaunchKernelWithHostArgs() {
   using Func = decltype(&aclrtLaunchKernelWithHostArgs);
   static Func func = (Func)TORCH_NPU_GET_FUNC(aclrtLaunchKernelWithHostArgs);

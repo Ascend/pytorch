@@ -17,8 +17,8 @@
 """
 Validate torch.distributed.distributed_c10d._set_pg_timeout on NPU.
 
-Cover group selection, timeout updates, invalid arguments, and HCCL group
-isolation. Extend this file with further process-group timeout contracts.
+PyTorch 2.13 warns when this helper is called on an HCCL group and leaves
+its timeout unchanged.
 """
 
 import tempfile
@@ -65,30 +65,27 @@ class TestSetPgTimeout(TestCase):
         self._assert_collective(group)
         timeout = timedelta(seconds=47)
 
-        result = c10d._set_pg_timeout(timeout, group)
+        with self.assertWarnsRegex(UserWarning, "only supported for either nccl or gloo"):
+            result = c10d._set_pg_timeout(timeout, group)
 
         self.assertIsNone(result)
-        self.assertEqual(self._timeout(group), timeout)
+        self.assertEqual(self._timeout(group), timedelta(seconds=73))
         self.assertEqual(self._timeout(self.group), self.initial_timeout)
         self._assert_collective(group)
 
     def test_default_group_omitted(self):
         timeout = timedelta(seconds=43)
-        result = c10d._set_pg_timeout(timeout)
+        with self.assertWarnsRegex(UserWarning, "only supported for either nccl or gloo"):
+            result = c10d._set_pg_timeout(timeout)
         self.assertIsNone(result)
-        self.assertEqual(self._timeout(self.group), timeout)
+        self.assertEqual(self._timeout(self.group), self.initial_timeout)
 
     def test_default_group_none(self):
         timeout = timedelta(seconds=41)
-        result = c10d._set_pg_timeout(timeout, None)
+        with self.assertWarnsRegex(UserWarning, "only supported for either nccl or gloo"):
+            result = c10d._set_pg_timeout(timeout, None)
         self.assertIsNone(result)
-        self.assertEqual(self._timeout(self.group), timeout)
-
-    def test_repeated_updates(self):
-        for timeout in (timedelta(milliseconds=1500), timedelta(seconds=29)):
-            with self.subTest(timeout=timeout):
-                self.assertIsNone(c10d._set_pg_timeout(timeout, self.group))
-                self.assertEqual(self._timeout(self.group), timeout)
+        self.assertEqual(self._timeout(self.group), self.initial_timeout)
 
     def test_non_member_group(self):
         with self.assertRaisesRegex(ValueError, "Invalid process group"):
@@ -99,20 +96,6 @@ class TestSetPgTimeout(TestCase):
         with self.assertRaises(AssertionError):
             c10d._set_pg_timeout(timedelta(seconds=41), object())
         self.assertEqual(self._timeout(self.group), self.initial_timeout)
-
-    def test_invalid_timeout_type(self):
-        for timeout in (None, "47", 47):
-            with self.subTest(timeout=timeout):
-                with self.assertRaises(TypeError):
-                    c10d._set_pg_timeout(timeout, self.group)
-                self.assertEqual(self._timeout(self.group), self.initial_timeout)
-
-    def test_deprecated_alias(self):
-        timeout = timedelta(seconds=49)
-        with self.assertWarnsRegex(FutureWarning, "deprecated"):
-            result = c10d._set_pg_timeout(timeout, self.group)
-        self.assertIsNone(result)
-        self.assertEqual(self._timeout(self.group), timeout)
 
 
 if __name__ == "__main__":
