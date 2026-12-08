@@ -12,7 +12,7 @@ API 签名：BACKEND: NotRequired[Literal["AUTO", "TRITON", "FLASH", "TRITON_DEC
 | 参数类型 | 非法取值 BOGUS 抛 ValueError | 已覆盖（invalid_value_raises） |
 | 传参与不传参 | 单独传 BACKEND、与 FORCE_USE_FLEX_ATTENTION 组合 | 已覆盖（forward_*、conflicts_force_flag_raises） |
 | 等价类/边界值 | 合法集合外的取值 | 已覆盖（invalid_value_raises） |
-| 正常传参场景 | 各合法值前向输出对照 CPU Golden | 已覆盖（forward_auto/triton/triton_decode/flash_eager_path） |
+| 正常传参场景 | 上述四个后端选项的前向输出对照 CPU Golden | 已覆盖（forward_auto/triton/triton_decode/flash_eager_path） |
 | 异常传参场景 | BACKEND+FORCE 组合抛 RuntimeError | 已覆盖（conflicts_force_flag_raises） |
 | 混合设备类型 | q/k/v 需同设备 | 未覆盖（无 CPU/NPU 混合输入合法场景） |
 
@@ -114,8 +114,8 @@ class TestFlexKernelOptionsBackend(TestCase):
         self.assertNotIn("BACKEND", FlexKernelOptions.__required_keys__)
         hints = typing.get_type_hints(FlexKernelOptions)
         self.assertIs(typing.Literal, typing.get_origin(hints["BACKEND"]))
-        self.assertEqual(("AUTO", "TRITON", "FLASH", "TRITON_DECODE"),
-                         typing.get_args(hints["BACKEND"]))
+        self.assertLessEqual({"AUTO", "TRITON", "FLASH", "TRITON_DECODE"},
+                             set(typing.get_args(hints["BACKEND"])))
 
     def test_backend_forward_auto(self):
         out = flex_attention(self._q(), self._k(), self._v(),

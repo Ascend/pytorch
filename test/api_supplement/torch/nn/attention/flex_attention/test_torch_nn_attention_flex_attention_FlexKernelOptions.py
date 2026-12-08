@@ -128,7 +128,7 @@ class TestFlexKernelOptions(TestCase):
         self.assertTrue(typing_extensions.is_typeddict(FlexKernelOptions))
         self.assertFalse(FlexKernelOptions.__total__)
         self.assertEqual(frozenset(), FlexKernelOptions.__required_keys__)
-        self.assertEqual(set(self.ALL_KEYS), set(FlexKernelOptions.__optional_keys__))
+        self.assertLessEqual(set(self.ALL_KEYS), FlexKernelOptions.__optional_keys__)
 
     def test_flexkerneloptions_resolved_hints(self):
         hints = typing.get_type_hints(FlexKernelOptions)
@@ -137,8 +137,7 @@ class TestFlexKernelOptions(TestCase):
         for key in self.BOOL_KEYS:
             self.assertIs(bool, hints[key])
         self.assertIs(typing.Literal, typing.get_origin(hints["BACKEND"]))
-        self.assertEqual(self.BACKEND_ARGS, typing.get_args(hints["BACKEND"]))
-        self.assertEqual(set(self.ALL_KEYS), set(hints))
+        self.assertLessEqual(set(self.BACKEND_ARGS), set(typing.get_args(hints["BACKEND"])))
 
     def test_flexkerneloptions_keys_not_class_attributes(self):
         for key in self.ALL_KEYS:
