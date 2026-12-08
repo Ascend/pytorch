@@ -22,6 +22,108 @@
 
 ## API Reference
 
+### <code><i>class</i></code> torch.export.dynamic_shapes.Dim
+
+<div style="margin-left: 2em">
+
+**原生文档**：[torch.export.dynamic_shapes.Dim](https://pytorch.org/docs/2.10/user_guide/torch_compiler/export/api_reference.html#torch.export.dynamic_shapes.Dim)
+
+**产品支持情况**：
+
+<!-- npu="910b" id112 -->
+- <term>Atlas A2训练系列产品</term>：支持
+<!-- end id112 -->
+<!-- npu="A3" id113 -->
+- <term>Atlas A3训练系列产品</term>：支持
+<!-- end id113 -->
+<!-- npu="950" id114 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id114 -->
+
+</div>
+
+### <code><i>class</i></code> torch.export.dynamic_shapes.ShapesCollection
+
+<div style="margin-left: 2em">
+
+**原生文档**：[torch.export.dynamic_shapes.ShapesCollection](https://pytorch.org/docs/2.10/user_guide/torch_compiler/export/api_reference.html#torch.export.dynamic_shapes.ShapesCollection)
+
+**产品支持情况**：
+
+<!-- npu="910b" id115 -->
+- <term>Atlas A2训练系列产品</term>：支持
+<!-- end id115 -->
+<!-- npu="A3" id116 -->
+- <term>Atlas A3训练系列产品</term>：支持
+<!-- end id116 -->
+<!-- npu="950" id117 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id117 -->
+
+<a class="method_anchor" id="torch_export_dynamic_shapes_ShapesCollection_dynamic_shapes"></a>
+
+> <font size="3">dynamic_shapes()</font>
+
+<div style="margin-left: 2em">
+
+**原生文档**：[torch.export.dynamic_shapes.ShapesCollection.dynamic_shapes](https://pytorch.org/docs/2.10/user_guide/torch_compiler/export/api_reference.html#torch.export.dynamic_shapes.ShapesCollection.dynamic_shapes)
+
+**产品支持情况**：
+
+<!-- npu="910b" id118 -->
+- <term>Atlas A2训练系列产品</term>：支持
+<!-- end id118 -->
+<!-- npu="A3" id119 -->
+- <term>Atlas A3训练系列产品</term>：支持
+<!-- end id119 -->
+<!-- npu="950" id120 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id120 -->
+
+</div>
+
+</div>
+
+### torch.export.dynamic_shapes.refine_dynamic_shapes_from_suggested_fixes
+
+<div style="margin-left: 2em">
+
+**原生文档**：[torch.export.dynamic_shapes.refine_dynamic_shapes_from_suggested_fixes](https://pytorch.org/docs/2.10/user_guide/torch_compiler/export/api_reference.html#torch.export.dynamic_shapes.refine_dynamic_shapes_from_suggested_fixes)
+
+**产品支持情况**：
+
+<!-- npu="910b" id121 -->
+- <term>Atlas A2训练系列产品</term>：支持
+<!-- end id121 -->
+<!-- npu="A3" id122 -->
+- <term>Atlas A3训练系列产品</term>：支持
+<!-- end id122 -->
+<!-- npu="950" id123 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id123 -->
+
+</div>
+
+### <code><i>class</i></code> torch.export.graph_signature.CustomObjArgument
+
+<div style="margin-left: 2em">
+
+**原生文档**：[torch.export.graph_signature.CustomObjArgument](https://pytorch.org/docs/2.10/user_guide/torch_compiler/export/api_reference.html#torch.export.graph_signature.CustomObjArgument)
+
+**产品支持情况**：
+
+<!-- npu="910b" id124 -->
+- <term>Atlas A2训练系列产品</term>：支持
+<!-- end id124 -->
+<!-- npu="A3" id125 -->
+- <term>Atlas A3训练系列产品</term>：支持
+<!-- end id125 -->
+<!-- npu="950" id126 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id126 -->
+
+</div>
+
 ### <code><i>class</i></code> torch.export.graph_signature.ExportBackwardSignature
 
 <div style="margin-left: 2em">
@@ -289,6 +391,70 @@
 <!-- npu="950" id51 -->
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id51 -->
+
+</div>
+
+</div>
+
+### <code><i>class</i></code> torch.export.graph_signature.ExportGraphSignature
+
+<div style="margin-left: 2em">
+
+**原生文档**：[torch.export.graph_signature.ExportGraphSignature](https://pytorch.org/docs/2.10/user_guide/torch_compiler/export/api_reference.html#torch.export.graph_signature.ExportGraphSignature)
+
+**产品支持情况**：
+
+<!-- npu="910b" id127 -->
+- <term>Atlas A2训练系列产品</term>：支持
+<!-- end id127 -->
+<!-- npu="A3" id128 -->
+- <term>Atlas A3训练系列产品</term>：支持
+<!-- end id128 -->
+<!-- npu="950" id129 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id129 -->
+
+<a class="method_anchor" id="torch_export_graph_signature_ExportGraphSignature_get_replace_hook"></a>
+
+> <font size="3">get_replace_hook()</font>
+
+<div style="margin-left: 2em">
+
+**原生文档**：[torch.export.graph_signature.ExportGraphSignature.get_replace_hook](https://pytorch.org/docs/2.10/user_guide/torch_compiler/export/api_reference.html#torch.export.graph_signature.ExportGraphSignature.get_replace_hook)
+
+**产品支持情况**：
+
+<!-- npu="910b" id130 -->
+- <term>Atlas A2训练系列产品</term>：支持
+<!-- end id130 -->
+<!-- npu="A3" id131 -->
+- <term>Atlas A3训练系列产品</term>：支持
+<!-- end id131 -->
+<!-- npu="950" id132 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id132 -->
+
+</div>
+
+<a class="method_anchor" id="torch_export_graph_signature_ExportGraphSignature_replace_all_uses"></a>
+
+> <font size="3">replace_all_uses()</font>
+
+<div style="margin-left: 2em">
+
+**原生文档**：[torch.export.graph_signature.ExportGraphSignature.replace_all_uses](https://pytorch.org/docs/2.10/user_guide/torch_compiler/export/api_reference.html#torch.export.graph_signature.ExportGraphSignature.replace_all_uses)
+
+**产品支持情况**：
+
+<!-- npu="910b" id133 -->
+- <term>Atlas A2训练系列产品</term>：支持
+<!-- end id133 -->
+<!-- npu="A3" id134 -->
+- <term>Atlas A3训练系列产品</term>：支持
+<!-- end id134 -->
+<!-- npu="950" id135 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id135 -->
 
 </div>
 
