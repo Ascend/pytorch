@@ -31,9 +31,11 @@ import argparse
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tarfile
+import time
 
 FAILED_STATES = ("failed", "error", "errors", "timeout")
 
@@ -87,9 +89,43 @@ def parse_run_id(target, repo):
     raise SystemExit(f"cannot parse run/job id from: {target}")
 
 
+# 基制品下载重试：GitHub 的 artifact 存储（Azure blob）会间歇性返回
+# 503 "Egress is over the account limit" —— GitHub 侧账号级出带宽限流，
+# 瞬时且重试可恢复（run 47805717651，2026-12-07：ai-failure-analysis 门禁
+# 16 秒即死于单次 503，事后同一制品重拉成功）。出带宽限流的恢复窗口
+# 比 TCP 抖动长，退避取 20s。
+DOWNLOAD_ATTEMPTS = 3
+DOWNLOAD_BACKOFF_SECONDS = 20
+
+
 def download_artifact(run_id, repo, name, dest):
+    """gh run download with retry for transient storage throttles.
+
+    不区分错误类型直接重试：制品存在性已由调用方通过 API 预检
+    （npu-full-test-summary 在 art_names 里，shard 报告同），
+    "not found" 不会走到这里，剩下的大多是瞬时故障（503/5xx/断流）。
+    """
     os.makedirs(dest, exist_ok=True)
-    sh(["gh", "run", "download", run_id, "--repo", repo, "--name", name, "--dir", dest])
+    cmd = ["gh", "run", "download", run_id, "--repo", repo, "--name", name, "--dir", dest]
+    for attempt in range(1, DOWNLOAD_ATTEMPTS + 1):
+        if attempt > 1:
+            # 失败的一轮可能在 dest 里留下半解压的文件：gh 的 zip 解压不
+            # 覆盖已存在文件，残留会让重试必然撞 "file exists"（实测错误
+            # 指纹 "error extracting zip archive: ... file exists"）。dest
+            # 是本函数私有的专用目录，整体清空安全。
+            shutil.rmtree(dest, ignore_errors=True)
+            os.makedirs(dest, exist_ok=True)
+        r = subprocess.run(cmd, capture_output=True, text=True)
+        if r.returncode == 0:
+            if attempt > 1:
+                print(f"download {name}: succeeded on attempt {attempt}")
+            return
+        sys.stderr.write(r.stderr)
+        if attempt < DOWNLOAD_ATTEMPTS:
+            print(f"WARNING: download {name} attempt {attempt}/{DOWNLOAD_ATTEMPTS} "
+                  f"failed (rc={r.returncode}), retrying in {DOWNLOAD_BACKOFF_SECONDS}s")
+            time.sleep(DOWNLOAD_BACKOFF_SECONDS)
+    raise SystemExit(f"command failed: {' '.join(cmd)}")
 
 
 def write_gate(workdir, payload):
