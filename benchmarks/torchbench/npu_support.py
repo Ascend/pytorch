@@ -993,6 +993,25 @@ def _patch_basic_gnn_batch():
         model_cls.__init__ = init
 
 
+@register_patch(
+    "M2M100ForConditionalGeneration",
+    "vit_base_patch14_dinov2.lvd142m",
+    "deit_base_distilled_patch16_224",
+)
+def _patch_sum_accuracy():
+    if os.environ.get("TORCHINDUCTOR_NPU_BACKEND") != "dvm":
+        return
+    from torch_npu._inductor.dvm import config as dvm_config
+    from torch_npu._inductor.dvm.op_emitter import DVM_OP_REGISTRY
+
+    if dvm_config.is_ascend950:
+        # Keep sum native; existing FX fallback preserves its fused graph boundary.
+        if torch.ops.aten.sum not in dvm_config.decomps_to_exclude_npu:
+            dvm_config.decomps_to_exclude_npu.append(torch.ops.aten.sum)
+        for op in (torch.ops.aten.sum.default, torch.ops.aten.sum.dim_IntList):
+            DVM_OP_REGISTRY.pop(op, None)
+
+
 def patch_model(model_name):
     if model_name not in _patch_table:
         return
