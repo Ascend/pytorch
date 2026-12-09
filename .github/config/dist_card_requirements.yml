@@ -1,0 +1,212 @@
+# Distributed card requirements - 分布式用例卡数需求规则
+#
+# 背景: nightly-a3 的 distributed 类目自 commit 31599ab875 起运行在 2 卡机
+# (现 linux-aarch64-a3-800i-pytorch-fed-2) 上，需要 >=4 卡的上游 pytorch 分布式用例
+# 会被 "Need at least N accelerator devices" 跳过。经对比 8 卡机基准流水线
+# (run 36400454513) 与 2 卡机流水线 (run 36573421155)，共识别出 121 个此类用例
+# (114 个需 4 卡、7 个需 8 卡)，其中 79 个在 8 卡机上真实通过。
+#
+# 用途: dist-highcard-test-a3.yml（临时验证流水线，纯增量，不改任何现有
+# workflow/脚本/配置）的 prepare job 消费本文件：对采集阶段（原样复用
+# _nightly_test-collect.yml，参数与 nightly-a3 完全一致）产出的 distributed
+# nodeid 做模式匹配，min_cards 超过 default_runner_cards 的用例按 card_runners
+# 路由到 4 卡/8 卡机组，重切分片后交由 _nightly_test-category.yml 执行
+# （分片 JSON 保持 test_type: distributed 串行语义，类目内分片连续编号）。
+# 验证完成后本文件与该 workflow 一起删除，对现有流水线零影响。
+#
+# pattern 匹配语义:
+#   - glob 通配（fnmatch.translate 编译，大小写敏感、全串匹配）
+#   - 匹配对象是采集阶段的完整 nodeid，即分片 JSON 中的格式，
+#     无 "test/" 前缀，如 "distributed/test_c10d_gloo.py::TestClass::test_name"
+#     （注意 "file" 字段带 test/ 前缀，匹配时勿混淆）
+#   - 类级规则需尾部 "*"，如 "...::TestClass::*"；参数化 nodeid 中的 "["
+#     会被当作字符类，字面匹配需转义为 "[[]"
+#   - 多条规则命中同一用例时取最大 min_cards
+#   - min_cards > default_runner_cards 的用例进入高卡组；路由取
+#     cards >= min_cards 的最小 runner（如未来出现 min_cards=6 的用例自动
+#     落 8 卡组，无需改结构）
+#
+# 维护: 上游 pytorch 演进后，若 2 卡机运行的 distributed 分片日志中新出现
+# "Need at least N accelerator devices" 跳过，即为漏匹配项，需补充规则；
+# prepare job 会打印每条规则的命中数，"matched 0 cases" 的 WARNING 提示
+# 规则已过期可清理。
+# 验证基准: runs 36400454513 (8卡) vs 36573421155 (2卡)。
+
+# 作用的测试类目（执行器的串行 + 全卡可见语义依赖 test_type=distributed，不可改）
+category: distributed
+
+# 默认 runner（fed-2，2 卡）的卡数；min_cards 超过它的用例路由到高卡组
+default_runner_cards: 2
+
+# 高卡分组路由表（cards -> runner）。当前 workflow 只接线 4 卡/8 卡两个
+# 测试 job；新增其他卡数需要同步在 workflow 里加对应的 test job。
+card_runners:
+  4: linux-aarch64-a3-800i-pytorch-fed-4
+  8: linux-aarch64-a3-800i-pytorch-fed-8
+
+# 高卡组每分片用例数上限（114 个 4 卡用例 -> 2 个分片，串行执行；
+# 单机下分片只影响单 job 时长与重跑粒度，不影响总时长）
+max_cases_per_shard: 64
+
+rules:
+  # distributed/_composable/fsdp/test_fully_shard_clip_grad_norm_.py
+  - pattern: "distributed/_composable/fsdp/test_fully_shard_clip_grad_norm_.py::TestClipGradNormWorldSize4::*"
+    min_cards: 4
+  # distributed/_composable/fsdp/test_fully_shard_grad_scaler.py
+  - pattern: "distributed/_composable/fsdp/test_fully_shard_grad_scaler.py::TestFullyShardGradientScaler::*"
+    min_cards: 4
+  # distributed/_composable/fsdp/test_fully_shard_overlap.py
+  - pattern: "distributed/_composable/fsdp/test_fully_shard_overlap.py::TestFullyShardPerParamMeshOverlap::*"
+    min_cards: 4
+  # distributed/_composable/fsdp/test_fully_shard_training.py
+  - pattern: "distributed/_composable/fsdp/test_fully_shard_training.py::TestFullyShardHSDP3DTraining::*"
+    min_cards: 8
+  - pattern: "distributed/_composable/fsdp/test_fully_shard_training.py::TestFullyShardNDTraining::test_2d_mlp_with_nd_mesh"
+    min_cards: 4
+  - pattern: "distributed/_composable/fsdp/test_fully_shard_training.py::TestFullyShardNDTraining::test_shard_placement_fn_tp_ep"
+    min_cards: 8
+  # distributed/_composable/fsdp/test_fully_shard_dtensor.py
+  - pattern: "distributed/_composable/fsdp/test_fully_shard_dtensor.py::TestFullyShardDTensor::test_fsdp_tp_dtensor_sharded_params"
+    min_cards: 4
+  - pattern: "distributed/_composable/fsdp/test_fully_shard_dtensor.py::TestFullyShardDTensor::test_reduce_scatter_unused_dtensor_param"
+    min_cards: 4
+  # distributed/_composable/test_composability/test_2d_composability.py
+  - pattern: "distributed/_composable/test_composability/test_2d_composability.py::Test2dFSDP1ParallelIntegration::*"
+    min_cards: 4
+  - pattern: "distributed/_composable/test_composability/test_2d_composability.py::TestFullyShard2DStateDict::*"
+    min_cards: 4
+  - pattern: "distributed/_composable/test_composability/test_2d_composability.py::TestFullyShard2DTraining::test_tp_with_fsdp_offloading"
+    min_cards: 4
+  - pattern: "distributed/_composable/test_composability/test_2d_composability.py::TestNew2dParallelStateDict::test_2d_load_state_dict_is_even_sharded_model_False"
+    min_cards: 4
+  - pattern: "distributed/_composable/test_composability/test_2d_composability.py::TestNew2dParallelTraining::test_2d_e2e_training_default"
+    min_cards: 4
+  # distributed/_composable/test_replicate_training.py
+  - pattern: "distributed/_composable/test_replicate_training.py::TestReplicateTPTraining::*"
+    min_cards: 8
+  # distributed/_shard/sharded_tensor/test_sharded_tensor.py
+  - pattern: "distributed/_shard/sharded_tensor/test_sharded_tensor.py::TestShardedTensorFromLocalShards::test_init_from_local_shards_invalid_pin_memory"
+    min_cards: 4
+  - pattern: "distributed/_shard/sharded_tensor/test_sharded_tensor.py::TestShardedTensorFromLocalShards::test_st_base_init_from_local_shards_and_global_metadata"
+    min_cards: 4
+  # distributed/checkpoint/e2e/test_e2e_save_and_load.py
+  - pattern: "distributed/checkpoint/e2e/test_e2e_save_and_load.py::TestCheckpointOrderingAndOverwrite::test_different_ordered_state_dict_keys"
+    min_cards: 4
+  - pattern: "distributed/checkpoint/e2e/test_e2e_save_and_load.py::TestE2ESaveAndLoad::test_e2e_async_cached_*"
+    min_cards: 4
+  - pattern: "distributed/checkpoint/e2e/test_e2e_save_and_load.py::TestE2ESaveAndLoad::test_e2e_compile_*"
+    min_cards: 4
+  - pattern: "distributed/checkpoint/e2e/test_e2e_save_and_load.py::TestE2ESaveAndLoad::test_partial_load"
+    min_cards: 4
+  # distributed/checkpoint/e2e/test_fine_tuning.py
+  - pattern: "distributed/checkpoint/e2e/test_fine_tuning.py::TestFineTuning::*"
+    min_cards: 4
+  # distributed/checkpoint/e2e/test_fsdp_ep.py
+  - pattern: "distributed/checkpoint/e2e/test_fsdp_ep.py::TestFSDPWithEP::*"
+    min_cards: 8
+  # distributed/checkpoint/test_dtensor_resharding.py
+  - pattern: "distributed/checkpoint/test_dtensor_resharding.py::TestCheckpointableReshard::test_uneven_reshard_with_checkpointable_api"
+    min_cards: 4
+  # distributed/checkpoint/test_hsdp_checkpoint.py
+  - pattern: "distributed/checkpoint/test_hsdp_checkpoint.py::TestHSDPCheckpoint::test_hsdp_checkpoint_is_even_sharded_model_False"
+    min_cards: 4
+  # distributed/checkpoint/test_save_load_api.py
+  - pattern: "distributed/checkpoint/test_save_load_api.py::TestSaveAndLoadAPI::test_auto_detect"
+    min_cards: 4
+  # distributed/checkpoint/test_state_dict.py
+  - pattern: "distributed/checkpoint/test_state_dict.py::TestStateDict::test_broadcast_from_rank0"
+    min_cards: 4
+  - pattern: "distributed/checkpoint/test_state_dict.py::TestStateDict::test_setting_meta_device_model_broadcasting_and_memory"
+    min_cards: 4
+  # distributed/checkpoint/test_state_dict_stager.py
+  - pattern: "distributed/checkpoint/test_state_dict_stager.py::TestReplicationStager::*"
+    min_cards: 4
+  # distributed/checkpoint/test_state_dict_utils.py
+  - pattern: "distributed/checkpoint/test_state_dict_utils.py::TestStateDictUtils::test_complicated_dict"
+    min_cards: 4
+  # distributed/fsdp/test_fsdp_state_dict.py
+  - pattern: "distributed/fsdp/test_fsdp_state_dict.py::TestFSDPStateDict4GPUs::*"
+    min_cards: 4
+  # distributed/fsdp/test_fsdp_tp_integration.py
+  - pattern: "distributed/fsdp/test_fsdp_tp_integration.py::TestTPFSDPIntegration::test_fsdp_tp_extension_grad"
+    min_cards: 4
+  # distributed/optim/test_zero_redundancy_optimizer.py
+  - pattern: "distributed/optim/test_zero_redundancy_optimizer.py::TestZeroRedundancyOptimizerDistributed::test_zero_model_parallel_parameters_as_bucket_view_*"
+    min_cards: 4
+  # distributed/rpc/cuda/test_tensorpipe_agent.py
+  - pattern: "distributed/rpc/cuda/test_tensorpipe_agent.py::TensorPipeTensorPipeAgentCudaRpcTest::test_device_maps_return_to_gpu*"
+    min_cards: 4
+  - pattern: "distributed/rpc/cuda/test_tensorpipe_agent.py::TensorPipeTensorPipeCudaDistAutogradTest::*"
+    min_cards: 4
+  # distributed/tensor/parallel/test_tp_examples.py
+  - pattern: "distributed/tensor/parallel/test_tp_examples.py::DistTensorParallelExampleTest*::test_loss_parallel_3d_input_non_batch_shard"
+    min_cards: 4
+  - pattern: "distributed/tensor/parallel/test_tp_examples.py::DistTensorParallelExampleTest*::test_loss_parallel_invalid_non_tp_placement"
+    min_cards: 4
+  - pattern: "distributed/tensor/parallel/test_tp_examples.py::DistTensorParallelExampleTest*::test_loss_parallel_multi_dim_mesh"
+    min_cards: 4
+  - pattern: "distributed/tensor/parallel/test_tp_examples.py::DistTensorParallelExampleTest*::test_loss_parallel_plain_tensor_target_rejected_on_multi_dim"
+    min_cards: 4
+  - pattern: "distributed/tensor/parallel/test_tp_examples.py::DistTensorParallelExampleTest*::test_loss_parallel_replicate_non_tp_dim"
+    min_cards: 4
+  - pattern: "distributed/tensor/parallel/test_tp_examples.py::DistTensorParallelExampleTest*::test_loss_parallel_tp_not_last_dim"
+    min_cards: 4
+  # distributed/tensor/parallel/test_tp_random_state.py
+  - pattern: "distributed/tensor/parallel/test_tp_random_state.py::TensorParallelRandomStateTests*::*"
+    min_cards: 4
+  # distributed/tensor/test_dtensor_compile.py
+  - pattern: "distributed/tensor/test_dtensor_compile.py::TestDTensorCompileE2E::test_2d_fsdp_tp*"
+    min_cards: 4
+  - pattern: "distributed/tensor/test_dtensor_compile.py::TestDTensorCompileE2E::test_compile_dtensor_redistribute_backward_*"
+    min_cards: 4
+  # distributed/tensor/test_dtensor_dispatch_overhead.py
+  - pattern: "distributed/tensor/test_dtensor_dispatch_overhead.py::DistOpDispatchOverHead::*"
+    min_cards: 4
+  # distributed/tensor/test_math_ops.py
+  - pattern: "distributed/tensor/test_math_ops.py::DistMathOpsTest*::test_foreach_add_different_mesh"
+    min_cards: 4
+  - pattern: "distributed/tensor/test_math_ops.py::DistMathOpsTest*::test_std"
+    min_cards: 4
+  # distributed/tensor/test_matrix_ops.py
+  - pattern: "distributed/tensor/test_matrix_ops.py::DistMatrixOpsTest*::test_mm_with_strided_input"
+    min_cards: 4
+  # distributed/tensor/test_random_ops.py
+  - pattern: "distributed/tensor/test_random_ops.py::DistTensorRandomInitTest*::test_fsdp_tp_model_meta_init"
+    min_cards: 4
+  - pattern: "distributed/tensor/test_random_ops.py::DistTensorRandomInitTest*::test_init_with_user_generator"
+    min_cards: 4
+  - pattern: "distributed/tensor/test_random_ops.py::DistTensorRandomInitTest*::test_meta_tensor_init"
+    min_cards: 4
+  - pattern: "distributed/tensor/test_random_ops.py::DistTensorRandomOpTest*::test_deterministic_uniform_2d"
+    min_cards: 4
+  - pattern: "distributed/tensor/test_random_ops.py::DistTensorRandomOpsTest3D*::test_hsdp_tp_model_meta_init"
+    min_cards: 8
+  # distributed/tensor/test_redistribute.py
+  - pattern: "distributed/tensor/test_redistribute.py::RedistributeTestWithLocalTensor::test_redistribute_shard_dim_change_*"
+    min_cards: 4
+  # distributed/tensor/test_tensor_ops.py
+  - pattern: "distributed/tensor/test_tensor_ops.py::DistArgMaxArgMinTestWithLocalTensor::test_argmax_argmin_with_placements"
+    min_cards: 4
+  - pattern: "distributed/tensor/test_tensor_ops.py::DistTensorOpsTestWithLocalTensor::test_stack"
+    min_cards: 4
+  # distributed/test_c10d_gloo.py
+  - pattern: "distributed/test_c10d_gloo.py::DistributedDataParallelTest::test_gloo_backend_*gpu_module"
+    min_cards: 4
+  # distributed/test_c10d_object_collectives.py
+  - pattern: "distributed/test_c10d_object_collectives.py::TestObjectCollectives::*"
+    min_cards: 4
+  # distributed/test_collective_utils.py
+  - pattern: "distributed/test_collective_utils.py::TestCollectiveUtils::test_check_rng_sync_device_*"
+    min_cards: 4
+  # distributed/test_device_mesh.py
+  - pattern: "distributed/test_device_mesh.py::DeviceMeshSetDeviceTest::*"
+    min_cards: 4
+  - pattern: "distributed/test_device_mesh.py::DeviceMeshTest::test_2d_mesh_non_eager_init_subgroup"
+    min_cards: 4
+  - pattern: "distributed/test_device_mesh.py::DeviceMeshTest::test_init_process_group"
+    min_cards: 4
+  # distributed/test_pg_wrapper.py
+  - pattern: "distributed/test_pg_wrapper.py::ProcessGroupGlooWrapperTest::test_collective_shape_mismatch_cuda*"
+    min_cards: 4
+  - pattern: "distributed/test_pg_wrapper.py::ProcessGroupGlooWrapperTest::test_collectives_op_mismatch_cuda*"
+    min_cards: 4
