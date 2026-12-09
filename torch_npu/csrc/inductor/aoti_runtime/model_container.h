@@ -6,6 +6,7 @@
 #include <deque>
 #include <mutex>
 #include <shared_mutex>
+#include <unordered_set>
 
 // WARNING: Be careful when adding new includes here. This header will be used
 // in model.so, and should not refer to any aten/c10 headers except the stable
@@ -409,6 +410,9 @@ public:
         auto original_constants_map = get_constants_map(!use_inactive);
         auto constants_map_to_update = get_constants_map(use_inactive);
 
+#ifdef USE_NPU
+        std::unordered_set<int32_t> synchronized_source_devices;
+#endif
         auto num_constants = models_[0]->num_constants();
         for (size_t idx = 0; idx < num_constants; idx++) {
             auto constant_name = std::string(models_[0]->constant_name(static_cast<int64_t>(idx)));
@@ -441,6 +445,20 @@ public:
             aoti_torch_get_data_ptr(tensor, &user_constant_ptr);
             aoti_torch_get_storage_size(tensor, &constant_size);
 #if defined(USE_NPU)
+            // Submit queued source writes and wait before the synchronous raw copy.
+            // One wait per source device per update, using its current stream.
+            int32_t source_device_type = 0;
+            AOTI_TORCH_ERROR_CODE_CHECK(aoti_torch_get_device_type(tensor, &source_device_type));
+            if (source_device_type != aoti_torch_device_type_cpu()) {
+                int32_t source_device_index = 0;
+                AOTI_TORCH_ERROR_CODE_CHECK(aoti_torch_get_device_index(tensor, &source_device_index));
+                if (synchronized_source_devices.insert(source_device_index).second) {
+                    AOTINpuGuard source_device_guard(source_device_index);
+                    void* source_stream = nullptr;
+                    AOTI_TORCH_ERROR_CODE_CHECK(aoti_torch_get_current_npu_stream(source_device_index, &source_stream));
+                    AOTI_RUNTIME_DEVICE_CHECK(aclrtSynchronizeStream(static_cast<aclrtStream>(source_stream)));
+                }
+            }
             AOTI_RUNTIME_DEVICE_CHECK(aclrtMemcpy(internal_constants_ptr, constant_size, user_constant_ptr,
                                                   constant_size, ACL_MEMCPY_DEFAULT));
 #else

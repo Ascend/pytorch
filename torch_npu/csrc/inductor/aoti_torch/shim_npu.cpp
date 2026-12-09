@@ -124,7 +124,7 @@ AOTITorchError aoti_torch_get_current_npu_stream(int32_t device_index, void** re
     AOTI_TORCH_CONVERT_EXCEPTION_TO_ERROR_CODE({
         TORCH_CHECK(ret_stream != nullptr, "ret_stream is nullptr");
         *ret_stream = reinterpret_cast<void*>(
-            c10_npu::getCurrentNPUStream(static_cast<c10::DeviceIndex>(device_index)).stream());
+            c10_npu::getCurrentNPUStream(static_cast<c10::DeviceIndex>(device_index)).streamWithQueueCheck());
     });
 }
 
