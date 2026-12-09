@@ -3674,7 +3674,12 @@
 **限制与说明**：
 
 - `input`仅支持bf16，fp16，fp32
-- `approximate`参数仅支持设置为`tanh`
+<!-- npu="910b,A3" id1154 -->
+- <term>Atlas A2训练系列产品</term>/<term>Atlas A3训练系列产品</term>上，`approximate`参数仅支持设置为`tanh`；设置为`none`时不会报错，返回与`tanh`相同的结果，不提供erf精确式
+<!-- end id1154 -->
+<!-- npu="950" id1155 -->
+- <term>Ascend 950DT系列产品</term>上，`approximate`参数支持设置为`tanh`或`none`，`none`对应erf精确式
+<!-- end id1155 -->
 
 <!-- npu="950" id1020 -->
 - 在<term>Ascend 950DT系列产品</term>上，默认近似算法与上游PyTorch一致，与<term>Atlas A2训练系列产品</term>/<term>Atlas A3训练系列产品</term>不同，返回结果可能不完全一致

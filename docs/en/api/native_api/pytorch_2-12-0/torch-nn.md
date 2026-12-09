@@ -3394,7 +3394,12 @@
 **Constraints & Notes**:
 
 - `input` only supports bf16, fp16, fp32
-- The `approximate` parameter only supports being set to `tanh`.
+<!-- npu="910b,A3" id1029 -->
+- On <term>Atlas A2 training products</term>/<term>Atlas A3 training products</term>, the `approximate` parameter only supports being set to `tanh`; setting it to `none` does not raise an error and returns the same result as `tanh`, because the erf-based exact form is not available.
+<!-- end id1029 -->
+<!-- npu="950" id1030 -->
+- On <term>Ascend 950DT products</term>, the `approximate` parameter supports both `tanh` and `none`, where `none` selects the erf-based exact form.
+<!-- end id1030 -->
 
 <!-- npu="950" id1023 -->
 - On <term>Ascend 950DT products</term>, the default approximation algorithm is consistent with upstream PyTorch and differs from <term>Atlas A2 training products</term> and <term>Atlas A3 training products</term>, so the returned results may not be exactly the same.
