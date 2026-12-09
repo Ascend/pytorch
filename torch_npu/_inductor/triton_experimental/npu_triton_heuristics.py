@@ -3408,7 +3408,8 @@ def foreach(size_hints, triton_meta, filename=None, inductor_meta=None):
     inductor_meta = {} if inductor_meta is None else inductor_meta
     combo_meta = inductor_meta.get("te_combo_meta") or {}
     xblock = int(combo_meta.get("combo_xblock") or _TE_COMBO_DEFAULT_XBLOCK)
-    configs = [Config({"XBLOCK": xblock}, num_warps=8, num_stages=1)]
+    num_warps = int(combo_meta.get("combo_num_warps") or 8)
+    configs = [Config({"XBLOCK": xblock}, num_warps=num_warps, num_stages=1)]
     return cached_autotune(
         size_hints,
         configs,

@@ -463,6 +463,13 @@ te_combo_allow_a5: bool = False
 # 预留配置；当前组合 kernel 只使用一套固定配置。
 te_combo_allow_autotune: bool = False
 
+# 默认关闭；开启后准入检查允许静态同构 reduction 成员进组合。
+# 组合语义：A5/950 由准入前置判定先行拒绝（te_combo_allow_a5 预留位尚未
+# 接线，950 开启本旗标场景未验证）；含 reduction 的组合在分区阶段强制走
+# 上游默认路径（跳过 custom 长归约拆分），并与 te_combo_max_members 的
+# 成员数上限叠加生效。
+te_combo_allow_reduction: bool = False
+
 # 组合成员数上限；少于 2 个成员时使用普通 TE kernel。
 te_combo_max_members: int = 8
 

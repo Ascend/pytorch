@@ -11,7 +11,12 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-"""Code generation for TE combo kernels and their pointwise members.
+"""Code generation for TE combo kernels and their members.
+
+Members are pointwise; static same-shape reduction members are also
+admitted behind ``te_combo_allow_reduction`` and emit their reduction
+loop inside the per-tile dispatch (``is_combo_kernel`` keeps them on
+the vector path, so no scalar accumulators cross the tile boundary).
 
 Each member uses a local tile index and slot-specific range-tree names.
 ``TEComboKernel`` emits the shared dispatch over all members' tiles.
@@ -33,8 +38,59 @@ from ..device_props import get_npu_vector_core_count
 from .triton import NPUTritonKernel
 
 
+_TE_COMBO_MAX_R_TRIPS = 16
+
 __all__ = ["TEComboSubKernel", "TEComboKernel"]
 
+
+def te_combo_reduction_tile(numel, rnumel, itemsize, num_load, num_members):
+    """Combo tile (xblock, r_block, num_warps) for same-shape reduction members.
+
+    Candidates come from the standalone reduction formula (already shaped by
+    the x/r ratio and over-tile rules); UB feasibility is re-checked with the
+    member's real itemsize with strict < because the combo kernel has no
+    autotuner to prune infeasible configs. Candidates whose per-tile r loop
+    would exceed _TE_COMBO_MAX_R_TRIPS are dropped: the combo dispatch pays
+    its prologue once per tile, so a thin-r tile multiplies that cost by the
+    trip count (the standalone hugex anchors are exactly such tiles). The x
+    width is then shrunk until the combined tile space fills the vector cores.
+    """
+    if numel <= 0 or rnumel <= 0:
+        # Degenerate reduction (empty tensor): the standalone formula's
+        # ratio math is undefined here (log2 of a zero ratio) - route the
+        # caller to the standalone fallback.
+        return None
+    from ..npu_triton_heuristics import (
+        _NPU_UB_CAPACITY_BYTES,
+        _NPU_UB_OVERHEAD_FACTOR,
+        _red_formula_configs,
+    )
+
+    buffers = max(2, num_load + 2)
+    ub_cap = max(
+        1, _NPU_UB_CAPACITY_BYTES // (itemsize * buffers * _NPU_UB_OVERHEAD_FACTOR)
+    )
+    configs = _red_formula_configs(
+        {"x": numel, "r0_": rnumel}, {}, {"num_load": num_load, "num_reduction": 1}
+    )
+    pairs = [
+        (c.kwargs["XBLOCK"], c.kwargs["R0_BLOCK"], c.num_warps)
+        for c in configs
+        if c.kwargs["XBLOCK"] * c.kwargs["R0_BLOCK"] < ub_cap
+        and -(-rnumel // c.kwargs["R0_BLOCK"]) <= _TE_COMBO_MAX_R_TRIPS
+    ]
+    if not pairs:
+        # No candidate fits the UB budget / r-trips cap: fabricating a thin
+        # tile here would defeat the caller's core-utilization fallback (an
+        # xblock=1 tile makes the programs-below-cores check always false).
+        # Return None so codegen_combo_kernel routes to the standalone
+        # fallback.
+        return None
+    target = 2048 if itemsize <= 2 else 4096
+    x, r, warps = max(pairs, key=lambda p: (min(p[0] * p[1], target), p[0], p[1]))
+    while num_members * -(-numel // x) < get_npu_vector_core_count() and x > 1:
+        x //= 2
+    return x, r, warps
 
 def _te_combo_rekey_entry(
     tree: IterationRangesRoot,
@@ -124,9 +180,10 @@ class TEComboSubKernel(NPUTritonKernel):
 class TEComboKernel(ComboKernel):
     """Assemble linearized TE members over one concatenated tile space."""
 
-    def __init__(self, xblock: int):
+    def __init__(self, xblock: int, num_warps: int = 8):
         super().__init__(TEComboSubKernel, enable_autotune=False)
         self.xblock = xblock
+        self.num_warps = num_warps
 
     def codegen_kernel(self, name=None):
         if len(self.sub_kernels) < 2:
@@ -185,7 +242,9 @@ class TEComboKernel(ComboKernel):
             "optimize_mem": V.graph.is_inference or V.graph.is_backward,
             "no_x_dim": False,
             "num_load": sum(sub.num_load for sub in self.sub_kernels),
-            "num_reduction": 0,
+            "num_reduction": sum(
+                1 for sub in self.sub_kernels if sub.inside_reduction
+            ),
             "npu_num_x_nodes": sum(len(sub._npu_free_blocks_names()) for sub in self.sub_kernels),
             "npu_linearize": False,
             "te_combo_meta": {
@@ -196,6 +255,7 @@ class TEComboKernel(ComboKernel):
                 "combo_dynamic_args": [],
                 "combo_dispatch_kind": "group_dispatch",
                 "combo_xblock": self.xblock,
+                "combo_num_warps": self.num_warps,
             },
             **NPUTritonKernel.inductor_meta_common(),
         }
@@ -210,13 +270,28 @@ class TEComboKernel(ComboKernel):
             f"def {kernel_name}({', '.join(arg.full_name() for arg in argdefs)}):"
         )
         with code.indent():
+            # Reduction members keep their own r-block constants; admission
+            # requires identical tiling, so one shared define is unambiguous.
+            r_blocks = {}
+            for sub in self.sub_kernels:
+                for axis_name, block in getattr(sub, "_combo_r_blocks", {}).items():
+                    r_blocks.setdefault(axis_name, block)
+            for axis_name, block in sorted(r_blocks.items()):
+                code.writeline(f"{axis_name.upper()}BLOCK: tl.constexpr = {block}")
+            # the member's r0 root is created during codegen_body, so the
+            # static reduction numel must come from the admission stash
+            for sub in self.sub_kernels:
+                rnumel = getattr(sub, "_combo_r_numel", None)
+                if rnumel is not None:
+                    code.writeline(f"r0_numel = {rnumel}")
+                    break
             code.writeline(f"total_thread = {get_npu_vector_core_count()}")
             code.writeline("group_id = tl.program_id(0)")
             for old, new in self.args.aliases():
                 code.writeline(f"{old} = {new}")
             for num, sub in enumerate(self.sub_kernels):
                 for tree in sub.range_trees:
-                    if tree.is_reduction or tree.is_loop:
+                    if tree.is_loop:
                         continue
                     if not hasattr(tree, "pre_loop_code"):
                         raise AssertionError("TE combo member has no linearized header")

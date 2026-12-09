@@ -6501,16 +6501,31 @@ class NPUTritonScheduling(TritonScheduling):
         rw_arg_count = 0
         for pn in nodes:
             members = pn.get_nodes()
-            if not members or any(n.is_reduction() or n.is_foreach() or n.is_template() for n in members):
-                return "only pointwise members are supported"
+            if not members or any(n.is_foreach() or n.is_template() for n in members):
+                return "foreach and template members are not supported"
+            has_reduction = any(n.is_reduction() for n in members)
+            if has_reduction and not ncfg.te_combo_allow_reduction:
+                return "reduction members need te_combo_allow_reduction"
             numel, rnumel = members[0].group[1]
-            if not isinstance(numel, (int, sympy.Integer)) or rnumel != 1:
-                return "only static pointwise shapes are supported"
+            if not isinstance(numel, (int, sympy.Integer)) or not isinstance(
+                rnumel, (int, sympy.Integer)
+            ):
+                return "only static member shapes are supported"
+            if has_reduction and int(rnumel) <= 1:
+                return "degenerate reduction member"
+            if not has_reduction and int(rnumel) != 1:
+                # Pointwise members are rnumel==1 by construction today; an
+                # explicit rejection keeps a future grouping change from
+                # silently admitting rnumel>1 non-reduction members into a
+                # path whose padding semantics assume no reduction axis.
+                return "non-reduction member with rnumel > 1"
             if int(numel) >= 2**31:
                 return "oversized static axis needs runtime numel argument"
+            if int(rnumel) >= 2**31:
+                return "oversized static reduction axis needs runtime numel argument"
             if any(n.group[1] != (numel, rnumel) for n in members):
                 return "mixed member shapes"
-            block_shapes.append(int(numel))
+            block_shapes.append((int(numel), int(rnumel), has_reduction))
             rw = pn.read_writes
             reads = {dep.name for dep in rw.reads}
             writes = {dep.name for dep in rw.writes}
@@ -6549,15 +6564,21 @@ class NPUTritonScheduling(TritonScheduling):
                 return "cross-member read/write dependency"
         if rw_arg_count + 1 >= config.combo_kernel_max_num_args:
             return "combined ABI exceeds argument limit"
-        # Estimate UB use for the fixed 256-element tile before codegen.
-        ub_bytes = device_props.get_npu_ub_size_bytes()
-        live_vectors = max(len(r) + len(w) for r, w in zip(all_reads, all_writes))
-        if 256 * dtypes[0].itemsize * max(2, live_vectors) * 2 > ub_bytes:
-            return "estimated UB use exceeds capacity"
+        if not any(n.is_reduction() for pn in nodes for n in pn.get_nodes()):
+            # Estimate UB use for the fixed 256-element tile before codegen;
+            # reduction members derive their tile from the formula instead.
+            ub_bytes = device_props.get_npu_ub_size_bytes()
+            live_vectors = max(len(r) + len(w) for r, w in zip(all_reads, all_writes))
+            if 256 * dtypes[0].itemsize * max(2, live_vectors) * 2 > ub_bytes:
+                return "estimated UB use exceeds capacity"
         return None
 
     def codegen_combo_kernel(self, combo_kernel_node):
-        from .triton_combo_kernel import TEComboKernel, TEComboSubKernel
+        from .triton_combo_kernel import (
+            TEComboKernel,
+            TEComboSubKernel,
+            te_combo_reduction_tile,
+        )
         from torch._inductor.codegen.simd import NodeInfo
         from torch._inductor.codegen.triton_combo_kernel import ComboKernel
         from torch._inductor.codegen.simd_kernel_features import NodeScheduleMarker
@@ -6578,9 +6599,68 @@ class NPUTritonScheduling(TritonScheduling):
             tiling = self.select_tiling(schedule, numel, rnumel)
             infos[pn] = NodeInfo(schedule, tiling, None, numel, rnumel, features, False)
 
-        partitions = ComboKernel.horizontal_partition(
-            nodes, self, infos, custom_algorithm=combo_kernel_node.use_custom_partition_algo
+        xblock = 256
+        r_block = None
+        r_warps = 8
+        has_reduction = any(
+            info.features.is_reduction() for info in infos.values()
         )
+
+        # The upstream partition heuristic separates long reductions
+        # (rnumel > 2048); TE combo admission already bounds members, so
+        # reduction partitions skip it and keep same-shape members united.
+        partitions = ComboKernel.horizontal_partition(
+            nodes, self, infos,
+            custom_algorithm=(
+                combo_kernel_node.use_custom_partition_algo
+                and not any(
+                    info.features.is_reduction() for info in infos.values()
+                )
+            ),
+        )
+        # Per-partition tile derivation: the admission enforces uniform
+        # (numel, rnumel, has_reduction) so the formula inputs are shared,
+        # but each partition's member count differs after the split - the
+        # x-shrink and the core-utilization check run per partition (a
+        # partition whose programs fall below the core count falls back to
+        # standalone together with the rest).
+        cores = device_props.get_npu_vector_core_count()
+        tiles = []
+        if has_reduction:
+            for partition in partitions:
+                info = next(iter(infos[pn] for pn in partition))
+                num_load = max(len(pn.read_writes.reads) for pn in partition)
+                out_name = next(
+                    iter(next(iter(partition)).read_writes.writes)
+                ).name
+                itemsize = V.graph.get_dtype(out_name).itemsize
+                tile = te_combo_reduction_tile(
+                    int(info.numel), int(info.rnumel), itemsize, num_load,
+                    len(partition),
+                )
+                if tile is None:
+                    # No candidate fits the UB budget / r-trips cap:
+                    # standalone kernels remain the only feasible emission.
+                    log.debug(
+                        "TE combo rejected: no feasible reduction tile"
+                    )
+                    self._codegen_combo_fallback(nodes)
+                    return
+                xblock, r_block, r_warps = tile
+                programs = len(partition) * -(-int(info.numel) // xblock)
+                if programs < cores:
+                    log.debug(
+                        "TE combo rejected: tile utilization below core "
+                        "count (%d programs)", programs,
+                    )
+                    self._codegen_combo_fallback(nodes)
+                    return
+                tiles.append((xblock, r_block, r_warps))
+        else:
+            # Pure-pointwise partitions keep the legacy fixed tile: the zip
+            # below must yield one entry per partition or the combo node
+            # silently emits nothing.
+            tiles = [(xblock, r_block, r_warps)] * len(partitions)
         # Phase one accepts only one free x axis. The admission decision still
         # precedes any node codegen or mark_run, including partition rejection.
         if (
@@ -6602,14 +6682,21 @@ class NPUTritonScheduling(TritonScheduling):
             return
 
         generated = []
-        for partition in partitions:
-            combo = TEComboKernel(xblock=256)
+        for partition, (xblock, r_block, r_warps) in zip(partitions, tiles):
+            combo = TEComboKernel(xblock=xblock, num_warps=r_warps)
             schedules = []
             for slot, pn in enumerate(partition):
                 info = infos[pn]
                 sub = ComboKernel.create_triton_kernel(
                     info.tiling, info.features, True, TEComboSubKernel
                 )
+                if info.features.is_reduction():
+                    sub._combo_r_blocks = {
+                        name: min(int(bound), r_block)
+                        for name, bound in info.tiling.items()
+                        if name != "x"
+                    }
+                    sub._combo_r_numel = int(info.rnumel)
                 if not sub._npu_linearize or sub.no_x_dim:
                     raise AssertionError("TE combo admission allowed a non-linearized member")
                 sub.set_combo_slot(slot, f"local_tile_{slot}")
