@@ -4112,8 +4112,8 @@
 
 **限制与说明**：
 
-- `input`仅支持bf16，fp16，fp32，uint8，int8，int16，int32，int64，bool
-- 可能回退至CPU执行
+- 在 NPU 上计算时，`input` 支持的数据类型为bf16，fp16，fp32，uint8，int8，int16，int32，int64，bool
+- 当 `input` 和 `other` 任一的数据类型为 fp64 时，将在 CPU 上执行计算，并将结果写回 NPU，会引入 D2H/H2D 数据拷贝，性能显著下降，请避免在热路径中使用 fp64。
 
 </div>
 
