@@ -8,6 +8,7 @@ from unittest import skipIf
 import torch
 import torch.distributed as dist
 import torch_npu  # noqa: F401 - registers the NPU backend
+from torch_npu._compat.version import CURRENT_VERSION
 import torch.distributed._symmetric_memory as symm_mem
 from torch.testing._internal.common_distributed import MultiProcessTestCase
 from torch.testing._internal.common_utils import (
@@ -169,6 +170,7 @@ class NPUSymmetricMemoryTest(MultiProcessTestCase):
         hdl.wait_signal(src_rank=src, channel=max_channel - 1)
         torch.npu.synchronize()
 
+    @skipIf(CURRENT_VERSION < (2, 14), "symmetric memory rank bounds checks require PyTorch >= 2.14")
     def test_put_wait_signal_rank_out_of_bounds(self) -> None:
         self._init_process()
         t = symm_mem.empty(64, device=self.device)
