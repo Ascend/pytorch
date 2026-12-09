@@ -313,6 +313,25 @@ class TestComboKernelCodegen(unittest.TestCase):
         self.assertEqual(argdefs, [])
         self.assertEqual(signature, [])
 
+    def test_unified_simt_members_use_exact_static_blocks(self):
+        x, r = make_axis("x0", 3), make_axis("r1", 229)
+        x.is_no_loop_axis = True
+        for per_subkernel in (False, True):
+            with self.subTest(per_subkernel=per_subkernel):
+                combo = NPUComboKernel(NPUIndexTritonKernel, per_subkernel_blocks=per_subkernel)
+                member = SimpleNamespace(
+                    sorted_axis=[x, r],
+                    split_axis=[],
+                    tiling_axis=[x, r],
+                    persistent_reduction=True,
+                    is_unified_simt_kernel=lambda: True,
+                )
+                code = combo_codegen.IndentedBuffer()
+                with V.set_graph_handler(SimpleNamespace(sizevars=SizeVarAllocator())):
+                    combo.codegen_static_numels_sub_kernel(code, member, 0)
+                self.assertIn("X0BLOCK_SUB: tl.constexpr = 3\n", code.getvalue())
+                self.assertIn("R1BLOCK_SUB: tl.constexpr = 229\n", code.getvalue())
+
     def test_combo_disables_grouped_rewrite_without_changing_global_config(self):
         selector = object.__new__(SplitTiling)
         selector.kernel = SimpleNamespace(
@@ -551,6 +570,51 @@ class TestComboKernelNPU(unittest.TestCase):
         self.assertIn("'combo_subkernel_meta'", source)
         self.assertIn("'npu_combo_per_subkernel': True", source)
         self.assertEqual(source.count(".run("), 1)
+
+    @unittest.skipUnless(npu_config.is_ascend950, "requires Ascend950")
+    def test_independent_blocks_optimize_mixed_size_reduction_masks(self):
+        from torch._inductor.utils import run_and_get_code
+
+        def fn(a, b, c, d):
+            return (
+                (a.float().unsqueeze(-1) * b.float().unsqueeze(0)).sum(dim=1),
+                (c.float().unsqueeze(-1) * d.float().unsqueeze(0)).sum(dim=1),
+            )
+
+        rng = torch.Generator().manual_seed(0)
+        cpu_inputs = tuple(
+            torch.randn(shape, generator=rng, dtype=torch.float16)
+            for shape in ((41, 256), (256, 64), (67, 256), (256, 64))
+        )
+        inputs = tuple(value.npu() for value in cpu_inputs)
+        expected = fn(*cpu_inputs)
+        for independent in (True, False):
+            with (
+                self.subTest(independent=independent),
+                config.patch(
+                    combo_kernels=True,
+                    benchmark_combo_kernel=False,
+                    combo_kernel_allow_mixed_sizes=2,
+                    max_autotune=True,
+                    force_disable_caches=True,
+                    cpp_wrapper=False,
+                    compile_threads=1,
+                    combo_kernel_per_subkernel_blocks=independent,
+                ),
+            ):
+                actual, sources = run_and_get_code(torch.compile(fn, fullgraph=True), *inputs)
+                torch.testing.assert_close(
+                    tuple(value.cpu() for value in actual), expected, atol=1e-4, rtol=1e-5
+                )
+                source = "\n".join(sources)
+                self.assertIn("'num_kernels': 2", source)
+                self.assertIn(f"'npu_combo_per_subkernel': {independent}", source)
+                self.assertIn("tl.sum(", source)
+                self.assertRegex(source, r"tl.store\([^\n]*_mask")
+                if independent:
+                    self.assertNotIn("tl.where(", source)
+                else:
+                    self.assertIn("tl.where(", source)
 
     @runIfVersion(max="2.13")
     def test_reordered_mean_cat_uses_unified_split_axis(self):
