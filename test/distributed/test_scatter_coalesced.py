@@ -197,15 +197,6 @@ def run_lifetime(rank, world_size, check):
     # input reference to check for allocator reuse while HCCL still reads it.
     producer = torch.npu.Stream()
     consumer = torch.npu.Stream()
-    host_initializers = []
-
-    def initialize(tensor, value):
-        # Use H2D copies to isolate this test from the device Fill kernel.
-        host = torch.full(tensor.shape, value, dtype=tensor.dtype, device="cpu", pin_memory=True)
-        host_initializers.append(host)
-        tensor.copy_(host, non_blocking=True)
-        return tensor
-
     with torch.npu.stream(consumer):
         delay_input = torch.ones((4096, 4096), device="npu")
         delay_output = torch.empty_like(delay_input)
@@ -214,14 +205,15 @@ def run_lifetime(rank, world_size, check):
     for operation, future_only in ((op, future) for op in ("allgather", "scatter", "gather") for future in (False, True)):
         size = 32 * 1024 * 1024 if operation == "gather" else 4 * 1024 * 1024
         with torch.npu.stream(producer):
-            source = initialize(torch.empty((size,), dtype=torch.uint8, device="npu"), rank + 1)
-            parent = initialize(torch.empty((world_size * size + 1024,), dtype=torch.uint8, device="npu"), 219)
+            source = torch.full((size,), rank + 1, dtype=torch.float16, device="npu")
+            parent = torch.empty((world_size * size + 1024,), dtype=torch.float16, device="npu")
+            parent.fill_(219)
             outputs = list(parent[512:-512].split(size))
             inputs = None
             if rank == 0:
                 inputs = _create_coalesced_output_tensors([(size,)] * world_size, source.dtype, source.device)
                 for peer, tensor in enumerate(inputs):
-                    initialize(tensor, peer + 1)
+                    tensor.fill_(peer + 1)
                 del tensor
         consumer.wait_stream(producer)
         with torch.npu.stream(consumer):
@@ -253,7 +245,8 @@ def run_lifetime(rank, world_size, check):
         for stream in (producer, consumer):
             with torch.npu.stream(stream):
                 for length in (size, world_size * size):
-                    value = initialize(torch.empty((length,), dtype=torch.uint8, device="npu"), 173)
+                    # uint8 Fill runs on AI CPU, where concurrent Fill on multiple streams can fail.
+                    value = torch.full((length,), 173, dtype=torch.float16, device="npu")
                     pressure.append(value)
         with torch.npu.stream(consumer):
             if future_only:
@@ -263,15 +256,13 @@ def run_lifetime(rank, world_size, check):
             consumer.wait_stream(producer)
             if outputs is not None:
                 for output, value in zip(outputs, expected):
-                    torch.testing.assert_close(output.cpu(), torch.full((size,), value, dtype=torch.uint8), rtol=0, atol=0)
-            torch.testing.assert_close(left.cpu(), torch.full((512,), 219, dtype=torch.uint8), rtol=0, atol=0)
-            torch.testing.assert_close(right.cpu(), torch.full((512,), 219, dtype=torch.uint8), rtol=0, atol=0)
+                    torch.testing.assert_close(output.cpu(), torch.full((size,), value, dtype=torch.float16), rtol=0, atol=0)
+            torch.testing.assert_close(left.cpu(), torch.full((512,), 219, dtype=torch.float16), rtol=0, atol=0)
+            torch.testing.assert_close(right.cpu(), torch.full((512,), 219, dtype=torch.float16), rtol=0, atol=0)
         for value in pressure:
-            torch.testing.assert_close(value.cpu(), torch.full(value.shape, 173, dtype=torch.uint8), rtol=0, atol=0)
+            torch.testing.assert_close(value.cpu(), torch.full(value.shape, 173, dtype=torch.float16), rtol=0, atol=0)
         assert inflight, f"{operation}: operation completed before early-release pressure; no in-flight coverage"
         check(f"nondefault_stream_early_release/{operation}/future_only{future_only}", lambda: None)
-        torch.npu.synchronize()
-        host_initializers.clear()
         del outputs, pressure, left, right, value, work
         gc.collect()
 
