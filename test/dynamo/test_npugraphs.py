@@ -168,6 +168,47 @@ class NpuGraphsTests(torch._dynamo.test_case.TestCase):
             for count in fn_to_count.values():
                 self.assertEqual(count, 0)
 
+    def test_device_check_signature_tracks_upstream(self):
+        # Upstream cudagraph_utils passes expected_device_type and the
+        # keyword-only cpu_nodes_partitioned_out to this hook (torch 2.15+).
+        # The npugraphs override must accept both shapes; the old two-argument
+        # signature raised TypeError from upstream call sites.
+        from types import SimpleNamespace
+
+        from torch_npu.utils._graph_tree import (
+            check_multiple_devices_or_any_cpu_nodes,
+        )
+
+        cpu = torch.device("cpu")
+        npu = torch.device("npu:0")
+        node = SimpleNamespace(name="n0", users=(), meta={})
+
+        # cpu present, not partitioned out: skipped naming the cpu device.
+        msg = check_multiple_devices_or_any_cpu_nodes({cpu: node})
+        self.assertIn("cpu device", msg)
+
+        # Partitioned-out cpu nodes are tolerated, mirroring upstream.
+        self.assertIsNone(
+            check_multiple_devices_or_any_cpu_nodes(
+                {cpu: node, npu: node}, cpu_nodes_partitioned_out=True
+            )
+        )
+
+        # expected_device_type matching the single device still passes.
+        self.assertIsNone(
+            check_multiple_devices_or_any_cpu_nodes(
+                {npu: node}, expected_device_type="npu"
+            )
+        )
+
+        # A cpu-only graph stays unsupported even when the caller expects cpu:
+        # npugraphs never captures cpu work.
+        msg = check_multiple_devices_or_any_cpu_nodes(
+            {cpu: node}, expected_device_type="cpu"
+        )
+        self.assertIn("cpu device", msg)
+
+
 if __name__ == "__main__":
     from torch._dynamo.test_case import run_tests
 

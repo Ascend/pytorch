@@ -59,10 +59,16 @@ def npugraph_mark_step_begin():
 
 
 def check_multiple_devices_or_any_cpu_nodes(
-    device_node_mapping: Dict[torch.device, torch.fx.Node]
+    device_node_mapping: Dict[torch.device, torch.fx.Node],
+    expected_device_type: Optional[str] = None,
+    *,
+    cpu_nodes_partitioned_out: bool = False,
 ) -> Optional[str]:
+    # Signature mirrors upstream cudagraph_utils (which grew expected_device_type
+    # and the keyword-only cpu_nodes_partitioned_out flag); the monkeypatch is
+    # called from upstream call sites, so it must accept what they pass.
     from torch_npu._inductor import config as npu_config
-    if npu_config.npugraph_trees.disable_cpu_input_check:
+    if npu_config.npugraph_trees.disable_cpu_input_check or cpu_nodes_partitioned_out:
         device_node_mapping.pop(torch.device("cpu"), None)
 
     device_node_mapping.pop(torch.device("meta"), None)
@@ -83,7 +89,8 @@ def check_multiple_devices_or_any_cpu_nodes(
 
     if (
         len(device_node_mapping) == 1
-        and next(iter(device_node_mapping.keys())).type == "npu"
+        and next(iter(device_node_mapping.keys())).type
+        in ((expected_device_type,) if expected_device_type is not None else ("npu",))
     ):
         return None
 
