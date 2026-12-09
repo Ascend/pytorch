@@ -6,5 +6,5 @@
 - [HCCL对称内存池](hccl_mem_pool.md)
 <!-- end id1 -->
 <!-- npu="950" id2 -->
-- [NPUSHMEM对称内存读写](npushmem_ops.md)
+- [NPUSHMEM对称内存](npushmem_ops.md)
 <!-- end id2 -->

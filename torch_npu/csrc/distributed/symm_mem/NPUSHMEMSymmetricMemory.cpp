@@ -1,4 +1,5 @@
 #include <cstdint>
+#include <exception>
 #include <memory>
 
 #include <ATen/ceil_div.h>
@@ -6,9 +7,11 @@
 
 #include "torch_npu/csrc/core/npu/NPUException.h"
 #include "torch_npu/csrc/core/npu/NPUFunctions.h"
+#include "torch_npu/csrc/core/npu/NPUGuard.h"
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
 #include "torch_npu/csrc/core/npu/NPUStream.h"
 #include "torch_npu/csrc/core/npu/interface/AclInterface.h"
+#include "torch_npu/csrc/core/npu/sys_ctrl/npu_sys_ctrl.h"
 #include "torch_npu/csrc/logging/LogContext.h"
 #include "torch_npu/csrc/distributed/symm_mem/NPUSymmetricMemoryUtils.hpp"
 #include "torch_npu/csrc/distributed/symm_mem/NPUSHMEMExtension.h"
@@ -37,16 +40,26 @@ constexpr size_t kSignalPadAlignment = 128;
 static std::mutex rank_map_mutex;
 static std::unordered_map<std::string, std::vector<int>> rank_to_global_rank_map{};
 
+static bool should_skip_npu_cleanup(int device_idx) {
+  if (is_finalizing() || !c10_npu::NpuSysCtrl::GetInstance().GetInitFlag()) {
+    return true;
+  }
+  try {
+    c10_npu::NPUGuard guard(device_idx);
+    // Pending kernels on any stream can still use the allocation.
+    return !c10_npu::npuSynchronizeDevice();
+  } catch (const std::exception& error) {
+    TORCH_WARN("NPUSHMEM: skipping cleanup on device ", device_idx, ": ", error.what());
+    return true;
+  }
+}
+
 NPUSHMEMAllocation::~NPUSHMEMAllocation() {
-  // Avoid calling NPU functions after driver shutting down
-  if (is_finalizing()) {
+  if (should_skip_npu_cleanup(device_idx)) {
     return;
   }
-  auto device = c10::Device(at::DeviceType::PrivateUse1, device_idx);
-  at::DeviceGuard device_guard(device);
-  TORCH_NPU_SYMMEM_LOGD("~NPUSHMEMAllocation, start Shmem_free, ptr is %p.", alloc_base);
-  Aclshmem_free(alloc_base); // shmem_free has no return value
-  TORCH_NPU_SYMMEM_LOGD("~NPUSHMEMAllocation, end Shmem_free, ptr is %p.", alloc_base);
+  c10_npu::NPUGuard guard(device_idx);
+  Aclshmem_free(alloc_base);
 }
 
 NPUSHMEMSymmetricMemory::NPUSHMEMSymmetricMemory(
@@ -368,7 +381,7 @@ void NPUSHMEMSymmetricMemoryAllocator::free(void* ptr) {
       return;
     }
     for (auto it = symm_mems_.begin(); it != symm_mems_.end();) {
-      if (std::get<0>(it->first) == ptr) {
+      if (alloc_it->second->contains(it->first.first)) {
         it = symm_mems_.erase(it);
       } else {
         ++it;
@@ -396,7 +409,7 @@ c10::intrusive_ptr<SymmetricMemory> NPUSHMEMSymmetricMemoryAllocator::rendezvous
       "NPUSHMEMSymmetricMemoryAllocator rendezvous start, ptr is %p, group_name is %s", ptr, (*group_name).c_str());
   std::lock_guard<std::mutex> lock(mutex_);
   {
-    auto it = symm_mems_.find(std::make_tuple(ptr, *group_name));
+    auto it = symm_mems_.find({ptr, *group_name});
     if (it != symm_mems_.end()) {
       return it->second;
     }
@@ -405,7 +418,7 @@ c10::intrusive_ptr<SymmetricMemory> NPUSHMEMSymmetricMemoryAllocator::rendezvous
   TORCH_CHECK(it != allocations_.end(), "rendezvous, ptr is invalid.", DIST_ERROR(ErrCode::PARAM));
   auto symm_mem = c10::make_intrusive<NPUSHMEMSymmetricMemory>(it->second, *group_name);
 
-  symm_mems_[std::make_tuple(ptr, *group_name)] = symm_mem;
+  symm_mems_[{ptr, *group_name}] = symm_mem;
   TORCH_NPU_SYMMEM_LOGD(
       "NPUSHMEMSymmetricMemoryAllocator rendezvous end, ptr is %p, group_name is %s", ptr, (*group_name).c_str());
   return symm_mem;

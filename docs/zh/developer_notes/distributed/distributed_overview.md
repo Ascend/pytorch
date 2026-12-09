@@ -45,7 +45,7 @@ PyTorch分布式通信层（C10D）提供了集合通信API（如all_reduce、al
 |**Ranktable建链**|TorchNPU提供的一种集群建链机制。通过`RANK_TABLE_FILE`环境变量指定JSON格式的rank映射文件，预置各rank的IP和设备信息，跳过默认协商流程直接建链。|技术细节与注意事项请参见[ranktable建链](./communication_strategy/ranktable_link_setup.md)。|
 |**Scalable RootInfo分级建链**|TorchNPU在默认RootInfo协商路径上提供的扩展，满足使用条件时默认开启，可通过`TORCH_HCCL_RANKS_PER_ROOT=-1`关闭。大规模通信域可以划分为多个连续且均衡的group，由多个root分别承担RootInfo协商工作，降低单root的建链压力。|配置方法与使用约束请参见[Scalable RootInfo分级建链](./communication_strategy/scalable_rootinfo_link_setup.md)。|
 |**HCCL对称内存池**|使用HCCL分配器管理通信缓冲区，并将内存池注册到通信域。|使用方法请参见[HCCL对称内存池](./communication_strategy/hccl_mem_pool.md)。|
-|**NPUSHMEM对称内存读写**|在进程组对称内存上提供单边put/get数据搬运，支持nbi非阻塞提交与quiet统一等待。|使用方法请参见[NPUSHMEM对称内存读写](./communication_strategy/npushmem_ops.md)。|
+|**NPUSHMEM对称内存**|在进程组对称内存上提供单边put/get（含nbi非阻塞与quiet等待）整块数据搬运，并支持通过句柄将对端内存或信号区映射为`Tensor`直接读写（`get_buffer`、`get_signal_pad`）以及在NPU流上进行跨rank信号同步（`put_signal`、`wait_signal`、`barrier`）。|使用方法请参见[NPUSHMEM对称内存](./communication_strategy/npushmem_ops.md)。|
 
 ## 基础设施与工具
 

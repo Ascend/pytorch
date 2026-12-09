@@ -2,7 +2,7 @@
 
 ## 功能描述
 
-通过此环境变量可配置NPU对称内存（symmetric memory）的堆大小。对称内存用于NPU设备间的直接内存访问，是NPUSHMEM功能的基础。该堆供NPUSHMEM对称内存读写算子使用，使用方法参见[NPUSHMEM对称内存读写](../../../developer_notes/distributed/communication_strategy/npushmem_ops.md)。
+通过此环境变量可配置NPU对称内存（symmetric memory）的堆大小。对称内存用于NPU设备间的直接内存访问，是NPUSHMEM功能的基础。该堆供NPUSHMEM对称内存读写、缓冲区视图及信号同步使用，使用方法参见[NPUSHMEM对称内存](../../../developer_notes/distributed/communication_strategy/npushmem_ops.md)。
 
 - 默认值：1 GiB，分配1 GiB对称内存堆大小。
 - 配置为纯数字（字节）：例如`1073741824`分配1 GiB对称内存堆大小。
