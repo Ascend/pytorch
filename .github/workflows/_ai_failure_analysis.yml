@@ -1,15 +1,22 @@
 name: AI Failure Analysis
 
-# 失败用例 AI 根因分析（Trae CLI headless）。由 nightly a3/a5 末尾的
+# 失败用例 AI 根因分析（opencode CLI headless）。由 nightly a3/a5 末尾的
 # ai-failure-analysis job 与 ai-failure-analysis-manual.yml 手动验证入口
 # 共同调用。Agent 换代历史：Claude Code + DeepSeek（f9823f0669）→ Trae CLI
-# 2.0（PAT 鉴权，接入方式对齐 EnginVault/nightly-issue-hub 的
-# availability-failure-analysis-github.yml 参考实现）。
+# 2.0（PAT 鉴权）→ opencode 1.x（2026-12-09 切换，Trae PAT 已过期）。
+#
+# opencode 接入要点（配置对齐本地 ~/.config/opencode/opencode.jsonc 的
+# 火山AI网关 块）：官方安装脚本 + 版本钉定（发布物在 GitHub releases，
+# 海外 runner 直达，无 traecli 国内 CDN 的跨境黑洞问题）；运行时写全局
+# provider 配置到 ~/.config/opencode/opencode.json（纯 JSON，apiKey 走
+# OPENCODE_API_KEY secret，不落仓库）；provider 名用 ASCII volc-gateway
+# 规避中文引用，模型引用格式 volc-gateway/<model-id>。opencode run 的
+# stdout 只承载 agent 最终回复、stderr 承载日志（--print-logs），正好
+# 映射原 traecli 的 -o 输出文件 + --json 事件流结构。
 #
 # 流程：廉价门禁（fetch_test_failures.py，无模型调用）→ 通过才安装
-# Trae CLI（CDN stable + sha256 校验）→ PAT 登录 + 模型冒烟 → agent 按
-# skill 夜间模式分析（两阶段：先交卷再深挖）→ 报告上传 guiyang OBS →
-# Summary 打印匿名下载链接。
+# opencode → 写 provider 配置 + 模型冒烟 → agent 两阶段分析（先交卷
+# 再深挖）→ 报告上传 guiyang OBS → Summary 打印匿名下载链接。
 #
 # 两阶段执行（run 46342173994 实证单阶段 35 分钟被深挖路线吃光、强杀后
 # 降级壳报告通过 [ -s ] 非空校验照常上传，失败被伪装成 success）：
@@ -33,7 +40,7 @@ on:
         required: false
         type: string
         default: ''
-        description: Trae 模型名；空 = 取 repo 变量 TRAECLI_MODEL，再空 = GLM-5.3-Flash
+        description: opencode 模型（provider/model 格式，如 volc-gateway/glm-5.3-flash）；空 = 取 repo 变量 OPENCODE_MODEL，再空 = volc-gateway/glm-5.3-flash
       max_cases:
         required: false
         type: number
@@ -79,9 +86,9 @@ jobs:
       contents: read
       actions: read
     env:
-      # Trae PAT 登录（login --with-trae-pat 读取）
-      TRAECLI_PERSONAL_ACCESS_TOKEN: ${{ secrets.TRAE_API_KEY }}
-      # gh CLI 认证（门禁脚本下载制品用）
+      # gh CLI 认证（门禁脚本下载制品用）。opencode 网关 apiKey 不在这里
+      # 注入：config 步骤用 secrets.OPENCODE_API_KEY 直写 runner 本地的
+      # ~/.config/opencode/opencode.json
       GH_TOKEN: ${{ github.token }}
     steps:
       - name: Checkout this repo (skill + gate script + prompt)
@@ -114,66 +121,74 @@ jobs:
             exit 1
           fi
 
-      - name: Install Trae CLI
+      - name: Install opencode CLI
         if: steps.gate.outputs.status == 'analyze'
         run: |
           set -e
-          # CDN stable 通道 + manifest sha256 校验（安装方式对齐
-          # EnginVault/nightly-issue-hub 参考实现；二进制自带运行时，无需 Node）
-          BASE=https://lf-cdn.trae.com.cn/obj/trae-com-cn/trae-cli
-          # 跨境偶断自愈（12-01 run 46545008244 attempt1 实证：海外 runner 连
-          # 国内 CDN 建连黑洞烧光整个 max-time）。关键是 --connect-timeout 让
-          # 黑洞快速失败进重试，否则 60s 耗尽单次尝试、重试形同虚设
-          MANIFEST=$(curl -fsSL --retry 4 --retry-all-errors --retry-delay 3 \
-            --connect-timeout 15 --max-time 30 "$BASE/v2/public/stable/latest.json")
-          read -r VER URL SHA SIZE <<< "$(printf '%s' "$MANIFEST" | python3 -c "
-          import json,sys
-          m=json.load(sys.stdin)
-          a=[x for x in m['artifacts'] if x.get('platform')=='linux-x86_64'][0]
-          u=a['url'] if a['url'].startswith('http') else '$BASE/'+a['url'].lstrip('/')
-          print(m['version'], u, a.get('sha256','-'), a.get('size','-'))")"
-          echo "traecli version=$VER"
-          curl -fsSL --retry 3 --retry-all-errors --retry-delay 10 \
-            --connect-timeout 30 --max-time 600 "$URL" -o /tmp/traex.gz
-          echo "downloaded $(wc -c < /tmp/traex.gz) bytes (expect $SIZE)"
-          python3 - "$SHA" <<'EOF'
-          import sys, hashlib
-          h = hashlib.sha256(open('/tmp/traex.gz','rb').read()).hexdigest()
-          if sys.argv[1] != '-' and h != sys.argv[1]:
-              sys.exit(f'sha256 mismatch: {h}')
-          print('sha256 OK')
-          EOF
-          mkdir -p ~/.local/share/traecli/releases/"$VER"
-          gzip -dc /tmp/traex.gz > ~/.local/share/traecli/releases/"$VER"/traex
-          chmod +x ~/.local/share/traecli/releases/"$VER"/traex
-          ln -sfn ~/.local/share/traecli/releases/"$VER" ~/.local/share/traecli/current
-          mkdir -p ~/.local/bin && ln -sf ~/.local/share/traecli/current/traex ~/.local/bin/traecli
-          export PATH=~/.local/bin:$PATH
-          traecli --version
+          # 官方安装脚本 + 版本钉定（发布物托管在 GitHub releases，海外
+          # runner 直达，不存在 traecli 国内 CDN 的跨境建连黑洞问题）。
+          # 钉定 1.18.33 = 本地端到端验证通过的版本（含 火山AI网关 provider
+          # 配置与工具调用链路）；升级版本前先走 manual 入口验证。
+          curl -fsSL --retry 3 --retry-all-errors --retry-delay 5 \
+            --connect-timeout 30 --max-time 120 https://opencode.ai/install \
+            | bash -s -- --version 1.18.33
+          export PATH="$HOME/.opencode/bin:$PATH"
+          opencode --version
 
-      - name: Login with Trae PAT and smoke test model
+      - name: Write opencode config and smoke test model
         if: steps.gate.outputs.status == 'analyze'
+        env:
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
         run: |
           set -e
-          export PATH=~/.local/bin:$PATH
-          if [ -z "${TRAECLI_PERSONAL_ACCESS_TOKEN}" ]; then
-            echo "::error::TRAE_API_KEY secret is not configured"
+          export PATH="$HOME/.opencode/bin:$PATH"
+          if [ -z "${OPENCODE_API_KEY}" ]; then
+            echo "::error::OPENCODE_API_KEY secret is not configured"
             exit 1
           fi
-          timeout 180 traecli login --with-trae-pat || {
-            echo "::error::traecli login failed: check TRAE_API_KEY (Trae PAT) validity"
-            exit 1
+          # 全局 provider 配置（对齐本地 opencode.jsonc 的 火山AI网关 块；
+          # opencode 按序加载 ~/.config/opencode/ 下 config.json →
+          # opencode.json → opencode.jsonc，写纯 JSON 即可）。provider 名用
+          # ASCII volc-gateway，模型引用格式 volc-gateway/<model-id>；
+          # 模型清单原样拷贝自本地配置，切模型只需改 model 入参或
+          # OPENCODE_MODEL 变量，无需再动配置。apiKey 只经 secret 注入。
+          mkdir -p "$HOME/.config/opencode"
+          cat > "$HOME/.config/opencode/opencode.json" <<EOF
+          {
+            "provider": {
+              "volc-gateway": {
+                "name": "volc-gateway",
+                "npm": "@ai-sdk/openai-compatible",
+                "options": {
+                  "baseURL": "https://st8tp3ajl0df3n8b8l8qu.apigateway-cn-beijing.volceapi.com/v1",
+                  "apiKey": "${OPENCODE_API_KEY}"
+                },
+                "models": {
+                  "glm-5.3-flash": { "name": "GLM-5.3 Flash" },
+                  "glm-5.3": { "name": "GLM-5.3" },
+                  "glm-5.2": { "name": "GLM-5.2" },
+                  "deepseek-v4-flash": { "name": "DeepSeek-V4-Flash" },
+                  "deepseek-v4-pro": { "name": "DeepSeek-V4-Pro" },
+                  "qwen3.7-plus": { "name": "Qwen3.7-Plus" },
+                  "qwen3.7-max": { "name": "Qwen3.7-Max" },
+                  "doubao-seed-2.1-pro": { "name": "DouBao-Seed-2.1-Pro" },
+                  "MiniMax-M3": { "name": "MiniMax-M3" },
+                  "hy3": { "name": "HunYuan3" }
+                }
+              }
+            }
           }
-          # 模型冒烟（区分"模型调不通"与"分析失败"）
+          EOF
+          # 模型冒烟（区分"模型调不通"与"分析失败"）：opencode run 的
+          # stdout 只承载最终回复，stderr 承载日志
           MODEL='${{ inputs.model }}'
-          if [ -z "$MODEL" ]; then MODEL='${{ vars.TRAECLI_MODEL }}'; fi
-          if [ -z "$MODEL" ]; then MODEL='GLM-5.3-Flash'; fi
+          if [ -z "$MODEL" ]; then MODEL='${{ vars.OPENCODE_MODEL }}'; fi
+          if [ -z "$MODEL" ]; then MODEL='volc-gateway/glm-5.3-flash'; fi
           echo "model: $MODEL"
-          timeout 120 traecli exec --json --color never --skip-git-repo-check \
-            -C "$PWD" -y -m "$MODEL" -o /tmp/smoke-message.md \
-            "请直接回复两个字符：OK" > /tmp/smoke-events.jsonl 2>&1 || {
-            echo "::error::traecli probe failed - check TRAE_API_KEY and model '$MODEL'"
-            tail -n 15 /tmp/smoke-events.jsonl || true
+          timeout 180 opencode run -m "$MODEL" --auto \
+            "请直接回复两个字符：OK" > /tmp/smoke-message.md 2>/tmp/smoke-stderr.log || {
+            echo "::error::opencode probe failed - check OPENCODE_API_KEY and model '$MODEL'"
+            tail -n 15 /tmp/smoke-stderr.log || true
             exit 1
           }
           PROBE_OUT=$(cat /tmp/smoke-message.md 2>/dev/null || true)
@@ -195,10 +210,10 @@ jobs:
           TIMEOUT_MINUTES: '${{ inputs.timeout_minutes }}'
         run: |
           set -e
-          export PATH=~/.local/bin:$PATH
+          export PATH="$HOME/.opencode/bin:$PATH"
           MODEL='${{ inputs.model }}'
-          if [ -z "$MODEL" ]; then MODEL='${{ vars.TRAECLI_MODEL }}'; fi
-          if [ -z "$MODEL" ]; then MODEL='GLM-5.3-Flash'; fi
+          if [ -z "$MODEL" ]; then MODEL='${{ vars.OPENCODE_MODEL }}'; fi
+          if [ -z "$MODEL" ]; then MODEL='volc-gateway/glm-5.3-flash'; fi
           # agent 内层超时留出登录/上传/Summary 的余量
           EXEC_TIMEOUT=$(( TIMEOUT_MINUTES - 10 ))
           if [ "$EXEC_TIMEOUT" -lt 10 ]; then EXEC_TIMEOUT=10; fi
@@ -234,16 +249,17 @@ jobs:
               -e "s|\${MAX_CASES}|${MAX_CASES}|g" \
               -e "s|\${PHASE2_BUDGET}|${PHASE2_TIMEOUT} 分钟|g" \
               .github/ai-analysis/nightly_prompt_phase2.md > prompt-phase2.md
-          # 单阶段执行封装：$1=标签 $2=超时分钟 $3=prompt 文件 $4=events 文件
+          # 单阶段执行封装：$1=标签 $2=超时分钟 $3=prompt 文件 $4=events 文件。
+          # opencode run：stdout 只承载 agent 最终回复（重定向到
+          # agent-final-message-*.md，对标原 traecli 的 -o），stderr 承载
+          # 日志流（--print-logs，对标原 --json 事件流的进度监控）。
           run_phase() {
             local label="$1" tmin="$2" prompt_file="$3" events_file="$4"
             set +e
             local t0=$(date +%s)
-            ( timeout -k 20 "${tmin}m" traecli exec \
-                --json --color never --skip-git-repo-check \
-                -C "$PWD" -y -m "$MODEL" \
-                -o "agent-final-message-${label}.md" \
-                "$(cat "${prompt_file}")" > "${events_file}" 2>&1 ) &
+            ( timeout -k 20 "${tmin}m" opencode run \
+                -m "$MODEL" --auto --print-logs \
+                "$(cat "${prompt_file}")" > "agent-final-message-${label}.md" 2> "${events_file}" ) &
             local tpid=$!
             while kill -0 "$tpid" 2>/dev/null; do
               sleep 60
@@ -256,13 +272,13 @@ jobs:
           }
           # ---- 第一阶段：聚类 + 初步归类，15 分钟交卷检查点 ----
           P1_CODE=0
-          run_phase phase1 "$PHASE1_TIMEOUT" prompt-phase1.md trae-events-phase1.jsonl || P1_CODE=$?
+          run_phase phase1 "$PHASE1_TIMEOUT" prompt-phase1.md opencode-events-phase1.log || P1_CODE=$?
           echo "phase1_code=${P1_CODE}" >> "$GITHUB_OUTPUT"
           echo "phase1 exit code: ${P1_CODE}"
           if ! report_valid "${REPORT_PATH}"; then
-            echo "::error::phase1 未产出有效报告（exit ${P1_CODE}，校验：非空+>=800B+必需节标题），无报告可上传；见 trae-events-phase1.jsonl 制品"
+            echo "::error::phase1 未产出有效报告（exit ${P1_CODE}，校验：非空+>=800B+必需节标题），无报告可上传；见 opencode-events-phase1.log 制品"
             echo "--- phase1 失败现场：事件尾部 ---"
-            tail -n 25 trae-events-phase1.jsonl || true
+            tail -n 25 opencode-events-phase1.log || true
             exit 1
           fi
           # v1 交卷成功：留存快照，phase2 半途被杀或产出无效时回退
@@ -275,7 +291,7 @@ jobs:
           else
             # ---- 第二阶段：基于 v1 深挖，增量合并回报告文件 ----
             P2_CODE=0
-            run_phase phase2 "$PHASE2_TIMEOUT" prompt-phase2.md trae-events-phase2.jsonl || P2_CODE=$?
+            run_phase phase2 "$PHASE2_TIMEOUT" prompt-phase2.md opencode-events-phase2.log || P2_CODE=$?
             echo "phase2_code=${P2_CODE}" >> "$GITHUB_OUTPUT"
             echo "agent_code=${P2_CODE}" >> "$GITHUB_OUTPUT"
             echo "phase2 exit code: ${P2_CODE}"
@@ -288,7 +304,7 @@ jobs:
             if [ "${P2_CODE}" -ne 0 ]; then
               echo "::warning::phase2 超时/异常（exit ${P2_CODE}），最终报告可能缺少部分深度结论（v1 覆盖兜底）"
               echo "--- phase2 失败现场：事件尾部 ---"
-              tail -n 25 trae-events-phase2.jsonl || true
+              tail -n 25 opencode-events-phase2.log || true
             fi
           fi
 
@@ -393,8 +409,8 @@ jobs:
             agent-final-message-phase2.md
             prompt-phase1.md
             prompt-phase2.md
-            trae-events-phase1.jsonl
-            trae-events-phase2.jsonl
+            opencode-events-phase1.log
+            opencode-events-phase2.log
             failure-data/gate.json
             failure-data/failures.json
           if-no-files-found: ignore

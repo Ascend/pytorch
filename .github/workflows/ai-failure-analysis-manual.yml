@@ -1,6 +1,6 @@
 name: AI Failure Analysis (manual)
 
-# AI 失败用例分析的独立验证入口（验证第一步：确认 Trae CLI + 模型可调通、
+# AI 失败用例分析的独立验证入口（验证第一步：确认 opencode CLI + 模型可调通、
 # 固定流水线链接的失败/error/超时用例可端到端分析）。
 # 日常夜间运行走 nightly-upstream-release-a3/a5.yml 末尾的
 # ai-failure-analysis job，不经由此入口。
@@ -10,8 +10,11 @@ name: AI Failure Analysis (manual)
 # （1 条非 infra 失败用例 + 2 个 job 级失败分片，兼测两条路径）。
 # 传全绿 run URL 可低成本验证"跳过"分支（如 runs/45056457618）。
 #
-# 前置：repo secrets 已配置 TRAE_API_KEY（Trae 个人访问令牌 PAT）。
-# 模型默认链：input model > repo 变量 TRAECLI_MODEL > GLM-5.3-Flash。
+# 前置：repo secrets 已配置 OPENCODE_API_KEY（火山 AI 网关 apiKey，即本地
+# opencode.jsonc 火山AI网关 块的 apiKey 值）。
+# 模型默认链：input model > repo 变量 OPENCODE_MODEL > volc-gateway/glm-5.3-flash
+# （provider/model 格式；provider 与模型清单见 _ai_failure_analysis.yml 的
+# config 步骤）。
 # 本入口不设 continue-on-error：调通阶段失败必须显红。
 
 on:
@@ -31,7 +34,7 @@ on:
         required: true
         type: string
       model:
-        description: 'Trae 模型名（默认取 TRAECLI_MODEL 变量，再默认 GLM-5.3-Flash）'
+        description: 'opencode 模型名 provider/model 格式（默认取 OPENCODE_MODEL 变量，再默认 volc-gateway/glm-5.3-flash）'
         required: false
         type: string
         default: ''
