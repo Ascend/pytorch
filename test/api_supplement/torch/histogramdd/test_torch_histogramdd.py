@@ -31,8 +31,15 @@ import torch
 SKIP_REASON = "Supplement API tests run only in full regression (set RUN_SUPPLEMENT_API_TESTS=1)"
 RUN_FLAG = os.environ.get("RUN_SUPPLEMENT_API_TESTS") == "1"
 
-# This case currently fails at runtime; skip it until the issue is fixed.
-BROKEN_SKIP_REASON = "Case currently errors out at runtime; skipped until fixed"
+# 上游 aten::_histogramdd_from_bin_tensors 仅注册了 CPU（及 Meta），没有 CUDA
+# kernel；torch_npu 通过 PrivateUse1 的 CPU fallback 使其在 NPU 上可用。
+# 因此把张量搬到 CUDA 后调用会抛
+# "Could not run 'aten::_histogramdd_from_bin_tensors' with arguments from the 'CUDA' backend"。
+# 仅需跳过会真正下发到 device 的用例，纯 CPU 用例在 CUDA 机器上仍可正常执行。
+CUDA_SKIP_REASON = (
+    "torch.histogramdd has no CUDA kernel: "
+    "aten::_histogramdd_from_bin_tensors is CPU-only upstream"
+)
 
 # 仅在补充测试真正运行（RUN_FLAG）时才探测设备：默认 CI 收集会被类级
 # skipUnless 跳过，此时不做 torch_npu 导入与 NPU/CUDA 设备初始化，避免
@@ -64,16 +71,21 @@ if DEVICE_NAME == 'npu':
     import torch_npu.contrib.transfer_to_npu  # noqa: F401
 
 
-@unittest.skip(BROKEN_SKIP_REASON)
 @unittest.skipUnless(RUN_FLAG, SKIP_REASON)
 class Testhistogramdd(TestCase):
-    """Test cases for torch.histogramdd (NPU/CUDA portable)."""
+    """Test cases for torch.histogramdd (NPU/CUDA portable).
+
+    Device-resident cases are skipped on CUDA because torch.histogramdd has no
+    CUDA kernel upstream; the remaining cases operate on CPU tensors and run on
+    every host.
+    """
 
     def setUp(self):
         super().setUp()
         self.device_name = DEVICE_NAME
         self.device = torch.device(self.device_name)
 
+    @unittest.skipIf(DEVICE_NAME == 'cuda', CUDA_SKIP_REASON)
     def test_counts_match_cpu_golden(self):
         """Device counts equal the CPU golden histogram."""
         torch.manual_seed(0)
@@ -151,6 +163,7 @@ class Testhistogramdd(TestCase):
         tensor_out = torch.histogramdd(samples, bins=edges)
         torch.testing.assert_close(tensor_out.hist, tuple_out.hist)
 
+    @unittest.skipIf(DEVICE_NAME == 'cuda', CUDA_SKIP_REASON)
     def test_dtype_float64_golden(self):
         """float64 samples produce counts equal to the CPU golden result."""
         torch.manual_seed(0)

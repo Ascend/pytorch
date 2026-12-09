@@ -114,7 +114,14 @@ class TestQuantizedGraphModuleUt(TestCase):
         self.assertIn(graph_module_mod._save_packed_weight, hooks)
 
     def test_packed_weight_state_dict_round_trip(self):
-        packed = torch.ops.quantized.linear_prepack_fp16(torch.randn(4, 4))
+        # Use the qint8 linear_prepack instead of linear_prepack_fp16: the fp16
+        # variant is only implemented by fbgemm and raises on qnnpack/onednn/x86,
+        # which are the engines available on aarch64 NPU hosts.
+        weight = torch.quantize_per_tensor(torch.randn(4, 4), 0.1, 0, torch.qint8)
+        try:
+            packed = torch.ops.quantized.linear_prepack(weight)
+        except RuntimeError as exc:
+            self.skipTest("linear_prepack unavailable on this qengine: %s" % exc)
         self.assertIsInstance(packed, torch._C.ScriptObject)
         module = QuantizedGraphModule(nn.Module(), _build_graph(), set())
         module._packed_weight_linear = packed

@@ -39,9 +39,10 @@ import torch
 SKIP_REASON = "Supplement API tests run only in full regression (set RUN_SUPPLEMENT_API_TESTS=1)"
 RUN_FLAG = os.environ.get("RUN_SUPPLEMENT_API_TESTS") == "1"
 
-# Requires a PyTorch 2.15 accelerator (NPU/CUDA) environment, which is not
-# available here; skip the whole case until such an environment exists.
-BROKEN_SKIP_REASON = "No PyTorch 2.15 accelerator (NPU/CUDA) environment available"
+# torch.foreach 命名空间自 PyTorch 2.15 起提供；能力探测而非环境猜测，
+# 在低版本上自动跳过，在 2.15+ 的 CPU/加速器环境均正常执行。
+FOREACH_AVAILABLE = hasattr(torch, "foreach") and hasattr(torch.foreach, "lgamma_")
+FOREACH_SKIP_REASON = "torch.foreach.lgamma_ requires PyTorch >= 2.15"
 
 # Probe the device only when the supplement suite actually runs. On the default
 # CI collection path the class-level skipUnless fires first, so no torch_npu
@@ -68,7 +69,7 @@ except (ImportError, TypeError):
         unittest.main(argv=sys.argv)
 
 
-@unittest.skip(BROKEN_SKIP_REASON)
+@unittest.skipUnless(FOREACH_AVAILABLE, FOREACH_SKIP_REASON)
 @unittest.skipUnless(RUN_FLAG, SKIP_REASON)
 class TestForeachLgammaInplaceUt(TestCase):
     """Functional tests for torch.foreach.lgamma_ (NPU/CUDA portable)."""
