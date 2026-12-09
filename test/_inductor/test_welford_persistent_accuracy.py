@@ -1,5 +1,6 @@
 # Copyright (c) 2026, Huawei Technologies Co., Ltd. All rights reserved.
 
+import contextlib
 import os
 import unittest
 from unittest import mock
@@ -30,20 +31,24 @@ from torch_npu._inductor.codegen.triton import NPUIndexTritonKernel
 class TestPersistentWelfordAccuracy(TestCase):
     def setUp(self):
         super().setUp()
-        self.enterContext(mock.patch.object(npu_config, "enable_welford", True))
+        # unittest.TestCase.enterContext is Python 3.11+ only, while the UT
+        # container for this branch is Python 3.10; use ExitStack instead.
+        stack = contextlib.ExitStack()
+        self.addCleanup(stack.close)
+        stack.enter_context(mock.patch.object(npu_config, "enable_welford", True))
         # The accuracy cases target the two-pass algorithm; the legacy
         # raw-moment form is the default and is checked separately.
-        self.enterContext(
+        stack.enter_context(
             mock.patch.object(npu_config, "enable_welford_two_pass", True)
         )
-        self.enterContext(config.patch({
+        stack.enter_context(config.patch({
             "combo_kernels": False,
             "force_disable_caches": True,
             "split_reductions": False,
         }))
         # Exercise the same persistent algorithm on A2 and A5, including
         # lengths above A2's normal threshold. These small inputs fit in UB.
-        self.enterContext(mock.patch.object(
+        stack.enter_context(mock.patch.object(
             NPUIndexTritonKernel, "should_use_persistent_reduction", return_value=True,
         ))
 
