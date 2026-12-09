@@ -4211,6 +4211,32 @@ class NPUIndexTritonKernel(TritonKernel):
             return []
         return root.var_list
 
+    def _reduction_value_masks(self, masks):
+        if not self.persistent_reduction:
+            return masks
+        reduction_nodes = [
+            self.range_tree_nodes[axis] for axis in self.reduction_axis_list()
+        ]
+        if not reduction_nodes or not all(
+            self._has_constant_axis_mask(node) for node in reduction_nodes
+        ):
+            return masks
+
+        # A full, unpadded reduction has the same validity across every
+        # reduction lane. Keep masks for memory operations and result metadata,
+        # but omit redundant axis masks from the reduction value condition.
+        redundant_masks = {
+            f"{node.symbol()}_mask"
+            for node in self.sorted_axis
+            if not node.is_reduction
+        }
+        redundant_masks.update(f"{node.symbol()}_mask" for node in reduction_nodes)
+        return [
+            mask
+            for mask in masks
+            if mask not in redundant_masks or mask == self._load_mask
+        ]
+
     def welford_reduce(
         self, result_var, reduction_type, value, where_cond, acc_type, dtype
     ):
@@ -4308,6 +4334,7 @@ class NPUIndexTritonKernel(TritonKernel):
         masks = sorted(masks)
         if self._load_mask:
             masks.append(self._load_mask)
+        value_masks = self._reduction_value_masks(masks)
         if not self.reduce_analysis:
             self.reduce_analysis = ReductionAnalysis(self)
 
@@ -4507,7 +4534,7 @@ class NPUIndexTritonKernel(TritonKernel):
             assert result_dtype is not None
             result_var = self.cse.newvar(dtype=result_dtype, shape=tuple(result_shape))
             result_var.mask_vars = result_masks
-        cond_expr = " & ".join(masks)
+        cond_expr = " & ".join(value_masks)
         if not cond_expr:
             cond = ""
         else:
@@ -4529,7 +4556,7 @@ class NPUIndexTritonKernel(TritonKernel):
                 mask_terms = []
                 for node in self.sorted_axis:
                     mask_name = f"{node.symbol()}_mask"
-                    if mask_name not in masks or node.symbol() not in value_order:
+                    if mask_name not in value_masks or node.symbol() not in value_order:
                         continue
                     mask_shape = ["1"] * len(value_order)
                     mask_shape[value_order.index(node.symbol())] = (
@@ -4559,7 +4586,7 @@ class NPUIndexTritonKernel(TritonKernel):
                 cond = f"tl.reshape({cond_expr}, {mask_size_str})"
             if rebuild_axis_masks:
                 axis_mask_names = {f"{node.symbol()}_mask" for node in self.sorted_axis}
-                for mask in masks:
+                for mask in value_masks:
                     if mask not in axis_mask_names:
                         cond = f"({cond}) & ({mask})"
 
@@ -4691,16 +4718,20 @@ class NPUIndexTritonKernel(TritonKernel):
                 valid = cond if cond else f"tl.full({masked_value}.shape, True, tl.int1)"
                 valid_value = where_cond(masked_value, "0.0")
                 count_increment = f"tl.sum(({valid}).to({acc_type}), axis={reduce_dim}{keep_dims})"
-                self.prefix.writeline(
-                    f"{acc_sum} = tl.zeros({acc_shape}, {acc_type})"
-                )
-                self.prefix.writeline(
-                    f"{acc_m2} = tl.zeros({acc_shape}, {acc_type})"
-                )
-                if static_count is None:
+                # Vectorized Welford accumulators are initialized by the
+                # vector-axis indexing code after entering each tile. Only
+                # scalar accumulators need initialization in the prefix.
+                if vector_axis is None:
                     self.prefix.writeline(
-                        f"{acc_count} = tl.zeros({acc_shape}, {acc_type})"
+                        f"{acc_sum} = tl.zeros({acc_shape}, {acc_type})"
                     )
+                    self.prefix.writeline(
+                        f"{acc_m2} = tl.zeros({acc_shape}, {acc_type})"
+                    )
+                    if static_count is None:
+                        self.prefix.writeline(
+                            f"{acc_count} = tl.zeros({acc_shape}, {acc_type})"
+                        )
                 self.compute.writeline(
                     f"{acc_sum} += tl.sum({valid_value}, axis={reduce_dim}{keep_dims})"
                 )
