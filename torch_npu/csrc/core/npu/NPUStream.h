@@ -75,6 +75,7 @@ class C10_NPU_API NPUStream {
 
   // Explicit conversion to rtStream_t.
   aclrtStream stream() const;
+  aclrtStream streamWithQueueCheck() const;
 
   // Explicit conversion to Stream.
   c10::Stream unwrap() const {
@@ -105,6 +106,7 @@ class C10_NPU_API NPUStream {
   aclrtStream stream(const bool need_empty) const;
 
  private:
+  aclrtStream streamImpl(bool check_queue_error) const;
   c10::Stream stream_;
 };
 C10_NPU_API NPUStream getStreamFromPool(const int priority, c10::DeviceIndex device = -1);

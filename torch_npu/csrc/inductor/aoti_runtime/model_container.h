@@ -8,6 +8,7 @@
 #include <deque>
 #include <mutex>
 #include <shared_mutex>
+#include <unordered_set>
 
 // WARNING: Be careful when adding new includes here. This header will be used
 // in model.so, and should not refer to any aten/c10 headers except the stable
@@ -629,6 +630,9 @@ class AOTInductorModelContainer {
     // constant as we walk.
     size_t main_blob_idx = 0;
     size_t aux_cpu_blob_idx = 0;
+#ifdef USE_NPU
+    std::unordered_set<int32_t> synchronized_source_devices;
+#endif
     auto _update_start = std::chrono::steady_clock::now();
     AOTI_LOG_LOADING("update_constant_buffer: starting copy of " << num_constants << " constants");
     for (size_t idx = 0; idx < num_constants; idx++) {
@@ -702,6 +706,20 @@ class AOTInductorModelContainer {
         uint8_t* internal_constants_ptr = constants_blob_ptr + constants_internal_offset_[this_main_idx];
 
 #ifdef USE_NPU
+        // Submit queued source writes and wait before the synchronous raw copy.
+        // One wait per source device per update, using its current stream.
+        int32_t source_device_type = 0;
+        AOTI_TORCH_ERROR_CODE_CHECK(aoti_torch_get_device_type(tensor, &source_device_type));
+        if (source_device_type != cpu_device_type) {
+          int32_t source_device_index = 0;
+          AOTI_TORCH_ERROR_CODE_CHECK(aoti_torch_get_device_index(tensor, &source_device_index));
+          if (synchronized_source_devices.insert(source_device_index).second) {
+            AOTINpuGuard source_device_guard(source_device_index);
+            void* source_stream = nullptr;
+            AOTI_TORCH_ERROR_CODE_CHECK(aoti_torch_get_current_npu_stream(source_device_index, &source_stream));
+            AOTI_RUNTIME_DEVICE_CHECK(aclrtSynchronizeStream(static_cast<aclrtStream>(source_stream)));
+          }
+        }
         AOTI_RUNTIME_DEVICE_CHECK(
             aclrtMemcpy(internal_constants_ptr, constant_size, user_constant_ptr, constant_size, ACL_MEMCPY_DEFAULT));
 #else
