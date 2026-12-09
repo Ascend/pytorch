@@ -17,7 +17,7 @@
   - [HCCL对称内存池](./communication_strategy/hccl_mem_pool.md)
   <!-- end id2 -->
   <!-- npu="950" id3 -->
-  - [NPUSHMEM对称内存读写](./communication_strategy/npushmem_ops.md)
+  - [NPUSHMEM对称内存](./communication_strategy/npushmem_ops.md)
   <!-- end id3 -->
 - [参数配置](./parameter_configuration/_menu_parameter_configuration.md)
   - [通过pg\_options配置HCCL通信域参数](./parameter_configuration/setting_HCCL_communicator_parameter.md)
