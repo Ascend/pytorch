@@ -205,8 +205,8 @@ def run_lifetime(rank, world_size, check):
     for operation, future_only in ((op, future) for op in ("allgather", "scatter", "gather") for future in (False, True)):
         size = 32 * 1024 * 1024 if operation == "gather" else 4 * 1024 * 1024
         with torch.npu.stream(producer):
-            source = torch.full((size,), rank + 1, dtype=torch.uint8, device="npu")
-            parent = torch.empty((world_size * size + 1024,), dtype=torch.uint8, device="npu")
+            source = torch.full((size,), rank + 1, dtype=torch.float16, device="npu")
+            parent = torch.empty((world_size * size + 1024,), dtype=torch.float16, device="npu")
             parent.fill_(219)
             outputs = list(parent[512:-512].split(size))
             inputs = None
@@ -245,7 +245,8 @@ def run_lifetime(rank, world_size, check):
         for stream in (producer, consumer):
             with torch.npu.stream(stream):
                 for length in (size, world_size * size):
-                    value = torch.full((length,), 173, dtype=torch.uint8, device="npu")
+                    # uint8 Fill runs on AI CPU, where concurrent Fill on multiple streams can fail.
+                    value = torch.full((length,), 173, dtype=torch.float16, device="npu")
                     pressure.append(value)
         with torch.npu.stream(consumer):
             if future_only:
@@ -255,11 +256,11 @@ def run_lifetime(rank, world_size, check):
             consumer.wait_stream(producer)
             if outputs is not None:
                 for output, value in zip(outputs, expected):
-                    torch.testing.assert_close(output.cpu(), torch.full((size,), value, dtype=torch.uint8), rtol=0, atol=0)
-            torch.testing.assert_close(left.cpu(), torch.full((512,), 219, dtype=torch.uint8), rtol=0, atol=0)
-            torch.testing.assert_close(right.cpu(), torch.full((512,), 219, dtype=torch.uint8), rtol=0, atol=0)
+                    torch.testing.assert_close(output.cpu(), torch.full((size,), value, dtype=torch.float16), rtol=0, atol=0)
+            torch.testing.assert_close(left.cpu(), torch.full((512,), 219, dtype=torch.float16), rtol=0, atol=0)
+            torch.testing.assert_close(right.cpu(), torch.full((512,), 219, dtype=torch.float16), rtol=0, atol=0)
         for value in pressure:
-            torch.testing.assert_close(value.cpu(), torch.full(value.shape, 173, dtype=torch.uint8), rtol=0, atol=0)
+            torch.testing.assert_close(value.cpu(), torch.full(value.shape, 173, dtype=torch.float16), rtol=0, atol=0)
         assert inflight, f"{operation}: operation completed before early-release pressure; no in-flight coverage"
         check(f"nondefault_stream_early_release/{operation}/future_only{future_only}", lambda: None)
         del outputs, pressure, left, right, value, work
