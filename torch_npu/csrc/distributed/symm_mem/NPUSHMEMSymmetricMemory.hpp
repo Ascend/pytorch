@@ -1,9 +1,11 @@
 #pragma once
 
-#include <unordered_map>
+#include <cstdint>
 #include <map>
 #include <memory>
 #include <mutex>
+#include <unordered_map>
+#include <utility>
 #include <c10/core/Allocator.h>
 #include <torch/csrc/distributed/c10d/symm_mem/SymmetricMemory.hpp>
 #include "torch_npu/csrc/distributed/symm_mem/NPUSHMEMInterface.h"
@@ -33,6 +35,13 @@ struct NPUSHMEMAllocation {
 
   NPUSHMEMAllocation(void* alloc_base, size_t buffer_size, size_t buffer_offset, int device_idx)
       : alloc_base(alloc_base), buffer_size(buffer_size), buffer_offset(buffer_offset), device_idx(device_idx) {}
+
+  bool contains(const void* ptr) const {
+    auto ptr_int = reinterpret_cast<std::uintptr_t>(ptr);
+    auto buffer_ptr = reinterpret_cast<std::uintptr_t>(alloc_base) + buffer_offset;
+    // An empty buffer can still have a rendezvous cached at its base.
+    return ptr_int == buffer_ptr || (ptr_int > buffer_ptr && ptr_int - buffer_ptr < buffer_size);
+  }
 
   ~NPUSHMEMAllocation();
 };
@@ -72,7 +81,7 @@ class NPUSHMEMSymmetricMemory : public SymmetricMemory {
   int rank_;
   int world_size_;
   // Own only the device pointer tables, not the SHMEM block they reference.
-  // Callers must keep the SHMEM allocation alive until device work completes.
+  // The allocation synchronizes its device before releasing the SHMEM block.
   c10::DataPtr buffers_dev_owner_;
   c10::DataPtr signal_pads_dev_owner_;
   void** buffers_dev_ = nullptr;
@@ -99,7 +108,7 @@ class NPUSHMEMSymmetricMemoryAllocator : public SymmetricMemoryAllocator {
  private:
   std::mutex mutex_;
   std::unordered_map<void*, std::shared_ptr<NPUSHMEMAllocation>> allocations_;
-  std::map<std::tuple<void*, std::string>, c10::intrusive_ptr<SymmetricMemory>> symm_mems_;
+  std::map<std::pair<void*, std::string>, c10::intrusive_ptr<SymmetricMemory>> symm_mems_;
 };
 
 } // namespace symmetric_memory

@@ -15,6 +15,7 @@ from torch.testing._internal.common_utils import (
     parametrize,
     run_tests,
 )
+from torch_npu.testing.common_utils import SupportedDevices
 
 
 def _shmem_available() -> bool:
@@ -48,9 +49,7 @@ class NPUSymmetricMemoryTest(MultiProcessTestCase):
         dist.init_process_group(
             backend="hccl", world_size=self.world_size, rank=self.rank, store=store
         )
-        # NPU allocations require the group to be enabled before rendezvous.
         self.group_name = dist.group.WORLD.group_name
-        symm_mem.enable_symm_mem_for_group(self.group_name)
 
     def test_barrier(self) -> None:
         self._init_process()
@@ -65,6 +64,32 @@ class NPUSymmetricMemoryTest(MultiProcessTestCase):
             self.assertTrue(buf.eq(peer).all())
         hdl.barrier()
         torch.npu.synchronize()
+
+    @SupportedDevices(["Ascend950"])
+    def test_free_after_barrier_before_synchronize(self) -> None:
+        self._init_process()
+        tensor = symm_mem.empty(64, device=self.device)
+        hdl = symm_mem.rendezvous(tensor, group=self.group_name)
+
+        hdl.barrier(timeout_ms=8000)
+        del hdl, tensor
+        torch.npu.synchronize()
+
+    @SupportedDevices(["Ascend950"])
+    def test_free_waits_for_barrier_on_non_default_stream(self) -> None:
+        self._init_process()
+        tensor = symm_mem.empty(64, device=self.device)
+        hdl = symm_mem.rendezvous(tensor, group=self.group_name)
+        stream = torch.npu.Stream()
+        done = torch.npu.Event()
+        with torch.npu.stream(stream):
+            # Keep the barrier pending while the host drops the last references.
+            torch.npu._sleep(300_000_000)
+            hdl.barrier(timeout_ms=15000)
+            done.record()
+
+        del hdl, tensor
+        self.assertTrue(done.query())
 
     def test_put_wait_signal(self) -> None:
         self._init_process()
