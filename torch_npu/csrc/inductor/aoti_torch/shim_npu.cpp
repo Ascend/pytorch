@@ -125,8 +125,8 @@ AOTITorchError aoti_torch_delete_npu_stream_guard(NPUStreamGuardHandle guard) {
 
 AOTITorchError aoti_torch_get_current_npu_stream(int32_t device_index, void** ret_stream) {
   AOTI_TORCH_CONVERT_EXCEPTION_TO_ERROR_CODE({
-    *ret_stream =
-        reinterpret_cast<void*>(c10_npu::getCurrentNPUStream(static_cast<c10::DeviceIndex>(device_index)).stream());
+    *ret_stream = reinterpret_cast<void*>(
+        c10_npu::getCurrentNPUStream(static_cast<c10::DeviceIndex>(device_index)).streamWithQueueCheck());
   });
 }
 
