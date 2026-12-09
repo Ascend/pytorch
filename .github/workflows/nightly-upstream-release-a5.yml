@@ -1,35 +1,46 @@
-name: Nightly Build and Test A5 (upstream torch release)
+name: Nightly Build and Test A5 (upstream torch 2.16 release)
 
-# A5 (x86_64) counterpart of nightly-upstream-release-a3.yml: validates torch_npu
-# against the UPSTREAM torch 2.15.0 release wheels for linux x86_64
-# instead of a source-built PyTorch, complementing nightly-main-full-a5.yml (which
-# tracks pytorch main). The test suite comes from the commit the torch
-# wheel was built from (wheel git_version, resolved in the build
-# workflow).
+# A5 (x86_64) counterpart of nightly-upstream-release-a3.yml (now the
+# 2.16 line): validates torch_npu against the UPSTREAM torch 2.16.0
+# release wheels for linux x86_64 instead of a source-built PyTorch,
+# with the test suite from the commit the torch wheel was built from
+# (wheel git_version, resolved in the build workflow). The 2.15
+# maintenance line lives in nightly-upstream-release-215-a5.yml;
+# nightly-main-full-a5.yml tracks pytorch main.
 #
-# Wheel source facts (verified 2026-11-04):
-#   - torch 2.15.0 linux x86_64 cpu release wheel: download.pytorch.org
-#     test channel, built from the same commit as the aarch64 wheel
-#     (145f350fd4...), cxx11 ABI — so the git-fetched test source is
-#     identical for a3/a5 and the _GLIBCXX_USE_CXX11_ABI=1 build env in
-#     _nightly_build_upstream_wheels.yml matches the wheel.
-#   - torchvision 0.29.2+cpu (py3-none) x86_64 from the stable cpu
-#     channel, sha256 verified against the index.
-#   - Unlike the source-build flow (_nightly_build.yml for nightly-main-full-a5),
-#     no MKL wiring from /opt/intel and no wheel repair is needed here:
-#     the upstream wheel is already self-contained (manylinux-repaired
-#     by upstream, ships its own BLAS).
-#   - When upstream cuts the next line, update torch_wheel_url /
-#     torchvision_wheel_url / torch_version here, and once torch_npu
-#     master drops 2.15 from version.txt, pin torch_npu_ref to the
-#     torch_npu v2.15.0 tag / maintenance branch.
+# Switched from 2.15.0 to 2.16.0 on 2026-12-09 (2.15/2.16 pipeline
+# split): the 2.15 pins moved to the 215 file, this file took the 2.16.0
+# pins and its own case whitelist
+# (privateuse1_npu_passed_testcases_a5_216.json, a fresh 2.16 baseline
+# list — NOT a copy of the 215 whitelist, so prune it independently).
+#
+# torch_npu_ref: master already lists 2.16.0 in version.txt (since
+# 2026-09-22), so the ci/build.sh --torch=2.16.0 version gate passes;
+# each run then verifies the actual runtime compatibility against the
+# 2.16.0 wheel.
+#
+# Wheel source facts (verified 2026-12-09):
+#   - torch 2.16.0 linux x86_64 cpu wheel: download.pytorch.org test
+#     channel. Whether the x86_64 and aarch64 2.16.0 wheels are built
+#     from the same commit (true for the 2.15.0 line, 145f350fd4...) is
+#     verified on the first run: the fetch job asserts wheel version +
+#     git_version and fails fast on mismatch.
+#   - torchvision 0.30.x (the 2.16 pair) is NOT published yet — both the
+#     stable and test cpu channels top out at 0.29.2. Transitional: keep
+#     0.29.2 (installed --no-deps). When 0.30 lands, update
+#     torchvision_wheel_url here:
+#     curl -s https://download.pytorch.org/whl/cpu/torchvision/ | grep 0.30
+#   - Unlike the source-build flow (_nightly_build.yml for
+#     nightly-main-full-a5), no MKL wiring from /opt/intel and no wheel
+#     repair is needed here: the upstream wheel is already
+#     self-contained (manylinux-repaired by upstream, ships its own
+#     BLAS).
 
 on:
   # Manual-only: the push self-trigger was removed as part of the
-  # 2.15/2.16 pipeline split — the 2.15 validation now lives in
-  # nightly-upstream-release-215-a5.yml (same content, own whitelist).
-  # This file keeps the 2.15 content for now; the 2.16 switch lands in
-  # a follow-up commit.
+  # 2.15/2.16 pipeline split — the 2.15 line lives in
+  # nightly-upstream-release-215-a5.yml. Run this pipeline by hand
+  # (workflow_dispatch) to validate the 2.16 line.
   workflow_dispatch:
 
 permissions:
@@ -41,10 +52,13 @@ jobs:
     uses: ./.github/workflows/_nightly_build_upstream_wheels.yml
     secrets: inherit
     with:
-      torch_version: '2.15.0'
+      torch_version: '2.16.0'
       python_version: '3.11'
-      # linux x86_64 cpu 正式包（test 渠道；与 a3 的 aarch64 包同 commit 构建）。
-      torch_wheel_url: 'https://download-r2.pytorch.org/whl/test/cpu/torch-2.15.0%2Bcpu-cp311-cp311-manylinux_2_28_x86_64.whl'
+      # linux x86_64 cpu 包（test 渠道，2026-12-09 已验证上架；与 a3 的 aarch64 包
+      # 是否同 commit 构建由 fetch job 的版本/SHA 断言兜底验证）。
+      torch_wheel_url: 'https://download-r2.pytorch.org/whl/test/cpu/torch-2.16.0%2Bcpu-cp311-cp311-manylinux_2_28_x86_64.whl'
+      # torchvision 0.30（2.16 配对线）尚未发布，过渡沿用 0.29.2（--no-deps 安装；
+      # 上架后更新此 URL，检测命令见文件头注释）。
       torchvision_wheel_url: 'https://download-r2.pytorch.org/whl/cpu/torchvision-0.29.2%2Bcpu-py3-none-manylinux_2_28_x86_64.whl'
       torch_npu_repo: Ascend/pytorch
       torch_npu_ref: master
@@ -76,13 +90,15 @@ jobs:
       hw_classification: ''
       full_scan: true
       device_env: 'privateuse1,cpu'
-      # Case-level whitelist: execute only nodeids that historically PASSED
-      # on A5 (extracted from the A3/A5 2.15 分端支持情况 report). No skip
-      # lists are passed on purpose: the whitelist alone defines the case
-      # set. When a case starts failing, remove its nodeid from the
-      # whitelist file (and commit) instead of maintaining skip lists —
-      # same model as the PR gate (receive-trigger.yml).
-      case_whitelist: .github/config/privateuse1_npu_passed_testcases_a5_215.json
+      # Case-level whitelist for the 2.16 line: a fresh 2.16 baseline
+      # list (privateuse1_npu_passed_testcases_a5_216.json), NOT a copy
+      # of the 215 whitelist — prune it independently so 2.16 failures
+      # never shrink the 2.15 execution set. No skip lists are passed on
+      # purpose: the whitelist alone defines the case set. When a case
+      # starts failing, remove its nodeid from the whitelist file (and
+      # commit) instead of maintaining skip lists — same model as the PR
+      # gate (receive-trigger.yml).
+      case_whitelist: .github/config/privateuse1_npu_passed_testcases_a5_216.json
       # Opt-in serial retry for failed/error/timeout cases (same
       # mechanism as the PR gate): transient NPU/infra flakes get up to 3
       # isolated rounds before their failure is finalized, so the report
@@ -104,11 +120,11 @@ jobs:
       wheels_obs_bucket: 'pytorch-torchnpu/7day-cache'
       # Same triton-ascend -std=c++17 -> c++20 workaround as nightly-main-full-a5:
       # this image is the original hotspot (549 npu_utils compile
-      # failures without the patch, see nightly-main-full-a5.yml). The C++20-only
-      # ATen headers apply to the 2.15-era headers as well. See the
+      # failures without the patch, see nightly-main-full-a5.yml), and
+      # torch 2.16 headers are further along the C++20 migration than
+      # the 2.15-era ones — watch the first 2.16 runs for npu_utils
+      # compile failures and flip back to true if they appear. See the
       # Patch triton cxx20 step in _nightly_test-category.yml.
-      # Temporarily disabled 2026-11-25 (not needed for now);
-      # flip back to true to re-enable.
       patch_triton_cxx20: false
 
   # AI 失败用例分析（Trae CLI headless）：仅分析本 run 中 failed/error/timeout
