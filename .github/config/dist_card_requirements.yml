@@ -16,9 +16,10 @@
 #
 # pattern 匹配语义:
 #   - glob 通配（fnmatch.translate 编译，大小写敏感、全串匹配）
-#   - 匹配对象是采集阶段的完整 nodeid，即分片 JSON 中的格式，
-#     无 "test/" 前缀，如 "distributed/test_c10d_gloo.py::TestClass::test_name"
-#     （注意 "file" 字段带 test/ 前缀，匹配时勿混淆）
+#   - 匹配对象是采集阶段的完整 nodeid（即分片 JSON 中的格式），实际带
+#     "test/" 前缀，如 "test/distributed/test_c10d_gloo.py::TestClass::test_name"；
+#     规则按无前缀书写，prepare 匹配前会剥离 nodeid 的 "test/" 前缀
+#     （"file" 字段与 nodeid 原样写入分片，执行器按原样消费）
 #   - 类级规则需尾部 "*"，如 "...::TestClass::*"；参数化 nodeid 中的 "["
 #     会被当作字符类，字面匹配需转义为 "[[]"
 #   - 多条规则命中同一用例时取最大 min_cards
@@ -26,10 +27,13 @@
 #     cards >= min_cards 的最小 runner（如未来出现 min_cards=6 的用例自动
 #     落 8 卡组，无需改结构）
 #
-# 维护: 上游 pytorch 演进后，若 2 卡机运行的 distributed 分片日志中新出现
-# "Need at least N accelerator devices" 跳过，即为漏匹配项，需补充规则；
-# prepare job 会打印每条规则的命中数，"matched 0 cases" 的 WARNING 提示
-# 规则已过期可清理。
+# 维护: 上游 skip_if_lt_x_gpu(N) 在测试模块 import（采集）时按采集机可见
+# 卡数求值，且 pytorch conftest 的 PruneSkipsPlugin（默认启用）会把已判定
+# skip 的用例在 collection 阶段 deselect——所以 2 卡 nightly 的结果里看不
+# 到 "Need at least N" 跳过（这类用例从未被采集），上游新增的 >=4 卡用例
+# 不会自动进组，也不会出现在任何结果里，需定期在 8 卡机上采集并对拍规则
+# 补充；prepare job 打印每条规则的命中数，"matched 0 cases" 的 WARNING
+# 提示规则已过期可清理。
 # 验证基准: runs 36400454513 (8卡) vs 36573421155 (2卡)。
 
 # 作用的测试类目（执行器的串行 + 全卡可见语义依赖 test_type=distributed，不可改）

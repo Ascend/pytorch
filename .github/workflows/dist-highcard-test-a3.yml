@@ -316,13 +316,20 @@ jobs:
 
   # ==========================================================================
   # 2. 采集（原样复用 nightly 的 collector，workflow_call，零修改）。
-  #    参数与 nightly-main-full-a3 的 test 调用一致 -> 采集出的 distributed
-  #    nodeid 与 nightly 完全同源（同样的类目分类、黑名单、设备环境）。
-  #    采集会全类目跑一遍（约 20 分钟，只用其中 distributed 部分），
-  #    这是"零新增文件 + 零漂移"的代价。
+  #    参数与 nightly-main-full-a3 的 test 调用一致（类目分类、黑名单、
+  #    设备环境），但 runner_label 必须用 fed-8 而非 nightly 的 fed-2:
+  #    上游 skip_if_lt_x_gpu(N) 是 unittest.skipUnless(at_least_x_gpu(N))，
+  #    在测试模块 import（即采集）时按 torch.accelerator.device_count()
+  #    求值，且 conftest 的 PruneSkipsPlugin（默认启用）会把 import 期已
+  #    判定 skip 的用例在 collection 阶段 deselect——2 卡采集机的 nodeid
+  #    宇宙里物理上不存在 >=4 卡用例（首跑 run 48242933439 实证: 9752
+  #    用例 0 命中规则）。8 卡机上 device_count=8，4/8 卡用例全部可采集
+  #    （采集宇宙是 fed-2 的超集，本流水线只消费规则命中的部分）。
+  #    产物以 '-raw' 后缀上传（cases-shards-raw），把 'cases-shards' 这个
+  #    名字让给 prepare 重写后的高卡分片。
   # ==========================================================================
   collect:
-    name: collect (reuse nightly collector)
+    name: collect (reuse nightly collector, on fed-8)
     needs: resolve
     uses: ./.github/workflows/_nightly_test-collect.yml
     secrets: inherit
@@ -338,7 +345,7 @@ jobs:
       full_scan: true
       skip_list: .github/config/blacklist_testccases
       skip_list_platform: a3
-      runner_label: 'linux-aarch64-a3-800i-pytorch-fed-2'
+      runner_label: 'linux-aarch64-a3-800i-pytorch-fed-8'
       device_env: 'privateuse1,cpu'
       artifact_suffix: '-raw'
       wheels_obs_endpoint: 'obs.cn-southwest-2.myhuaweicloud.com'
@@ -470,12 +477,18 @@ jobs:
           print(f"采集到的 {category} nodeid（黑名单后）: {total_distributed}")
 
           # ---- 规则匹配 + 分组路由 ----
+          # 采集出的 nodeid 带 "test/" 前缀（如
+          # test/distributed/test_c10d_gloo.py::Class::test），规则按无前缀
+          # 书写，匹配前剥离；写入分片 JSON 的 nodeid/file 保持采集原样
+          # （与 nightly 的 shard JSON 同格式，执行器按原样消费）。
           rule_hits = [0] * len(compiled)
           groups = {cards: [] for cards in card_runners}
           unroutable = []
           routed = 0
           for c in cases:
               nid = c["nodeid"]
+              if nid.startswith("test/"):
+                  nid = nid[len("test/"):]
               best = 0
               for (i, rx, mc, _pat) in compiled:
                   if rx.match(nid):
