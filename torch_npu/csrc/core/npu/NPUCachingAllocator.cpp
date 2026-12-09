@@ -1282,7 +1282,7 @@ public:
         auto &pool = get_pool(size, stream);
 
         // 开环境变量 大池子放1G内存块
-        const size_t alloc_size = IsMallocPage1GMem(pool.is_small, NPUAllocatorConfig::expandable_segments()) ?
+        const size_t alloc_size = IsMallocPage1GMem(pool.is_small, use_expandable_segments(pool)) ?
             kExtraLargeBuffer * ((size + kExtraLargeBuffer - 1) / kExtraLargeBuffer) :
             get_allocation_size(size);
         AllocParams params(device, size, stream, &pool, alloc_size, stats);
@@ -1429,7 +1429,7 @@ public:
 
         int64_t ori_block_ptr = int64_t(params.block->ptr);
         size_t align_round = NPUAllocatorConfig::base_addr_aligned_size();
-        if (params.size() >= kRoundLarge && NPUAllocatorConfig::expandable_segments() && align_round != 0 &&
+        if (params.size() >= kRoundLarge && use_expandable_segments(*params.pool) && align_round != 0 &&
             ori_block_ptr % align_round != 0) {
             char *align_ptr = reinterpret_cast<char *>((ori_block_ptr + align_round) - (ori_block_ptr % align_round));
             size_t offset_size = align_ptr - (char *)params.block->ptr;
@@ -2646,10 +2646,21 @@ private:
         return stat_types;
     }
 
+    bool use_expandable_segments(const BlockPool &pool) const
+    {
+        if (!NPUAllocatorConfig::expandable_segments()) {
+            return false;
+        }
+        if (pool.owner_PrivatePool && pool.owner_PrivatePool->allocator()) {
+            return false;
+        }
+        return true;
+    }
+
     bool should_split(const Block *block, size_t size)
     {
         size_t remaining = block->size - size;
-        if (block->pool->is_small || NPUAllocatorConfig::expandable_segments()) {
+        if (block->pool->is_small || use_expandable_segments(*block->pool)) {
             return remaining >= kMinBlockSize;
         } else {
             return (size < NPUAllocatorConfig::max_split_size()) && (remaining > kSmallSize);
@@ -2697,7 +2708,7 @@ private:
         }
 
         if ((*it)->expandable_segment_) {
-            if (NPUAllocatorConfig::expandable_segments()) {
+            if (use_expandable_segments(pool)) {
                 // if we are allocated to the part of the block that is expandable
                 // for the purposes of "best fit" we consider its size to be the size it
                 // can expand to, not the size it currently is. This means that we
@@ -2841,7 +2852,7 @@ private:
             total_allocated_memory + size > allowed_memory_maximum.value()) {
             p.err = ACL_ERROR_RT_MEMORY_ALLOCATION;
             return false;
-        } else if (NPUAllocatorConfig::expandable_segments()) {
+        } else if (use_expandable_segments(*p.pool)) {
             p.block = try_allocate_expandable_block(p.device(), p.stream(), p.pool, p.size(), ctx);
             if (p.block) {
                 p.err = ACL_ERROR_NONE;
