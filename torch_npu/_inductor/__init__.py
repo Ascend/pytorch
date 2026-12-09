@@ -248,12 +248,20 @@ def _load_triton_backend():
         def _dense_to_ordered_npu_safe(dense_mask):
             if dense_mask.ndim > 0 and dense_mask.size(-1) == 1:
                 dense_mask = dense_mask.to(dtype=torch.int32)
-                num_blocks_in_row = dense_mask.sum(dim=-1)
-                col_indices = torch.zeros_like(dense_mask, dtype=torch.int32)
-                return (
-                    num_blocks_in_row.to(torch.int32, memory_format=torch.contiguous_format),
-                    col_indices.to(torch.int32, memory_format=torch.contiguous_format),
+                # Reduce with an explicit int32 accumulator so the result keeps
+                # upstream's (int32, int32) return contract: an int32 input's
+                # default sum promotes to int64, and re-casting afterwards via
+                # ``.to(torch.int32, memory_format=torch.contiguous_format)`` is
+                # what tripped GuardOnDataDependentSymNode on unbacked shapes.
+                # Choosing the accumulator dtype here avoids both problems.
+                num_blocks_in_row = dense_mask.sum(dim=-1, dtype=torch.int32)
+                # ``zeros_like`` with an explicit contiguous memory_format builds
+                # a fresh dense buffer, so col_indices stays contiguous even
+                # when dense_mask arrives as a non-contiguous view.
+                col_indices = torch.zeros_like(
+                    dense_mask, dtype=torch.int32, memory_format=torch.contiguous_format
                 )
+                return num_blocks_in_row, col_indices
             return original(dense_mask)
 
         _dense_to_ordered_npu_safe._torch_npu_singleton_sort_patch = True
