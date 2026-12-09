@@ -416,6 +416,16 @@ void NPUStream::synchronize() const
 
 aclrtStream NPUStream::stream() const
 {
+    return streamImpl(false);
+}
+
+aclrtStream NPUStream::streamWithQueueCheck() const
+{
+    return streamImpl(true);
+}
+
+aclrtStream NPUStream::streamImpl(bool check_queue_error) const
+{
     auto cur_ptr = NPUStream_internals(*this);
     AT_ASSERT(cur_ptr, PTA_ERROR(ErrCode::PTR));
     if (c10_npu::option::OptionsManager::GetPerStreamQueue()) {
@@ -425,6 +435,7 @@ aclrtStream NPUStream::stream() const
         if (!this->isSyncLaunchStream() && cur_ptr->repo->CheckInit()) {
             NPUStatus ret = cur_ptr->repo->MakeSureQueueEmpty();
             if (ret != NPU_STATUS_SUCCESS) {
+                TORCH_CHECK(!check_queue_error, "Failed to flush NPU task queue: ", ret.c_str());
                 ASCEND_LOGE("MakeSureQueueEmpty fail, ret: %s", ret.c_str());
                 return nullptr;
             }
@@ -436,6 +447,7 @@ aclrtStream NPUStream::stream() const
         if (!this->isSyncLaunchStream() && ptr->repo->CheckInit()) {
             NPUStatus ret = ptr->repo->MakeSureQueueEmpty();
             if (ret != NPU_STATUS_SUCCESS) {
+                TORCH_CHECK(!check_queue_error, "Failed to flush NPU task queue: ", ret.c_str());
                 ASCEND_LOGE("MakeSureQueueEmpty fail, ret: %s", ret.c_str());
                 return nullptr;
             }
