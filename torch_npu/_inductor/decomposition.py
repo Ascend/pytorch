@@ -2,6 +2,7 @@ import os
 import functools
 import operator
 from typing import Optional, Tuple
+import sympy
 import torch
 import torch._ops
 from torch import Tensor
@@ -9,6 +10,7 @@ from torch._inductor import decomposition as inductor_decomp
 from torch._inductor.decomposition import decompositions, register_decomposition
 from torch._C import DispatchKey
 from torch._decomp import remove_decompositions
+from torch._inductor.utils import sympy_product
 import torch.nn.functional as F
 from . import config as npu_config
 from .lowering_common import add_overload
@@ -270,10 +272,22 @@ def _register_triton_decompositions():
                 ):
                     return NotImplemented
                 from torch.fx.experimental.symbolic_shapes import free_unbacked_symbols
+                from torch.fx.experimental.symbolic_shapes import guard_or_false
 
                 # Preserve LayerNorm for lowering's unbacked-shape fallback policy.
                 if free_unbacked_symbols(input.shape) or free_unbacked_symbols(normalized_shape):
                     return NotImplemented
+                # Preserve the aten op for the V4-controlled large-R fallback.
+                # The native_layer_norm lowering makes the actual fallback
+                # decision after this decomposition declines the op.
+                if npu_config.enable_layernorm_v4:
+                    within_welford_limit = sympy_product(normalized_shape) <= 4096
+                    # Static SymPy comparisons yield BooleanTrue/BooleanFalse;
+                    # guard_or_false accepts only bool or SymBool.
+                    if isinstance(within_welford_limit, sympy.logic.boolalg.Boolean):
+                        within_welford_limit = bool(within_welford_limit)
+                    if not guard_or_false(within_welford_limit):
+                        return NotImplemented
                 return _native_layer_norm_decomposition(
                     input, normalized_shape, weight, bias, eps
                 )
