@@ -1,0 +1,85 @@
+name: PyTorch API 问题反馈
+description: 反馈 PyTorch API 在昇腾 NPU 上的调用报错、结果差异、支持情况或用法问题
+title: "[API] API 全名 + 问题简述"
+body:
+  - type: input
+    id: api-name
+    attributes:
+      label: API 全名
+      placeholder: "例如 torch.nn.functional.scaled_dot_product_attention"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: issue-type
+    attributes:
+      label: 问题类型
+      options:
+        - 调用报错或运行失败
+        - 结果异常或精度差异
+        - 性能异常
+        - API 未支持或参数受限
+        - 用法或文档疑问
+        - 其他
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected-and-actual
+    attributes:
+      label: 预期行为与实际现象
+      description: |
+        描述你期望 API 做什么，以及实际发生了什么。用法或支持性问题请写明需要确认的行为。
+        精度问题请附参考结果、对照设备和误差。性能问题请附基线、计时方式和耗时。
+        如果有相关文档或支持列表，请附上链接。
+    validations:
+      required: true
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: 运行环境
+      description: 请填写 NPU 型号和卡数、操作系统和架构、Python 版本。通过容器运行时可补充镜像版本。
+      placeholder: |
+        NPU 型号和卡数：
+        操作系统和架构：
+        Python：
+        容器镜像（如适用）：
+    validations:
+      required: true
+
+  - type: textarea
+    id: versions
+    attributes:
+      label: 软件配套版本
+      description: 请填写实际运行环境的版本。驱动或固件版本暂时无法确认时，可填“未知”。源码安装请附对应 commit。
+      placeholder: |
+        torch：
+        torch_npu：
+        CANN：
+        NPU 驱动：
+        NPU 固件：
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: 最小复现脚本或调用示例
+      description: |
+        优先贴可独立运行的脚本，包含 import、设备、输入形状和 dtype。必要时补充随机种子、运行命令和触发条件。
+        涉及 torch.compile 时，请补充 backend、mode，以及 eager 下是否复现。
+        用法或支持性咨询可以填写你准备使用的调用方式或目标场景。
+        请用随机或合成数据替代业务输入。
+      placeholder: |
+        ```python
+        # 在这里贴最小复现脚本
+        ```
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: 报错日志或对照结果
+      description: 若有异常，请贴完整 traceback 和 NPU 错误码。若已验证 CPU 对照、复现频率或最后一个正常版本，也可一并附上。提交前请删除日志中的敏感信息。
