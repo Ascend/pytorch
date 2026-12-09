@@ -256,6 +256,15 @@ int ParallelTcpServer::CreateSocketAndListen(const ::addrinfo& addr) noexcept {
     return -1;
   }
 
+  // Allow rebinding the port while connections of the previous (killed) server are still in TIME_WAIT,
+  // otherwise restarting the training job right after a forced kill fails with EADDRINUSE.
+  int reuseAddr = 1;
+  if (::setsockopt(sockFd, SOL_SOCKET, SO_REUSEADDR, &reuseAddr, sizeof(reuseAddr)) != 0) {
+    LOG(ERROR) << "set SO_REUSEADDR on server socket fd failed " << errno << " : " << strerror(errno);
+    close(sockFd);
+    return -1;
+  }
+
   auto ret = ::bind(sockFd, addr.ai_addr, addr.ai_addrlen);
   if (ret != 0) {
     LOG(ERROR) << "bind server socket fd failed " << errno << " : " << strerror(errno);
