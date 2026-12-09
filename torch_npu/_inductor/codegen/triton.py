@@ -597,7 +597,9 @@ class IterationRangesEntryNPUIndex(IterationRangesEntry):
         def initialize_welford_accumulators():
             for acc_name in V.kernel.reduction_result_vars:
                 acc_name = str(acc_name)
-                if acc_name.endswith(("_acc_sum", "_acc_sum_sq", "_acc_count")):
+                if acc_name.endswith(
+                    ("_acc_sum", "_acc_m2", "_acc_sum_sq", "_acc_count")
+                ):
                     self.writeline(
                         f"{acc_name} = tl.zeros("
                         f"{V.kernel.welford_acc_shape}, {V.kernel.welford_acc_type})"
@@ -4772,9 +4774,16 @@ class NPUIndexTritonKernel(TritonKernel):
             self.cse.newvar(dtype=accumulator_dtype, shape=reduced_shape)
             for _ in accumulators
         ]
+        # Two-pass merge (global mean first, then centered M2) avoids the
+        # cancellation of the raw-moment form; keep both selectable.
+        welford_merge = (
+            "triton_helpers.welford"
+            if npu_config.enable_welford_two_pass
+            else "triton_helpers.welford_raw"
+        )
         self.post_loop_combine.writeline(
             f"{', '.join(map(str, reduced))} = "
-            f"triton_helpers.welford({mean}, {m2}, {weight}, {dim})"
+            f"{welford_merge}({mean}, {m2}, {weight}, {dim})"
         )
         result_shape = list(accumulator_shape)
         result_shape[dim] = "1"
@@ -5068,8 +5077,16 @@ class NPUIndexTritonKernel(TritonKernel):
                     if self._original_compute_buf is not None
                     else self.post_loop_combine
                 )
+                two_pass = npu_config.enable_welford_two_pass
                 acc_sum = f"{result_var}_acc_sum"
-                acc_sum_sq = f"{result_var}_acc_sum_sq"
+                # Two-pass mode accumulates the centered second moment; the
+                # legacy mode accumulates the raw second moment and cancels
+                # two large numbers after the loop.
+                acc_m2 = (
+                    f"{result_var}_acc_m2"
+                    if two_pass
+                    else f"{result_var}_acc_sum_sq"
+                )
                 acc_count = f"{result_var}_acc_count"
                 vector_axis = self.vectorized_welford_axis
                 static_count = self._static_welford_reduction_numel()
@@ -5103,7 +5120,7 @@ class NPUIndexTritonKernel(TritonKernel):
                         f"{acc_sum} = tl.zeros({acc_shape}, {acc_type})"
                     )
                     self.prefix.writeline(
-                        f"{acc_sum_sq} = tl.zeros({acc_shape}, {acc_type})"
+                        f"{acc_m2} = tl.zeros({acc_shape}, {acc_type})"
                     )
                     if static_count is None:
                         self.prefix.writeline(
@@ -5112,15 +5129,16 @@ class NPUIndexTritonKernel(TritonKernel):
                 self.compute.writeline(
                     f"{acc_sum} += tl.sum({valid_value}, axis={reduce_dim}{keep_dims})"
                 )
-                self.compute.writeline(
-                    f"{acc_sum_sq} += tl.sum(({valid_value}) * ({valid_value}), "
-                    f"axis={reduce_dim}{keep_dims})"
-                )
+                if not two_pass:
+                    self.compute.writeline(
+                        f"{acc_m2} += tl.sum(({valid_value}) * ({valid_value}), "
+                        f"axis={reduce_dim}{keep_dims})"
+                    )
                 if static_count is None:
                     self.compute.writeline(f"{acc_count} += {count_increment}")
 
-                self.outside_loop_vars |= {acc_sum, acc_sum_sq}
-                self.reduction_result_vars |= {acc_sum, acc_sum_sq}
+                self.outside_loop_vars |= {acc_sum, acc_m2}
+                self.reduction_result_vars |= {acc_sum, acc_m2}
                 if static_count is None:
                     self.outside_loop_vars.add(acc_count)
                     self.reduction_result_vars.add(acc_count)
@@ -5134,20 +5152,50 @@ class NPUIndexTritonKernel(TritonKernel):
                 weight = self.cse.newvar(
                     dtype=torch_acc_type, shape=accumulator_shape
                 )
+                # The two-pass path reuses the mean inside the same tile, so it
+                # has to stay in the compute buffer; the legacy path only needs
+                # it once the accumulation is done.
+                mean_buffer = self.compute if two_pass else combine_buffer
                 if static_count is None:
                     count_value = acc_count
-                    combine_buffer.writeline(
+                    mean_buffer.writeline(
                         f"{mean} = tl.where({acc_count} == 0.0, 0.0, "
                         f"{acc_sum} / {acc_count})"
                     )
                 else:
                     count_value = f"{static_count}.0"
-                    combine_buffer.writeline(
+                    mean_buffer.writeline(
                         f"{mean} = {acc_sum} / {count_value}"
                     )
-                combine_buffer.writeline(
-                    f"{m2} = {acc_sum_sq} - {acc_sum} * {acc_sum} / {count_value}"
-                )
+                if two_pass:
+                    # Persistent reductions cover the whole R extent in one
+                    # tile. Reuse that tile for a second, centered sum instead
+                    # of subtracting two large raw moments. Mask AFTER
+                    # centering so padded lanes do not contribute mean**2 to
+                    # M2.
+                    broadcast_mean = (
+                        str(mean)
+                        if vector_axis is not None
+                        else f"triton_helpers._restore_reduced_dim("
+                        f"{mean}, {reduce_dim}, len({masked_value}.shape))"
+                    )
+                    centered = self.cse.generate(
+                        self.compute,
+                        where_cond(f"{masked_value} - {broadcast_mean}", "0.0"),
+                        dtype=torch_acc_type,
+                        shape=masked_value.shape,
+                    )
+                    self.compute.writeline(
+                        f"{acc_m2} += tl.sum({centered} * {centered}, "
+                        f"axis={reduce_dim}{keep_dims})"
+                    )
+                    combine_buffer.writeline(
+                        f"{m2} = {acc_m2}"
+                    )
+                else:
+                    combine_buffer.writeline(
+                        f"{m2} = {acc_m2} - {acc_sum} * {acc_sum} / {count_value}"
+                    )
                 if static_count is None:
                     combine_buffer.writeline(f"{weight} = {count_value}")
                 else:
