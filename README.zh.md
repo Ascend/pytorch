@@ -78,6 +78,8 @@ TorchNPU 充分继承和复用上游 PyTorch 的大量成熟功能，并在此�
 
 安装CANN9.3.0及与硬件配套的NPU驱动和固件，并按照[版本配套](https://gitcode.com/Ascend/pytorch/blob/master/COMPATIBILITY.md)选择兼容的Python版本。具体步骤请参见[CANN 安装指南](https://www.hiascend.com/cann/download)。
 
+可通过[版本配套查询助手](https://www.hiascend.com/developer/download/compatibility)，按昇腾硬件和CANN版本查询配套的固件与驱动（Ascend HDK）版本。
+
 ### 安装 PyTorch
 
 执行以下命令安装 PyTorch 2.15.0：
