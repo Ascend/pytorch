@@ -1014,7 +1014,7 @@ def _register_npu_inductor_fallbacks():
                 or not npu_config.enable_layernorm_v4
             ):
                 return False
-            if x.dtype not in (torch.float16, torch.bfloat16):
+            if x.dtype not in (torch.float16, torch.bfloat16, torch.float32):
                 return False
 
             from torch.fx.experimental.symbolic_shapes import free_unbacked_symbols
@@ -1023,6 +1023,12 @@ def _register_npu_inductor_fallbacks():
                 shape = (normalized_shape,)
             else:
                 shape = tuple(normalized_shape)
+
+            # SymPy comparisons may produce BooleanTrue/BooleanFalse, while
+            # guard_or_false only accepts Python bool or SymBool. Use the
+            # sizevars query for a Python bool; unknown sizes are checked below.
+            if V.graph.sizevars.statically_known_gt(sympy_product(shape), 4096):
+                return True
 
             input_shape = x.get_size()
             if free_unbacked_symbols(input_shape) or free_unbacked_symbols(shape):
@@ -1042,12 +1048,28 @@ def _register_npu_inductor_fallbacks():
                 )
             return not V.graph.sizevars.statically_known_lt(row_numel, 512)
 
-        # Keep the low-precision fallback when Welford is disabled.  The
-        # custom lowering is used only when FP16/BF16 Welford has been
-        # explicitly enabled on Ascend950.
+        if not isinstance(normalized_shape, (list, tuple)):
+            normalized_shape = (normalized_shape,)
+        input_shape = x.get_size()
+
+        # With V4 enabled, unbacked dimensions use the native LayerNorm
+        # fallback for every dtype.
+        from torch.fx.experimental.symbolic_shapes import free_unbacked_symbols
+
+        if npu_config.enable_layernorm_v4 and (
+            free_unbacked_symbols(input_shape)
+            or free_unbacked_symbols(normalized_shape)
+        ):
+            return fallback_handler(aten.native_layer_norm.default)(
+                x, normalized_shape, weight, bias, eps
+            )
+
+        # Keep native fallbacks behind the existing LayerNormV4 switch. The
+        # custom lowering is used only when FP16/BF16 Welford has been enabled
+        # on Ascend950 and this policy does not select the fallback.
         if (
             is_ascend950
-            and x.dtype in (torch.float16, torch.bfloat16)
+            and x.dtype in (torch.float16, torch.bfloat16, torch.float32)
             and (
                 not npu_config.enable_welford
                 or should_use_layer_norm_v4()
@@ -1058,11 +1080,7 @@ def _register_npu_inductor_fallbacks():
             )
 
         # Validate input
-        if not isinstance(normalized_shape, (list, tuple)):
-            normalized_shape = (normalized_shape,)
-
         normalized_ndim = len(normalized_shape)
-        input_shape = x.get_size()
 
         # Calculate reduction dimension indices
         reduce_dims = list(range(len(input_shape) - normalized_ndim, len(input_shape)))
