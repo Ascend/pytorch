@@ -122,6 +122,8 @@ class TileGenerator:
         self.configs = []
         self.dtype_bytes = get_byte_per_numel(dtype)
         self.rebuild_dynamic_axis()
+        # Count all low dimensions for axis pinning, then tune split axes independently.
+        self.low_dims = [axis for axis in low_dims if axis not in split_axis]
         self.block_name = {}
         self.sub_block_name = {}
         self.persistent_reduction = persistent_reduction
