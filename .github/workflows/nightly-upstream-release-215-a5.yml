@@ -1,0 +1,150 @@
+name: Nightly Build and Test A5 (upstream torch 2.15 release)
+
+# A5 (x86_64) counterpart of nightly-upstream-release-215-a3.yml: the
+# 2.15 maintenance line validating torch_npu against the UPSTREAM torch
+# 2.15.0 release wheels for linux x86_64 instead of a source-built
+# PyTorch, with the test suite from the commit the torch wheel was
+# built from (wheel git_version, resolved in the build workflow).
+# nightly-upstream-release-a5.yml is now the 2.16 line;
+# nightly-main-full-a5.yml tracks pytorch main.
+#
+# Split off from nightly-upstream-release-a5.yml when that pipeline
+# moved to the 2.16 line: this file keeps the 2.15.0 pins and its own
+# case whitelist (privateuse1_npu_passed_testcases_a5_215.json, the
+# whitelist formerly named privateuse1_npu_passed_testcases_a5.json),
+# so case-set edits on either line never bleed into the other. NOTE:
+# privateuse1_npu_passed_testcases_a5_2.15.json is an unrelated file
+# (added 2026-12-09, no pipeline references it) — do not confuse the
+# two.
+#
+# Trigger: manual only (workflow_dispatch). The push path below fires
+# only when this file itself changes: it is the required bootstrap
+# trigger (a dispatch-only workflow cannot be first-dispatched on a
+# non-default branch until it has run once) and doubles as a
+# config-change self-check.
+#
+# torch_npu_ref: master currently still lists 2.15.0 in version.txt;
+# when master drops it, pin torch_npu_ref to the v2.15.0-26.3.0
+# maintenance branch (exists and is actively maintained; verified
+# 2026-12-09).
+#
+# Wheel source facts (verified 2026-11-04):
+#   - torch 2.15.0 linux x86_64 cpu release wheel: download.pytorch.org
+#     test channel, built from the same commit as the aarch64 wheel
+#     (145f350fd4...), cxx11 ABI — so the git-fetched test source is
+#     identical for a3/a5 and the _GLIBCXX_USE_CXX11_ABI=1 build env in
+#     _nightly_build_upstream_wheels.yml matches the wheel.
+#   - torchvision 0.29.2+cpu (py3-none) x86_64 from the stable cpu
+#     channel, sha256 verified against the index.
+#   - Unlike the source-build flow (_nightly_build.yml for
+#     nightly-main-full-a5), no MKL wiring from /opt/intel and no wheel
+#     repair is needed here: the upstream wheel is already
+#     self-contained (manylinux-repaired by upstream, ships its own
+#     BLAS).
+
+on:
+  push:
+    branches:
+      - ci-test
+    paths:
+      - '.github/workflows/nightly-upstream-release-215-a5.yml'
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  build:
+    uses: ./.github/workflows/_nightly_build_upstream_wheels.yml
+    secrets: inherit
+    with:
+      torch_version: '2.15.0'
+      python_version: '3.11'
+      # linux x86_64 cpu 正式包（test 渠道；与 a3 的 aarch64 包同 commit 构建）。
+      torch_wheel_url: 'https://download-r2.pytorch.org/whl/test/cpu/torch-2.15.0%2Bcpu-cp311-cp311-manylinux_2_28_x86_64.whl'
+      torchvision_wheel_url: 'https://download-r2.pytorch.org/whl/cpu/torchvision-0.29.2%2Bcpu-py3-none-manylinux_2_28_x86_64.whl'
+      torch_npu_repo: Ascend/pytorch
+      torch_npu_ref: master
+      docker_image: swr.cn-north-4.myhuaweicloud.com/frameworkptadapter/pytorch:torch-npu-builder-x86_64-torch-master-202612070228-f0010549
+      runner_label: 'linux-amd64-a5-2'
+      max_jobs: '23'
+      # Wheels cache moved to the dedicated Guiyang bucket
+      # (pytorch-torchnpu, cn-southwest-2); the PyTorch source is
+      # fetched with git by the test jobs, no OBS source object.
+      # Guiyang bucket credentials (ACCESSKEY_GUIYANG/
+      # SECRETACCESSKEY_GUIYANG) are selected by the wheel steps via
+      # the cn-southwest-2 endpoint match.
+      wheels_obs_endpoint: 'obs.cn-southwest-2.myhuaweicloud.com'
+      wheels_obs_bucket: 'pytorch-torchnpu/7day-cache'
+
+  test:
+    needs: build
+    uses: ./.github/workflows/_nightly_test.yml
+    secrets: inherit
+    with:
+      resolved_short: ${{ needs.build.outputs.resolved_short }}
+      resolved_sha: ${{ needs.build.outputs.resolved_sha }}
+      pytorch_wheels_tarball: ${{ needs.build.outputs.pytorch_wheels_tarball }}
+      torchnpu_wheels_tarball: ${{ needs.build.outputs.torchnpu_wheels_tarball }}
+      torch_npu_short: ${{ needs.build.outputs.torch_npu_short }}
+      upstream_repo: pytorch/pytorch
+      case_paths_config: .github/config/nightly_test_categories_a5.yml
+      docker_image: swr.cn-north-4.myhuaweicloud.com/frameworkptadapter/pytorch:torch-npu-test-x86_64-cann-a5-py3.11-torch-master-cann9.3.0.p253-202612070228-f0010549
+      hw_classification: ''
+      full_scan: true
+      device_env: 'privateuse1,cpu'
+      # Case-level whitelist: execute only nodeids that historically PASSED
+      # on A5 (extracted from the A3/A5 2.15 分端支持情况 report). No skip
+      # lists are passed on purpose: the whitelist alone defines the case
+      # set. When a case starts failing, remove its nodeid from the
+      # whitelist file (and commit) instead of maintaining skip lists —
+      # same model as the PR gate (receive-trigger.yml).
+      case_whitelist: .github/config/privateuse1_npu_passed_testcases_a5_215.json
+      # Opt-in serial retry for failed/error/timeout cases (same
+      # mechanism as the PR gate): transient NPU/infra flakes get up to 3
+      # isolated rounds before their failure is finalized, so the report
+      # reflects real regressions instead of flakes. Defaults apply for
+      # the knobs (max cases unlimited, 3 attempts).
+      retry_failed_cases: true
+      # Mass-failure guard: when a shard ends with more than 50
+      # failed/error/timeout cases, skip the serial retry entirely —
+      # mass failure means an environmental/compat issue, not per-case
+      # flakes (e.g. the triton cxx20 patch-off nights where graph
+      # shards burned hours retrying hundreds of cases, runs 45697460340 /
+      # 45697508551). Every case keeps its original result; the
+      # comparison is strictly greater-than, so exactly 50 still retries.
+      retry_skip_threshold: '50'
+      runner_label: 'linux-amd64-a5-2'
+      test_max_parallel: 3
+      # Same dedicated Guiyang wheels bucket as the build job above.
+      wheels_obs_endpoint: 'obs.cn-southwest-2.myhuaweicloud.com'
+      wheels_obs_bucket: 'pytorch-torchnpu/7day-cache'
+      # Same triton-ascend -std=c++17 -> c++20 workaround as nightly-main-full-a5:
+      # this image is the original hotspot (549 npu_utils compile
+      # failures without the patch, see nightly-main-full-a5.yml). The C++20-only
+      # ATen headers apply to the 2.15-era headers as well. See the
+      # Patch triton cxx20 step in _nightly_test-category.yml.
+      # Temporarily disabled 2026-11-25 (not needed for now);
+      # flip back to true to re-enable.
+      patch_triton_cxx20: false
+
+  # AI 失败用例分析（Trae CLI headless）：仅分析本 run 中 failed/error/timeout
+  # 的测试用例根因，报告上传 Guiyang OBS 并在 job Summary 打印匿名下载链接。
+  # 注意：nightly 的分片 job 用例失败不置红（只有结果缺失才 fail），run 绿色
+  # 不代表用例全绿，因此第一层 if 只挡"test 未跑"（build 失败/取消），真正的
+  # 过滤全部由 job 内门禁（.github/scripts/fetch_test_failures.py，无模型调用）
+  # 完成：无失败用例 / 报告制品缺失 / 失败全部命中基础设施签名时直接结束。
+  # continue_on_error：AI 分析异常不影响夜间流水线结论。
+  ai-failure-analysis:
+    needs: test
+    if: ${{ !cancelled() && needs.test.result != 'skipped' }}
+    uses: ./.github/workflows/_ai_failure_analysis.yml
+    permissions:
+      contents: read
+      actions: read
+    secrets: inherit
+    with:
+      max_cases: 30
+      timeout_minutes: 45
+      continue_on_error: true

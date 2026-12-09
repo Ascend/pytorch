@@ -25,11 +25,11 @@ name: Nightly Build and Test A5 (upstream torch release)
 #     torch_npu v2.15.0 tag / maintenance branch.
 
 on:
-  push:
-    branches:
-      - ci-test
-    paths:
-      - '.github/workflows/nightly-upstream-release-a5.yml'
+  # Manual-only: the push self-trigger was removed as part of the
+  # 2.15/2.16 pipeline split — the 2.15 validation now lives in
+  # nightly-upstream-release-215-a5.yml (same content, own whitelist).
+  # This file keeps the 2.15 content for now; the 2.16 switch lands in
+  # a follow-up commit.
   workflow_dispatch:
 
 permissions:
@@ -82,7 +82,7 @@ jobs:
       # set. When a case starts failing, remove its nodeid from the
       # whitelist file (and commit) instead of maintaining skip lists —
       # same model as the PR gate (receive-trigger.yml).
-      case_whitelist: .github/config/privateuse1_npu_passed_testcases_a5.json
+      case_whitelist: .github/config/privateuse1_npu_passed_testcases_a5_215.json
       # Opt-in serial retry for failed/error/timeout cases (same
       # mechanism as the PR gate): transient NPU/infra flakes get up to 3
       # isolated rounds before their failure is finalized, so the report
