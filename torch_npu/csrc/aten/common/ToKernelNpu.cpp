@@ -1,5 +1,6 @@
 #include <ATen/ATen.h>
 #include <ATen/NativeFunctions.h>
+#include <c10/core/MemoryFormat.h>
 #include <c10/core/impl/DeviceGuardImplInterface.h>
 #include <c10/util/Optional.h>
 
@@ -19,8 +20,7 @@ static inline c10::Device ensure_has_index(c10::Device device) {
   if (device.is_cpu() || device.has_index()) {
     return device;
   }
-  const c10::impl::DeviceGuardImplInterface* impl =
-      c10::impl::getDeviceGuardImpl(device.type());
+  const c10::impl::DeviceGuardImplInterface* impl = c10::impl::getDeviceGuardImpl(device.type());
   return impl->getDevice();
 }
 
@@ -45,8 +45,7 @@ at::Tensor NPUNativeFunctions::_to_copy(
     }
   }
 
-  c10::TensorOptions options_ =
-      c10::TensorOptions().dtype(dtype).layout(layout).device(device);
+  c10::TensorOptions options_ = c10::TensorOptions().dtype(dtype).layout(layout).device(device);
 
   auto options = self.options().merge_in(options_);
 
@@ -68,8 +67,11 @@ at::Tensor NPUNativeFunctions::_to_copy(
   if (optional_memory_format.has_value()) {
     TORCH_CHECK(
         optional_memory_format.value() == c10::MemoryFormat::Preserve ||
-            optional_memory_format.value() == c10::MemoryFormat::Contiguous,
-        "Only contiguous_format or preserve_format is supported.",
+            optional_memory_format.value() == c10::MemoryFormat::Contiguous ||
+            optional_memory_format.value() == c10::MemoryFormat::ChannelsLast ||
+            optional_memory_format.value() == c10::MemoryFormat::ChannelsLast3d,
+        "Only contiguous_format, preserve_format, channels_last or "
+        "channels_last_3d is supported.",
         OPS_ERROR(ErrCode::NOT_SUPPORT));
     options = options.memory_format(optional_memory_format.value());
   } else {
@@ -82,25 +84,47 @@ at::Tensor NPUNativeFunctions::_to_copy(
       options.requires_grad(),
       OPS_ERROR(ErrCode::PARAM));
 
-  bool pin_out = non_blocking && torch_npu::utils::is_npu(self) &&
-      options.device().is_cpu() && (options.layout() == c10::kStrided);
+  bool pin_out = non_blocking && torch_npu::utils::is_npu(self) && options.device().is_cpu() &&
+      (options.layout() == c10::kStrided);
 
-  c10::MemoryFormat memory_format =
-      options.memory_format_opt().value_or(c10::MemoryFormat::Contiguous);
+  c10::MemoryFormat memory_format = options.memory_format_opt().value_or(c10::MemoryFormat::Contiguous);
+  if (memory_format == c10::MemoryFormat::ChannelsLast) {
+    TORCH_CHECK(self.dim() == 4, "required rank 4 tensor to use channels_last format", OPS_ERROR(ErrCode::PARAM));
+    // channels_last is a stride contract on the logical NCHW view. Take the
+    // canonical strides from c10 so degenerate size-1 and size-0 dimensions
+    // match the CUDA/CPU result exactly; a permutation-built view collapses
+    // those strides differently and breaks is_contiguous(channels_last).
+    // See Note [Explicit nullopt MemoryFormat argument]
+    auto strides = c10::get_channels_last_strides_2d(self.sizes());
+    auto r = at::empty_strided(self.sizes(), strides, options.memory_format(c10::nullopt).pinned_memory(pin_out));
+    if (self.numel() == 0) {
+      // Nothing to move, and a copy_ over an empty tensor is pure overhead.
+      return r;
+    }
+    r.copy_(self, non_blocking);
+    return r;
+  }
+  if (memory_format == c10::MemoryFormat::ChannelsLast3d) {
+    TORCH_CHECK(self.dim() == 5, "required rank 5 tensor to use channels_last_3d format", OPS_ERROR(ErrCode::PARAM));
+    auto strides = c10::get_channels_last_strides_3d(self.sizes());
+    auto r = at::empty_strided(self.sizes(), strides, options.memory_format(c10::nullopt).pinned_memory(pin_out));
+    if (self.numel() == 0) {
+      return r;
+    }
+    r.copy_(self, non_blocking);
+    return r;
+  }
   if (memory_format == c10::MemoryFormat::Preserve) {
     if (options.device().supports_as_strided()) {
       if (self.is_non_overlapping_and_dense()) {
         // Copy all strides
-        auto r = at::empty_strided(
-            self.sizes(),
-            self.strides(),
-            options.memory_format(c10::nullopt).pinned_memory(pin_out));
+        auto r =
+            at::empty_strided(self.sizes(), self.strides(), options.memory_format(c10::nullopt).pinned_memory(pin_out));
         r.copy_(self, non_blocking);
         return r;
       } else if (!self.is_quantized() && self.layout() == c10::kStrided) {
         auto strides = at::infer_dense_strides(self.sizes(), self.strides());
-        auto r = at::empty_strided(
-            self.sizes(), strides, options.pinned_memory(pin_out));
+        auto r = at::empty_strided(self.sizes(), strides, options.pinned_memory(pin_out));
         r.copy_(self, non_blocking);
         return r;
       } else {
@@ -112,10 +136,7 @@ at::Tensor NPUNativeFunctions::_to_copy(
   }
 
   // See Note [Explicit nullopt c10::MemoryFormat argument]
-  auto r = at::empty(
-      self.sizes(),
-      options.memory_format(memory_format).pinned_memory(pin_out),
-      c10::nullopt);
+  auto r = at::empty(self.sizes(), options.memory_format(memory_format).pinned_memory(pin_out), c10::nullopt);
   r.copy_(self, non_blocking);
   return r;
 }
