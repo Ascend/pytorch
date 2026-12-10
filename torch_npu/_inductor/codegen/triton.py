@@ -5673,7 +5673,15 @@ class NPUIndexTritonKernel(TritonKernel):
         index_str = self.index_to_str(index)
 
         if isinstance(index, sympy.Integer):
-            expand_str = f"{copy_shape}.shape" if copy_shape else self.dense_size_str()
+            dense_shape = self.dense_size_list()
+            expand_str = self.dense_size_str()
+            if copy_shape:
+                expand_str = f"{copy_shape}.shape"
+            # Compact only nonzero multidimensional expression constants;
+            # retain memory-address, zero and one-dimensional shape handling.
+            elif is_index_expr and index != 0 and len(dense_shape) > 1:
+                expand_shape = (1,) * len(dense_shape)
+                expand_str = str(list(expand_shape))
             if index != 0:
                 if npu_config.is_ascend950:
                     index_str = (
