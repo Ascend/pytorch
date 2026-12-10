@@ -247,6 +247,58 @@ jobs:
           echo "short=${GIT_SHA:0:10}" >> "$GITHUB_OUTPUT"
           echo "Upstream wheel: torch ${VERSION} built from pytorch commit ${GIT_SHA}"
 
+      # Guard the torch/torchvision pairing before any OBS work: the
+      # torchvision wheel's METADATA declares its torch requirement
+      # (0.29.2 declares torch>=2.14.0). Compare it against the torch
+      # version resolved above (local tag stripped) and fail fast on an
+      # incompatible pair — e.g. the pinned 0.29.2 wheel dispatched with
+      # a 2.13.0 torch_wheel_url. Runs in all modes (build and
+      # provided-wheel); a missing or unparseable requirement degrades
+      # to a warning, never a failure. Specifier evaluation uses pip's
+      # vendored packaging (preinstalled on the runner, no network).
+      - name: Verify torchvision / torch version compatibility
+        env:
+          TORCH_VERSION_ACTUAL: ${{ steps.wheel_id.outputs.version }}
+        run: |
+          set -e
+          TV_WHEEL=$(ls torchvision-*.whl)
+          METADATA=$(unzip -l "${TV_WHEEL}" | awk '/\.dist-info\/METADATA$/ {print $NF; exit}')
+          echo "torchvision wheel: ${TV_WHEEL} (${METADATA})"
+          # The torch dependency line only — the trailing character
+          # class keeps 'torchvision'/'torchaudio' package names from
+          # matching. Forms seen in the wild: 'Requires-Dist: torch
+          # (>=2.14.0)' or 'Requires-Dist: torch>=2.13.0'.
+          TORCH_REQ=$(unzip -p "${TV_WHEEL}" "${METADATA}" \
+            | grep -iE '^Requires-Dist:[[:space:]]*torch($|[ (=<>&|!~])' | head -1 \
+            | sed -e 's/^[^:]*:[[:space:]]*//')
+          if [ -z "${TORCH_REQ}" ]; then
+            echo "WARN: no declared torch requirement in torchvision METADATA; pairing guard skipped"
+            exit 0
+          fi
+          echo "torchvision declares: ${TORCH_REQ}"
+          python3 - "${TORCH_REQ}" "${TORCH_VERSION_ACTUAL}" <<'PY'
+          import sys
+          req_str, torch_ver = sys.argv[1], sys.argv[2]
+          base = torch_ver.split("+")[0]
+          try:
+              from pip._vendor.packaging.requirements import Requirement
+          except ImportError:
+              print("WARN: pip vendored packaging unavailable; pairing guard skipped")
+              sys.exit(0)
+          req = Requirement(req_str)
+          if not str(req.specifier):
+              print("torchvision declares torch with no version constraint; guard skipped")
+              sys.exit(0)
+          if req.marker is not None and not req.marker.evaluate():
+              print("WARN: torch requirement marker not satisfied in this environment; guard skipped")
+              sys.exit(0)
+          if req.specifier.contains(base, prereleases=True):
+              print(f"torchvision/torch pairing OK: requires torch {req.specifier}, installing torch {base}")
+          else:
+              print(f"FATAL: torchvision requires torch {req.specifier}, but this pipeline installs torch {base} — check torchvision_wheel_url / torch_wheel_url")
+              sys.exit(1)
+          PY
+
       # Content-addressed OBS names. The pytorch-side name embeds the
       # wheel version (local tag stripped) + the upstream commit, and the
       # 'upstream' segment keeps it disjoint from the source-build key

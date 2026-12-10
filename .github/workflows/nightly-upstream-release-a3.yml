@@ -34,17 +34,20 @@ name: upstream torch release A3
 #     watch npu_utils compile failures and flip patch_triton_cxx20 if
 #     they appear.
 #
-# Dispatch parameterization (2026-12-10): three optional inputs override
-# the pins above — torch_wheel_url, torch_version and torchnpu_wheel_url
-# each fall back INDEPENDENTLY to the 2.16.0 values hardcoded in the
-# build call below (passing torch_version=2.15.0 alone does NOT switch
-# the wheel URLs; mismatched combinations fail fast in the fetch job's
-# version assertion, ~2 min). Setting torchnpu_wheel_url (a prebuilt
-# aarch64 cp311 torch_npu wheel) skips the torch_npu source build
-# entirely — use it to validate a released/RC wheel; the report then
-# shows torch_npu as ext-<sha10>, the sha256 identity of the provided
-# wheel, not a commit SHA. Everything else (whitelist, images, runners)
-# stays pinned to the 2.16 line regardless of the parameters.
+# Dispatch parameterization (2026-12-10): four optional inputs override
+# the pins above — torch_wheel_url, torchvision_wheel_url, torch_version
+# and torchnpu_wheel_url each fall back INDEPENDENTLY to the values
+# hardcoded in the build call below (passing torch_version=2.15.0 alone
+# does NOT switch the wheel URLs; mismatched combinations fail fast in
+# the fetch job's assertions, ~2 min). Setting torchnpu_wheel_url (a
+# prebuilt aarch64 cp311 torch_npu wheel) skips the torch_npu source
+# build entirely — use it to validate a released/RC wheel; the report
+# then shows torch_npu as ext-<sha10>, the sha256 identity of the
+# provided wheel, not a commit SHA. The torchvision wheel's declared
+# torch requirement is verified against the installed torch version
+# (0.29.2 declares torch>=2.14.0, so a torch 2.13 run must override
+# torchvision_wheel_url too). Everything else (whitelist, images,
+# runners) stays pinned to the 2.16 line regardless of the parameters.
 
 on:
   # Manual-only: schedule and push self-triggers removed as part of the
@@ -60,6 +63,18 @@ on:
           Independent fallback: this URL is NOT switched by
           torch_version — pair them explicitly; a mismatched combination
           fails fast in the fetch job's wheel version assertion.
+        required: false
+        default: ''
+        type: string
+      torchvision_wheel_url:
+        description: >-
+          Upstream torchvision wheel direct URL. Empty = the pinned
+          0.29.2 aarch64 wheel in the build call below (the transitional
+          pair until 0.30 lands; 0.29.2 declares torch>=2.14.0). The
+          fetch job verifies the wheel's declared torch requirement
+          against the torch version actually installed and fails fast
+          on an incompatible pair — a torch 2.13 run must override this
+          URL with a matching torchvision version.
         required: false
         default: ''
         type: string
@@ -102,9 +117,9 @@ jobs:
       # 独立回退：不传 torch_wheel_url 时保持 2.16.0 固定 URL（不随 torch_version 切换）。
       torch_wheel_url: ${{ inputs.torch_wheel_url || 'https://download-r2.pytorch.org/whl/test/cpu/torch-2.16.0%2Bcpu-cp311-cp311-manylinux_2_28_aarch64.whl' }}
       # torchvision 0.30（2.16 配对线）尚未发布，过渡沿用 0.29.2（--no-deps 安装；
-      # 上架后更新此 URL，检测命令见文件头注释）。215/216 两线当前同为此 pin，
-      # 随版本传参不受影响；若未来配对线变化需改这里或加参数。
-      torchvision_wheel_url: 'https://download-r2.pytorch.org/whl/cpu/torchvision-0.29.2%2Bcpu-py3-none-manylinux_2_28_aarch64.whl'
+      # 上架后更新此 URL 或 dispatch 传参覆盖，检测命令见文件头注释）。0.29.2 声明
+      # torch>=2.14.0：低于下限的组合会被 fetch 的 torchvision/torch 兼容性守卫拦下。
+      torchvision_wheel_url: ${{ inputs.torchvision_wheel_url || 'https://download-r2.pytorch.org/whl/cpu/torchvision-0.29.2%2Bcpu-py3-none-manylinux_2_28_aarch64.whl' }}
       # 提供包模式：非空则跳过 torch_npu 源码构建，fetch job 校验
       # （版本/cp/架构）后按同样格式上传 OBS，测试侧零改动。
       torchnpu_wheel_url: ${{ inputs.torchnpu_wheel_url }}
