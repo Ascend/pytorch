@@ -56,8 +56,6 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id3 -->
 
-**限制与说明**： `input`仅支持fp32
-
 </div>
 
 ### <code><i>class</i></code> torch.nn.parameter.Buffer
@@ -77,8 +75,6 @@
 <!-- npu="950" id6 -->
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id6 -->
-
-**限制与说明**： `input`仅支持fp32
 
 </div>
 
@@ -163,8 +159,6 @@
 <!-- npu="950" id18 -->
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id18 -->
-
-**限制与说明**： `input`仅支持fp32
 
 <a class="method_anchor" id="torch_nn_Module_add_module"></a>
 
@@ -318,8 +312,6 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id39 -->
 
-**限制与说明**： `self`仅支持fp32
-
 </div>
 
 <a class="method_anchor" id="torch_nn_Module_cuda"></a>
@@ -341,8 +333,6 @@
 <!-- npu="950" id42 -->
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id42 -->
-
-**限制与说明**： `self`仅支持fp32
 
 </div>
 
@@ -388,8 +378,6 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id48 -->
 
-**限制与说明**： `self`仅支持fp32，int64
-
 </div>
 
 <a class="method_anchor" id="torch_nn_Module_extra_repr"></a>
@@ -411,8 +399,6 @@
 <!-- npu="950" id51 -->
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id51 -->
-
-**限制与说明**： `self`仅支持fp32
 
 </div>
 
@@ -459,8 +445,6 @@
 <!-- npu="950" id57 -->
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id57 -->
-
-**限制与说明**： `self`仅支持fp32
 
 </div>
 
@@ -528,8 +512,6 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id66 -->
 
-**限制与说明**： `self`仅支持fp32
-
 </div>
 
 <a class="method_anchor" id="torch_nn_Module_get_submodule"></a>
@@ -551,8 +533,6 @@
 <!-- npu="950" id69 -->
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id69 -->
-
-**限制与说明**： `self`仅支持fp32
 
 </div>
 
@@ -600,8 +580,6 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id78 -->
 
-**限制与说明**： `self`仅支持fp32
-
 </div>
 
 <a class="method_anchor" id="torch_nn_Module_modules"></a>
@@ -623,8 +601,6 @@
 <!-- npu="950" id81 -->
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id81 -->
-
-**限制与说明**： `self`仅支持fp32
 
 </div>
 
@@ -694,8 +670,6 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id87 -->
 
-**限制与说明**： `self`仅支持fp32
-
 </div>
 
 <a class="method_anchor" id="torch_nn_Module_named_modules"></a>
@@ -717,8 +691,6 @@
 <!-- npu="950" id90 -->
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id90 -->
-
-**限制与说明**： `self`仅支持fp32
 
 </div>
 
@@ -1116,8 +1088,6 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id141 -->
 
-**限制与说明**： `self`仅支持fp32
-
 </div>
 
 <a class="method_anchor" id="torch_nn_Module_to"></a>
@@ -1139,8 +1109,6 @@
 <!-- npu="950" id144 -->
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id144 -->
-
-**限制与说明**： `self`仅支持fp32
 
 </div>
 
@@ -1164,8 +1132,6 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id147 -->
 
-**限制与说明**： `self`仅支持fp32
-
 </div>
 
 <a class="method_anchor" id="torch_nn_Module_train"></a>
@@ -1187,8 +1153,6 @@
 <!-- npu="950" id150 -->
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id150 -->
-
-**限制与说明**： `self`仅支持fp32
 
 </div>
 
@@ -1260,8 +1224,6 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id162 -->
 
-**限制与说明**： `self`仅支持fp32
-
 </div>
 
 </div>
@@ -1284,8 +1246,6 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id165 -->
 
-**限制与说明**： `input`仅支持fp32
-
 <a class="method_anchor" id="torch_nn_Sequential_append"></a>
 
 > <font size="3">append()</font>
@@ -1305,8 +1265,6 @@
 <!-- npu="950" id168 -->
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id168 -->
-
-**限制与说明**： `self`仅支持fp32
 
 </div>
 
@@ -1330,8 +1288,6 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id171 -->
 
-**限制与说明**： `input`仅支持fp32
-
 <a class="method_anchor" id="torch_nn_ModuleList_append"></a>
 
 > <font size="3">append()</font>
@@ -1351,8 +1307,6 @@
 <!-- npu="950" id174 -->
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id174 -->
-
-**限制与说明**： `self`仅支持fp32
 
 </div>
 
@@ -1376,8 +1330,6 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id177 -->
 
-**限制与说明**： `self`仅支持fp32
-
 </div>
 
 <a class="method_anchor" id="torch_nn_ModuleList_insert"></a>
@@ -1399,8 +1351,6 @@
 <!-- npu="950" id180 -->
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id180 -->
-
-**限制与说明**： `self`仅支持fp32
 
 </div>
 
@@ -1424,8 +1374,6 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id183 -->
 
-**限制与说明**： `input`仅支持fp32
-
 <a class="method_anchor" id="torch_nn_ModuleDict_clear"></a>
 
 > <font size="3">clear()</font>
@@ -1445,8 +1393,6 @@
 <!-- npu="950" id186 -->
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id186 -->
-
-**限制与说明**： `self`仅支持fp32
 
 </div>
 
@@ -1470,8 +1416,6 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id189 -->
 
-**限制与说明**： `self`仅支持fp32
-
 </div>
 
 <a class="method_anchor" id="torch_nn_ModuleDict_keys"></a>
@@ -1493,8 +1437,6 @@
 <!-- npu="950" id192 -->
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id192 -->
-
-**限制与说明**： `self`仅支持fp32
 
 </div>
 
@@ -1518,8 +1460,6 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id195 -->
 
-**限制与说明**： `self`仅支持fp32
-
 </div>
 
 <a class="method_anchor" id="torch_nn_ModuleDict_update"></a>
@@ -1541,8 +1481,6 @@
 <!-- npu="950" id198 -->
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id198 -->
-
-**限制与说明**： `self`仅支持fp32
 
 </div>
 
@@ -1566,8 +1504,6 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id201 -->
 
-**限制与说明**： `self`仅支持fp32
-
 </div>
 
 </div>
@@ -1590,8 +1526,6 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id204 -->
 
-**限制与说明**： `input`仅支持fp32
-
 <a class="method_anchor" id="torch_nn_ParameterList_append"></a>
 
 > <font size="3">append()</font>
@@ -1611,8 +1545,6 @@
 <!-- npu="950" id207 -->
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id207 -->
-
-**限制与说明**： `self`仅支持fp32
 
 </div>
 
@@ -1636,8 +1568,6 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id210 -->
 
-**限制与说明**： `self`仅支持fp32
-
 </div>
 
 </div>
@@ -1660,8 +1590,6 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id213 -->
 
-**限制与说明**： `input`仅支持fp32
-
 <a class="method_anchor" id="torch_nn_ParameterDict_clear"></a>
 
 > <font size="3">clear()</font>
@@ -1681,8 +1609,6 @@
 <!-- npu="950" id216 -->
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id216 -->
-
-**限制与说明**： `self`仅支持fp32
 
 </div>
 
@@ -1706,8 +1632,6 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id219 -->
 
-**限制与说明**： `self`仅支持fp32
-
 </div>
 
 <a class="method_anchor" id="torch_nn_ParameterDict_fromkeys"></a>
@@ -1729,8 +1653,6 @@
 <!-- npu="950" id222 -->
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id222 -->
-
-**限制与说明**： `self`仅支持fp32
 
 </div>
 
@@ -1754,8 +1676,6 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id225 -->
 
-**限制与说明**： `self`仅支持fp32
-
 </div>
 
 <a class="method_anchor" id="torch_nn_ParameterDict_items"></a>
@@ -1777,8 +1697,6 @@
 <!-- npu="950" id228 -->
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id228 -->
-
-**限制与说明**： `self`仅支持fp32
 
 </div>
 
@@ -1802,8 +1720,6 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id231 -->
 
-**限制与说明**： `self`仅支持fp32
-
 </div>
 
 <a class="method_anchor" id="torch_nn_ParameterDict_pop"></a>
@@ -1825,8 +1741,6 @@
 <!-- npu="950" id234 -->
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id234 -->
-
-**限制与说明**： `self`仅支持fp32
 
 </div>
 
@@ -1850,8 +1764,6 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id237 -->
 
-**限制与说明**： `self`仅支持fp32
-
 </div>
 
 <a class="method_anchor" id="torch_nn_ParameterDict_setdefault"></a>
@@ -1873,8 +1785,6 @@
 <!-- npu="950" id240 -->
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id240 -->
-
-**限制与说明**： `self`仅支持fp32
 
 </div>
 
@@ -1898,8 +1808,6 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id243 -->
 
-**限制与说明**： `self`仅支持fp32
-
 </div>
 
 <a class="method_anchor" id="torch_nn_ParameterDict_values"></a>
@@ -1921,8 +1829,6 @@
 <!-- npu="950" id246 -->
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id246 -->
-
-**限制与说明**： `self`仅支持fp32
 
 </div>
 
@@ -4296,7 +4202,7 @@
 - `input`仅支持fp32
 - `eps`参数需大于0
 - 不支持`jit_compile=True`的场景
-- 该API仅支持2维及以上的输入`input`。该API反向传播时，要求输入维度为4维、`num_groups`能被32整除、C轴维度能被(10 * `num_groups`)整除
+- 该API仅支持2维及以上的输入`input`。该API反向传播时，要求输入维度为4维、`num_groups`能被32整除、通道数（通道维度的大小）能被`10 * num_groups`整除
 
 </div>
 
@@ -4799,7 +4705,7 @@
 <!-- end id572 -->
 
 <!-- npu="910b,A3" id1027 -->
-**限制与说明**： 接口暂不支持`jit_compile=False`，如需在该模式下使用，请将“DynamicGRUV2”添加至“NPU_FUZZY_COMPILE_BLACKLIST”选项内，具体操作可参考[添加二进制黑名单示例](../appendixes/example_of_adding_a_binary_blocklist.md)
+**限制与说明**：使用ACL兼容路径执行前向计算时，若设置`jit_compile=False`，需将`DynamicRNNV2`添加至`NPU_FUZZY_COMPILE_BLACKLIST`。配置方法请参考[添加二进制黑名单示例](../appendixes/example_of_adding_a_binary_blocklist.md)。
 <!-- end id1027 -->
 
 </div>
@@ -6600,8 +6506,6 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id770 -->
 
-**限制与说明**： `self`仅支持fp32
-
 </div>
 
 <a class="method_anchor" id="torch_nn_utils_prune_BasePruningMethod_compute_mask"></a>
@@ -6646,8 +6550,6 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id776 -->
 
-**限制与说明**： `self`仅支持fp32
-
 </div>
 
 <a class="method_anchor" id="torch_nn_utils_prune_BasePruningMethod_remove"></a>
@@ -6669,8 +6571,6 @@
 <!-- npu="950" id779 -->
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id779 -->
-
-**限制与说明**： `self`仅支持fp32
 
 </div>
 
@@ -6780,8 +6680,6 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id794 -->
 
-**限制与说明**： `self`仅支持fp32
-
 </div>
 
 <a class="method_anchor" id="torch_nn_utils_prune_PruningContainer_prune"></a>
@@ -6804,8 +6702,6 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id797 -->
 
-**限制与说明**： `self`仅支持fp32
-
 </div>
 
 <a class="method_anchor" id="torch_nn_utils_prune_PruningContainer_remove"></a>
@@ -6827,8 +6723,6 @@
 <!-- npu="950" id800 -->
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id800 -->
-
-**限制与说明**： `self`仅支持fp32
 
 </div>
 
@@ -6862,8 +6756,6 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id806 -->
 
-**限制与说明**： `self`仅支持fp32
-
 </div>
 
 <a class="method_anchor" id="torch_nn_utils_prune_Identity_apply_mask"></a>
@@ -6885,8 +6777,6 @@
 <!-- npu="950" id809 -->
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id809 -->
-
-**限制与说明**： `self`仅支持fp32
 
 </div>
 
@@ -6910,8 +6800,6 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id812 -->
 
-**限制与说明**： `self`仅支持fp32
-
 </div>
 
 <a class="method_anchor" id="torch_nn_utils_prune_Identity_remove"></a>
@@ -6933,8 +6821,6 @@
 <!-- npu="950" id815 -->
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id815 -->
-
-**限制与说明**： `self`仅支持fp32
 
 </div>
 
@@ -6980,8 +6866,6 @@
 - <term>Ascend 950DT系列产品</term>：不支持
 <!-- end id821 -->
 
-**限制与说明**： `self`仅支持fp32
-
 </div>
 
 <a class="method_anchor" id="torch_nn_utils_prune_RandomUnstructured_apply_mask"></a>
@@ -7004,8 +6888,6 @@
 - <term>Ascend 950DT系列产品</term>：不支持
 <!-- end id824 -->
 
-**限制与说明**： `self`仅支持fp32
-
 </div>
 
 <a class="method_anchor" id="torch_nn_utils_prune_RandomUnstructured_prune"></a>
@@ -7027,8 +6909,6 @@
 <!-- npu="950" id827 -->
 - <term>Ascend 950DT系列产品</term>：不支持
 <!-- end id827 -->
-
-**限制与说明**： `self`仅支持fp32
 
 </div>
 
@@ -7096,8 +6976,6 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id836 -->
 
-**限制与说明**： `self`仅支持fp32
-
 </div>
 
 <a class="method_anchor" id="torch_nn_utils_prune_L1Unstructured_apply_mask"></a>
@@ -7119,8 +6997,6 @@
 <!-- npu="950" id839 -->
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id839 -->
-
-**限制与说明**： `self`仅支持fp32
 
 </div>
 
@@ -7144,8 +7020,6 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id842 -->
 
-**限制与说明**： `self`仅支持fp32
-
 </div>
 
 <a class="method_anchor" id="torch_nn_utils_prune_L1Unstructured_remove"></a>
@@ -7167,8 +7041,6 @@
 <!-- npu="950" id845 -->
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id845 -->
-
-**限制与说明**： `self`仅支持fp32
 
 </div>
 
@@ -7214,8 +7086,6 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id851 -->
 
-**限制与说明**： `self`仅支持fp32
-
 </div>
 
 <a class="method_anchor" id="torch_nn_utils_prune_RandomStructured_apply_mask"></a>
@@ -7238,8 +7108,6 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id854 -->
 
-**限制与说明**： `self`仅支持fp32
-
 </div>
 
 <a class="method_anchor" id="torch_nn_utils_prune_RandomStructured_compute_mask"></a>
@@ -7261,8 +7129,6 @@
 <!-- npu="950" id857 -->
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id857 -->
-
-**限制与说明**： `self`仅支持fp32
 
 </div>
 
@@ -7352,8 +7218,6 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id869 -->
 
-**限制与说明**： `self`仅支持fp32
-
 </div>
 
 <a class="method_anchor" id="torch_nn_utils_prune_LnStructured_apply_mask"></a>
@@ -7375,8 +7239,6 @@
 <!-- npu="950" id872 -->
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id872 -->
-
-**限制与说明**： `self`仅支持fp32
 
 </div>
 
@@ -7400,8 +7262,6 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id875 -->
 
-**限制与说明**： `self`仅支持fp32
-
 </div>
 
 <a class="method_anchor" id="torch_nn_utils_prune_LnStructured_prune"></a>
@@ -7424,8 +7284,6 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id878 -->
 
-**限制与说明**： `self`仅支持fp32
-
 </div>
 
 <a class="method_anchor" id="torch_nn_utils_prune_LnStructured_remove"></a>
@@ -7447,8 +7305,6 @@
 <!-- npu="950" id881 -->
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id881 -->
-
-**限制与说明**： `self`仅支持fp32
 
 </div>
 
@@ -7927,8 +7783,6 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id947 -->
 
-**限制与说明**： `self`仅支持fp32
-
 </div>
 
 </div>
@@ -8015,8 +7869,6 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id959 -->
 
-**限制与说明**： `self`仅支持fp32
-
 </div>
 
 <a class="method_anchor" id="torch_nn_utils_rnn_PackedSequence_data"></a>
@@ -8060,8 +7912,6 @@
 <!-- npu="950" id965 -->
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id965 -->
-
-**限制与说明**： `self`仅支持fp32
 
 </div>
 
@@ -8150,8 +8000,6 @@
 <!-- npu="950" id977 -->
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id977 -->
-
-**限制与说明**： `self`仅支持fp32，int64
 
 </div>
 
@@ -8385,8 +8233,6 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1007 -->
 
-**限制与说明**： `input`仅支持fp32
-
 <a class="method_anchor" id="torch_nn_modules_lazy_LazyModuleMixin_has_uninitialized_params"></a>
 
 > <font size="3">has_uninitialized_params()</font>
@@ -8406,8 +8252,6 @@
 <!-- npu="950" id1010 -->
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1010 -->
-
-**限制与说明**： `self`仅支持fp32
 
 </div>
 
@@ -8430,8 +8274,6 @@
 <!-- npu="950" id1013 -->
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1013 -->
-
-**限制与说明**： `self`仅支持fp32
 
 </div>
 

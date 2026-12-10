@@ -1902,7 +1902,8 @@
 
 **限制与说明**：
 
-- `input`仅支持bf16，fp16，fp32，int32，int64
+- 索引`input`仅支持int32、int64。
+- 权重`weight`支持bf16、fp16、fp32。
 - 属性`max_norm`仅支持非负值
 
 </div>
