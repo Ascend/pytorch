@@ -62,8 +62,13 @@ jobs:
       actions: read
     secrets: inherit
     with:
-      # push 自举事件 inputs 上下文为空，用 || 兜底（dispatch 时取输入值）
+      # push 自举事件 inputs 上下文为空，用 || 兜底（dispatch 时取输入值）。
+      # 数字型 workflow_call 输入必须 fromJSON 强转：经 API dispatch 的
+      # inputs 值以字符串形态进入表达式（"30" || 30 → "30"），字符串被
+      # number 型输入拒绝——"Unexpected value '30'"，run 级失败且无 job
+      # （runs 48425474421 / 48500258313 两次实证；push 路径 null || 30
+      # 产出数字字面量所以一直正常，dispatch 路径此前从未通过过）。
       run_url: ${{ inputs.run_url || 'https://github.com/Ascend/pytorch/actions/runs/45056432061' }}
       model: ${{ inputs.model || '' }}
-      max_cases: ${{ inputs.max_cases || 30 }}
-      timeout_minutes: ${{ inputs.timeout_minutes || 45 }}
+      max_cases: ${{ fromJSON(inputs.max_cases || 30) }}
+      timeout_minutes: ${{ fromJSON(inputs.timeout_minutes || 45) }}
