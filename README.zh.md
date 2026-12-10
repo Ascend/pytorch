@@ -132,7 +132,7 @@ tensor([[-0.0515,  0.3664],
         [-0.1258, -0.5425]], device='npu:0')
 ```
 
-完整的模型迁移和训练教程，请参见 [快速入门](https://www.hiascend.com/document/detail/zh/Pytorch/latest/fastexperience/docs/zh/quick_start/quick_start.md)。
+完整的模型迁移和训练教程，请参见 [快速入门](https://www.hiascend.com/document/detail/zh/Pytorch/master/userguide/fastexperience/docs/zh/user_guide/quick_start.md)。
 
 ## 社区交流
 
