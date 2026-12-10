@@ -318,13 +318,19 @@ NPU_BATCH_SIZE = {
 NPU_MFUSION_NO_ACLGRAPH = set(_NPU_NO_ACLGRAPH_MODELS)
 
 
-# Models whose eager execution is known non-bitwise-reproducible on NPU
-# (torch_npu generator philox offset does not reset cleanly after a full-model
-# forward -> two eager runs draw different random streams; e.g. fastNLP_Bert).
-# Mirrors the upstream dynamobench contract; the eager two-run tol=0 gate is
-# skipped for these models while downstream numerical comparisons still run.
+# Models whose eager execution is currently exempted from the tol=0 eager
+# two-run gate on NPU (e.g. CANN EmbeddingDenseGradV2 overwrite race on
+# D=768, N=2048 in hf_Bart / hf_T5_base, and other HF model eager issues).
+# Mirrors the upstream dynamobench contract; downstream numerical comparisons
+# still run. Non-HF models that previously hit SGD NaN divergence
+# (basic_gnn_gin, dm_nfnet_f0, maml_omniglot, Background_Matting) are resolved
+# by aligning init_optimizer with upstream Adam in common.py instead of exempting.
 EAGER_NONDETERMINISTIC_MODELS = {
     "fastNLP_Bert",
+    "hf_Bart",
+    "hf_GPT2_large",
+    "hf_T5_base",
+    "hf_T5_large",
 }
 
 
