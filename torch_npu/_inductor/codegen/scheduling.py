@@ -876,7 +876,7 @@ class NPUTritonScheduling(TritonScheduling):
             subkernel = NPUComboKernel.create_triton_kernel(
                 tiling,
                 features=features,
-                optimize_mask=not mixed_sizes,
+                optimize_mask=per_subkernel_blocks or not mixed_sizes,
                 per_subkernel_blocks=per_subkernel_blocks,
             )
             subkernel_map[pn] = subkernel

@@ -593,25 +593,8 @@ class TileGenerator:
             self.descend_all_low_dims()
             break
         self.add_extra_options()
-        # do config filter for simt kernel, if there're configs with 0 remain programs others can be dropped because:
-        # 1. for simt kernel, numels do not need to too detailed tiling
-        # 2. for kernel, loop with no mask which means numel can be divisible by tiling blocksub is preferrable
-        if self.npu_kernel_type == NPUKernelType.SIMT_ONLY and len(self.configs) > 0:
-            ranked_configs = sorted(
-                (
-                    (self.cal_cfg_remain_programs(conf.kwargs), conf)
-                    for conf in self.configs
-                ),
-                key=lambda item: item[0],
-            )
-            self.configs = [conf for _, conf in ranked_configs]
-            if ranked_configs[0][0] == 0:
-                split_index = len(ranked_configs)
-                for i, (remain_programs, _) in enumerate(ranked_configs):
-                    if remain_programs != 0:
-                        split_index = i
-                        break
-                self.configs = [conf for _, conf in ranked_configs[:split_index]]
+        # Retain masked-tail candidates for benchmarking: they can use more
+        # cores than an exactly divisible split and still finish sooner.
         return self.configs
 
     def descend_split_tiling(self):

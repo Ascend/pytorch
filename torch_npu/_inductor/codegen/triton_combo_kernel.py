@@ -15,7 +15,6 @@ from torch._inductor.codegen.triton import TritonKernel
 from torch._inductor.codegen.triton_combo_kernel import ComboKernel
 from torch._inductor.codegen.triton_utils import signature_to_meta, config_of, equal_1_arg_indices
 from torch._inductor.runtime.hints import DeviceProperties
-from torch._inductor.runtime.runtime_utils import next_power_of_2
 from torch._inductor.utils import cache_on_self, IndentedBuffer, Placeholder, triton_version_uses_attrs_dict
 from torch._inductor.virtualized import V
 from torch.utils._ordered_set import OrderedSet
@@ -307,10 +306,7 @@ class NPUComboKernel(ComboKernel):
                     val = int(simplified_tree_numel)
                 else:
                     continue
-                if sub_kernel.is_unified_simt_kernel():
-                    code.writeline(f"{tree.name.upper()}BLOCK_SUB: tl.constexpr = {next_power_of_2(val)}")
-                else:
-                    code.writeline(f"{tree.name.upper()}BLOCK_SUB: tl.constexpr = {val}")
+                code.writeline(f"{tree.name.upper()}BLOCK_SUB: tl.constexpr = {val}")
         if self.per_subkernel_blocks:
             # Decode the branch's flattened grid without flattening its memory
             # indexing. Every axis keeps its own runtime BLOCK and constexpr SUB.
