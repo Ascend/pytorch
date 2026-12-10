@@ -1561,7 +1561,10 @@
       "test/test_ops.py::TestCommonPRIVATEUSE1::test_python_ref_meta__refs_lcm_npu_uint8": {"cann（A3|A5）": "aclnnGcd|", "issue": "https://gitcode.com/Ascend/pytorch/issues/5315"},
       "test/test_ops.py::TestCommonPRIVATEUSE1::test_python_ref_torch_fallback__refs_lcm_npu_uint8": {"cann（A3|A5）": "aclnnGcd|", "issue": "https://gitcode.com/Ascend/pytorch/issues/5315"},
       "test/test_schema_check.py::TestSchemaCheckModeOpInfoPRIVATEUSE1::test_schema_correctness_gcd_npu_uint8": {"cann（A3|A5）": "aclnnGcd|", "issue": "https://gitcode.com/Ascend/pytorch/issues/5315"},
-      "test/test_binary_ufuncs.py::TestBinaryUfuncsDeviceNPU::test_fmod_remainder_by_zero_integral_npu_uint8": {"cann（A3|A5）": "|aclnnRemainderTensorTensor", "issue": "https://gitcode.com/Ascend/pytorch/issues/5315"}
+      "test/test_binary_ufuncs.py::TestBinaryUfuncsDeviceNPU::test_fmod_remainder_by_zero_integral_npu_uint8": {"cann（A3|A5）": "|aclnnRemainderTensorTensor", "issue": "https://gitcode.com/Ascend/pytorch/issues/5315"},
+      "test/distributed/tensor/test_pointwise_ops.py::DistElementwiseOpsTest::test_threshold_partial": {"cann（A3|A5）": "aclnnMaxDim|aclnnMaxDim", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
+      "test/test_sort_and_select.py::TestSortAndSelectDevicePRIVATEUSE1::test_isin_path_default_npu_uint8": {"cann（A3|A5）": "aclnnArange|aclnnArange", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
+      "test/test_sort_and_select.py::TestSortAndSelectDevicePRIVATEUSE1::test_isin_path_sorting_npu_uint8": {"cann（A3|A5）": "aclnnArange|aclnnArange", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"}
     }
   },
   {
@@ -3134,7 +3137,33 @@
       "test/test_schema_check.py::TestSchemaCheckModeOpInfoPRIVATEUSE1::test_schema_correctness_remainder_npu_int16": {"cann（A3|A5）": "aclnnInplaceIndexFill|aclnnRemainderTensorTensor", "issue": "https://gitcode.com/Ascend/pytorch/issues/5317, https://gitcode.com/Ascend/pytorch/issues/5315"},
       "test/inductor/test_torchinductor_opinfo.py::TestInductorOpInfoNPU::test_comprehensive_erfc_npu_int32": {"cann（A3|A5）": "aclnnErfc|aclnnErfc", "issue": "https://gitcode.com/Ascend/pytorch/issues/5315"},
       "test/inductor/test_torchinductor_opinfo.py::TestInductorOpInfoNPU::test_comprehensive_inner_npu_int64": {"cann（A3|A5）": "aclnnDot|aclnnDot", "issue": "https://gitcode.com/Ascend/pytorch/issues/5315"},
-      "test/test_ops.py::TestCommonPRIVATEUSE1::test_dtypes_erfc_npu": {"cann（A3|A5）": "aclnnErfc|aclnnErfc", "issue": "https://gitcode.com/Ascend/pytorch/issues/5315"}
+      "test/test_ops.py::TestCommonPRIVATEUSE1::test_dtypes_erfc_npu": {"cann（A3|A5）": "aclnnErfc|aclnnErfc", "issue": "https://gitcode.com/Ascend/pytorch/issues/5315"},
+      "test/inductor/test_torchinductor_codegen_dynamic_shapes.py::DynamicShapesCodegenGPUTestsNPU::test_max_pool2d_with_indices_backward5_dynamic_shapes": {"cann（A3|A5）": "aclnnMaxPool2dWithMaskBackward|", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
+      "test/inductor/test_torchinductor_codegen_dynamic_shapes.py::DynamicShapesCodegenGPUTestsNPU::test_max_pool2d_with_indices_backward6_dynamic_shapes": {"cann（A3|A5）": "aclnnMaxPool2dWithMaskBackward|", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
+      "test/inductor/test_torchinductor_dynamic_shapes.py::DynamicShapesGPUTestsNPU::test_adaptive_avg_pool_with_output_size_0_dynamic_shapes": {"cann（A3|A5）": "|aclnnAdaptiveAvgPool2d", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
+      "test/inductor/test_torchinductor_dynamic_shapes.py::DynamicShapesGPUTestsNPU::test_bmm_dot_shape_int_preserves_eager_error_dynamic_shapes": {"cann（A3|A5）": "aclnnBatchMatMul|aclnnBatchMatMul", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
+      "test/inductor/test_torchinductor_dynamic_shapes.py::DynamicShapesGPUTestsNPU::test_linear_mixed_dtype_dynamic_shapes": {"cann（A3|A5）": "aclnnMatmul|aclnnMatmul", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
+      "test/inductor/test_torchinductor_dynamic_shapes.py::DynamicShapesGPUTestsNPU::test_max_pool2d_with_indices_backward2_dynamic_shapes": {"cann（A3|A5）": "aclnnMaxPool2dWithMaskBackward|", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
+      "test/inductor/test_torchinductor_dynamic_shapes.py::DynamicShapesGPUTestsNPU::test_max_pool2d_with_indices_backward3_dynamic_shapes": {"cann（A3|A5）": "aclnnMaxPool2dWithMaskBackward|", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
+      "test/inductor/test_torchinductor_dynamic_shapes.py::DynamicShapesGPUTestsNPU::test_max_pool2d_with_indices_backward4_dynamic_shapes": {"cann（A3|A5）": "aclnnMaxPool2dWithMaskBackward|", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
+      "test/inductor/test_torchinductor_dynamic_shapes.py::DynamicShapesGPUTestsNPU::test_max_pool2d_with_indices_backward5_dynamic_shapes": {"cann（A3|A5）": "aclnnMaxPool2dWithMaskBackward|", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
+      "test/inductor/test_torchinductor_dynamic_shapes.py::DynamicShapesGPUTestsNPU::test_max_pool2d_with_indices_backward6_dynamic_shapes": {"cann（A3|A5）": "aclnnMaxPool2dWithMaskBackward|", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
+      "test/inductor/test_torchinductor_dynamic_shapes.py::DynamicShapesGPUTestsNPU::test_max_pool2d_with_indices_backward_dynamic_shapes": {"cann（A3|A5）": "aclnnMaxPool2dWithMaskBackward|", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
+      "test/inductor/test_torchinductor_dynamic_shapes.py::DynamicShapesGPUTestsNPU::test_max_pool2d_with_indices_backward_nonoverlap_codegen_ceil_mode_dynamic_shapes": {"cann（A3|A5）": "aclnnMaxPool2dWithMaskBackward|", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
+      "test/inductor/test_torchinductor_dynamic_shapes.py::DynamicShapesGPUTestsNPU::test_max_pool2d_with_indices_backward_nonoverlap_codegen_five_by_five_dynamic_shapes": {"cann（A3|A5）": "aclnnMaxPool2dWithMaskBackward|", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
+      "test/inductor/test_torchinductor_dynamic_shapes.py::DynamicShapesGPUTestsNPU::test_max_pool2d_with_indices_backward_nonoverlap_codegen_two_by_two_dynamic_shapes": {"cann（A3|A5）": "aclnnMaxPool2dWithMaskBackward|", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
+      "test/inductor/test_torchinductor_dynamic_shapes.py::DynamicShapesGPUTestsNPU::test_max_pool2d_with_indices_backward_nonoverlap_edge_cases_ceil_mode_partial_window_dynamic_shapes": {"cann（A3|A5）": "aclnnMaxPool2dWithMaskBackward|", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
+      "test/inductor/test_torchinductor_dynamic_shapes.py::DynamicShapesGPUTestsNPU::test_max_pool2d_with_indices_backward_nonoverlap_edge_cases_ceil_mode_stride_gap_dynamic_shapes": {"cann（A3|A5）": "aclnnMaxPool2dWithMaskBackward|", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
+      "test/inductor/test_torchinductor_dynamic_shapes.py::DynamicShapesGPUTestsNPU::test_max_pool2d_with_indices_backward_nonoverlap_edge_cases_nondivisible_dynamic_shapes": {"cann（A3|A5）": "aclnnMaxPool2dWithMaskBackward|", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
+      "test/inductor/test_torchinductor_dynamic_shapes.py::DynamicShapesGPUTestsNPU::test_max_pool2d_with_indices_backward_nonoverlap_edge_cases_single_value_args_dynamic_shapes": {"cann（A3|A5）": "aclnnMaxPool2dWithMaskBackward|", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
+      "test/inductor/test_torchinductor_dynamic_shapes.py::DynamicShapesGPUTestsNPU::test_max_pool2d_with_indices_backward_nonoverlap_edge_cases_stride_gap_dynamic_shapes": {"cann（A3|A5）": "aclnnMaxPool2dWithMaskBackward|", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
+      "test/inductor/test_torchinductor_dynamic_shapes.py::DynamicShapesGPUTestsNPU::test_max_pool2d_with_indices_backward_nonoverlap_edge_cases_unbatched_width_one_dynamic_shapes": {"cann（A3|A5）": "aclnnMaxPool2dWithMaskBackward|", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
+      "test/inductor/test_torchinductor_dynamic_shapes.py::DynamicShapesGPUTestsNPU::test_mm_mixed_dtype_dynamic_shapes": {"cann（A3|A5）": "aclnnMm|aclnnMm", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
+      "test/inductor/test_torchinductor_dynamic_shapes.py::DynamicShapesGPUTestsNPU::test_unfold_backward_overlapping_windows_dynamic_shapes": {"cann（A3|A5）": "aclnnUnfoldGrad|aclnnUnfoldGrad", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
+      "test/test_optim.py::TestOptimRenewedPRIVATEUSE1::test_adafactor_default_eps1_mixed_dtype_param_group_factored_npu": {"cann（A3|A5）": "aclnnForeachDivScalarList|aclnnForeachDivScalarList", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
+      "test/test_out_dtype_op.py::TestOutDtypeOpDevicePRIVATEUSE1::test_out_dtype_inductor_decomp_npu": {"cann（A3|A5）": "aclnnMm|aclnnMm", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
+      "test/test_sort_and_select.py::TestSortAndSelectDevicePRIVATEUSE1::test_isin_path_default_npu_int16": {"cann（A3|A5）": "aclnnArange|aclnnArange", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
+      "test/test_sort_and_select.py::TestSortAndSelectDevicePRIVATEUSE1::test_isin_path_sorting_npu_int16": {"cann（A3|A5）": "aclnnArange|aclnnArange", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"}
     }
   },
   {
@@ -6547,7 +6576,9 @@
       "test/functorch/test_ops.py::TestOperatorsDevicePRIVATEUSE1::test_vmap_autograd_grad_nn_functional_max_unpool2d_npu_float32": {"cann（A3|A5）": "aclnnMaxUnpool2d|", "issue": "https://gitcode.com/Ascend/pytorch/issues/6009, https://gitcode.com/Ascend/pytorch/issues/5317"},
       "test/functorch/test_ops.py::TestOperatorsDevicePRIVATEUSE1::test_vmapjvpvjp_nn_functional_max_unpool2d_npu_float32": {"cann（A3|A5）": "aclnnMaxUnpool2d|", "issue": "https://gitcode.com/Ascend/pytorch/issues/6009, https://gitcode.com/Ascend/pytorch/issues/5317"},
       "test/functorch/test_ops.py::TestOperatorsDevicePRIVATEUSE1::test_vmapvjp_nn_functional_max_unpool2d_npu_float32": {"cann（A3|A5）": "aclnnMaxUnpool2d|", "issue": "https://gitcode.com/Ascend/pytorch/issues/6009, https://gitcode.com/Ascend/pytorch/issues/5317"},
-      "test/functorch/test_ops.py::TestOperatorsDevicePRIVATEUSE1::test_vmapvjpvjp_nn_functional_max_unpool2d_npu_float32": {"cann（A3|A5）": "aclnnMaxUnpool2d|", "issue": "https://gitcode.com/Ascend/pytorch/issues/6009, https://gitcode.com/Ascend/pytorch/issues/5317"}
+      "test/functorch/test_ops.py::TestOperatorsDevicePRIVATEUSE1::test_vmapvjpvjp_nn_functional_max_unpool2d_npu_float32": {"cann（A3|A5）": "aclnnMaxUnpool2d|", "issue": "https://gitcode.com/Ascend/pytorch/issues/6009, https://gitcode.com/Ascend/pytorch/issues/5317"},
+      "test/test_sort_and_select.py::TestSortAndSelectDevicePRIVATEUSE1::test_isin_path_default_npu_int8": {"cann（A3|A5）": "aclnnArange|aclnnArange", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
+      "test/test_sort_and_select.py::TestSortAndSelectDevicePRIVATEUSE1::test_isin_path_sorting_npu_int8": {"cann（A3|A5）": "aclnnArange|aclnnArange", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"}
     }
   },
   {
@@ -6895,7 +6926,14 @@
       "test/test_sort_and_select.py::TestSortAndSelectDevicePRIVATEUSE1::test_topk_bool_unsupported_npu": {"cann（A3|A5）": "aclnnTopkV2|aclnnTopkV2", "issue": "https://gitcode.com/Ascend/pytorch/issues/5317"},
       "test/test_foreach.py::TestForeachDevicePRIVATEUSE1::test_parity__foreach_add_fastpath_inplace_npu_int16": {"cann（A3|A5）": "aclnnForeachAddScalarV2|aclnnForeachAddListV2", "issue": "https://gitcode.com/Ascend/pytorch/issues/5317"},
       "test/test_foreach.py::TestForeachDevicePRIVATEUSE1::test_parity__foreach_add_fastpath_inplace_npu_int8": {"cann（A3|A5）": "aclnnForeachAddScalarV2|aclnnForeachAddListV2", "issue": "https://gitcode.com/Ascend/pytorch/issues/5317"},
-      "test/test_foreach.py::TestForeachDevicePRIVATEUSE1::test_parity__foreach_add_fastpath_inplace_npu_uint8": {"cann（A3|A5）": "aclnnForeachAddScalarV2|aclnnForeachAddListV2", "issue": "https://gitcode.com/Ascend/pytorch/issues/5317"}
+      "test/test_foreach.py::TestForeachDevicePRIVATEUSE1::test_parity__foreach_add_fastpath_inplace_npu_uint8": {"cann（A3|A5）": "aclnnForeachAddScalarV2|aclnnForeachAddListV2", "issue": "https://gitcode.com/Ascend/pytorch/issues/5317"},
+      "test/test_decomp.py::TestDecompPRIVATEUSE1::test_quick_nn_functional_unfold_npu_bool": {"cann（A3|A5）": "aclnnIm2col|", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
+      "test/test_foreach.py::TestForeachDevicePRIVATEUSE1::test_parity__foreach_sub_fastpath_outplace_npu_bfloat16": {"cann（A3|A5）": "|aclnnForeachSubScalarV2", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
+      "test/test_meta.py::TestMetaPRIVATEUSE1::test_dispatch_meta_outplace__foreach_clamp_npu_bool": {"cann（A3|A5）": "aclnnClamp|aclnnClamp", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
+      "test/test_meta.py::TestMetaPRIVATEUSE1::test_dispatch_symbolic_meta_outplace__foreach_clamp_npu_bool": {"cann（A3|A5）": "aclnnClamp|aclnnClamp", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
+      "test/test_meta.py::TestMetaPRIVATEUSE1::test_meta_outplace__foreach_clamp_npu_bool": {"cann（A3|A5）": "aclnnClamp|aclnnClamp", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
+      "test/test_ops.py::TestCommonPRIVATEUSE1::test_non_standard_bool_values_nn_functional_unfold_npu_bool": {"cann（A3|A5）": "aclnnIm2col|", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
+      "test/test_ops_unbacked.py::TestOpsUnbackedPRIVATEUSE1::test_unbacked_op_db_native_dropout_backward_npu_float32": {"cann（A3|A5）": "aclnnDropoutDoMask|aclnnDropoutV3Grad", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"}
     }
   },
   {
@@ -7132,7 +7170,11 @@
       "test/test_expanded_weights.py::TestExpandedWeightModuleNPU::test_Conv3d_replicate_stride2_pad2_npu": {"cann（A3|A5）": "", "issue": ""},
       "test/test_expanded_weights.py::TestExpandedWeightModuleNPU::test_Conv3d_stride_npu": {"cann（A3|A5）": "", "issue": ""},
       "test/test_expanded_weights.py::TestExpandedWeightModuleNPU::test_Conv3d_stride_padding_npu": {"cann（A3|A5）": "", "issue": ""},
-      "test/test_expanded_weights.py::TestExpandedWeightModuleNPU::test_Conv3d_zeros_stride2_pad2_npu": {"cann（A3|A5）": "", "issue": ""}
+      "test/test_expanded_weights.py::TestExpandedWeightModuleNPU::test_Conv3d_zeros_stride2_pad2_npu": {"cann（A3|A5）": "", "issue": ""},
+      "test/test_nn.py::TestNNDeviceTypePRIVATEUSE1::test_layernorm_second_order_forward_ad_normalized_shape0_affine_False_npu_float64": {"cann（A3|A5）": "aclnnLayerNorm|aclnnLayerNorm", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
+      "test/test_nn.py::TestNNDeviceTypePRIVATEUSE1::test_layernorm_second_order_forward_ad_normalized_shape0_affine_True_npu_float64": {"cann（A3|A5）": "aclnnLayerNorm|aclnnLayerNorm", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
+      "test/test_nn.py::TestNNDeviceTypePRIVATEUSE1::test_layernorm_second_order_forward_ad_normalized_shape1_affine_False_npu_float64": {"cann（A3|A5）": "aclnnLayerNorm|aclnnLayerNorm", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
+      "test/test_nn.py::TestNNDeviceTypePRIVATEUSE1::test_layernorm_second_order_forward_ad_normalized_shape1_affine_True_npu_float64": {"cann（A3|A5）": "aclnnLayerNorm|aclnnLayerNorm", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"}
     }
   },
   {
@@ -7597,7 +7639,9 @@
       "test/test_unary_ufuncs.py::TestUnaryUfuncsPRIVATEUSE1::test_reference_numerics_small_neg_npu_uint8": {"cann（A3|A5）": "aclnnNeg|aclnnNeg", "issue": "https://gitcode.com/Ascend/pytorch/issues/5315"},
       "test/test_sparse_csr.py::TestSparseCSRDeviceNPU::test_zero_to_zero_correspondence_unary_neg_npu_uint8": {"cann（A3|A5）": "aclnnNeg|aclnnNeg", "issue": "https://gitcode.com/Ascend/pytorch/issues/5315"},
       "test/test_ops.py::TestCommonPRIVATEUSE1::test_dtypes_nn_functional_softmin_with_dtype_npu": {"cann（A3|A5）": "aclnnNeg|aclnnNeg; aclnnSoftmaxBackward", "issue": "https://gitcode.com/Ascend/pytorch/issues/5315"},
-      "test/test_ops.py::TestCommonPRIVATEUSE1::test_dtypes_sign_npu": {"cann（A3|A5）": "aclnnSign|aclnnSign", "issue": "https://gitcode.com/Ascend/pytorch/issues/5315"}
+      "test/test_ops.py::TestCommonPRIVATEUSE1::test_dtypes_sign_npu": {"cann（A3|A5）": "aclnnSign|aclnnSign", "issue": "https://gitcode.com/Ascend/pytorch/issues/5315"},
+      "test/inductor/test_torchinductor_dynamic_shapes.py::DynamicShapesGPUTestsNPU::test_neg_max_uint8_dynamic_shapes": {"cann（A3|A5）": "aclnnNeg|aclnnNeg", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
+      "test/inductor/test_torchinductor_dynamic_shapes.py::DynamicShapesGPUTestsNPU::test_uint_dynamic_shapes": {"cann（A3|A5）": "aclnnNeg|aclnnNeg", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"}
     }
   },
   {
@@ -7847,7 +7891,8 @@
       "test/test_meta.py::TestMetaPRIVATEUSE1::test_dispatch_meta_outplace_histc_npu_bfloat16": {"cann（A3|A5）": "aclnnHistc|aclnnHistc", "issue": "https://gitcode.com/Ascend/pytorch/issues/5315"},
       "test/test_meta.py::TestMetaPRIVATEUSE1::test_dispatch_symbolic_meta_outplace_histc_npu_bfloat16": {"cann（A3|A5）": "aclnnHistc|aclnnHistc", "issue": "https://gitcode.com/Ascend/pytorch/issues/5315"},
       "test/test_meta.py::TestMetaPRIVATEUSE1::test_meta_outplace_histc_npu_bfloat16": {"cann（A3|A5）": "aclnnHistc|aclnnHistc", "issue": "https://gitcode.com/Ascend/pytorch/issues/5315"},
-      "test/test_schema_check.py::TestSchemaCheckModeOpInfoPRIVATEUSE1::test_schema_correctness_histc_npu_bfloat16": {"cann（A3|A5）": "aclnnHistc|aclnnHistc", "issue": "https://gitcode.com/Ascend/pytorch/issues/5315"}
+      "test/test_schema_check.py::TestSchemaCheckModeOpInfoPRIVATEUSE1::test_schema_correctness_histc_npu_bfloat16": {"cann（A3|A5）": "aclnnHistc|aclnnHistc", "issue": "https://gitcode.com/Ascend/pytorch/issues/5315"},
+      "test/test_scatter_gather_ops.py::TestScatterGatherDevicePRIVATEUSE1::test_atomic_add_preserves_neighbours_op_put_accumulate_npu_bfloat16": {"cann（A3|A5）": "aclnnInplacePut|aclnnInplacePut", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"}
     }
   },
   {
@@ -7975,7 +8020,8 @@
       "test/test_ops.py::TestCompositeComplianceNPU::test_view_replay_nn_functional_grid_sample_npu_float32": {"cann（A3|A5）": "aclnnGridSampler3D|aclnnGridSampler3D", "issue": "https://gitcode.com/Ascend/pytorch/issues/5913"},
       "test/test_schema_check.py::TestSchemaCheckModeOpInfoPRIVATEUSE1::test_schema_correctness_nn_functional_grid_sample_npu_bfloat16": {"cann（A3|A5）": "aclnnGridSampler3D|aclnnGridSampler3D", "issue": "https://gitcode.com/Ascend/pytorch/issues/5913"},
       "test/test_schema_check.py::TestSchemaCheckModeOpInfoPRIVATEUSE1::test_schema_correctness_nn_functional_grid_sample_npu_float16": {"cann（A3|A5）": "aclnnGridSampler3D|aclnnGridSampler3D", "issue": "https://gitcode.com/Ascend/pytorch/issues/5913"},
-      "test/test_schema_check.py::TestSchemaCheckModeOpInfoPRIVATEUSE1::test_schema_correctness_nn_functional_grid_sample_npu_float32": {"cann（A3|A5）": "aclnnGridSampler3D|aclnnGridSampler3D", "issue": "https://gitcode.com/Ascend/pytorch/issues/5913"}
+      "test/test_schema_check.py::TestSchemaCheckModeOpInfoPRIVATEUSE1::test_schema_correctness_nn_functional_grid_sample_npu_float32": {"cann（A3|A5）": "aclnnGridSampler3D|aclnnGridSampler3D", "issue": "https://gitcode.com/Ascend/pytorch/issues/5913"},
+      "test/test_nn.py::TestNNDeviceTypePRIVATEUSE1::test_grid_sample_3d_npu": {"cann（A3|A5）": "aclnnGridSampler3D|aclnnGridSampler3D", "issue": "https://gitcode.com/Ascend/pytorch/issues/5315"}
     }
   },
   {
@@ -8202,7 +8248,15 @@
       "test/test_decomp.py::TestDecompPRIVATEUSE1::test_comprehensive_torch__scaled_mm_npu_float8_e4m3fnuz": {"cann（A3|A5）": "aclnnInplaceCopy|aclnnQuantMatmulV5", "issue": "https://gitcode.com/Ascend/pytorch/issues/6056"},
       "test/test_decomp.py::TestDecompPRIVATEUSE1::test_comprehensive_torch__scaled_mm_npu_float8_e5m2": {"cann（A3|A5）": "aclnnInplaceCopy|aclnnQuantMatmulV5", "issue": "https://gitcode.com/Ascend/pytorch/issues/6056"},
       "test/test_decomp.py::TestDecompPRIVATEUSE1::test_comprehensive_torch__scaled_mm_npu_float8_e5m2fnuz": {"cann（A3|A5）": "aclnnInplaceCopy|aclnnQuantMatmulV5", "issue": "https://gitcode.com/Ascend/pytorch/issues/6056"},
-      "test/test_ops.py::TestCommonPRIVATEUSE1::test_out_warning_torch__scaled_mm_npu": {"cann（A3|A5）": "aclnnInplaceCopy|aclnnQuantMatmulV5", "issue": "https://gitcode.com/Ascend/pytorch/issues/5315"}
+      "test/test_ops.py::TestCommonPRIVATEUSE1::test_out_warning_torch__scaled_mm_npu": {"cann（A3|A5）": "aclnnInplaceCopy|aclnnQuantMatmulV5", "issue": "https://gitcode.com/Ascend/pytorch/issues/5315"},
+      "test/test_nn.py::TestNNDeviceTypePRIVATEUSE1::test_upsamplingBiMode2d_nonsupported_dtypes_antialias_False_num_channels_3_mode_nearest-exact_int64_npu_int64": {"cann（A3|A5）": "aclnnUpsampleNearestExact2d|aclnnUpsampleNearestExact2d", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
+      "test/test_nn.py::TestNNDeviceTypePRIVATEUSE1::test_upsamplingBiMode2d_nonsupported_dtypes_antialias_False_num_channels_3_mode_nearest-exact_int8_npu_int8": {"cann（A3|A5）": "aclnnUpsampleNearestExact2d|aclnnUpsampleNearestExact2d", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
+      "test/test_nn.py::TestNNDeviceTypePRIVATEUSE1::test_upsamplingBiMode2d_nonsupported_dtypes_antialias_False_num_channels_3_mode_nearest_int64_npu_int64": {"cann（A3|A5）": "aclnnUpsampleNearest2dV2|aclnnUpsampleNearest2dV2", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
+      "test/test_nn.py::TestNNDeviceTypePRIVATEUSE1::test_upsamplingBiMode2d_nonsupported_dtypes_antialias_False_num_channels_3_mode_nearest_int8_npu_int8": {"cann（A3|A5）": "aclnnUpsampleNearest2dV2|aclnnUpsampleNearest2dV2", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
+      "test/test_nn.py::TestNNDeviceTypePRIVATEUSE1::test_upsamplingBiMode2d_nonsupported_dtypes_antialias_False_num_channels_5_mode_nearest-exact_int64_npu_int64": {"cann（A3|A5）": "aclnnUpsampleNearestExact2d|aclnnUpsampleNearestExact2d", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
+      "test/test_nn.py::TestNNDeviceTypePRIVATEUSE1::test_upsamplingBiMode2d_nonsupported_dtypes_antialias_False_num_channels_5_mode_nearest-exact_int8_npu_int8": {"cann（A3|A5）": "aclnnUpsampleNearestExact2d|aclnnUpsampleNearestExact2d", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
+      "test/test_nn.py::TestNNDeviceTypePRIVATEUSE1::test_upsamplingBiMode2d_nonsupported_dtypes_antialias_False_num_channels_5_mode_nearest_int64_npu_int64": {"cann（A3|A5）": "aclnnUpsampleNearest2dV2|aclnnUpsampleNearest2dV2", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
+      "test/test_nn.py::TestNNDeviceTypePRIVATEUSE1::test_upsamplingBiMode2d_nonsupported_dtypes_antialias_False_num_channels_5_mode_nearest_int8_npu_int8": {"cann（A3|A5）": "aclnnUpsampleNearest2dV2|aclnnUpsampleNearest2dV2", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"}
     }
   },
   {
@@ -8254,7 +8308,8 @@
       "test/test_meta.py::TestMetaPRIVATEUSE1::test_dispatch_meta_outplace_eye_npu_float8_e4m3fn": {"cann（A3|A5）": "aclnnEye|aclnnEye", "issue": "https://gitcode.com/Ascend/pytorch/issues/5315"},
       "test/test_meta.py::TestMetaPRIVATEUSE1::test_dispatch_symbolic_meta_outplace_eye_npu_float8_e4m3fn": {"cann（A3|A5）": "aclnnEye|aclnnEye", "issue": "https://gitcode.com/Ascend/pytorch/issues/5315"},
       "test/test_meta.py::TestMetaPRIVATEUSE1::test_meta_outplace_eye_npu_float8_e4m3fn": {"cann（A3|A5）": "aclnnEye|aclnnEye", "issue": "https://gitcode.com/Ascend/pytorch/issues/5315"},
-      "test/test_schema_check.py::TestSchemaCheckModeOpInfoPRIVATEUSE1::test_schema_correctness_eye_npu_float8_e4m3fn": {"cann（A3|A5）": "aclnnEye|aclnnEye", "issue": "https://gitcode.com/Ascend/pytorch/issues/5315"}
+      "test/test_schema_check.py::TestSchemaCheckModeOpInfoPRIVATEUSE1::test_schema_correctness_eye_npu_float8_e4m3fn": {"cann（A3|A5）": "aclnnEye|aclnnEye", "issue": "https://gitcode.com/Ascend/pytorch/issues/5315"},
+      "test/distributed/_composable/fsdp/test_fully_shard_init.py::TestFullyShardMixedDtypeParam::test_mixed_dtypes_no_grad_param": {"cann（A3|A5）": "aclnnInplaceZero|", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"}
     }
   },
   {
@@ -8352,7 +8407,8 @@
       "test/test_ops.py::TestCommonPRIVATEUSE1::test_dtypes_item_npu": {"cann（A3|A5）": "", "issue": "https://gitcode.com/Ascend/pytorch/issues/5176"},
       "test/test_ops.py::TestCommonPRIVATEUSE1::test_python_ref__refs_item_npu_complex32": {"cann（A3|A5）": "", "issue": "https://gitcode.com/Ascend/pytorch/issues/5176"},
       "test/test_ops.py::TestCommonPRIVATEUSE1::test_python_ref_executor__refs_item_executor_aten_npu_complex32": {"cann（A3|A5）": "", "issue": "https://gitcode.com/Ascend/pytorch/issues/5176"},
-      "test/test_ops.py::TestCommonPRIVATEUSE1::test_python_ref_torch_fallback__refs_item_npu_complex32": {"cann（A3|A5）": "", "issue": "https://gitcode.com/Ascend/pytorch/issues/5176"}
+      "test/test_ops.py::TestCommonPRIVATEUSE1::test_python_ref_torch_fallback__refs_item_npu_complex32": {"cann（A3|A5）": "", "issue": "https://gitcode.com/Ascend/pytorch/issues/5176"},
+      "test/complex_tensor/test_complex_tensor.py::TestComplexTensorPRIVATEUSE1::test_decompositions_index_fill_npu_complex32": {"cann（A3|A5）": "|", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"}
     }
   },
   {
@@ -8404,7 +8460,8 @@
       "test/test_ops.py::TestCompositeComplianceNPU::test_view_replay_complex_npu_float32": {"cann（A3|A5）": "|aclnnComplex", "issue": "https://gitcode.com/Ascend/pytorch/issues/5315"},
       "test/test_schema_check.py::TestSchemaCheckModeOpInfoPRIVATEUSE1::test_schema_correctness_complex_npu_float16": {"cann（A3|A5）": "|aclnnComplex", "issue": "https://gitcode.com/Ascend/pytorch/issues/5315"},
       "test/test_schema_check.py::TestSchemaCheckModeOpInfoPRIVATEUSE1::test_schema_correctness_complex_npu_float32": {"cann（A3|A5）": "|aclnnComplex", "issue": "https://gitcode.com/Ascend/pytorch/issues/5315"},
-      "test/test_schema_check.py::TestSchemaCheckModeOpInfoPRIVATEUSE1::test_schema_correctness_complex_npu_float64": {"cann（A3|A5）": "|aclnnComplex", "issue": "https://gitcode.com/Ascend/pytorch/issues/5315"}
+      "test/test_schema_check.py::TestSchemaCheckModeOpInfoPRIVATEUSE1::test_schema_correctness_complex_npu_float64": {"cann（A3|A5）": "|aclnnComplex", "issue": "https://gitcode.com/Ascend/pytorch/issues/5315"},
+      "test/test_ops_unbacked.py::TestOpsUnbackedPRIVATEUSE1::test_unbacked_op_db_complex_npu_float32": {"cann（A3|A5）": "|aclnnComplex", "issue": "https://gitcode.com/Ascend/pytorch/issues/5315"}
     }
   },
   {
@@ -8428,7 +8485,8 @@
       "test/test_type_promotion.py::TestTypePromotionDevicePRIVATEUSE1::test_result_type_npu_bfloat16_complex128": {"cann（A3|A5）": "", "issue": "https://gitcode.com/Ascend/pytorch/issues/5186"},
       "test/test_type_promotion.py::TestTypePromotionDevicePRIVATEUSE1::test_result_type_npu_bfloat16_complex64": {"cann（A3|A5）": "", "issue": "https://gitcode.com/Ascend/pytorch/issues/5186"},
       "test/test_type_promotion.py::TestTypePromotionDevicePRIVATEUSE1::test_result_type_npu_complex128_bfloat16": {"cann（A3|A5）": "", "issue": "https://gitcode.com/Ascend/pytorch/issues/5186"},
-      "test/test_type_promotion.py::TestTypePromotionDevicePRIVATEUSE1::test_result_type_npu_complex64_bfloat16": {"cann（A3|A5）": "", "issue": "https://gitcode.com/Ascend/pytorch/issues/5186"}
+      "test/test_type_promotion.py::TestTypePromotionDevicePRIVATEUSE1::test_result_type_npu_complex64_bfloat16": {"cann（A3|A5）": "", "issue": "https://gitcode.com/Ascend/pytorch/issues/5186"},
+      "test/test_rounded_conversion.py::TestRoundedConversionPRIVATEUSE1::test_double_rounding_complex_npu_bcomplex32": {"cann（A3|A5）": "|", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"}
     }
   },
   {
@@ -8576,7 +8634,15 @@
       "test/test_fake_tensor.py::PropagateRealTensorsTestFakeTensorDeviceNPU::test_index_with_cpu_indices_propagate_real_tensors_npu_float8_e5m2fnuz": {"cann（A3|A5）": "", "issue": "https://gitcode.com/Ascend/pytorch/issues/5199, https://gitcode.com/Ascend/pytorch/issues/5315, https://gitcode.com/Ascend/pytorch/issues/5415"},
       "test/test_meta.py::TestMetaPRIVATEUSE1::test_dispatch_meta_outplace_eye_npu_float8_e5m2fnuz": {"cann（A3|A5）": "", "issue": "https://gitcode.com/Ascend/pytorch/issues/5199, https://gitcode.com/Ascend/pytorch/issues/5315, https://gitcode.com/Ascend/pytorch/issues/5415"},
       "test/test_meta.py::TestMetaPRIVATEUSE1::test_dispatch_symbolic_meta_outplace_eye_npu_float8_e5m2fnuz": {"cann（A3|A5）": "", "issue": "https://gitcode.com/Ascend/pytorch/issues/5199, https://gitcode.com/Ascend/pytorch/issues/5315, https://gitcode.com/Ascend/pytorch/issues/5415"},
-      "test/test_meta.py::TestMetaPRIVATEUSE1::test_meta_outplace_eye_npu_float8_e5m2fnuz": {"cann（A3|A5）": "", "issue": "https://gitcode.com/Ascend/pytorch/issues/5199, https://gitcode.com/Ascend/pytorch/issues/5315, https://gitcode.com/Ascend/pytorch/issues/5415"}
+      "test/test_meta.py::TestMetaPRIVATEUSE1::test_meta_outplace_eye_npu_float8_e5m2fnuz": {"cann（A3|A5）": "", "issue": "https://gitcode.com/Ascend/pytorch/issues/5199, https://gitcode.com/Ascend/pytorch/issues/5315, https://gitcode.com/Ascend/pytorch/issues/5415"},
+      "test/test_rounded_conversion.py::TestRoundedConversionPRIVATEUSE1::test_default_matches_reference_bfloat16_to_float8_e4m3fnuz_npu": {"cann（A3|A5）": "|", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
+      "test/test_rounded_conversion.py::TestRoundedConversionPRIVATEUSE1::test_default_matches_reference_bfloat16_to_float8_e5m2fnuz_npu": {"cann（A3|A5）": "|", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
+      "test/test_rounded_conversion.py::TestRoundedConversionPRIVATEUSE1::test_default_matches_reference_float16_to_float8_e4m3fnuz_npu": {"cann（A3|A5）": "|", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
+      "test/test_rounded_conversion.py::TestRoundedConversionPRIVATEUSE1::test_default_matches_reference_float16_to_float8_e5m2fnuz_npu": {"cann（A3|A5）": "|", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
+      "test/test_rounded_conversion.py::TestRoundedConversionPRIVATEUSE1::test_default_matches_reference_float32_to_float8_e4m3fnuz_npu": {"cann（A3|A5）": "|", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
+      "test/test_rounded_conversion.py::TestRoundedConversionPRIVATEUSE1::test_default_matches_reference_float32_to_float8_e5m2fnuz_npu": {"cann（A3|A5）": "|", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
+      "test/test_rounded_conversion.py::TestRoundedConversionPRIVATEUSE1::test_default_matches_reference_float64_to_float8_e4m3fnuz_npu": {"cann（A3|A5）": "|", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
+      "test/test_rounded_conversion.py::TestRoundedConversionPRIVATEUSE1::test_default_matches_reference_float64_to_float8_e5m2fnuz_npu": {"cann（A3|A5）": "|", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"}
     }
   },
   {
@@ -8691,7 +8757,8 @@
     ],
     "category": "dtype not supported",
     "nodeids": {
-      "test/inductor/test_torchinductor_codegen_dynamic_shapes.py::DynamicShapesCodegenGPUTestsNPU::test_adaptive_max_pool3d_out_decomposition_dynamic_shapes": {"cann（A3|A5）": "", "issue": "https://gitcode.com/Ascend/pytorch/issues/5415"}
+      "test/inductor/test_torchinductor_codegen_dynamic_shapes.py::DynamicShapesCodegenGPUTestsNPU::test_adaptive_max_pool3d_out_decomposition_dynamic_shapes": {"cann（A3|A5）": "", "issue": "https://gitcode.com/Ascend/pytorch/issues/5415"},
+      "test/inductor/test_torchinductor_dynamic_shapes.py::DynamicShapesGPUTestsNPU::test_adaptive_max_pool3d_out_decomposition_dynamic_shapes": {"cann（A3|A5）": "|", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"}
     }
   },
   {
@@ -10344,7 +10411,9 @@
       "test/test_type_promotion.py::TestTypePromotionDevicePRIVATEUSE1::test_sparse_div_promotion_npu_int16": {"cann（A3|A5）": "", "issue": "https://gitcode.com/Ascend/pytorch/issues/5163"},
       "test/test_type_promotion.py::TestTypePromotionDevicePRIVATEUSE1::test_sparse_div_promotion_npu_int32": {"cann（A3|A5）": "", "issue": "https://gitcode.com/Ascend/pytorch/issues/5163"},
       "test/test_type_promotion.py::TestTypePromotionDevicePRIVATEUSE1::test_sparse_div_promotion_npu_int64": {"cann（A3|A5）": "", "issue": "https://gitcode.com/Ascend/pytorch/issues/5163"},
-      "test/test_type_promotion.py::TestTypePromotionDevicePRIVATEUSE1::test_sparse_div_promotion_npu_uint8": {"cann（A3|A5）": "", "issue": "https://gitcode.com/Ascend/pytorch/issues/5163"}
+      "test/test_type_promotion.py::TestTypePromotionDevicePRIVATEUSE1::test_sparse_div_promotion_npu_uint8": {"cann（A3|A5）": "", "issue": "https://gitcode.com/Ascend/pytorch/issues/5163"},
+      "test/test_reductions.py::TestReductionsDevicePRIVATEUSE1::test_reduce_contiguous_rows_vectorized_npu_bfloat16": {"cann（A3|A5）": "|", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"},
+      "test/test_reductions.py::TestReductionsDevicePRIVATEUSE1::test_reduce_contiguous_rows_vectorized_npu_float16": {"cann（A3|A5）": "|", "issue": "https://gitcode.com/Ascend/pytorch/issues/5314"}
     }
   },
   {
