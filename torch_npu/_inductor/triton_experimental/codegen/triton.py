@@ -2510,6 +2510,13 @@ class NPUTritonKernel(TritonKernel):
             "pointwise_tile_max": ncfg.pointwise_tile_max,
             "tile_align": ncfg.tile_align,
             "pin_xr": ncfg.pin_xr,
+            "reduction_multibuffer_mode": ncfg.reduction_multibuffer_mode,
+            "reduction_coarsen_factor": ncfg.reduction_coarsen_factor,
+            "pointwise_multibuffer_mode": ncfg.pointwise_multibuffer_mode,
+            "pointwise_coarsen_factor": ncfg.pointwise_coarsen_factor,
+            "enable_persistent_reduction": ncfg.enable_persistent_reduction,
+            "persistent_reduction_max_rnumel": ncfg.persistent_reduction_max_rnumel,
+            "elide_divisible_xmask": ncfg.elide_divisible_xmask,
         }
         return inductor_meta
 
@@ -2577,18 +2584,86 @@ class NPUTritonKernel(TritonKernel):
                     else:
                         code.writeline(f"{tree.prefix}numel = {int(simplified_tree_numel)}")
             if tree.is_reduction and self.persistent_reduction:
-                raise AssertionError(
-                    "persistent reduction is disabled on NPU "
-                    "(should_use_persistent_reduction -> False); extend this "
-                    "override from upstream if that ever changes"
-                )
+                if self.cooperative_reduction:
+                    numel = self.kexpr(self.rename_indexing(tree.numel))
+                    val = (
+                        f"triton_helpers.constexpr_next_power_of_2("
+                        f"({numel} + RSPLIT - 1) // RSPLIT)"
+                    )
+                else:
+                    val = self._get_persistent_RBLOCK(tree.numel)
+                code.writeline(f"{tree.prefix.upper()}BLOCK: tl.constexpr = {val}")
             if tree.prefix == "x" and self.no_x_dim:
                 code.writeline("XBLOCK: tl.constexpr = 1")
 
+    _NPU_ARGREDUCE_TYPES = frozenset((
+        "argmax", "argmin", "argmax_value", "argmin_value", "argmax_with_value", "argmin_with_value",
+    ))
+
+    @staticmethod
+    def _get_persistent_RBLOCK(rnumel):
+        """Use exact 8-aligned static rnumel (>= 8) instead of next_power_of_2."""
+        rnumel = V.graph.sizevars.simplify(rnumel)
+        if isinstance(rnumel, (sympy.Integer, int)):
+            val = int(rnumel)
+            return val if (val >= 8 and val % 8 == 0) else (1 << (val - 1).bit_length() if val > 0 else 1)
+        return TritonKernel._get_persistent_RBLOCK(rnumel)
+
     def should_use_persistent_reduction(self) -> bool:
-        # NPU does not support persistent reduction; always use the looped path
-        # so that the accumulator (tl.full) is properly initialized.
-        return False
+        """Enable UB-safe persistent reduction on >= Ascend950 for multi-pass /
+        Welford / fused INNER reductions and pure-vector arg-reductions."""
+        if not (self.inside_reduction and device_props.is_a5() and ncfg.enable_persistent_reduction):
+            return False
+        from .npu_header import _is_batch_invariant
+
+        features = getattr(self, "features", None)
+        if (
+            features is None
+            or self.cooperative_reduction
+            or getattr(self, "mix_order_reduction", False)
+            or _is_batch_invariant()
+        ):
+            return False
+        r_numels = getattr(features, "reduction_nodes_numels", None)
+        if r_numels is not None and len(r_numels) > 1:
+            return False
+        try:
+            if features.get_reduction_hint() != ReductionHint.INNER:
+                return False
+            xnumel = V.graph.sizevars.simplify(getattr(features, "numel", sympy.Integer(2)))
+            if isinstance(xnumel, (sympy.Integer, int)) and int(xnumel) <= 1:
+                return False
+            rnumel = V.graph.sizevars.simplify(features.reduction_numel)
+            if not isinstance(rnumel, (sympy.Integer, int)):
+                return False
+            r_int, max_r = int(rnumel), int(ncfg.persistent_reduction_max_rnumel)
+            r_block = self._get_persistent_RBLOCK(r_int) if 0 < r_int <= max_r else max_r + 1
+            if r_block > max_r:
+                return False
+            rnodes = list(features.reduction_nodes())
+            sched_nodes = list(features.scheduler_nodes())
+            has_welford = has_argreduce = False
+            for rn in rnodes:
+                data = getattr(getattr(rn, "node", None), "data", None)
+                rsizes = data.get_reduction_size() if callable(getattr(data, "get_reduction_size", None)) else None
+                ranges = rn.get_ranges() if callable(getattr(rn, "get_ranges", None)) else None
+                # Multi-axis reductions stay on looped path for promoted r-tree rewrite.
+                if (rsizes is not None and len(rsizes) > 1) or (
+                    isinstance(ranges, (tuple, list)) and len(ranges) >= 2 and len(ranges[1]) > 1
+                ):
+                    return False
+                rtype = getattr(data, "reduction_type", None)
+                if rtype == "online_softmax_reduce":
+                    return False
+                has_argreduce |= rtype in self._NPU_ARGREDUCE_TYPES
+                has_welford |= is_welford_reduction(rtype)
+        except Exception:
+            return False
+
+        if not (has_welford or has_argreduce or len(rnodes) > 1 or len(sched_nodes) > 1):
+            return False
+        est_buffers = 5 if (has_welford or has_argreduce or len(rnodes) > 1) else 4
+        return (r_block * 4 * est_buffers) <= device_props.get_npu_ub_size_bytes()
 
     def create_cse_var(self, *args, **kwargs):
         # Use the NPU CSE variable so every value carries its reduction
@@ -2619,6 +2694,113 @@ class NPUTritonKernel(TritonKernel):
             return ("c", float("inf"))
         return None
 
+    def _npu_persistent_vec_argreduce(self, dtype, src_dtype, reduction_type, value):
+        """Pure-vector two-step ``max2/min2 + fp32 tl.min(where)`` for persistent
+        arg-reductions on >= Ascend950 (avoids 2D reduce_with_index scalar cliff
+        and int32 tl.min mod-64 bug; preserves first-tie and first-NaN semantics)."""
+        cache_key = (src_dtype, reduction_type, value)
+        if cache_key in self.cse.reduction_cache:
+            return self.cse.reduction_cache[cache_key]
+        r_trees = [t for t in self.range_trees if t.is_reduction]
+        dim = self.triton_tensor_ndim() - self.num_reduction_dims
+        if len(r_trees) != 1 or r_trees[0].is_loop or dim < 0:
+            return None
+        r_tree = r_trees[0]
+        self.num_reduction += 1
+        self._npu_vec_argreduce_used = True
+        do_upcast = ncfg.npu_triton.codegen_upcast_to_fp32 and src_dtype in (torch.float16, torch.bfloat16)
+        val_var = value
+        if do_upcast and val_var.dtype != torch.float32:
+            val_var = self.cse.generate(self.compute, f"{val_var}.to(tl.float32)", dtype=torch.float32, shape=val_var.shape)
+        dense_shape = tuple(self.dense_size_list())
+        val_var = self.cse.generate(
+            self.compute, f"tl.broadcast_to({val_var}, [{', '.join(dense_shape)}])",
+            dtype=val_var.dtype, shape=dense_shape,
+        )
+        val_var.mask_vars = getattr(value, "mask_vars", OrderedSet())
+
+        masks = OrderedSet(val_var.mask_vars)
+        if self._load_mask:
+            masks.add(self._load_mask)
+        self.filter_masks(masks)
+        r_masks = OrderedSet(m for m in masks if prefix_is_reduction(m[0]))
+        result_mask_vars = OrderedSet(m for m in masks if not prefix_is_reduction(m[0]))
+
+        if r_masks:
+            from torch._inductor import ir
+            from torch._inductor.codegen.simd import constant_repr
+
+            default = ir.Reduction.default_value(reduction_type, src_dtype)
+            if not (src_dtype.is_floating_point or src_dtype == torch.bool) and src_dtype != val_var.dtype and default != 0:
+                if default == torch.iinfo(src_dtype).max:
+                    default = torch.iinfo(val_var.dtype).max
+                elif default == torch.iinfo(src_dtype).min:
+                    default = torch.iinfo(val_var.dtype).min
+            masked_val = self.cse.generate(
+                self.compute, TritonKernelOverrides.where(" & ".join(r_masks), val_var, constant_repr(default)),
+                dtype=val_var.dtype, shape=val_var.shape,
+            )
+        else:
+            masked_val = val_var
+
+        val_col = self.reduction_collapse_dims(self.compute, masked_val, masked_val.dtype)
+        reduced_shape = tuple(val_col.shape[:dim] + val_col.shape[dim + 1:])
+        res_shape = tuple("1" if dim <= i < dim + self.num_reduction_dims else s for i, s in enumerate(dense_shape))
+        is_max = reduction_type.startswith("argmax")
+        if val_col.dtype.is_floating_point:
+            val_fn = "triton_helpers.max2" if is_max else "triton_helpers.min2"
+        else:
+            val_fn = "tl.max" if is_max else "tl.min"
+        val_1d = self.cse.generate(self.compute, f"{val_fn}({val_col}, {dim})", dtype=val_col.dtype, shape=reduced_shape)
+        val_res = self.cse.generate(self.compute, self.reduction_resize(str(val_1d)), dtype=val_1d.dtype, shape=res_shape)
+        val_res.mask_vars = result_mask_vars
+
+        def _maybe_downcast(v):
+            if do_upcast and v.dtype != src_dtype:
+                v = self.cse.generate(
+                    self.compute,
+                    f"{v}.to({npu_triton_compute_type(src_dtype)})",
+                    dtype=src_dtype,
+                    shape=res_shape,
+                )
+                v.mask_vars = result_mask_vars
+            return v
+
+        if reduction_type in ("argmax_value", "argmin_value"):
+            res = _maybe_downcast(val_res)
+            self.cse.reduction_cache[cache_key] = res
+            return res
+
+        if val_col.dtype.is_floating_point:
+            hit = f"(({val_col} == {val_res}) | ({val_col} != {val_col}))"
+        else:
+            hit = f"({val_col} == {val_res})"
+        if r_masks:
+            hit = f"({hit} & {' & '.join(r_masks)})"
+        r_simp = V.graph.sizevars.simplify(r_tree.numel)
+        if isinstance(r_simp, (sympy.Integer, int)):
+            sentinel = f"{float(int(r_simp))!r}"
+        else:
+            sentinel = f"tl.full([1], {r_tree.prefix}numel, tl.int32).to(tl.float32)"
+        cand = self.cse.generate(
+            self.compute,
+            f"tl.where({hit}, {r_tree.prefix}index.to(tl.float32), {sentinel})",
+            dtype=torch.float32,
+            shape=val_col.shape,
+        )
+        idx_1d = self.cse.generate(self.compute, f"tl.min({cand}, {dim})", dtype=torch.float32, shape=reduced_shape)
+        idx_dtype = self.features.select_index_dtype()
+        idx_res = self.cse.generate(
+            self.compute,
+            f"{self.reduction_resize(str(idx_1d))}.to({self.dtype_to_str(idx_dtype)})",
+            dtype=idx_dtype,
+            shape=res_shape,
+        )
+        idx_res.mask_vars = result_mask_vars
+        res = (_maybe_downcast(val_res), idx_res) if reduction_type in ("argmax_with_value", "argmin_with_value") else idx_res
+        self.cse.reduction_cache[cache_key] = res
+        return res
+
     def reduction(self, dtype, src_dtype, reduction_type, value):
         """Elide the dead accumulator ``tl.where`` guard, structurally.
 
@@ -2637,6 +2819,14 @@ class NPUTritonKernel(TritonKernel):
         unknown fact (``top``) keeps the guard.  A single-value reduction only
         (tuple/welford reductions keep their guards).
         """
+        if (
+            self.persistent_reduction and device_props.is_a5()
+            and not self.cooperative_reduction and not isinstance(value, tuple)
+            and reduction_type in self._NPU_ARGREDUCE_TYPES
+        ):
+            vec_res = self._npu_persistent_vec_argreduce(dtype, src_dtype, reduction_type, value)
+            if vec_res is not None:
+                return vec_res
         shape_vars = set(self.cse.varname_map) if config.test_configs.runtime_triton_shape_assert else None
         elide = False
         if (
@@ -2716,6 +2906,36 @@ class NPUTritonKernel(TritonKernel):
             for tree in self.range_trees:
                 mask_vars.discard(f"{tree.prefix}mask")
 
+    def _can_hoist_pre_group_load(self, name: str, index: sympy.Expr) -> bool:
+        """True when a read-only 1D load in a persistent reduction depends only
+        on the single reduction axis (e.g. LayerNorm weight/bias)."""
+        if not (
+            self.persistent_reduction and self._npu_linearize
+            and not getattr(self, "npu_rsplit_partial", False)
+            and not getattr(self, "is_combo_kernel", False)
+            and self._load_mask is None
+        ):
+            return False
+        if (
+            name in self.args.output_buffers or name in self.args.inplace_buffers
+            or name in getattr(self, "store_buffer_names", ()) or name in getattr(self, "mutations", ())
+        ):
+            return False
+        r_trees = [t for t in self.range_trees if t.is_reduction]
+        non_r_trees = [t for t in self.range_trees if not t.is_reduction]
+        if (
+            len(r_trees) != 1 or r_trees[0].is_loop or len(r_trees[0].nodes) != 1
+            or not non_r_trees
+            or all(isinstance(t.numel, (int, sympy.Integer)) and int(t.numel) <= 1 for t in non_r_trees)
+        ):
+            return False
+        r_syms = {n.symbol() for n in r_trees[0].nodes.values()}
+        non_r_syms = {n.symbol() for t in non_r_trees for n in t.nodes.values()}
+        free = index.free_symbols
+        return bool(free & r_syms) and not (free & non_r_syms) and not any(
+            str(s).startswith(("tmp", "indirect")) for s in free
+        )
+
     def load(self, name: str, index: sympy.Expr):
         restore_other = False
         saved_other = None
@@ -2728,8 +2948,32 @@ class NPUTritonKernel(TritonKernel):
         self._npu_capture_prepared_load_index = True
         self._npu_prepared_load_index = None
         self._npu_prepared_load_options = None
+        hoist_pre_group = self._can_hoist_pre_group_load(name, index)
+        saved_loads_buf = None
+        pre_hoist_len = 0
+        if hoist_pre_group:
+            saved_loads_buf = self.loads
+            pre_hoist_len = len(self._npu_pre_group_loads._lines)
+            self.loads = self._npu_pre_group_loads
         try:
             result_var = super().load(name, index)
+            if hoist_pre_group:
+                # Verify no non-reduction range masks were attached; revert if so.
+                has_non_r_mask = any(
+                    not prefix_is_reduction(str(m)[0])
+                    for m in (getattr(result_var, "mask_vars", None) or ())
+                    if str(m)
+                )
+                if has_non_r_mask:
+                    moved = self._npu_pre_group_loads._lines[pre_hoist_len:]
+                    del self._npu_pre_group_loads._lines[pre_hoist_len:]
+                    saved_loads_buf._lines.extend(moved)
+                else:
+                    if len(self._npu_pre_group_loads._lines) > pre_hoist_len:
+                        var_name = str(result_var)
+                        if var_name not in self._npu_hoisted_1d_load_names:
+                            self._npu_hoisted_1d_load_names.append(var_name)
+                    self.outside_loop_vars.add(result_var)
             if config.test_configs.runtime_triton_shape_assert:
                 result_var._npu_load_index = self._npu_prepared_load_index
             # Seed the pad-lane fact while the chosen ``other`` fill is still
@@ -2741,12 +2985,18 @@ class NPUTritonKernel(TritonKernel):
             self._record_reduction_load_padinfo(result_var, index)
             self._npu_pg_record(result_var, name, index)
         finally:
+            if saved_loads_buf is not None:
+                self.loads = saved_loads_buf
             self._npu_capture_prepared_load_index = False
             self._npu_prepared_load_index = None
             self._npu_prepared_load_options = None
             if restore_other:
                 self._load_other = saved_other
-        _bufs = [self.loads, self.compute, self.body]
+        _bufs = (
+            [self._npu_pre_group_loads, self.loads, self.compute, self.body]
+            if hoist_pre_group
+            else [self.loads, self.compute, self.body]
+        )
         if ncfg.inject_care_padding:
             _apply_to_first_buffer(_care_padding_transform, _bufs)
         if ncfg.rewrite_int1_cast_as_ne:
@@ -3167,6 +3417,12 @@ class NPUTritonKernel(TritonKernel):
         # of int32 range (masked-reduction identity); consulted in codegen_kernel
         # to skip the *i64->*i32 pointer downcast so the kernel stays native i64.
         self._npu_has_wide_i64_const = False
+
+        # Loop-invariant 1D loads (e.g. LayerNorm weight/bias) hoisted structurally
+        # before ``for i in range(group_size):`` on persistent reductions.
+        self._npu_pre_group_loads = IndentedBuffer()
+        self._npu_hoisted_1d_load_names: list[str] = []
+        self._npu_vec_argreduce_used = False
 
         if self._npu_linearize:
             for tree in self.range_trees:
@@ -4785,14 +5041,21 @@ class NPUTritonKernel(TritonKernel):
                 if tree is entry:
                     break
                 if tree.prefix != 'r':
-                    # x/y/z tree: count unmapped nodes only
-                    effective_dim += sum(
+                    # x/y/z tree: count unmapped nodes only; before nodes are
+                    # populated (e.g. persistent reduction header during __init__),
+                    # each active tree contributes 1 slot.
+                    n_unmapped = sum(
                         1 for node in tree.nodes.values()
                         if node.name not in getattr(tree, 'tree_node_mapping', {})
                     )
+                    effective_dim += n_unmapped if tree.nodes else 1
                 else:
                     effective_dim += 1
-        size = self.indexing_size_str(effective_dim)
+        orig_ndim = sum(int(t.tensor_dim is not None) for t in self.range_trees)
+        total_ndim = max(orig_ndim, self.triton_tensor_ndim(), effective_dim + 1)
+        sizes = ["None"] * total_ndim
+        sizes[effective_dim] = ":"
+        size = f"[{', '.join(sizes)}]"
         # Arange tiles stay int32 (variant C); see codegen_range_tree.
         return f"tl.arange(0, {entry.prefix.upper()}BLOCK){size}"
 
@@ -4982,6 +5245,30 @@ class NPUTritonKernel(TritonKernel):
             return
         super().store(name, index, value, mode=mode)
 
+    def _npu_tile_coarsen_tiers(self):
+        """Return ordered ``[(k, threshold), ...]`` for hardware-agnostic tile
+        coarsening on >= Ascend950 (keeps grid >= physical cores under AutoBlockify)."""
+        if not device_props.is_a5() or self.npu_rsplit_partial:
+            return None
+        cores = device_props.get_npu_vector_core_count()
+        if self.inside_reduction and any(t.is_reduction for t in self.range_trees):
+            k = int(ncfg.reduction_coarsen_factor)
+            return [(k, max(512, cores * k))] if k > 1 else None
+        if (
+            not self.inside_reduction and self.num_reduction == 0
+            and not getattr(self, "is_combo_kernel", False)
+            and not getattr(self, "atomic_add_found", False)
+            and len(self._npu_free_blocks_names()) == 1
+        ):
+            k = int(ncfg.pointwise_coarsen_factor)
+            if k <= 1:
+                return None
+            tiers = [(k, max(1024 if k >= 16 else 512, cores * k))]
+            if k >= 16:
+                tiers.append((k // 2, max(512, cores * (k // 2))))
+            return tiers
+        return None
+
     def _npu_build_grid_recipe(self):
         """Build the host-side recipe the A5 launcher uses to reproduce the
         kernel's ``total_blocks`` (the exact program count for one-program-per-
@@ -5046,6 +5333,21 @@ class NPUTritonKernel(TritonKernel):
 
         if not factors:
             return None
+        tiers = self._npu_tile_coarsen_tiers()
+        if tiers:
+            product = " * ".join(factors)
+            # Hardware-agnostic tile coarsening: shrink high-tile-count grids
+            # by constant factor K while keeping grid >= physical cores for
+            # AutoBlockify. Emits flat simple ternaries (no nesting) so both
+            # Python launcher and cpp_wrapper._expr_to_cpp accept them.
+            prev_expr = product
+            for idx, (k, threshold) in enumerate(reversed(tiers)):
+                target = "grid_blocks" if idx == len(tiers) - 1 else f"grid_blocks_{idx}"
+                lines.append(
+                    f"{target} = ({product} + {k - 1}) // {k} if {product} >= {threshold} else {prev_expr}"
+                )
+                prev_expr = target
+            factors = ["grid_blocks"]
         return {"lines": lines, "factors": factors}
 
     def _npu_free_blocks_names(self):
@@ -5155,6 +5457,30 @@ class NPUTritonKernel(TritonKernel):
             code.writeline(
                 f"{base}_hi = tl.minimum({base}_lo + {base}_per_core, {axis_numel})"
             )
+        elif all_blocks_names and self._npu_tile_coarsen_tiers():
+            # >= Ascend950 hardware-agnostic tile coarsening (reductions & large
+            # 1D pointwise): below threshold keep one tile per program; at/above
+            # threshold each logical program walks K contiguous X-tiles (keeping
+            # grid = ceil(total/K) >= physical cores under AutoBlockify). When
+            # total_blocks is a compile-time multiple of K, Triton constant-folds
+            # to a static ``for i in range(K):`` loop for full pipelining.
+            tiers = self._npu_tile_coarsen_tiers()
+            total_blocks_var = emit_total_blocks()
+            for idx, (k, threshold) in enumerate(tiers):
+                branch_kw = "if" if idx == 0 else "elif"
+                code.writeline(f"{branch_kw} {total_blocks_var} >= {threshold}:")
+                code.writeline(f"    group_base = group_id * {k}")
+                code.writeline(f"    if {total_blocks_var} % {k} == 0:")
+                code.writeline(f"        group_size = {k}")
+                code.writeline("    else:")
+                code.writeline(f"        _coarsen_rem = {total_blocks_var} - group_base")
+                code.writeline(
+                    f"        group_size = {k} if _coarsen_rem >= {k} "
+                    "else (_coarsen_rem if _coarsen_rem > 0 else 0)"
+                )
+            code.writeline("else:")
+            code.writeline("    group_size = 1")
+            code.writeline("    group_base = group_id")
         elif all_blocks_names and device_props.is_a5():
             # A5 (910_95): runtime schedules programs across cores, so launch one per tile,
             # skip the group loop. group_base==program_id, group_size==1. Odometer decodes
@@ -5407,9 +5733,15 @@ class NPUTritonKernel(TritonKernel):
         for tree in self.range_trees:
             if tree.tensor_dim is None:
                 continue
+            if tree.is_reduction and self.persistent_reduction:
+                continue
             add_constexpr_arg(f"{tree.prefix.upper()}BLOCK")
 
         self.codegen_body()
+        if self._npu_hoisted_1d_load_names:
+            inductor_meta["npu_hoisted_1d_loads"] = len(self._npu_hoisted_1d_load_names)
+        if self._npu_vec_argreduce_used:
+            inductor_meta["npu_vec_argreduce"] = True
 
         # Permute-gather rewrite (ncfg.enable_permute_gather): after the body text
         # exists, swap the strided reduction load for a contiguous DMA + tl.gather,
@@ -5487,9 +5819,19 @@ class NPUTritonKernel(TritonKernel):
                 code.writeline(f"{old} = {new}")
             if self._npu_linearize:
                 # Emit the intra-core block->core dispatch prologue (pre_loop
-                # hoists, total_blocks, group_size/group_base), then the body in
-                # the per-core "for i" loop.
+                # hoists, total_blocks, group_size/group_base), optional hoisted
+                # x-invariant 1D loads (e.g. LayerNorm weight/bias), then the
+                # body inside the per-program "for i" loop.
                 self._codegen_npu_dispatch_prologue(code)
+                if self._npu_pre_group_loads:
+                    for r_tree in self.range_trees:
+                        if r_tree.is_reduction and not r_tree.is_loop:
+                            self.iteration_ranges_codegen_header(r_tree, code)
+                            for r_node in r_tree.nodes.values():
+                                code.writeline(
+                                    f"{r_node.name} = {self.kexpr(self.rename_indexing(r_node.expr))}"
+                                )
+                    code.splice(self._npu_pre_group_loads)
                 code.writeline("for i in range(group_size):")
                 with code.indent():
                     code.splice(self.body)
@@ -6462,9 +6804,16 @@ def _npu_rsplit_outer_applicable(kernel, *, require_output_binding: bool = True)
     # Trigger on the slow OUTER pattern: small output, dominant reduction axis. Small x
     # collapses the x-split to few blocks (autotune favors large XBLOCK), idling most
     # cores while each busy core serially walks the long strided r-axis. r-axis split
-    # fills all cores and makes each load a contiguous x-wide burst. Conditions: x small
-    # enough to under-fill cores, r >= 2048 (worth a 2nd launch), r dominates (r >= x).
-    if x_hint_product > total_cores * 256:
+    # fills all cores and makes each load a contiguous x-wide burst. For INNER reductions,
+    # loads along r are already contiguous bursts, so splitting into two kernels plus a
+    # GM workspace only pays off when x alone cannot saturate all vector cores
+    # (x < total_cores).
+    max_x = (
+        total_cores - 1
+        if reduction_hint == ReductionHint.INNER
+        else total_cores * 256
+    )
+    if x_hint_product > max_x:
         return False
     if rnumel_hint < 2048:
         return False
@@ -8733,6 +9082,20 @@ def {combine_name}(in_ptr0, out_ptr0, xnumel, r0_numel, XBLOCK : tl.constexpr, R
             f"rbase = {base_name}"
             for base_name in reduction_base_names
         )
+        # Persistent reductions emit r0_index/r0_offset/r0_mask/roffset/rindex
+        # during __init__ with the pre-linearize 2D shape [None, :]; filter those
+        # stale lines so the authoritative post-linearize header above is not
+        # overwritten inside ``for i in range(group_size):``.
+        for tree in kernel.range_trees:
+            if tree.is_reduction and not tree.is_loop:
+                p = tree.prefix
+                stale_rbase_prefixes += (
+                    f"{p}index = ",
+                    f"{p}offset = ",
+                    f"{p}mask = ",
+                )
+        if any(t.is_reduction and not t.is_loop for t in kernel.range_trees):
+            stale_rbase_prefixes += ("roffset = ", "rindex = ")
         for line in saved_body_lines:
             stripped = line.strip() if isinstance(line, str) else ""
             if stale_rbase_prefixes and isinstance(line, str) and stripped.startswith(stale_rbase_prefixes):
@@ -8743,7 +9106,7 @@ def {combine_name}(in_ptr0, out_ptr0, xnumel, r0_numel, XBLOCK : tl.constexpr, R
         # Store on kernel so codegen_body() can generate nested loops.
         if kernel.inside_reduction:
             for tree in kernel.range_trees:
-                if not tree.is_reduction:
+                if not tree.is_reduction or not tree.is_loop:
                     continue
                 # Promoted r-trees use the real-block multi-tile path (per-node
                 # slots already assigned above; header + sum-collapse handle the

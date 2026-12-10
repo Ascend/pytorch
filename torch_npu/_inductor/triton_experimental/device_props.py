@@ -11,15 +11,26 @@ point, hardware probes are not tunable configuration.
 """
 
 import functools as _functools
+import logging as _logging
 import os
 import re
 
 import torch_npu
 
+_log = _logging.getLogger(__name__)
+
+# Matches c10_npu::SocVersion (torch_npu/csrc/core/npu/NpuVariables.h) and
+# torch_npu/_inductor/config.py. Note: 250..256 are Ascend910_93xx (A3).
+_SOC_ASCEND_910B1 = 220
+_SOC_ASCEND_310B1 = 240
+_SOC_ASCEND_910_9391 = 250
+_SOC_ASCEND_950 = 260
+
 
 _NPU_DEVICE_LIMIT_RE = re.compile(r"^\d+ *, *\d+$")
 
 
+@_functools.lru_cache(maxsize=None)
 def _soc_version_no_init():
     """Driver-level read-only soc lookup that must not initialize the device.
 
@@ -49,7 +60,9 @@ def get_npu_vector_core_count() -> int:
             soc = _soc_version_no_init()
         except Exception:
             soc = None
-        if cube and soc is not None and (220 <= soc < 240 or soc >= 250):
+        if cube and soc is not None and (
+            _SOC_ASCEND_910B1 <= soc < _SOC_ASCEND_310B1 or soc >= _SOC_ASCEND_910_9391
+        ):
             return int(cube) * 2
         mpc = getattr(prop, "multi_processor_count", None)
         if mpc:
@@ -59,31 +72,34 @@ def get_npu_vector_core_count() -> int:
     return 40
 
 
-@_functools.lru_cache(maxsize=None)
 def get_npu_ub_size_bytes() -> int:
-    """Unified Buffer capacity in bytes: 192 KiB on Ascend910B-class, 256 KiB on
-    Ascend950 (soc >= 260). Note this threshold (260) differs from is_a5's 250 --
-    a 910_95 at soc 250..259 still has a 192 KiB UB. Falls back to 192 KiB."""
+    """Unified Buffer capacity in bytes: 192 KiB (< Ascend950), 256 KiB (>= Ascend950)."""
     try:
         soc = _soc_version_no_init()
-        if soc is not None and soc >= 260:  # Ascend950
+        if soc is not None and soc >= _SOC_ASCEND_950:
             return 256 * 1024
     except Exception:
-        pass
+        _log.warning("Failed to query NPU SoC version for UB size; defaulting to 192 KiB", exc_info=True)
     return 192 * 1024
 
 
-@_functools.lru_cache(maxsize=None)
+get_npu_ub_size_bytes.cache_clear = _soc_version_no_init.cache_clear
+
+
 def is_a5() -> bool:
-    """Detect Ascend A5, with force_is_a5 override and core-sized grids for static launches."""
+    """Return whether the target SoC is >= Ascend950, honoring ``ncfg.force_is_a5``."""
     from . import config as ncfg
     if ncfg.force_is_a5 is not None:
-        return ncfg.force_is_a5
+        return bool(ncfg.force_is_a5)
     try:
         soc = _soc_version_no_init()
-        return soc is not None and soc >= 250
+        return soc is not None and soc >= _SOC_ASCEND_950
     except Exception:
+        _log.warning("Failed to query NPU SoC version; treating as < Ascend950", exc_info=True)
         return False
+
+
+is_a5.cache_clear = _soc_version_no_init.cache_clear
 
 
 def get_npu_physical_core_counts(device: int | None = None) -> tuple[int, int]:
@@ -103,7 +119,9 @@ def get_npu_physical_core_counts(device: int | None = None) -> tuple[int, int]:
                 soc = _soc_version_no_init()
             except Exception:
                 soc = None
-            if soc is not None and (220 <= soc < 240 or soc >= 250):
+            if soc is not None and (
+                _SOC_ASCEND_910B1 <= soc < _SOC_ASCEND_310B1 or soc >= _SOC_ASCEND_910_9391
+            ):
                 return num_aic, num_aic * 2
             mpc = getattr(prop, "multi_processor_count", None)
             return num_aic, int(mpc) if mpc else num_aic

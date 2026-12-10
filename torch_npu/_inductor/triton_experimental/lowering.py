@@ -1077,9 +1077,32 @@ def _register_npu_inductor_fallbacks():  # noqa: F811
                        type_promotion_kind=None)
     overwrite_lowering(torch.ops.aten.index.Tensor, npu_index,
                        type_promotion_kind=None)
+    _register_value_only_max_min_dim_lowerings()
     _register_dtype_aware_triton_routing()
     _wrap_scan_safe_domain_guard()
     _register_precision_fallbacks()
+
+
+def _register_value_only_max_min_dim_lowerings():
+    """Avoid allocating dead int32 index buffers on value-only aten.max/min.dim."""
+    from torch._inductor import lowering as _ind
+
+    use_all_fn = getattr(_ind, "_current_node_uses_all_tuple_outputs", None)
+    if use_all_fn is None:
+        return
+    for op, val_name, arg_name in (
+        (aten.max.dim, "reduce_amax", "reduce_argmax"),
+        (aten.min.dim, "reduce_amin", "reduce_argmin"),
+    ):
+        val_fn, arg_fn = getattr(_ind, val_name), getattr(_ind, arg_name)
+        both_fn = getattr(_ind, f"{arg_name}_with_value")
+
+        def _lowering(x, dim, keepdim=False, _v=val_fn, _a=arg_fn, _b=both_fn):
+            if _ind.is_triton(x) and x.get_dtype() != torch.bool and use_all_fn((0, 1)):
+                return _b(x, axis=dim, keepdims=keepdim)
+            return (_v(x, axis=dim, keepdims=keepdim), _a(x, axis=dim, keepdims=keepdim))
+
+        overwrite_lowering(op, _lowering, type_promotion_kind=None)
 
 
 def _register_precision_fallbacks():

@@ -9,6 +9,7 @@ sole caller (``codegen/triton.py``) to avoid a load-time import cycle.
 """
 
 from .. import config as ncfg
+from .. import device_props
 
 import logging
 import sympy
@@ -1047,6 +1048,7 @@ def _codegen_header_npu_for_tree(kernel, tree, code, outer_blocks=None):
     def _is_singleton(node):
         return _odo_opt and isinstance(node.length, (int, sympy.Integer)) and int(node.length) == 1
 
+    _constexpr_blocks_nodes = set()
     for node in _free_nodes_ordered:
         divisor_is_static = isinstance(node.divisor, (int, sympy.Integer))
         length_is_static = isinstance(node.length, (int, sympy.Integer))
@@ -1062,6 +1064,8 @@ def _codegen_header_npu_for_tree(kernel, tree, code, outer_blocks=None):
             and not _is_batch_invariant()
         )
         if blocks_is_constexpr:
+            if int(node.length) > 0:
+                _constexpr_blocks_nodes.add(node.name)
             pre_loop.writeline(f"{node.name}_blocks : tl.constexpr = ({node.name}numel + real_block_{node.name} - 1) // real_block_{node.name}")  # noqa: B950
         else:
             pre_loop.writeline(f"{node.name}_blocks = ({node.name}numel + real_block_{node.name} - 1) // real_block_{node.name}")
@@ -1126,6 +1130,7 @@ def _codegen_header_npu_for_tree(kernel, tree, code, outer_blocks=None):
         needs_inner_loop = node_needs_inner_loop[node.name]
         if needs_inner_loop:
             continue
+        mask_size = None
         if tree.is_loop:
             header_code.writeline(f"{node.name} = {node.name}offset + {node.name}base")
         elif tree.grid_dim is None:
@@ -1135,12 +1140,33 @@ def _codegen_header_npu_for_tree(kernel, tree, code, outer_blocks=None):
             if tree.tensor_dim is not None:
                 size = kernel.indexing_size_str(tree.var_tensor_dims[node.name])
                 line = f"{node.name}offset + tl.arange(0, {arange_upper}){size}"
+                mask_size = size
             else:
                 line = kernel.iteration_ranges_scalar_code(tree, f"{node.name}offset")
             header_code.writeline(f"{node.name}index = {line}")
             header_code.writeline(f"{node.name} = {node.name}index")
         mask_lhs = _mask_cmp_lhs(f"{node.name}index", node.length, kernel.index_dtype)
-        header_code.writeline(f"{node.name}mask = {mask_lhs} < {node.name}numel")
+        # >= Ascend950: specialize divisible static <=2D single-axis mask to constant
+        # True on pointwise & persistent reductions (folds dynamic PadValue/zero-fill
+        # VF). Skip non-persistent reductions (where x0mask & r0_mask inside the r0
+        # loop triggers a 2.8x BiShengIR slowdown on backward LayerNorm dgamma/dbeta)
+        # and multi-axis 3D tiles.
+        if (
+            ncfg.elide_divisible_xmask
+            and device_props.is_a5()
+            and mask_size is not None
+            and (not kernel.inside_reduction or getattr(kernel, "persistent_reduction", False))
+            and len(_free_nodes_ordered) == 1
+            and len(kernel.range_trees) <= 2
+            and node.name in _constexpr_blocks_nodes
+            and arange_upper == f"real_block_{node.name}"
+        ):
+            header_code.writeline(
+                f"{node.name}mask = tl.full([{arange_upper}], True, tl.int1){mask_size} "
+                f"if ({node.name}numel % {arange_upper} == 0) else ({mask_lhs} < {node.name}numel)"
+            )
+        else:
+            header_code.writeline(f"{node.name}mask = {mask_lhs} < {node.name}numel")
 
     # Every free axis is now tiled flat (greedy-via-unify / scalar-odometer /
     # static-constexpr): needs_inner_loop is False for all of them, so no axis

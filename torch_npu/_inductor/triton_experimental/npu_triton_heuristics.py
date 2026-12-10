@@ -2306,6 +2306,22 @@ def _pw1d_formula_configs(size_hints, triton_meta, inductor_meta, min_elem_per_t
     cap = (hi // align) * align
     if cap >= 1 and cap not in xblocks:
         xblocks.append(cap)
+
+    # >= Ascend950: include largest pow2 XBLOCK fitting usable UB with num_stages=2.
+    pw_mb = _runtime_config(inductor_meta, "pointwise_multibuffer_mode")
+    pw_k = int(_runtime_config(inductor_meta, "pointwise_coarsen_factor") or 0)
+    if (
+        device_props.is_a5()
+        and pw_mb in ("replace", "dual")
+        and pw_k > 1
+        and not (inductor_meta or {}).get("atomic_add_found", False)
+    ):
+        s2_max_x = int(_NPU_UB_CAPACITY_BYTES * 0.85) // max(1, dt * (num_load + 1) * 2)
+        if s2_max_x >= align:
+            s2_p2 = max(align, ((1 << (s2_max_x.bit_length() - 1)) // align) * align)
+            if 1 <= s2_p2 <= hi and s2_p2 not in xblocks:
+                xblocks.append(s2_p2)
+
     xblocks.sort()
     if not xblocks:                                   # tiny kernel: align granularity > numel
         xblocks = [int(numel)]
@@ -2314,6 +2330,9 @@ def _pw1d_formula_configs(size_hints, triton_meta, inductor_meta, min_elem_per_t
         npu_triton_config(size_hints, x, min_elem_per_thread=min_elem_per_thread)
         for x in xblocks
     ]
+    configs = _apply_pointwise_multibuffer_configs(
+        configs, size_hints, triton_meta, inductor_meta
+    )
     # Huge kernel: grid > 65535 coreDim -> ``all_blocks_parallel`` folds it; let autotune
     # pick the fold chunking (auto_blockify_size {2,4,8}) on the largest tile. The
     # cap>0 check guards ceildiv against the empty-tensor fallback (xblocks=[0]).
@@ -2326,6 +2345,49 @@ def _pw1d_formula_configs(size_hints, triton_meta, inductor_meta, min_elem_per_t
                 )
             )
     return configs
+
+
+def _apply_multibuffer_mode(configs, mode: str, predicate):
+    """Apply ``replace`` or ``dual`` num_stages=2 policy to configs passing predicate."""
+    out = []
+    for cfg in configs:
+        if cfg.num_stages >= 2 or not predicate(cfg):
+            out.append(cfg)
+            continue
+        staged = copy.deepcopy(cfg)
+        staged.num_stages = 2
+        if mode == "dual":
+            out.append(cfg)
+        out.append(staged)
+    return out
+
+
+def _apply_pointwise_multibuffer_configs(configs, size_hints, triton_meta, inductor_meta):
+    """Apply >= Ascend950 1D pointwise auto-multi-buffer (num_stages=2) policy."""
+    inductor_meta = inductor_meta or {}
+    mode = _runtime_config(inductor_meta, "pointwise_multibuffer_mode")
+    coarsen_k = int(_runtime_config(inductor_meta, "pointwise_coarsen_factor") or 0)
+    if (
+        not configs or not device_props.is_a5() or len(size_hints) != 1
+        or inductor_meta.get("atomic_add_found", False)
+        or mode not in ("replace", "dual") or coarsen_k <= 1
+    ):
+        return configs
+    numel = int(next(iter(size_hints.values())))
+    num_load = inductor_meta.get("num_load", 1) or 1
+    dt = _ceil_mean_ptr_elem_bytes((triton_meta or {}).get("signature", {}))
+    min_threshold = max(512, _npu_total_cores() * (coarsen_k // 2 if coarsen_k >= 16 else coarsen_k))
+    usable_ub = int(_NPU_UB_CAPACITY_BYTES * 0.85)
+    return _apply_multibuffer_mode(
+        configs,
+        mode,
+        lambda cfg: (
+            isinstance((xb := cfg.kwargs.get("XBLOCK", 1)), int)
+            and xb > 0
+            and ceildiv(numel, xb) >= min_threshold
+            and (xb * dt * (num_load + 1) * 2) <= usable_ub
+        ),
+    )
 
 
 def _count_x_axis_hints(triton_meta):
@@ -2770,6 +2832,62 @@ def _ceil_mean_ptr_elem_bytes(signature):
 # is pruned by the autotuner's compile-fail (the static UB estimate here is a loose upper bound).
 
 
+def _reduction_ub_supports_multibuffer(
+    x: int,
+    r: int,
+    *,
+    d_ub: int,
+    num_load: int,
+    num_reduction: int,
+    hoisted_1d_loads: int = 0,
+    is_persistent: bool = False,
+    is_vec_argreduce: bool = False,
+    ub_capacity_bytes: Optional[int] = None,
+) -> bool:
+    """Estimate whether an (XBLOCK, R0_BLOCK) tile fits UB with num_stages=2."""
+    if not isinstance(x, int) or not isinstance(r, int) or x <= 0 or r <= 0:
+        return False
+    ub_bytes = _NPU_UB_CAPACITY_BYTES if ub_capacity_bytes is None else ub_capacity_bytes
+    if is_persistent and ub_capacity_bytes is None:
+        ub_bytes = int(ub_bytes * 0.85)
+    eff_bytes = max(4, d_ub) if ncfg.npu_triton.codegen_upcast_to_fp32 else max(1, d_ub)
+    eff_num_load = max(1, num_load - max(0, int(hoisted_1d_loads)))
+    eff_num_red = 1 if is_vec_argreduce else (min(max(1, num_reduction), 2) if is_persistent else max(1, num_reduction))
+    return (x * r * eff_bytes * (2 * eff_num_load + eff_num_red)) <= ub_bytes
+
+
+def _apply_reduction_multibuffer_configs(
+    configs, size_hints, triton_meta, inductor_meta, *, default_rblock: Optional[int] = None, is_persistent: bool = False
+):
+    """Apply >= Ascend950 reduction auto-multi-buffer (num_stages=2) policy."""
+    mode = _runtime_config(inductor_meta, "reduction_multibuffer_mode")
+    if not configs or not device_props.is_a5() or mode not in ("replace", "dual"):
+        return configs
+    inductor_meta = inductor_meta or {}
+    num_load = inductor_meta.get("num_load", 1) or 1
+    num_reduction = inductor_meta.get("num_reduction", 1) or 1
+    hoisted_1d_loads = int(inductor_meta.get("npu_hoisted_1d_loads", 0) or 0)
+    is_vec_argreduce = bool(inductor_meta.get("npu_vec_argreduce", False))
+    d_ub = _ceil_mean_ptr_elem_bytes((triton_meta or {}).get("signature", {}))
+    x_hint = size_hints.get("x", 1)
+    r_hint = (
+        default_rblock
+        if default_rblock is not None
+        else functools.reduce(operator.mul, (v for k, v in size_hints.items() if k != "x"), 1)
+    )
+
+    def _fits(cfg):
+        xb, rb = cfg.kwargs.get("XBLOCK", 1), cfg.kwargs.get("R0_BLOCK", r_hint)
+        eff_x = min(xb, x_hint) if isinstance(xb, int) and isinstance(x_hint, int) and x_hint > 0 else xb
+        eff_r = min(rb, r_hint) if isinstance(rb, int) and isinstance(r_hint, int) and r_hint > 0 else rb
+        return _reduction_ub_supports_multibuffer(
+            eff_x, eff_r, d_ub=d_ub, num_load=num_load, num_reduction=num_reduction,
+            hoisted_1d_loads=hoisted_1d_loads, is_persistent=is_persistent, is_vec_argreduce=is_vec_argreduce,
+        )
+
+    return _apply_multibuffer_mode(configs, mode, _fits)
+
+
 def _red_formula_configs(size_hints, triton_meta, inductor_meta):
     """Reduction default-path candidate configs (formula-driven).
 
@@ -2984,6 +3102,9 @@ def reduction(
                 and not (inductor_meta.get("max_autotune", False) or inductor_meta.get("max_autotune_pointwise", False))):
             configs = _apply_min_blocks(
                 _red_formula_configs(size_hints, triton_meta, inductor_meta)
+            )
+            configs = _apply_reduction_multibuffer_configs(
+                configs, size_hints, triton_meta, inductor_meta
             )
             return cached_autotune(
                 size_hints,
@@ -3234,6 +3355,9 @@ def reduction(
                     base_configs.append(cfg)
 
         configs = _apply_min_blocks(base_configs)
+        configs = _apply_reduction_multibuffer_configs(
+            configs, size_hints, triton_meta, inductor_meta
+        )
 
         return cached_autotune(
             size_hints,
@@ -3348,11 +3472,18 @@ def persistent_reduction(
             if isinstance(hint_val, int) and hint_val > 0 and hint_val not in r_list:
                 r_list = sorted(set(r_list) | {hint_val})
 
-        # Persistent reduction: R0_BLOCK = rnumel exactly (no autotune on R).
-        # This guarantees r0_mask is always True, eliminating tl.where overhead.
-        r_list = [rnumel if isinstance(rnumel, int) and rnumel > 0 else next_power_of_2(rnumel)]
+        # Persistent reduction: match NPUTritonKernel._get_persistent_RBLOCK
+        # (exact rnumel when >= 8 and 8-element aligned, else next_power_of_2).
+        r_block = (
+            rnumel
+            if isinstance(rnumel, int) and rnumel >= 8 and rnumel % 8 == 0
+            else next_power_of_2(rnumel)
+        )
+        r_list = [r_block]
 
-        # Align x_list upper bound with XBLOCK_HINT
+        # Align x_list upper bound with XBLOCK_HINT, bounded by UB capacity so
+        # persistent reductions do not compile guaranteed-overflow large XBLOCKs.
+        max_x_ub = max(1, _NPU_UB_CAPACITY_BYTES // max(1, int(r_block) * 4 * 2))
         xblock_hint_vals = []
         for hint_val in block_hints.get("XBLOCK_HINT", []):
             if isinstance(hint_val, int) and hint_val > 0:
@@ -3361,25 +3492,34 @@ def persistent_reduction(
             x_hint_product = 1
             for v in xblock_hint_vals:
                 x_hint_product *= v
-            # Add powers of 2 up to the hint
+            # Add powers of 2 up to min(hint, UB ceiling, 4096)
+            x_upper = min(x_hint_product, max_x_ub, 4096)
             v = 1
-            while v <= min(x_hint_product, 4096):
+            while v <= x_upper:
                 if v not in x_list:
                     x_list.append(v)
                 v *= 2
             x_list = sorted(set(x_list))
 
-        # Cap x_list
+        # Cap x_list by both xnumel and UB ceiling (always keeping at least [1])
+        x_cap = max_x_ub
         if isinstance(xnumel, int) and xnumel > 0:
-            x_list = sorted({x for x in x_list if x > 0 and x <= xnumel})
-        if not x_list:
-            x_list = [1]
+            x_cap = min(x_cap, xnumel)
+        x_list = sorted({x for x in x_list if 0 < x <= x_cap}) or [1]
 
         configs = [
             persistent_cfg(x, r)
             for x in x_list
             for r in r_list
         ]
+        configs = _apply_reduction_multibuffer_configs(
+            configs,
+            size_hints,
+            triton_meta,
+            inductor_meta,
+            default_rblock=r_block,
+            is_persistent=True,
+        )
 
         # R0_BLOCK is hardcoded in codegen_static_numels, not a constexpr arg
         for c in configs:

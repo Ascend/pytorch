@@ -407,6 +407,18 @@ pin_xr: Optional[str] = None
 # Override Ascend A5 (910_95) detection; None = auto-detect by soc version.
 force_is_a5: Optional[bool] = None
 
+# >= Ascend950 AutoBlockify reduction & pointwise pipelining knobs:
+# multibuffer_mode: "off" | "replace" (UB-safe -> num_stages=2) | "dual".
+reduction_multibuffer_mode: str = "replace"
+reduction_coarsen_factor: int = 8  # K tiles/program when total_blocks >= max(512, cores*K)
+pointwise_multibuffer_mode: str = "replace"
+pointwise_coarsen_factor: int = 16  # two-tier (K, K//2) 1D pointwise coarsening
+# UB-safe persistent reductions on >= Ascend950 (multi-pass/Welford/fused INNER & argreduce).
+enable_persistent_reduction: bool = True
+persistent_reduction_max_rnumel: int = 2048
+# Specialize divisible static <=2D single-axis x0mask to compile-time constant True on >= Ascend950.
+elide_divisible_xmask: bool = True
+
 
 # =====================================================================
 # Debug toggles.

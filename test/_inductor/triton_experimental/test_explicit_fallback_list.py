@@ -77,7 +77,7 @@ class TestExplicitFallbackList(TestCase):
             from unittest import mock
             from torch_npu.utils._dynamo import register_inductor_npu
 
-            with mock.patch.object(torch_npu._C, '_npu_get_soc_version', return_value=250):
+            with mock.patch.object(torch_npu._C, '_npu_get_soc_version', return_value=260):
                 register_inductor_npu()
 
             from torch._inductor.decomposition import decompositions
