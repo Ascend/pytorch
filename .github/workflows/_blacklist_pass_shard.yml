@@ -83,6 +83,27 @@ jobs:
           diff_data = json.loads(diff_path.read_text(encoding="utf-8"))
           nodeids = list(diff_data.get(f"passed_{platform}", []) or [])
 
+          # The hand-maintained temporary skip list must not be executed; drop
+          # any of its nodeids that also appear in the passed lists.
+          import importlib.util
+
+          flatten_spec = importlib.util.spec_from_file_location(
+              "flatten_blacklist_testccases",
+              ".github/config/blacklist_testccases/scripts/flatten_blacklist_testccases.py",
+          )
+          flatten = importlib.util.module_from_spec(flatten_spec)
+          flatten_spec.loader.exec_module(flatten)
+          temp_path = (
+              ".github/config/blacklist_testccases/conf/temporary_skiped_grouped.json"
+          )
+          if pathlib.Path(temp_path).exists():
+              temp_nodes = flatten.collect_nodeids_from_file(temp_path)
+              before = len(nodeids)
+              nodeids = [n for n in nodeids if n not in temp_nodes]
+              print(
+                  f"[{platform}] dropped {before - len(nodeids)} temporary-skip nodeids"
+              )
+
           print(f"[{platform}] {len(nodeids)} passed nodeids (passed_{platform})")
 
           out_dir = pathlib.Path("cases-shards")

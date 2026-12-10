@@ -26,6 +26,21 @@ import json
 from pathlib import Path
 
 
+# Files under conf/ that must not feed the run or the audit. The temporary
+# skip list is maintained by hand: its cases can hang the pipeline, so it is
+# excluded from the shard union, the flattened companion and every summary.
+DEFAULT_EXCLUDED_FILES = ("temporary_skiped_grouped.json",)
+
+
+def _config_paths(config_dir, exclude):
+    """Sorted ``*.json`` paths under ``config_dir`` minus excluded filenames."""
+    config_dir = Path(config_dir)
+    if not config_dir.is_dir():
+        return []
+    excluded = set(exclude)
+    return [p for p in sorted(config_dir.glob("**/*.json")) if p.name not in excluded]
+
+
 def _add(entries, nodeids):
     """Add nodeids from a ``nodes`` list (str or {"nodeid": str} entries)."""
     for entry in entries:
@@ -54,17 +69,13 @@ def _extract(obj, nodeids):
             _extract(value, nodeids)
 
 
-def collect_nodeids(config_dir):
+def collect_nodeids(config_dir, exclude=DEFAULT_EXCLUDED_FILES):
     """Return (sorted unique nodeids, per-file stats).
 
     ``stats`` is a list of (filename, kind, count) where kind is "nodes"
     (contributing file) or "parse-error".
     """
-    config_dir = Path(config_dir)
-    if config_dir.is_dir():
-        paths = sorted(config_dir.glob("**/*.json"))
-    else:
-        paths = []
+    paths = _config_paths(config_dir, exclude)
 
     nodeids = set()
     stats = []
@@ -79,6 +90,17 @@ def collect_nodeids(config_dir):
         stats.append((path.name, "nodes", len(nodeids) - before))
 
     return sorted(nodeids), stats
+
+
+def collect_nodeids_from_file(path):
+    """Return the set of nodeids in a single blacklist file (empty on error)."""
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return set()
+    nodeids = set()
+    _extract(data, nodeids)
+    return nodeids
 
 
 def _nodeid_strings(entries):
@@ -107,7 +129,7 @@ def normalize_logs(value):
     return []
 
 
-def collect_log_map(config_dir):
+def collect_log_map(config_dir, exclude=DEFAULT_EXCLUDED_FILES):
     """Return a {nodeid: [log, ...]} mapping from the blacklist files.
 
     Both file shapes are supported:
@@ -120,11 +142,7 @@ def collect_log_map(config_dir):
 
     Empty logs yield an empty list so callers can skip them.
     """
-    config_dir = Path(config_dir)
-    if config_dir.is_dir():
-        paths = sorted(config_dir.glob("**/*.json"))
-    else:
-        paths = []
+    paths = _config_paths(config_dir, exclude)
 
     log_map = {}
     for path in paths:

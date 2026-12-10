@@ -63,7 +63,11 @@ def build_meta_map(config_dir):
       * ``*_grouped.json``: {groups: [{category, reason, issue, nodes: [..]}]}
     """
     meta = {}
+    flatten = load_flatten_module(config_dir)
+    excluded = set(getattr(flatten, "DEFAULT_EXCLUDED_FILES", ()))
     for path in sorted(Path(config_dir).glob("**/*.json")):
+        if path.name in excluded:
+            continue
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
