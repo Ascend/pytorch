@@ -199,8 +199,12 @@ class TestDvmByMlir(TestCase):
     def _run_and_get_code_with_dvm(
         self, model, *args, dynamic=False, options=None, run_count=1
     ):
+        from torch_npu.utils._dynamo import register_inductor_npu
+
         os.environ["TORCHINDUCTOR_NPU_BACKEND"] = "dvm"
         os.environ["INDUCTOR_DVM_ENABLE_MATMUL_FUSION"] = "1"
+        # Activate DVM before run_and_get_code patches GraphLowering.save_output_code.
+        register_inductor_npu()
         compiled_model = torch.compile(
             model, backend="inductor", dynamic=dynamic, options=options
         )
@@ -333,19 +337,20 @@ class TestDvmByMlir(TestCase):
                 import torch_npu
                 from torch._inductor.utils import run_and_get_code
                 from torch_npu._inductor.dvm import config as dvm_config
-
-                dvm_config.disable_decomp_list = [torch.ops.npu.npu_rms_norm]
-                dvm_config.enable_decomp_list = [torch.ops.npu.npu_rms_norm_backward]
-                os.environ["TORCHINDUCTOR_NPU_BACKEND"] = "dvm"
-
-                # The lazy design runs the default->dvm backend switch (which
-                # reloads torch._inductor.graph) on the first compile call;
-                # run_and_get_code hooks GraphLowering.save_output_code on the
-                # module current when it starts, so load the DVM backend up
-                # front to keep the reload outside the collection window.
                 from torch_npu.utils._dynamo import register_inductor_npu
 
+                # Default registration honors both packets and individual overloads.
+                dvm_config.disable_decomp_list = [torch.ops.aten.gelu, torch.ops.aten.silu.default]
+                os.environ["TORCHINDUCTOR_NPU_BACKEND"] = "dvm"
                 register_inductor_npu()
+                from torch._inductor.decomposition import decompositions
+
+                assert torch.ops.aten.gelu.default not in decompositions
+                assert torch.ops.aten.silu.default not in decompositions
+
+                # Change the RMSNorm policy after DVM has installed its defaults.
+                dvm_config.disable_decomp_list.append(torch.ops.npu.npu_rms_norm)
+                dvm_config.enable_decomp_list = [torch.ops.npu.npu_rms_norm_backward.default]
 
                 def model(x, gamma, grad):
                     y, rstd = torch.ops.npu.npu_rms_norm.default(x, gamma)
