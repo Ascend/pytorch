@@ -67,7 +67,9 @@ rules:
     min_cards: 8
   - pattern: "distributed/_composable/fsdp/test_fully_shard_training.py::TestFullyShardNDTraining::test_2d_mlp_with_nd_mesh"
     min_cards: 4
-  - pattern: "distributed/_composable/fsdp/test_fully_shard_training.py::TestFullyShardNDTraining::test_shard_placement_fn_tp_ep"
+  # 参数化变体 nodeid 带 _tp_degree_N_dp_replicate_N 后缀，裸方法名全串匹配
+  # 0 命中（首跑 run 48265046977 漏路由 4 个 8 卡用例）
+  - pattern: "distributed/_composable/fsdp/test_fully_shard_training.py::TestFullyShardNDTraining::test_shard_placement_fn_tp_ep_*"
     min_cards: 8
   # distributed/_composable/fsdp/test_fully_shard_dtensor.py
   - pattern: "distributed/_composable/fsdp/test_fully_shard_dtensor.py::TestFullyShardDTensor::test_fsdp_tp_dtensor_sharded_params"
@@ -194,6 +196,12 @@ rules:
   - pattern: "distributed/tensor/test_tensor_ops.py::DistTensorOpsTestWithLocalTensor::test_stack"
     min_cards: 4
   # distributed/test_c10d_gloo.py
+  # 注: Ngpu_module 的 N 是每 rank 卡数，实际需求 = N * world_size(2)。
+  # 2gpu_module 上游 @skip_if_lt_x_gpu(4) -> 4 卡；4gpu_module 上游
+  # @skip_if_lt_x_gpu(8) -> 8 卡，首跑 run 48265046977 被下方 glob 以
+  # min_cards=4 误路由到 fed-4 空跑（"No testcase in XML"），补精确规则纠正
+  - pattern: "distributed/test_c10d_gloo.py::DistributedDataParallelTest::test_gloo_backend_4gpu_module"
+    min_cards: 8
   - pattern: "distributed/test_c10d_gloo.py::DistributedDataParallelTest::test_gloo_backend_*gpu_module"
     min_cards: 4
   # distributed/test_c10d_object_collectives.py
