@@ -15,6 +15,18 @@ name: Build torch_npu against upstream release wheels
 # to build at the same upstream commit:
 #   wheels-pytorch-upstream-<ver>-<upstream_short>-<py>-<arch>-v1.tar.gz
 #   wheels-torchnpu-upstream-<ver>-<npu_short>-<upstream_short>-<py>-<image_tag>-<arch>-v1.tar.gz
+#   wheels-torchnpu-provided-<ver>-<sha10>-<py>-<arch>-v1.tar.gz
+#
+# Provided-wheel mode (torchnpu_wheel_url non-empty): the torch_npu_build
+# job is skipped entirely; the fetch job downloads the prebuilt wheel,
+# asserts it against the pipeline pins (torch_version prefix, python cp
+# tag, platform arch incl. the wheel_arch pin) and publishes it as its
+# own content-addressed OBS object, so the test jobs need no changes.
+# torch_npu_short then reports ext-<sha10> (first 10 hex of the wheel's
+# sha256) instead of a commit SHA. The 'provided' name segment also keeps
+# the object invisible to the wheel-picker regexes in custom-test.yml /
+# blacklist-test.yml / dist-highcard-test-a3.yml, which expect a 10-hex
+# commit segment right after 'wheels-torchnpu-'.
 #
 # report_to_upstream (cross-repo CI relay) is intentionally not supported
 # here; this pipeline is internal validation only.
@@ -92,6 +104,28 @@ on:
           key pair: wheel steps pick ACCESSKEY_GUIYANG/
           SECRETACCESSKEY_GUIYANG when the endpoint is cn-southwest-2,
           ACCESSKEY/SECRETACCESSKEY otherwise.
+      torchnpu_wheel_url:
+        required: false
+        type: string
+        default: ''
+        description: >-
+          Direct URL of a prebuilt torch_npu wheel. When non-empty, the
+          torch_npu_build job is skipped entirely and this wheel is
+          published to the wheels bucket as its own content-addressed
+          object for the test jobs (version, cp tag and platform arch are
+          asserted against the pipeline pins first, failing fast on a
+          mismatch). Empty (default) builds torch_npu from source.
+      wheel_arch:
+        required: false
+        type: string
+        default: ''
+        description: >-
+          Target architecture of this pipeline (aarch64 or x86_64). When
+          non-empty, both the provided torch_npu wheel AND the upstream
+          torch wheel must carry a matching platform-tag arch, failing
+          fast when a wrong-architecture wheel/URL is dispatched on the
+          wrong pipeline. Empty = no arch assertion (the 2.15 callers
+          leave it unset).
     outputs:
       resolved_sha:
         description: Full SHA of the upstream PyTorch commit the torch wheel was built from (wheel git_version)
@@ -103,11 +137,15 @@ on:
         description: Full version string of the upstream torch wheel (e.g. 2.15.0+cpu)
         value: ${{ jobs.fetch.outputs.torch_version }}
       torch_npu_sha:
-        description: Full SHA of torch_npu
+        description: Full SHA of torch_npu (empty when a prebuilt wheel was provided via torchnpu_wheel_url)
         value: ${{ jobs.torch_npu_build.outputs.torch_npu_sha }}
       torch_npu_short:
-        description: Short SHA (first 10 chars) of torch_npu
-        value: ${{ jobs.torch_npu_build.outputs.torch_npu_short }}
+        description: >-
+          Short SHA (first 10 chars) of torch_npu, or ext-<sha10> (first
+          10 hex of the wheel's sha256) when a prebuilt torch_npu wheel
+          was provided. The || fallback works because a skipped job's
+          outputs read as empty strings.
+        value: ${{ jobs.torch_npu_build.outputs.torch_npu_short || jobs.fetch.outputs.torchnpu_wheel_short }}
       pytorch_wheels_tarball:
         description: >-
           Content-addressed upstream wheels tarball name (torch +
@@ -118,9 +156,11 @@ on:
         description: >-
           Content-addressed torch_npu wheels tarball name:
           wheels-torchnpu-upstream-<ver>-<torch_npu_short>-
-          <upstream_short>-<py>-<image_tag>-<arch>-v1.tar.gz. Passed to
-          the test jobs for OBS download.
-        value: ${{ jobs.torch_npu_build.outputs.torchnpu_wheels_tarball }}
+          <upstream_short>-<py>-<image_tag>-<arch>-v1.tar.gz when built
+          from source, or wheels-torchnpu-provided-<ver>-<sha10>-
+          <py>-<arch>-v1.tar.gz when a prebuilt wheel was provided.
+          Passed to the test jobs for OBS download.
+        value: ${{ jobs.torch_npu_build.outputs.torchnpu_wheels_tarball || jobs.fetch.outputs.torchnpu_wheels_tarball }}
 
 jobs:
   # ======================================================================
@@ -141,6 +181,14 @@ jobs:
       torch_version: ${{ steps.wheel_id.outputs.version }}
       pytorch_wheels_tarball: ${{ steps.names.outputs.pytorch_wheels_tarball }}
       pytorch_wheels_url: ${{ steps.names.outputs.pytorch_wheels_url }}
+      # Provided-wheel mode only (empty in build mode — the gated
+      # torchnpu_wheel_id step never runs): the prebuilt wheel's identity,
+      # OBS tarball name and anonymous download URL. Consumed by the
+      # workflow-level outputs' || fallbacks when torch_npu_build is
+      # skipped.
+      torchnpu_wheel_short: ${{ steps.torchnpu_wheel_id.outputs.torchnpu_wheel_short }}
+      torchnpu_wheels_tarball: ${{ steps.torchnpu_wheel_id.outputs.torchnpu_wheels_tarball }}
+      torchnpu_wheels_url: ${{ steps.torchnpu_wheel_id.outputs.torchnpu_wheels_url }}
     steps:
       # Download the two upstream wheels. The URL filenames carry %2B for
       # the PEP 440 local tag; decode it so the tarball holds the real
@@ -212,6 +260,7 @@ jobs:
           TORCH_VERSION: ${{ steps.wheel_id.outputs.version }}
           UPSTREAM_SHORT: ${{ steps.wheel_id.outputs.short }}
           PYTHON_VERSION: ${{ inputs.python_version }}
+          WHEEL_ARCH_INPUT: ${{ inputs.wheel_arch }}
           WHEELS_ENDPOINT: ${{ inputs.wheels_obs_endpoint }}
           WHEELS_BUCKET: ${{ inputs.wheels_obs_bucket }}
         run: |
@@ -221,6 +270,25 @@ jobs:
           PLATFORM_TAG=$(basename "${WHEEL}" .whl | awk -F'-' '{print $NF}')
           ARCH="${PLATFORM_TAG##*_}"
           echo "Wheel platform tag: ${PLATFORM_TAG} (arch ${ARCH})"
+          # Real architecture for the wheel_arch guard and the provided
+          # wheel assertions: x86_64 contains an underscore, so the ##*_
+          # truncation above yields '64' for it (kept for the tarball
+          # name below for backward-compatible cache keys) — match the
+          # trailing arch explicitly instead.
+          case "${PLATFORM_TAG}" in
+            *aarch64) REAL_ARCH=aarch64 ;;
+            *x86_64)  REAL_ARCH=x86_64 ;;
+            *)        REAL_ARCH="${ARCH}" ;;
+          esac
+          echo "arch=${REAL_ARCH}" >> "$GITHUB_OUTPUT"
+          # When the caller pins wheel_arch, the torch wheel must match
+          # it: a wrong-architecture torch_wheel_url override (e.g. an
+          # x86_64 wheel dispatched on the aarch64 pipeline) fails fast
+          # here, in both build and provided-wheel modes.
+          if [ -n "${WHEEL_ARCH_INPUT}" ] && [ "${REAL_ARCH}" != "${WHEEL_ARCH_INPUT}" ]; then
+            echo "FATAL: torch wheel arch is '${REAL_ARCH}', but this pipeline's wheel_arch is '${WHEEL_ARCH_INPUT}' — check torch_wheel_url"
+            exit 1
+          fi
           VERSION_BASE="${TORCH_VERSION%%+*}"
           PY="py$(echo "${PYTHON_VERSION}" | tr -d .)"
 
@@ -378,13 +446,248 @@ jobs:
           echo "Upload failed after 2 attempts"
           exit 1
 
+      # ==================================================================
+      # Provided torch_npu wheel mode (torchnpu_wheel_url non-empty): a
+      # prebuilt wheel replaces the torch_npu compile entirely. The wheel
+      # is downloaded here (GitHub-hosted US runner, same cross-border
+      # rationale as the upstream wheels above), asserted against the
+      # pipeline pins and published as its own content-addressed OBS
+      # object, so the test jobs need no changes. All steps below are
+      # gated on the input; in build mode they show up as skipped. The
+      # torch_npu_build job is skipped wholesale in this mode (job-level
+      # if below).
+      # ==================================================================
+      - name: Download provided torch_npu wheel
+        if: inputs.torchnpu_wheel_url != ''
+        env:
+          TORCHNPU_URL: ${{ inputs.torchnpu_wheel_url }}
+        run: |
+          set -e
+          # Mirror the download() helper above, but strip any ?query
+          # before taking the basename: signed CDN/OBS URLs carry query
+          # strings that would otherwise corrupt the saved filename.
+          # %2B is decoded so the file keeps the real wheel name (same
+          # as the upstream wheels download).
+          download() {
+            local url="$1" out
+            out=$(basename "${url%%\?*}" | sed 's/%2B/+/g')
+            for attempt in 1 2 3; do
+              echo "=== Download attempt ${attempt}: ${out} ==="
+              if curl -fSL --retry 3 --retry-delay 10 --connect-timeout 30 -o "${out}" "${url}"; then
+                ls -lh "${out}"
+                return 0
+              fi
+              sleep 15
+            done
+            echo "Download failed after 3 attempts: ${url}"
+            return 1
+          }
+          download "${TORCHNPU_URL}"
+          # Filename shape check: the packaging step below (and the test
+          # jobs) glob torch_npu-*.whl.
+          ls torch_npu-*.whl >/dev/null
+
+      # Assert the provided wheel against the pipeline pins BEFORE any
+      # OBS work: the version must prefix-match torch_version (torch_npu
+      # and torch are versioned in lockstep, a .postN suffix is allowed),
+      # the cp tag must match python_version, and the platform-tag arch
+      # must match both the upstream torch wheel's arch and the
+      # wheel_arch pin. The wheel's sha256 (first 10 hex) is the
+      # content-addressed identity: same wheel bytes => same tarball
+      # name regardless of the URL they came from.
+      - name: Identify provided torch_npu wheel (assert + name)
+        if: inputs.torchnpu_wheel_url != ''
+        id: torchnpu_wheel_id
+        env:
+          EXPECTED_TORCH_VERSION: ${{ inputs.torch_version }}
+          PYTHON_VERSION: ${{ inputs.python_version }}
+          WHEEL_ARCH_INPUT: ${{ inputs.wheel_arch }}
+          TORCH_WHEEL_ARCH: ${{ steps.names.outputs.arch }}
+          WHEELS_ENDPOINT: ${{ inputs.wheels_obs_endpoint }}
+          WHEELS_BUCKET: ${{ inputs.wheels_obs_bucket }}
+        run: |
+          set -e
+          WHEEL=$(ls torch_npu-*.whl)
+          echo "Inspecting ${WHEEL}"
+          BASE=$(basename "${WHEEL}" .whl)
+          # torch_npu-<version>-<pytag>-<abitag>-<platform>.whl
+          NF=$(echo "${BASE}" | awk -F'-' '{print NF}')
+          if [ "${NF}" -ne 5 ]; then
+            echo "FATAL: unexpected wheel filename layout (${NF} dash-separated fields, expected 5): ${WHEEL}"
+            exit 1
+          fi
+          VERSION=$(echo "${BASE}" | awk -F'-' '{print $2}')
+          PY_TAG=$(echo "${BASE}" | awk -F'-' '{print $3}')
+          PLATFORM_TAG=$(echo "${BASE}" | awk -F'-' '{print $5}')
+          # Trailing-arch match: x86_64 contains an underscore, so a
+          # ##*_ truncation would yield '64' for it.
+          case "${PLATFORM_TAG}" in
+            *aarch64) ARCH=aarch64 ;;
+            *x86_64)  ARCH=x86_64 ;;
+            *)        ARCH="${PLATFORM_TAG##*_}" ;;
+          esac
+
+          if [[ "${VERSION}" != "${EXPECTED_TORCH_VERSION}"* ]]; then
+            echo "FATAL: provided torch_npu wheel version is '${VERSION}', expected '${EXPECTED_TORCH_VERSION}*' — torch_npu and torch are versioned in lockstep; check torchnpu_wheel_url / torch_version"
+            exit 1
+          fi
+          EXPECTED_PY_TAG="cp$(echo "${PYTHON_VERSION}" | tr -d .)"
+          if [ "${PY_TAG}" != "${EXPECTED_PY_TAG}" ]; then
+            echo "FATAL: provided torch_npu wheel python tag is '${PY_TAG}', expected '${EXPECTED_PY_TAG}' (python_version ${PYTHON_VERSION})"
+            exit 1
+          fi
+          if [ "${ARCH}" != "${TORCH_WHEEL_ARCH}" ]; then
+            echo "FATAL: provided torch_npu wheel arch is '${ARCH}', but the upstream torch wheel is '${TORCH_WHEEL_ARCH}' — check torchnpu_wheel_url"
+            exit 1
+          fi
+          if [ -n "${WHEEL_ARCH_INPUT}" ] && [ "${ARCH}" != "${WHEEL_ARCH_INPUT}" ]; then
+            echo "FATAL: provided torch_npu wheel arch is '${ARCH}', but this pipeline's wheel_arch is '${WHEEL_ARCH_INPUT}' — wrong pipeline or wrong wheel URL"
+            exit 1
+          fi
+
+          SHA10=$(sha256sum "${WHEEL}" | awk '{print $1}' | cut -c1-10)
+          VERSION_BASE="${VERSION%%+*}"
+          PY="py$(echo "${PYTHON_VERSION}" | tr -d .)"
+          TORCHNPU_TARBALL="wheels-torchnpu-provided-${VERSION_BASE}-${SHA10}-${PY}-${ARCH}-v1.tar.gz"
+          echo "torchnpu_wheels_tarball=${TORCHNPU_TARBALL}" >> "$GITHUB_OUTPUT"
+          # Anonymous download URL, derived exactly like the upstream
+          # wheels URL in the names step above. No image tag in the
+          # name: a provided wheel does not depend on our build images.
+          BUCKET_NAME="${WHEELS_BUCKET%%/*}"
+          KEY_PREFIX=""
+          if [[ "${WHEELS_BUCKET}" == */* ]]; then
+            KEY_PREFIX="${WHEELS_BUCKET#*/}/"
+          fi
+          URL="https://${BUCKET_NAME}.${WHEELS_ENDPOINT}/${KEY_PREFIX}${TORCHNPU_TARBALL}"
+          echo "torchnpu_wheels_url=${URL}" >> "$GITHUB_OUTPUT"
+          echo "torchnpu_wheel_short=ext-${SHA10}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "sha10=${SHA10}" >> "$GITHUB_OUTPUT"
+          echo "arch=${ARCH}" >> "$GITHUB_OUTPUT"
+          echo "Provided torch_npu wheel: ${VERSION} (${PY_TAG}, ${ARCH}), identity ext-${SHA10}"
+
+      # Consult the OBS cache before packaging/upload. Unlike the
+      # upstream wheels check (which runs before the wheels are even
+      # downloaded), this one necessarily runs AFTER the wheel download:
+      # the cache name embeds the wheel's sha256, which can only be
+      # computed from the downloaded bytes — so a hit always means
+      # byte-identical content, immune to a URL whose content drifted.
+      - name: Check OBS cache for provided torch_npu wheel
+        if: inputs.torchnpu_wheel_url != ''
+        id: torchnpu_cache
+        run: |
+          set +e
+          export PATH="${HOME}/.local/obsutil:${PATH}"
+          WHEELS_ENDPOINT='${{ inputs.wheels_obs_endpoint }}'
+          WHEELS_BUCKET='${{ inputs.wheels_obs_bucket }}'
+          if [[ "${WHEELS_ENDPOINT}" == *cn-southwest-2* ]]; then
+            obsutil config -i=${{ secrets.ACCESSKEY_GUIYANG }} -k=${{ secrets.SECRETACCESSKEY_GUIYANG }} -e=${WHEELS_ENDPOINT}
+          else
+            obsutil config -i=${{ secrets.ACCESSKEY }} -k=${{ secrets.SECRETACCESSKEY }} -e=${WHEELS_ENDPOINT}
+          fi
+          TORCHNPU_HIT=false
+          TORCHNPU_TARBALL="${{ steps.torchnpu_wheel_id.outputs.torchnpu_wheels_tarball }}"
+          if obsutil stat "obs://${WHEELS_BUCKET}/${TORCHNPU_TARBALL}" >/dev/null 2>&1; then
+            TORCHNPU_HIT=true
+            echo "Provided torch_npu wheel already cached in OBS, skipping packaging+upload"
+          else
+            echo "Provided torch_npu wheel not in OBS cache"
+          fi
+          echo "torchnpu_hit=${TORCHNPU_HIT}" >> "$GITHUB_OUTPUT"
+
+      # Package the provided wheel exactly like the built one: a
+      # top-level torch_npu-*.whl inside the tarball (the test jobs glob
+      # it). unzip -t validates the archive CRC before upload so a
+      # truncated download cannot poison the cache.
+      - name: Package provided torch_npu wheel
+        if: inputs.torchnpu_wheel_url != '' && steps.torchnpu_cache.outputs.torchnpu_hit != 'true'
+        run: |
+          set -e
+          ls torch_npu-*.whl >/dev/null
+          unzip -t torch_npu-*.whl >/dev/null
+          TARBALL="${{ steps.torchnpu_wheel_id.outputs.torchnpu_wheels_tarball }}"
+          tar -czf "${TARBALL}" torch_npu-*.whl
+          echo "Provided torch_npu wheels tarball size: $(du -h "${TARBALL}" | cut -f1)"
+
+      # obsutil upload with one retry; -vlength verifies the object size
+      # after upload. Mirrors the upstream wheels upload step above.
+      - name: Upload provided torch_npu wheel to OBS
+        if: inputs.torchnpu_wheel_url != '' && steps.torchnpu_cache.outputs.torchnpu_hit != 'true'
+        run: |
+          set -e
+          export PATH="${HOME}/.local/obsutil:${PATH}"
+          WHEELS_ENDPOINT='${{ inputs.wheels_obs_endpoint }}'
+          WHEELS_BUCKET='${{ inputs.wheels_obs_bucket }}'
+          if [[ "${WHEELS_ENDPOINT}" == *cn-southwest-2* ]]; then
+            obsutil config -i=${{ secrets.ACCESSKEY_GUIYANG }} -k=${{ secrets.SECRETACCESSKEY_GUIYANG }} -e=${WHEELS_ENDPOINT}
+          else
+            obsutil config -i=${{ secrets.ACCESSKEY }} -k=${{ secrets.SECRETACCESSKEY }} -e=${WHEELS_ENDPOINT}
+          fi
+          TARBALL="${{ steps.torchnpu_wheel_id.outputs.torchnpu_wheels_tarball }}"
+          for attempt in 1 2; do
+            echo "=== Upload attempt ${attempt} ==="
+            if obsutil cp "./${TARBALL}" "obs://${WHEELS_BUCKET}/${TARBALL}" -f -vlength; then
+              echo "Upload succeeded on attempt ${attempt}"
+              DOWNLOAD_URL="${{ steps.torchnpu_wheel_id.outputs.torchnpu_wheels_url }}"
+              if command -v curl >/dev/null 2>&1; then
+                HTTP_CODE=$(curl -s -o /dev/null -w '%{http_code}' --max-time 60 -I "${DOWNLOAD_URL}" || echo 000)
+                echo "Public download URL (anonymous HEAD: HTTP ${HTTP_CODE}): ${DOWNLOAD_URL}"
+              else
+                echo "Public download URL: ${DOWNLOAD_URL}"
+              fi
+              exit 0
+            fi
+            echo "Upload attempt ${attempt} failed"
+            sleep 10
+          done
+          echo "Upload failed after 2 attempts"
+          exit 1
+
+      - name: Provided torch_npu wheel summary
+        if: always() && inputs.torchnpu_wheel_url != ''
+        run: |
+          echo "============================================"
+          echo "         Provided torch_npu wheel"
+          echo "============================================"
+          echo "URL            : ${{ inputs.torchnpu_wheel_url }}"
+          echo "Version        : ${{ steps.torchnpu_wheel_id.outputs.version }}"
+          echo "Identity       : ${{ steps.torchnpu_wheel_id.outputs.torchnpu_wheel_short }}"
+          echo "Arch           : ${{ steps.torchnpu_wheel_id.outputs.arch }}"
+          echo "Tarball        : ${{ steps.torchnpu_wheel_id.outputs.torchnpu_wheels_tarball }}"
+          echo "Download URL   : ${{ steps.torchnpu_wheel_id.outputs.torchnpu_wheels_url }}"
+          echo "OBS cache      : ${{ steps.torchnpu_cache.outputs.torchnpu_hit == 'true' && 'HIT (reused)' || 'MISS (uploaded in this run)' }}"
+          echo "torch_npu_build: SKIPPED (provided wheel replaces the source build)"
+          echo "============================================"
+          {
+            echo "## Provided torch_npu wheel"
+            echo ""
+            echo "| Item | Value |"
+            echo "|------|-------|"
+            echo "| URL | \`${{ inputs.torchnpu_wheel_url }}\` |"
+            echo "| Version | ${{ steps.torchnpu_wheel_id.outputs.version }} |"
+            echo "| Identity | \`${{ steps.torchnpu_wheel_id.outputs.torchnpu_wheel_short }}\` |"
+            echo "| Arch | ${{ steps.torchnpu_wheel_id.outputs.arch }} |"
+            echo "| Tarball | \`${{ steps.torchnpu_wheel_id.outputs.torchnpu_wheels_tarball }}\` |"
+            echo "| Download URL | ${{ steps.torchnpu_wheel_id.outputs.torchnpu_wheels_url }} |"
+            echo "| OBS cache | ${{ steps.torchnpu_cache.outputs.torchnpu_hit == 'true' && 'HIT (reused)' || 'MISS (uploaded in this run)' }} |"
+            echo "| torch_npu build | SKIPPED (provided wheel) |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
   # ======================================================================
   # Job 2: Build torch_npu on the self-hosted ARM64 builder, against the
   # upstream wheel published to OBS by the fetch job. No PyTorch source
   # build, no wheel repair (upstream manylinux wheels are self-contained).
+  # Skipped entirely in provided-wheel mode (torchnpu_wheel_url set): the
+  # fetch job already validated and published the prebuilt wheel.
   # ======================================================================
   torch_npu_build:
     needs: fetch
+    # Provided-wheel mode: when torchnpu_wheel_url is non-empty the build
+    # is skipped entirely (the wheel was validated and published by the
+    # fetch job). A skipped job's outputs read as empty strings, so the
+    # workflow-level torch_npu_* outputs fall back to
+    # jobs.fetch.outputs.torchnpu_* via their || expressions.
+    if: ${{ inputs.torchnpu_wheel_url == '' }}
     runs-on: ${{ inputs.runner_label }}
     permissions:
       id-token: write

@@ -33,6 +33,18 @@ name: Nightly Build and Test A3 (upstream torch 2.16 release)
 #     — 2.16 headers are further along the C++20 migration than 2.15,
 #     watch npu_utils compile failures and flip patch_triton_cxx20 if
 #     they appear.
+#
+# Dispatch parameterization (2026-12-10): three optional inputs override
+# the pins above — torch_wheel_url, torch_version and torchnpu_wheel_url
+# each fall back INDEPENDENTLY to the 2.16.0 values hardcoded in the
+# build call below (passing torch_version=2.15.0 alone does NOT switch
+# the wheel URLs; mismatched combinations fail fast in the fetch job's
+# version assertion, ~2 min). Setting torchnpu_wheel_url (a prebuilt
+# aarch64 cp311 torch_npu wheel) skips the torch_npu source build
+# entirely — use it to validate a released/RC wheel; the report then
+# shows torch_npu as ext-<sha10>, the sha256 identity of the provided
+# wheel, not a commit SHA. Everything else (whitelist, images, runners)
+# stays pinned to the 2.16 line regardless of the parameters.
 
 on:
   # Manual-only: schedule and push self-triggers removed as part of the
@@ -40,6 +52,37 @@ on:
   # nightly-upstream-release-215-a3.yml. Run this pipeline by hand
   # (workflow_dispatch) to validate the 2.16 line.
   workflow_dispatch:
+    inputs:
+      torch_wheel_url:
+        description: >-
+          Upstream torch wheel direct URL. Empty = the pinned 2.16.0
+          aarch64 CPU test-channel wheel in the build call below.
+          Independent fallback: this URL is NOT switched by
+          torch_version — pair them explicitly; a mismatched combination
+          fails fast in the fetch job's wheel version assertion.
+        required: false
+        default: ''
+        type: string
+      torch_version:
+        description: >-
+          Paired torch/torch_npu version (e.g. 2.16.0, 2.15.0 — the two
+          are versioned in lockstep). Empty = 2.16.0. Must prefix-match
+          the torch wheel from torch_wheel_url (and the provided
+          torchnpu_wheel_url wheel when set).
+        required: false
+        default: ''
+        type: string
+      torchnpu_wheel_url:
+        description: >-
+          Direct URL of a prebuilt torch_npu wheel (aarch64, cp311).
+          When set, the torch_npu source build is skipped entirely and
+          this wheel is published to OBS and used directly; its version,
+          cp tag and arch are asserted against the pipeline pins (CANN
+          compatibility is only proven by the test run itself). Empty =
+          build torch_npu from source (default behavior).
+        required: false
+        default: ''
+        type: string
 
 permissions:
   id-token: write
@@ -50,13 +93,21 @@ jobs:
     uses: ./.github/workflows/_nightly_build_upstream_wheels.yml
     secrets: inherit
     with:
-      torch_version: '2.16.0'
+      torch_version: ${{ inputs.torch_version || '2.16.0' }}
       python_version: '3.11'
+      # Pipeline target arch: the fetch job fails fast when a wheel URL
+      # of the wrong architecture is dispatched on this pipeline.
+      wheel_arch: 'aarch64'
       # aarch64 CPU 包在 test 渠道（沿用 2.15.0 线的渠道模式，2026-12-09 已验证上架）。
-      torch_wheel_url: 'https://download-r2.pytorch.org/whl/test/cpu/torch-2.16.0%2Bcpu-cp311-cp311-manylinux_2_28_aarch64.whl'
+      # 独立回退：不传 torch_wheel_url 时保持 2.16.0 固定 URL（不随 torch_version 切换）。
+      torch_wheel_url: ${{ inputs.torch_wheel_url || 'https://download-r2.pytorch.org/whl/test/cpu/torch-2.16.0%2Bcpu-cp311-cp311-manylinux_2_28_aarch64.whl' }}
       # torchvision 0.30（2.16 配对线）尚未发布，过渡沿用 0.29.2（--no-deps 安装；
-      # 上架后更新此 URL，检测命令见文件头注释）。
+      # 上架后更新此 URL，检测命令见文件头注释）。215/216 两线当前同为此 pin，
+      # 随版本传参不受影响；若未来配对线变化需改这里或加参数。
       torchvision_wheel_url: 'https://download-r2.pytorch.org/whl/cpu/torchvision-0.29.2%2Bcpu-py3-none-manylinux_2_28_aarch64.whl'
+      # 提供包模式：非空则跳过 torch_npu 源码构建，fetch job 校验
+      # （版本/cp/架构）后按同样格式上传 OBS，测试侧零改动。
+      torchnpu_wheel_url: ${{ inputs.torchnpu_wheel_url }}
       torch_npu_repo: Ascend/pytorch
       torch_npu_ref: master
       docker_image: swr.cn-north-4.myhuaweicloud.com/frameworkptadapter/pytorch:torch-npu-builder-aarch64-torch-master-202612070227-f0010549
