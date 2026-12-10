@@ -1,4 +1,4 @@
-name: Nightly Build and Test A5 (upstream torch 2.16 release)
+name: upstream torch release A5
 
 # A5 (x86_64) counterpart of nightly-upstream-release-a3.yml (now the
 # 2.16 line): validates torch_npu against the UPSTREAM torch 2.16.0
