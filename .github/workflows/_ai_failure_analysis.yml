@@ -15,16 +15,19 @@ name: AI Failure Analysis
 # 映射原 traecli 的 -o 输出文件 + --json 事件流结构。
 #
 # 模型端点自动选路（2026-12-10 加固，run 48443442016 教训：冒烟在 US
-# runner 上挂满 45 分钟 job 预算。本地 DEBUG 复现实证根因 = opencode
-# bootstrap 的外部网络依赖（models.dev 元数据拉取等）无健壮超时，网络
-# 抖动即无限挂死——job env 的 OPENCODE_DISABLE_* 三开关已斩断；timeout
-# 无 -k 杀不死 Bun 进程的问题由冒烟的 -k 兜底解决）：config 步骤先
-# curl 探测网关（connect-timeout 15s + 延迟门槛 3s——agent 几十轮
-# tool-call 往返，单轮 3s+ 吞掉近半交卷预算），可用则 volc-gateway/
-# glm-5.3-flash；不可达自动降级 DeepSeek 官方 API（api.deepseek.com，
-# 全球可达，DEEPSEEK_API_KEY secret）。显式指定 model（input 或
-# OPENCODE_MODEL 变量）时跳过自动选路。冒烟带 SIGKILL 兜底 + 失败
-# 重试一次 + stderr 落制品。
+# runner 上挂满 45 分钟 job 预算。本地 DEBUG 复现 + run 48506727386 实证
+# 根因 = opencode 的 build/插件环节外部网络依赖（无健壮超时）在劣化网络
+# 下无限挂死（网关本身 curl 探测 0.09s/0.81s 一直是通的，不是网关的锅；
+# 最终解法 = 全部 opencode 调用加 --pure 跳过插件加载，模型调用与内置
+# 工具链路完好）；timeout 无 -k 杀不死 Bun 进程的问题由 -k 兜底解决。
+# 另修复 manual 入口 dispatch 路径从未通过过的输入类型 bug（API dispatch
+# 的 inputs 字符串被 number 型 workflow_call 输入拒绝，fromJSON 强转，
+# 1bd5464b39）：config 步骤先 curl 探测网关（connect-timeout 15s + 延迟
+# 门槛 3s——agent 几十轮 tool-call 往返，单轮 3s+ 吞掉近半交卷预算），
+# 可用则 volc-gateway/glm-5.3-flash；不可达自动降级 DeepSeek 官方 API
+# （api.deepseek.com，全球可达，DEEPSEEK_API_KEY secret）。显式指定
+# model（input 或 OPENCODE_MODEL 变量）时跳过自动选路。冒烟带 SIGKILL
+# 兜底 + 失败重试一次 + stderr 落制品。
 #
 # 流程：廉价门禁（fetch_test_failures.py，无模型调用）→ 通过才安装
 # opencode → 写 provider 配置 + 模型冒烟 → agent 两阶段分析（先交卷
@@ -271,12 +274,15 @@ jobs:
           }
           EOF
           # ---- 冒烟（区分"模型调不通"与"分析失败"） ----
-          # timeout -k：opencode 的 Bun 运行时忽略 SIGTERM，不带 -k 杀不死
-          # （run 48443442016 实证：冒烟挂满 45 分钟 job 预算后 run 被取消，
-          # 清理日志见 orphan opencode 进程）。失败重试一次；stderr 落
-          # workspace 进制品（此前重定向 /tmp 不可诊断）。
+          # opencode 一律 --pure（跳过外部插件加载）：实证 run 48506727386 +
+          # 本地复现——build/插件环节的网络依赖（无健壮超时）在劣化网络下
+          # 无限挂死，--pure 后模型调用与内置工具链路完好（本地 4-5s 实测，
+          # 冒烟/工具调用两路径）。timeout -k：opencode 的 Bun 运行时忽略
+          # SIGTERM，不带 -k 杀不死（run 48443442016 实证：冒烟挂满 45
+          # 分钟 job 预算后 run 被取消，清理日志见 orphan opencode 进程）。
+          # 失败重试一次；stderr 落 workspace 进制品（此前重定向 /tmp 不可诊断）。
           smoke_run() {
-            timeout -k 20 180 opencode run -m "$MODEL" --auto \
+            timeout -k 20 180 opencode run --pure -m "$MODEL" --auto \
               "请直接回复两个字符：OK" > smoke-message.md 2> smoke-stderr.log
           }
           if ! smoke_run; then
@@ -356,7 +362,7 @@ jobs:
             local label="$1" tmin="$2" prompt_file="$3" events_file="$4"
             set +e
             local t0=$(date +%s)
-            ( timeout -k 20 "${tmin}m" opencode run \
+            ( timeout -k 20 "${tmin}m" opencode run --pure \
                 -m "$MODEL" --auto --print-logs \
                 "$(cat "${prompt_file}")" > "agent-final-message-${label}.md" 2> "${events_file}" ) &
             local tpid=$!
