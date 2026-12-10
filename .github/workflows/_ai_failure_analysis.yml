@@ -15,19 +15,19 @@ name: AI Failure Analysis
 # 映射原 traecli 的 -o 输出文件 + --json 事件流结构。
 #
 # 模型端点自动选路（2026-12-10 加固，run 48443442016 教训：冒烟在 US
-# runner 上挂满 45 分钟 job 预算。本地 DEBUG 复现 + run 48506727386 实证
-# 根因 = opencode 的 build/插件环节外部网络依赖（无健壮超时）在劣化网络
-# 下无限挂死（网关本身 curl 探测 0.09s/0.81s 一直是通的，不是网关的锅；
-# 最终解法 = 全部 opencode 调用加 --pure 跳过插件加载，模型调用与内置
-# 工具链路完好）；timeout 无 -k 杀不死 Bun 进程的问题由 -k 兜底解决。
-# 另修复 manual 入口 dispatch 路径从未通过过的输入类型 bug（API dispatch
-# 的 inputs 字符串被 number 型 workflow_call 输入拒绝，fromJSON 强转，
-# 1bd5464b39）：config 步骤先 curl 探测网关（connect-timeout 15s + 延迟
-# 门槛 3s——agent 几十轮 tool-call 往返，单轮 3s+ 吞掉近半交卷预算），
-# 可用则 volc-gateway/glm-5.3-flash；不可达自动降级 DeepSeek 官方 API
-# （api.deepseek.com，全球可达，DEEPSEEK_API_KEY secret）。显式指定
-# model（input 或 OPENCODE_MODEL 变量）时跳过自动选路。冒烟带 SIGKILL
-# 兜底 + 失败重试一次 + stderr 落制品。
+# runner 上挂满 45 分钟 job 预算。三次 run + 本地 fresh-HOME 复刻实证
+# 根因 = opencode 的 build 环节网络依赖（对 ~/.opencode 做 npm install
+# 拉 @opencode-ai/plugin 依赖树 + models.dev 目录），劣化网络下无限挂死
+# ——网关本身 curl 探测 0.09s/0.81s 一直可达，不是网关的锅。根治 =
+# .github/ai-analysis/opencode-bootstrap.tar.gz 预置引导缓存（离线
+# 确定性）+ 全部 opencode 调用加 --pure；timeout -k 兜底 Bun 忽略
+# SIGTERM 的问题。另修复 manual 入口 dispatch 路径从未通过过的输入
+# 类型 bug（API dispatch 的 inputs 字符串被 number 型 workflow_call
+# 输入拒绝，fromJSON 强转，1bd5464b39）：config 步骤先 curl 探测网关
+# （connect-timeout 15s + 延迟门槛 3s），可用则 volc-gateway/
+# glm-5.3-flash；不可达自动降级 DeepSeek 官方 API（api.deepseek.com，
+# 全球可达，DEEPSEEK_API_KEY secret）。显式指定 model 时跳过自动选路。
+# 冒烟带 SIGKILL 兜底 + 失败重试一次 + stderr 落制品。
 #
 # 流程：廉价门禁（fetch_test_failures.py，无模型调用）→ 通过才安装
 # opencode → 写 provider 配置 + 模型冒烟 → agent 两阶段分析（先交卷
@@ -273,6 +273,19 @@ jobs:
             }
           }
           EOF
+          # ---- 预置 opencode 引导缓存（离线确定性，根治 build 挂死） ----
+          # opencode 的 build 环节即使 --pure 也会对 ~/.opencode 做 npm
+          # install（@opencode-ai/plugin 依赖树，registry.npmjs.org 拉取）
+          # + 使用 models.dev 目录缓存（~/.cache/opencode/models.json）——
+          # 两者在劣化网络下无限挂死（runs 48443442016 / 48506727386 /
+          # 48511091794 三次实证：网关 curl 探测 0.81s 一直可达，冒烟全部
+          # 死在 build banner 之后；本地 fresh-HOME 复刻确认 .npm/_cacache
+          # 出现即 npm 拉包卡死）。本 bundle 打包自本地验证环境
+          # （node_modules x86_64-linux + models.dev catalog 快照，10.7MB），
+          # 解压后 npm build 空转、models 走缓存，引导全程零网络
+          # （本地 fresh HOME + bundle + --pure 实测 4s 跑通冒烟）。
+          # 升级 opencode 版本时需重新打包此 bundle。
+          tar -xzf .github/ai-analysis/opencode-bootstrap.tar.gz -C "$HOME"
           # ---- 冒烟（区分"模型调不通"与"分析失败"） ----
           # opencode 一律 --pure（跳过外部插件加载）：实证 run 48506727386 +
           # 本地复现——build/插件环节的网络依赖（无健壮超时）在劣化网络下
