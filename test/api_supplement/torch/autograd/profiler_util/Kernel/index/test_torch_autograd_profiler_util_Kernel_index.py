@@ -61,6 +61,12 @@ except (ImportError, TypeError):
         unittest.main(argv=sys.argv)
 
 
+# Construct Kernel positionally throughout this file. In the full regression run,
+# sibling test modules may import torch_npu.contrib.transfer_to_npu in the same
+# pytest process; its namedtuple patch rewrites an int ``device=`` keyword into
+# "npu:<id>" but leaves positional int values untouched, which would otherwise
+# shift the tuple.index() results below. Upstream profiler_util also builds
+# Kernel positionally (FunctionEvent.append_kernel).
 @unittest.skipUnless(RUN_FLAG, SKIP_REASON)
 class TestKernelIndex(TestCase):
     """Test cases for torch.autograd.profiler_util.Kernel.index."""
@@ -71,14 +77,14 @@ class TestKernelIndex(TestCase):
 
     def test_find_all_fields(self):
         """index locates name at 0, device at 1, and duration at 2."""
-        k = Kernel(name="matmul_kernel", device=0, duration=42.5)
+        k = Kernel("matmul_kernel", 0, 42.5)
         self.assertEqual(k.index("matmul_kernel"), 0)
         self.assertEqual(k.index(0), 1)
         self.assertEqual(k.index(42.5), 2)
 
     def test_duplicate_with_bounds(self):
         """With duplicate field values, start/stop bounds select the matching occurrence."""
-        k = Kernel(name="k", device=1, duration=1)
+        k = Kernel("k", 1, 1)
         self.assertEqual(k.index(1), 1)
         self.assertEqual(k.index(1, 2), 2)
         self.assertEqual(k.index(1, 1, 2), 1)
@@ -86,14 +92,14 @@ class TestKernelIndex(TestCase):
 
     def test_negative_start_stop(self):
         """Negative start and stop indices resolve relative to tuple length."""
-        k = Kernel(name="k", device=5, duration=5)
+        k = Kernel("k", 5, 5)
         self.assertEqual(k.index(5, -2), 1)
         self.assertEqual(k.index(5, -1), 2)
         self.assertEqual(k.index(5, -2, -1), 1)
 
     def test_missing_value_raises(self):
         """Searching for a value absent from Kernel raises ValueError."""
-        k = Kernel(name="conv_kernel", device=0, duration=12.0)
+        k = Kernel("conv_kernel", 0, 12.0)
         with self.assertRaises(ValueError):
             k.index("nonexistent")
         with self.assertRaises(ValueError):
@@ -101,7 +107,7 @@ class TestKernelIndex(TestCase):
 
     def test_out_of_slice_raises(self):
         """Value present in Kernel but outside [start, stop) raises ValueError."""
-        k = Kernel(name="conv_kernel", device=0, duration=12.0)
+        k = Kernel("conv_kernel", 0, 12.0)
         with self.assertRaises(ValueError):
             k.index("conv_kernel", 1)
         with self.assertRaises(ValueError):
@@ -111,7 +117,7 @@ class TestKernelIndex(TestCase):
 
     def test_missing_arg_raises(self):
         """Calling index without value raises TypeError."""
-        k = Kernel(name="conv_kernel", device=0, duration=12.0)
+        k = Kernel("conv_kernel", 0, 12.0)
         with self.assertRaises(TypeError):
             k.index()
 
