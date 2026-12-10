@@ -70,3 +70,19 @@ jobs:
             npu-full-test-report.html
           retention-days: 14
           overwrite: true
+
+      - name: Ensure test-case-results files exist
+        run: |
+          set -euo pipefail
+          test -s regular_cases_results_by_file.jsonl
+          test -s distributed_cases_results_by_file.jsonl
+
+      - name: Upload test-case-results (consolidated case-level results)
+        uses: upload-artifact
+        with:
+          name: test-case-results
+          path: |
+            regular_cases_results_by_file.jsonl
+            distributed_cases_results_by_file.jsonl
+          retention-days: 14
+          overwrite: true

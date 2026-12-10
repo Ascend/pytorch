@@ -1,0 +1,219 @@
+# 慢用例清单周更任务（等价上游 .github/workflows/weekly.yml 的"生成慢用例清单"职责）
+#
+# 触发：独立 schedule（每周一次）+ workflow_dispatch。
+# 数据源：最近 N 次成功 nightly 上传的 test-case-results 聚合 artifact
+#         （regular/distributed_cases_results_by_file.jsonl），通过 gitcode v8 API 拉取。
+# 流程：拉产物 -> update_slow_tests.py 聚合 -> 重写 test/slow_tests.json -> 有 diff 则提 MR。
+#
+# 认证：使用 atomgit.token（access_token 参数），需具备读取本仓库 artifact 的权限。
+name: Weekly Slow Tests Update
+
+on:
+  schedule:
+    - cron: "0 2 * * 1"    # 每周一 02:00（北京时间）
+  workflow_dispatch:
+
+env:
+  WINDOW: "3"              # 最近 N 次成功 nightly（滑动窗口平均，对齐上游 N=3）
+  THRESHOLD: "60"          # 慢用例耗时阈值（秒）
+  PASS_RATE: "0.95"        # run 级通过率门槛
+  TARGET_BRANCH: "master"                    # nightly 目标分支
+  NIGHTLY_WORKFLOW: "Torch NPU Test Nightly" # nightly 流水线名称（筛选 run）
+
+stages:
+  stage_update:
+    name: stage_update
+    select: selected_by_default
+    jobs:
+      update:
+        name: update-slow-tests
+        runs-on: [ self-hosted, x86, cpu=2 ]
+        container:
+          image: swr.cn-north-4.myhuaweicloud.com/pytorch_images_x86/pytorchx86:v_03
+        steps:
+          - name: checkout
+            uses: checkout
+
+          - name: Fetch nightly consolidated metrics
+            run: |
+              set -euo pipefail
+              REPO="${{ atomgit.repository }}"
+              TOKEN="${{ atomgit.token }}"
+              WINDOW="${WINDOW:-3}"
+              BRANCH="${TARGET_BRANCH:-master}"
+              WORKFLOW_NAME="${NIGHTLY_WORKFLOW:-Torch NPU Test Nightly}"
+              API="https://api.gitcode.com/api/v8/repos/${REPO}"
+              mkdir -p metrics
+              rm -rf metrics/*
+
+              # 选目标分支上最近 WINDOW 次成功 nightly run，各取未过期的 test-case-results artifact
+              python3 - "$API" "$TOKEN" "$BRANCH" "$WORKFLOW_NAME" "$WINDOW" <<'PY' > artifact_ids.txt
+              import json, sys, time, urllib.parse, urllib.request
+              from datetime import datetime, timezone
+
+              api, token, branch, workflow, window = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], int(sys.argv[5])
+
+              def get(path, params):
+                  url = '%s%s?%s' % (api, path, urllib.parse.urlencode(params))
+                  with urllib.request.urlopen(url, timeout=60) as resp:
+                      return json.loads(resp.read().decode())
+
+              def status_of(r):
+                  return str(r.get('status') or '').split('(')[0].strip().upper()
+
+              def to_ts_ms(v):
+                  # GitCode 时间字段为 ISO 字符串（如 2026-12-20T09:07:42+08:00），转毫秒；兼容数值时间戳
+                  if v is None:
+                      return 0
+                  if isinstance(v, (int, float)):
+                      return int(v) if v > 1e12 else int(v * 1000)
+                  s = str(v).replace('Z', '+00:00')
+                  try:
+                      dt = datetime.fromisoformat(s)
+                  except ValueError:
+                      return 0
+                  if dt.tzinfo is None:
+                      dt = dt.replace(tzinfo=timezone.utc)  # 无时区字段按 UTC 兜底，避免按容器本地时区
+                  return int(dt.timestamp() * 1000)
+
+              # 1) 目标分支上的 nightly run（最近 100 条），只保留成功完成的
+              data = get('/actions/runs', {
+                  'branch': branch, 'workflow_name': workflow,
+                  'per_page': '100', 'access_token': token,
+              })
+              runs = [r for r in data.get('workflow_runs', []) if isinstance(r, dict)]
+              ok = [r for r in runs
+                    if status_of(r) in ('COMPLETED', 'SUCCESS')
+                    and str(r.get('event') or '').lower() in ('scheduler', 'manual')]
+              sys.stderr.write('nightly runs on %s: %d, successful: %d\n' % (branch, len(runs), len(ok)))
+              ok.sort(key=lambda r: to_ts_ms(r.get('start_time') or r.get('end_time')), reverse=True)
+
+              # 2) 对最近 WINDOW 个成功 run，各取未过期的 test-case-results artifact
+              now = int(time.time() * 1000)
+              ids = []
+              for r in ok[:window]:
+                  rid = str(r.get('workflow_run_id') or '')
+                  if not rid:
+                      continue
+                  data = get('/actions/runs/%s/artifacts' % rid, {
+                      'name': 'test-case-results', 'sort': 'created',
+                      'direction': 'desc', 'access_token': token,
+                  })
+                  arts = [a for a in data.get('artifacts', []) if isinstance(a, dict)]
+                  aid = ''
+                  for a in arts:
+                      exp = to_ts_ms(a.get('expires_at'))
+                      if exp and exp > now:
+                          aid = str(a.get('id') or '')
+                          break
+                  if aid:
+                      ids.append(aid)
+                      sys.stderr.write('  pick run %s -> artifact %s\n' % (rid, aid))
+                  else:
+                      sys.stderr.write('  skip run %s: no unexpired test-case-results artifact\n' % rid)
+              for aid in ids:
+                  print(aid)
+              PY
+
+              if [ ! -s artifact_ids.txt ]; then
+                echo '[ERROR] No unexpired test-case-results artifact from successful nightly runs'
+                exit 1
+              fi
+              echo "Artifacts to fetch: $(paste -sd' ' artifact_ids.txt)"
+
+              command -v unzip >/dev/null 2>&1 || { echo '[ERROR] unzip not found in image'; exit 1; }
+
+              IDX=1
+              FAILED=0
+              while read -r AID; do
+                [ -z "$AID" ] && continue
+                RUN_DIR="metrics/run_${IDX}"
+                mkdir -p "${RUN_DIR}"
+                curl -f -sS -L -g "${API}/actions/artifacts/${AID}/zip?access_token=${TOKEN}" \
+                  -o "${RUN_DIR}/artifacts.zip" || {
+                    echo "[ERROR] run_${IDX} (artifact ${AID}): download failed"
+                    FAILED=$((FAILED+1))
+                    IDX=$((IDX+1))
+                    continue
+                  }
+                unzip -q -o "${RUN_DIR}/artifacts.zip" -d "${RUN_DIR}" || {
+                    echo "[ERROR] run_${IDX} (artifact ${AID}): unzip failed"
+                    FAILED=$((FAILED+1))
+                    IDX=$((IDX+1))
+                    continue
+                  }
+                COUNT=$(find "${RUN_DIR}" -name '*_cases_results_by_file.jsonl' | wc -l)
+                if [ "${COUNT}" -eq 0 ]; then
+                  echo "[ERROR] run_${IDX} (artifact ${AID}): 0 metrics jsonl found"
+                  FAILED=$((FAILED+1))
+                else
+                  echo "  run_${IDX} (artifact ${AID}): ${COUNT} metrics jsonl"
+                fi
+                IDX=$((IDX+1))
+              done < artifact_ids.txt
+
+              if [ "${FAILED}" -gt 0 ]; then
+                echo "[ERROR] ${FAILED} run(s) failed to produce metrics jsonl; aborting."
+                exit 1
+              fi
+
+          - name: Generate slow_tests.json
+            run: |
+              set -euo pipefail
+              python3 .gitcode/scripts/update_slow_tests.py \
+                --metrics-root metrics \
+                --output test/slow_tests.json \
+                --threshold "${THRESHOLD:-60}" \
+                --pass-rate "${PASS_RATE:-0.95}" \
+                --window "${WINDOW:-3}"
+
+          - name: Create MR if changed
+            run: |
+              set -euo pipefail
+              BRANCH="chore/update-slow-tests-$(date +%Y%m%d)"
+              git config user.name "ci-bot"
+              git config user.email "ci-bot@ascend"
+
+              # 生成结果先备份到工作树外，之后切分支不会与本地改动冲突
+              cp test/slow_tests.json /tmp/slow_tests.json
+
+              # 同一天重跑时复用已有分支和 MR：只与更新分支自己的最新清单比较，
+              # 内容一致则退出，变化则切到远端分支头上追加提交
+              REUSE=0
+              if git ls-remote --heads origin "$BRANCH" | grep -q .; then
+                REUSE=1
+                git fetch origin "+refs/heads/${BRANCH}:refs/remotes/origin/${BRANCH}"
+                # 丢弃工作区里的生成结果（tracked 恢复 / untracked 删除），干净切到远端更新分支头
+                git checkout -q -- test/slow_tests.json 2>/dev/null || rm -f test/slow_tests.json
+                git checkout -B "$BRANCH" "origin/${BRANCH}"
+                if [ -f test/slow_tests.json ] && cmp -s test/slow_tests.json /tmp/slow_tests.json; then
+                  echo "test/slow_tests.json unchanged on existing branch ${BRANCH}; skipping."
+                  exit 0
+                fi
+              else
+                # 无更新分支：与当前分支（master）比较，无差异才跳过
+                git add -N test/slow_tests.json
+                if git diff --quiet -- test/slow_tests.json; then
+                  echo "No change in test/slow_tests.json; skipping MR."
+                  exit 0
+                fi
+                git checkout -b "$BRANCH"
+              fi
+
+              # 切好分支后把备份的结果拷回，再提交
+              cp /tmp/slow_tests.json test/slow_tests.json
+
+              git add test/slow_tests.json
+              git commit -m "chore: weekly update of slow_tests.json"
+              # 依赖 checkout 的认证（或 GITLAB_TOKEN 具备 push 权限）
+              if [ "$REUSE" -eq 1 ]; then
+                # 复用到已有分支：源分支上已存在 open MR，直接 push 追加提交即可复用原 MR；
+                # 若再带 merge_request.create 会因 "MR already exists" 失败
+                git push origin "$BRANCH"
+              else
+                # 首次推送：通过 GitLab push options 创建 MR
+                git push origin "$BRANCH" \
+                  -o merge_request.create \
+                  -o merge_request.title="chore: weekly update of slow_tests.json" \
+                  -o merge_request.target="${TARGET_BRANCH:-master}"
+              fi
