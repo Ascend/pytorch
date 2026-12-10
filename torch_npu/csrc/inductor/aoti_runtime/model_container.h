@@ -729,7 +729,7 @@ class AOTInductorModelContainer {
         // We extract stride and offset from provided Tensor since we do not
         // guarantee that the tensor is contiguous.
         int device_idx = models_[0]->get_device_idx();
-        AOTI_TORCH_ERROR_CODE_CHECK(aoti_torch_create_tensor_from_blob(
+        AOTI_TORCH_ERROR_CODE_CHECK(aoti_torch_create_tensor_from_blob_npu(
             internal_constants_ptr,
             models_[0]->constant_ndim(idx),
             models_[0]->constant_shape(idx),
