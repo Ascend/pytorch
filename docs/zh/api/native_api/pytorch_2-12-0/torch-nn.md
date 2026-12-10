@@ -4718,7 +4718,7 @@
 - `input`仅支持fp32
 - 不支持`proj_size`参数
 - 不支持`dropout`参数
-- 入参`input`不支持2维
+- `input`不支持2维
 
 </div>
 

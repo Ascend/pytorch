@@ -3131,7 +3131,7 @@
 **限制与说明**：
 
 - `input`仅支持bf16，fp16，fp32，fp64，complex64，complex128
-- 输入`input`支持2维或3维
+- `input`支持2维或3维
 
 </div>
 
@@ -4721,7 +4721,7 @@
 - `input`仅支持fp32
 - 不支持`proj_size`参数
 - 不支持`dropout`参数
-- 入参`input`不支持2维
+- `input`不支持2维
 
 </div>
 
