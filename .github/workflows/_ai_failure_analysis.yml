@@ -326,6 +326,12 @@ jobs:
         run: |
           set -e
           export PATH="$HOME/.opencode/bin:$PATH"
+          # opencode 的 snapshot 机制每步对工作区做 git add：工作区含
+          # failure-data/ 的 31 万个日志文件，run 48515084945 实证 index.lock
+          # 争抢 + 单步 25s+ 开销，phase1 的 15 分钟只走了 14 个回合、报告
+          # 未落盘。gitignore 语义对 snapshot 生效，把超大目录排除
+          # （写 runner 本地的 .git/info/exclude，不动仓库文件）。
+          printf 'failure-data/\n' >> .git/info/exclude
           # 模型已在 config 步骤选定（探测选路 + 冒烟验证通过），直接取用
           MODEL='${{ steps.config.outputs.model }}'
           if [ -z "$MODEL" ]; then
