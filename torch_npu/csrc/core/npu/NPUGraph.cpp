@@ -678,6 +678,26 @@ void NPUGraph::begin_capture_to_if_node(const at::Tensor& scalar_npu_pred_tensor
 #if TORCH_NPU_VERSION_GE(2, 14)
 void NPUGraph::set_conditional_handle_for_current_node(const at::Tensor& scalar_npu_pred_tensor) {
   TORCH_CHECK(!conditional_node_handles_.empty(), "No active NPU graph conditional node.", PTA_ERROR(ErrCode::PARAM));
+  TORCH_INTERNAL_ASSERT(
+      !conditional_model_ri_stack_.empty(), "Missing modelRI for the active NPU graph conditional node.");
+
+  // Align with begin_capture_to_conditional_node(): verify the current stream is actively
+  // capturing the conditional subgraph corresponding to the top handle before updating it.
+  // Use stream(false) since AclmdlRICaptureGetInfo only queries stream state and does not
+  // require queue drain; set_conditional_handle() drains the task queue before memset/memcpy.
+  aclmdlRICaptureStatus status;
+  aclmdlRI current_model_ri = nullptr;
+  NPU_CHECK_ERROR(
+      c10_npu::acl::AclmdlRICaptureGetInfo(c10_npu::getCurrentNPUStream().stream(false), &status, &current_model_ri));
+  TORCH_CHECK(
+      status == aclmdlRICaptureStatus::ACL_MODEL_RI_CAPTURE_STATUS_ACTIVE,
+      "The current NPU stream is not capturing an NPU graph.",
+      PTA_ERROR(ErrCode::PARAM));
+  TORCH_CHECK(
+      current_model_ri == conditional_model_ri_stack_.top(),
+      "The current NPU stream is not capturing the active conditional node of this NPUGraph.",
+      PTA_ERROR(ErrCode::PARAM));
+
   set_conditional_handle(conditional_node_handles_.top(), scalar_npu_pred_tensor);
 }
 
@@ -691,8 +711,10 @@ void NPUGraph::begin_capture_to_conditional_node(const at::Tensor& scalar_npu_pr
 
   auto parent_stream = c10_npu::getCurrentNPUStream();
   aclmdlRICaptureStatus status;
-  aclmdlRI parent_model_ri;
-  NPU_CHECK_ERROR(c10_npu::acl::AclmdlRICaptureGetInfo(parent_stream, &status, &parent_model_ri));
+  aclmdlRI parent_model_ri = nullptr;
+  // Use stream(false) since AclmdlRICaptureGetInfo only queries stream state and does not
+  // require queue drain; set_conditional_handle() drains the task queue before memset/memcpy.
+  NPU_CHECK_ERROR(c10_npu::acl::AclmdlRICaptureGetInfo(parent_stream.stream(false), &status, &parent_model_ri));
   TORCH_CHECK(
       status == aclmdlRICaptureStatus::ACL_MODEL_RI_CAPTURE_STATUS_ACTIVE,
       "capture_begin() must be called before capturing a conditional node.",

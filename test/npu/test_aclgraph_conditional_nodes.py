@@ -777,6 +777,55 @@ class TestACLGraphWhileLoop(unittest.TestCase):
 
         self._check_while_replays(fn, ((3, 5), (0, 1), (5, 7)))
 
+    @unittest.skip("Conditional ModelRI RTS interfaces are unavailable in the current UT environment")
+    def test_while_body_stream_switch_rejects_condition_update(self):
+        acc = torch.ones((), device="npu", dtype=torch.int32)
+        limit = torch.tensor(2, device="npu", dtype=torch.int32)
+        orig_stream = torch.npu.current_stream()
+        capture_stream = torch.npu.Stream()
+        other_stream = torch.npu.Stream()
+        capture_stream.wait_stream(orig_stream)
+
+        cases = (
+            ("uncaptured_stream", other_stream, "The current NPU stream is not capturing an NPU graph."),
+            (
+                "parent_capture_stream",
+                capture_stream,
+                "The current NPU stream is not capturing the active conditional node of this NPUGraph.",
+            ),
+        )
+        for name, target_stream, expected_msg in cases:
+            with self.subTest(case=name):
+                graph = torch.npu.NPUGraph()
+
+                def body_fn(value, remaining):
+                    out = (value + 1, remaining - 1)
+                    torch.npu.set_stream(target_stream)
+                    return out
+
+                try:
+                    with (
+                        torch.npu.graph(graph, stream=capture_stream),
+                        NPUGraphCaptureControlFlowOpDispatchMode(),
+                    ):
+                        try:
+                            with self.assertRaisesRegex(RuntimeError, expected_msg):
+                                torch.while_loop(
+                                    lambda value, remaining: remaining > 0,
+                                    body_fn,
+                                    (acc, limit),
+                                )
+                        finally:
+                            torch.npu.set_stream(capture_stream)
+                finally:
+                    with torch.npu.stream(capture_stream):
+                        if torch.npu.is_current_stream_capturing():
+                            try:
+                                graph.capture_end()
+                            except RuntimeError:
+                                pass
+                    torch.npu.set_stream(orig_stream)
+                    graph.reset()
 
     @unittest.skip("Conditional ModelRI RTS interfaces are unavailable in the current UT environment")
     def test_conditional_body_gets_its_own_save_stream(self):
