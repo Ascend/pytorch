@@ -474,7 +474,7 @@ public:
             int device_idx = models_[0]->get_device_idx();
             AOTI_TORCH_ERROR_CODE_CHECK(aoti_torch_get_strides(tensor, &stride));
             AOTI_TORCH_ERROR_CODE_CHECK(aoti_torch_get_storage_offset(tensor, &offset));
-            AOTI_TORCH_ERROR_CODE_CHECK(aoti_torch_create_tensor_from_blob(
+            AOTI_TORCH_ERROR_CODE_CHECK(aoti_torch_create_tensor_from_blob_npu(
                 internal_constants_ptr, models_[0]->constant_ndim(idx), models_[0]->constant_shape(idx), stride, offset,
                 models_[0]->constant_dtype(idx), device_type, device_idx, &tensor_handle));
 
