@@ -90,6 +90,18 @@ def _wrap_upstream_template(
     """Preserve an initialized upstream template while using NPU codegen."""
     wrapped = NPUTritonTemplate.__new__(NPUTritonTemplate)
     wrapped.__dict__.update(upstream_template.__dict__)
+
+    # torch>=2.16 renamed prologue_loads_all_inputs to
+    # prologue_loads_all_named_inputs.  This wrapper bypasses
+    # NPUTritonTemplate.__init__, while NPUTritonTemplate.generate() and
+    # NPUTritonTemplate.make_runtime_renderer_factory() (select_algorithm.py:557)
+    # still read the pre-2.16 spelling.
+    wrapped.prologue_loads_all_inputs = getattr(
+        upstream_template,
+        "prologue_loads_all_named_inputs",
+        getattr(upstream_template, "prologue_loads_all_inputs", False),
+    )
+
     wrapped.manual_output_buffer = None
     wrapped.npu_extra_name = npu_extra_name
     wrapped.compile_options = NPUTemplateCompileOption()

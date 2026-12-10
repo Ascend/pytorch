@@ -354,6 +354,41 @@ class TestWrappedUpstreamTemplates(unittest.TestCase):
             template = getattr(ft, name)
             self.assertIsNotNone(getattr(template, "template", None))
 
+    def test_wrapped_templates_have_prologue_loads_all_inputs(self):
+        # NPUTritonTemplate.generate() and
+        # NPUTritonTemplate.make_runtime_renderer_factory() read the pre-2.16
+        # spelling, so every wrapped template must expose it.
+        for name in self.WRAPPED:
+            template = getattr(ft, name)
+            self.assertTrue(
+                hasattr(template, "prologue_loads_all_inputs"),
+                f"{name} is missing prologue_loads_all_inputs",
+            )
+            self.assertIsInstance(template.prologue_loads_all_inputs, bool)
+
+    def test_wrap_upstream_template_reads_216_attribute_name(self):
+        # Simulate a torch>=2.16 upstream template that only defines the renamed
+        # attribute, and check the wrapper aliases it to the pre-2.16 spelling.
+        # This covers the torch>=2.16 branch even when the test runs on 2.13.
+        class _MockUpstream:
+            def __init__(self):
+                self.name = "_test_mock_upstream_prologue_template"
+                self.prologue_loads_all_named_inputs = True
+
+        upstream = _MockUpstream()
+        self.assertFalse(hasattr(upstream, "prologue_loads_all_inputs"))
+        try:
+            wrapped = ft._wrap_upstream_template(upstream, "mock_extra")
+            self.assertTrue(wrapped.prologue_loads_all_inputs)
+            self.assertIs(
+                TritonTemplate.all_templates.get(wrapped.name),
+                wrapped,
+            )
+        finally:
+            TritonTemplate.all_templates.pop(
+                "_test_mock_upstream_prologue_template", None
+            )
+
 
 class TestNPUTritonTemplates(unittest.TestCase):
     """Every explicit NPUTritonTemplate has consistent metadata."""
