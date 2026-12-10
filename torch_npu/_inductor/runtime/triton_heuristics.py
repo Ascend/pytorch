@@ -3345,11 +3345,16 @@ def cached_autotune(
     custom_kernel=False,
     caching_autotuner_cls=None,
     debug_autotuner_cls=NPUDebugAutotuner,
+    pinnable: bool = True,
 ):
     """
     A copy of triton.autotune that calls our subclass.  Our subclass
     has additional debugging, error handling, and on-disk caching.
+
+    ``pinnable`` matches upstream ``user_autotune``. NPU does not read the
+    KERNEL_CONFIGS pin table, so the flag does not change config selection.
     """
+    del pinnable
     inductor_meta = {} if inductor_meta is None else inductor_meta
     if size_hints is not None and heuristic_type in (
         HeuristicType.REDUCTION,

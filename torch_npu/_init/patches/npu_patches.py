@@ -20,6 +20,13 @@ def apply_flex_attention_patch():
 
 
 @PatchManager.register_patch("npu")
+def apply_triton_hop_autocast_patch():
+    from torch_npu.utils.patch_triton_hop import _register_npu_triton_hop_autocast
+
+    _register_npu_triton_hop_autocast()
+
+
+@PatchManager.register_patch("npu")
 def apply_npu_internal_format_repr_patch():
     # Internal-format tensors (e.g. FRACTAL_NZ) hit the internal-format guard in
     # _tensor_str cat/stack. Force .cpu() to trigger d2h + format cast first.
