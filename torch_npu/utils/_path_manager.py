@@ -111,7 +111,7 @@ class PathManager:
             return
         try:
             os.remove(file)
-        except FileExistsError:
+        except FileNotFoundError:
             return
         except Exception as err:
             raise RuntimeError(msg + pta_error(ErrCode.SYSCALL)) from err

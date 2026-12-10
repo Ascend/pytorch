@@ -1,9 +1,12 @@
+import os
+import tempfile
 import unittest
+from unittest import mock
 
 import torch
-import numpy as np
 
 from torch_npu.testing.testcase import TestCase, run_tests
+from torch_npu.utils._path_manager import PathManager
 
 device = 'npu:0'
 torch.npu.set_device(device)
@@ -36,6 +39,34 @@ class TestUtilities(TestCase):
         self.assertEqual(torch.promote_types(torch.float, torch.int), torch.float)
         self.assertEqual(torch.promote_types(torch.float, torch.double), torch.double)
         self.assertEqual(torch.promote_types(torch.int, torch.uint8), torch.int)
+
+
+class TestPathManagerRemoveFile(TestCase):
+    def test_remove_file_safety_swallows_racy_missing_file(self):
+        # os.remove raises FileNotFoundError when the file disappears between
+        # the exists() check and the remove() call; a safe removal must
+        # return quietly instead of reporting a failure.
+        with (
+            mock.patch.object(os.path, 'exists', return_value=True),
+            mock.patch.object(os, 'remove', side_effect=FileNotFoundError),
+        ):
+            PathManager.remove_file_safety('/tmp/racy_missing_file')
+
+    def test_remove_file_safety_removes_existing_file(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = os.path.join(tmpdir, 'probe.txt')
+            with open(path, 'w') as f:
+                f.write('probe')
+            PathManager.remove_file_safety(path)
+            self.assertFalse(os.path.exists(path))
+
+    def test_remove_file_safety_reports_real_failure(self):
+        with (
+            mock.patch.object(os.path, 'exists', return_value=True),
+            mock.patch.object(os, 'remove', side_effect=PermissionError),
+        ):
+            with self.assertRaisesRegex(RuntimeError, 'Failed to remove file'):
+                PathManager.remove_file_safety('/tmp/protected_file')
 
 
 if __name__ == "__main__":
