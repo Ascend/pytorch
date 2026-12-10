@@ -9,6 +9,7 @@ from torch._decomp.decompositions import compute_only_pw_cast_for_opmath
 from torch._inductor import decomposition as inductor_decomp
 from torch._inductor import inductor_prims
 from torch._inductor.decomposition import pw_cast_for_opmath
+from torch_npu.utils._dynamo import run_once
 
 from . import config as dvm_config, is_ascend950
 
@@ -385,9 +386,6 @@ dvm_decompositions = {
 }
 
 
-_dvm_inductor_decomp_patched = False
-
-
 def _register_inductor_decomposition_safe(overloads, fn):
     """Register a custom Inductor decomposition; ignore duplicate registration."""
     try:
@@ -414,34 +412,39 @@ def _remove_extra_random_decomps():
     inductor_decomp.fast_random_decomps.cache_clear()
 
 
-def patch_decomp():
-    """Patch Inductor decomposition for DVM paths (idempotent)."""
-    global _dvm_inductor_decomp_patched
-    if _dvm_inductor_decomp_patched:
-        return
+@run_once
+def _register_default_decompositions():
+    """Install the default DVM decompositions at backend initialization."""
     from ..decomposition import _override_matmul_should_fold_for_npu
 
     _override_matmul_should_fold_for_npu()
     _disable_cia_decompositions()
     remove_decompositions(inductor_decomp.decompositions, decomps_to_exclude_npu)
-    for op, fn in dvm_decompositions.items():
-        if op is not torch.ops.npu.npu_rms_norm_backward.default:
-            _register_inductor_decomposition_safe([op], fn)
-    for op, fn in get_decompositions(dvm_config.enable_decomp_list).items():
-        inductor_decomp.decompositions.setdefault(op, fn)
+    disabled = dvm_config.disable_decomp_list
     for op, fn in dvm_decompositions.items():
         if (
-            op in dvm_config.enable_decomp_list
-            or op.overloadpacket in dvm_config.enable_decomp_list
+            op is not torch.ops.npu.npu_rms_norm_backward.default
+            and op not in disabled
+            and op.overloadpacket not in disabled
         ):
-            inductor_decomp.decompositions[op] = fn
-    for table in (
-        inductor_decomp.decompositions,
-        inductor_decomp.extra_random_decomps,
-    ):
-        remove_decompositions(table, dvm_config.disable_decomp_list)
+            _register_inductor_decomposition_safe([op], fn)
     _remove_extra_random_decomps()
-    _dvm_inductor_decomp_patched = True
+
+
+@run_once
+def _patch_custom_decomp():
+    """Apply user overrides before the first AOT fallback registration."""
+    enabled = dvm_config.enable_decomp_list
+    disabled = dvm_config.disable_decomp_list
+    if not (enabled or disabled):
+        return
+
+    for op, fn in get_decompositions(enabled).items():
+        inductor_decomp.decompositions.setdefault(op, fn)
+    for op, fn in dvm_decompositions.items():
+        if op in enabled or op.overloadpacket in enabled:
+            inductor_decomp.decompositions[op] = fn
+    remove_decompositions(inductor_decomp.decompositions, disabled)
 
 
 def _register_dvm_decompositions():
