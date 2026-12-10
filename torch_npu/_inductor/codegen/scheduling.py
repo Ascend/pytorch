@@ -908,8 +908,17 @@ class NPUTritonScheduling(TritonScheduling):
         if per_subkernel_blocks and len(members) == 1:
             metrics.generated_kernel_count -= 1
             member = members[0]
-            schedule, tiling, _, _ = node_schedule_map[member]
-            kernel = self.kernel_type(tiling, features=subkernel_map[member].features)
+            _, _, numel, rnumel = node_schedule_map[member]
+            # Provisional kernels leave transformed indexing in the shared bodies.
+            # Invalidate it so the new kernel regenerates all dependent index maps
+            # and reruns masked/indirect classification under its own context.
+            nodes = member.get_nodes()
+            for node in nodes:
+                node._body.indexing = None
+            schedule = self.generate_node_schedule(nodes, numel, rnumel)
+            tiling = self.select_tiling(schedule, numel, rnumel)
+            features = NPUKernelFeatures(schedule, numel, rnumel)
+            kernel = self.kernel_type(tiling, features=features)
             self.codegen_node_schedule_with_kernel(schedule, kernel)
             with V.set_kernel_handler(kernel):
                 return kernel.codegen_kernel(), kernel
