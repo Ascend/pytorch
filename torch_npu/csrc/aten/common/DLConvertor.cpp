@@ -92,6 +92,15 @@ DLDataType getDLDataType(const Tensor& t) {
 #endif
       TORCH_CHECK(false, "float8 types are not supported by dlpack", PTA_ERROR(ErrCode::TYPE));
       break;
+#if TORCH_NPU_VERSION_GE(2, 17)
+    // COMPAT(>= 2.17): Upstream pytorch#202851 added Float6_e2m3fn_x4. DLPack
+    // has no encoding for it, so treat it as unsupported, matching the other
+    // Float8 handling above.
+    // CAN REMOVE <branch> when MIN_SUPPORTED >= (2, 17)
+    case ScalarType::Float6_e2m3fn_x4:
+      TORCH_CHECK(false, "float6x4 types are not supported by dlpack", PTA_ERROR(ErrCode::TYPE));
+      break;
+#endif
     case ScalarType::QInt8:
     case ScalarType::QUInt8:
     case ScalarType::QInt32:
