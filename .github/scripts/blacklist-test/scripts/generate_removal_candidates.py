@@ -185,7 +185,7 @@ def build_report(reports_root, config_dir):
     }
 
 
-def render_markdown(report):
+def render_overview(report):
     lines = ["# 黑名单剔除候选", ""]
     lines.append(
         "> 判定：a3 / a5 各自跑全量 nodeid 并集后，`passed` / `skipped` / "
@@ -204,6 +204,11 @@ def render_markdown(report):
             f"{c['no_testcase_in_xml']} | {c['log_mismatch']} |"
         )
     lines.append("")
+    return lines
+
+
+def render_markdown(report):
+    lines = render_overview(report)
 
     sections = (
         ("passed", "passed"),
@@ -274,8 +279,18 @@ def main(argv=None):
 
     step_summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if step_summary:
+        # The full nodeid lists routinely exceed GitHub's 1MB job-summary
+        # limit, which aborts the whole summary upload. Keep the summary to
+        # the overview table and point readers at the artifact carrying the
+        # complete report (removal-candidates.md).
+        overview = render_overview(report)
+        overview.append("")
+        overview.append(
+            "> 完整 nodeid 清单见 `removal-candidates.md` 制品"
+            "（job summary 有 1MB 上限，此处仅展示总览）。"
+        )
         with open(step_summary, "a", encoding="utf-8") as handle:
-            handle.write(markdown + "\n")
+            handle.write("\n".join(overview) + "\n")
 
 
 if __name__ == "__main__":
