@@ -14,6 +14,18 @@ name: AI Failure Analysis
 # stdout 只承载 agent 最终回复、stderr 承载日志（--print-logs），正好
 # 映射原 traecli 的 -o 输出文件 + --json 事件流结构。
 #
+# 模型端点自动选路（2026-12-10 加固，run 48443442016 教训：冒烟在 US
+# runner 上挂满 45 分钟 job 预算。本地 DEBUG 复现实证根因 = opencode
+# bootstrap 的外部网络依赖（models.dev 元数据拉取等）无健壮超时，网络
+# 抖动即无限挂死——job env 的 OPENCODE_DISABLE_* 三开关已斩断；timeout
+# 无 -k 杀不死 Bun 进程的问题由冒烟的 -k 兜底解决）：config 步骤先
+# curl 探测网关（connect-timeout 15s + 延迟门槛 3s——agent 几十轮
+# tool-call 往返，单轮 3s+ 吞掉近半交卷预算），可用则 volc-gateway/
+# glm-5.3-flash；不可达自动降级 DeepSeek 官方 API（api.deepseek.com，
+# 全球可达，DEEPSEEK_API_KEY secret）。显式指定 model（input 或
+# OPENCODE_MODEL 变量）时跳过自动选路。冒烟带 SIGKILL 兜底 + 失败
+# 重试一次 + stderr 落制品。
+#
 # 流程：廉价门禁（fetch_test_failures.py，无模型调用）→ 通过才安装
 # opencode → 写 provider 配置 + 模型冒烟 → agent 两阶段分析（先交卷
 # 再深挖）→ 报告上传 guiyang OBS → Summary 打印匿名下载链接。
@@ -40,7 +52,7 @@ on:
         required: false
         type: string
         default: ''
-        description: opencode 模型（provider/model 格式，如 volc-gateway/glm-5.3-flash）；空 = 取 repo 变量 OPENCODE_MODEL，再空 = volc-gateway/glm-5.3-flash
+        description: opencode 模型（provider/model 格式，如 volc-gateway/glm-5.3-flash）；空 = 取 repo 变量 OPENCODE_MODEL，再空 = 探测选路（网关可用 volc-gateway/glm-5.3-flash，否则降级 deepseek/deepseek-chat）。显式指定时跳过自动选路
       max_cases:
         required: false
         type: number
@@ -90,6 +102,16 @@ jobs:
       # 注入：config 步骤用 secrets.OPENCODE_API_KEY 直写 runner 本地的
       # ~/.config/opencode/opencode.json
       GH_TOKEN: ${{ github.token }}
+      # opencode 启动网络依赖斩断（2026-12-10 本地 DEBUG 复现实证根因：
+      # opencode bootstrap 会拉取 models.dev 模型元数据目录 + 更新检查等
+      # 外部资源，这些调用无健壮超时——网络抖动时无限挂死。本地两次挂死
+      # 与 CI run 48443442016 的 43 分钟挂死同属此类（网关本身 curl 探测
+      # 0.09s 一直是通的，不是网关的锅）。三个开关分别关闭：models.dev
+      # 拉取 / 版本更新检查 / LSP 下载。自定义 provider 的模型元数据来自
+      # 我们写入的 opencode.json，不依赖 models.dev。
+      OPENCODE_DISABLE_MODELS_FETCH: '1'
+      OPENCODE_DISABLE_AUTOUPDATE: '1'
+      OPENCODE_DISABLE_LSP_DOWNLOAD: '1'
     steps:
       - name: Checkout this repo (skill + gate script + prompt)
         uses: actions/checkout@v6
@@ -135,10 +157,12 @@ jobs:
           export PATH="$HOME/.opencode/bin:$PATH"
           opencode --version
 
-      - name: Write opencode config and smoke test model
+      - name: Probe gateway, write opencode config, smoke test model
+        id: config
         if: steps.gate.outputs.status == 'analyze'
         env:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
         run: |
           set -e
           export PATH="$HOME/.opencode/bin:$PATH"
@@ -146,15 +170,68 @@ jobs:
             echo "::error::OPENCODE_API_KEY secret is not configured"
             exit 1
           fi
-          # 全局 provider 配置（对齐本地 opencode.jsonc 的 火山AI网关 块；
-          # opencode 按序加载 ~/.config/opencode/ 下 config.json →
-          # opencode.json → opencode.jsonc，写纯 JSON 即可）。provider 名用
-          # ASCII volc-gateway，模型引用格式 volc-gateway/<model-id>；
-          # 模型清单原样拷贝自本地配置，切模型只需改 model 入参或
-          # OPENCODE_MODEL 变量，无需再动配置。apiKey 只经 secret 注入。
+          GW_BASE='https://st8tp3ajl0df3n8b8l8qu.apigateway-cn-beijing.volceapi.com/v1'
+          DS_BASE='https://api.deepseek.com/v1'
+          # ---- 端点探测：北京网关（TCP/TLS/HTTP 层 + 延迟） ----
+          # 任何 HTTP 状态码（401/404 均算）证明跨境建连可用；000=建连失败。
+          # 延迟门槛 3s：两阶段 agent 几十轮 tool-call 往返，单轮 3s+ 的链路
+          # 会吞掉近半交卷预算，按不可用处理（自动降级 DeepSeek）。
+          PROBE=$(curl -s -o /dev/null -w '%{http_code} %{time_total}' \
+            --connect-timeout 15 --max-time 30 "${GW_BASE}/models" 2>/dev/null || echo '000 -1')
+          GW_CODE=${PROBE%% *}
+          GW_LATENCY=${PROBE##* }
+          GATEWAY_OK=false
+          if [ "${GW_CODE}" != "000" ] && awk "BEGIN{exit !(${GW_LATENCY} < 3)}"; then
+            GATEWAY_OK=true
+          fi
+          echo "gateway probe: http=${GW_CODE} latency=${GW_LATENCY}s usable=${GATEWAY_OK}"
+          # ---- 模型选择：显式指定优先；默认链按探测结果自动选路 ----
+          MODEL='${{ inputs.model }}'
+          if [ -z "$MODEL" ]; then MODEL='${{ vars.OPENCODE_MODEL }}'; fi
+          if [ -z "$MODEL" ]; then
+            if [ "${GATEWAY_OK}" = "true" ]; then
+              MODEL='volc-gateway/glm-5.3-flash'
+            else
+              if [ -z "${DEEPSEEK_API_KEY}" ]; then
+                echo "::error::网关不可达（http=${GW_CODE}, ${GW_LATENCY}s）且 DEEPSEEK_API_KEY 未配置，无可用模型端点"
+                exit 1
+              fi
+              # DeepSeek 官方 API 全球可达；默认模型 deepseek-chat（官方长青
+              # 命名）。若官方模型清单命名不同（如 deepseek-v4-flash），改此
+              # 默认值或 dispatch 时显式传 model。
+              MODEL='deepseek/deepseek-chat'
+              # 降级路径先探 DeepSeek 端点（不建连则立即显红，避免冒烟再挂）
+              DS_PROBE=$(curl -s -o /dev/null -w '%{http_code} %{time_total}' \
+                --connect-timeout 15 --max-time 30 "${DS_BASE}/models" 2>/dev/null || echo '000 -1')
+              DS_CODE=${DS_PROBE%% *}
+              echo "deepseek probe: http=${DS_CODE}"
+              if [ "${DS_CODE}" = "000" ]; then
+                echo "::error::网关与 DeepSeek 端点均不可达（gw=${GW_CODE}, ds=000），本 runner 出口网络异常"
+                exit 1
+              fi
+            fi
+          fi
+          echo "model: $MODEL"
+          echo "model=${MODEL}" >> "$GITHUB_OUTPUT"
+          {
+            echo "## 模型端点选路"
+            echo ""
+            echo "- 网关探测：HTTP ${GW_CODE}（${GW_LATENCY}s）→ $([ "${GATEWAY_OK}" = "true" ] && echo 可用 || echo 不可用)"
+            echo "- 本次模型：\`${MODEL}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+          # ---- 全局 provider 配置：双端点（网关主 + DeepSeek 降级备） ----
+          # 对齐本地 opencode.jsonc 的 火山AI网关 块（provider 名 ASCII 化
+          # volc-gateway）；opencode 按序加载 ~/.config/opencode/ 下
+          # config.json → opencode.json → opencode.jsonc，写纯 JSON 即可。
+          # update=disable：文档确认的更新检查关闭项（斩断一个启动网络
+          # 调用；job env 的三个 OPENCODE_DISABLE_* 开关为 best-effort，
+          # 本地 A/B 未证实有效，真正兜底靠冒烟的 -k + 重试）。
+          # DEEPSEEK_API_KEY 未配置时该 provider 的 apiKey 为空串（不会被
+          # 使用，走降级路径前已显式校验）。模型引用格式 <provider>/<id>。
           mkdir -p "$HOME/.config/opencode"
           cat > "$HOME/.config/opencode/opencode.json" <<EOF
           {
+            "update": "disable",
             "provider": {
               "volc-gateway": {
                 "name": "volc-gateway",
@@ -175,23 +252,42 @@ jobs:
                   "MiniMax-M3": { "name": "MiniMax-M3" },
                   "hy3": { "name": "HunYuan3" }
                 }
+              },
+              "deepseek": {
+                "name": "deepseek",
+                "npm": "@ai-sdk/openai-compatible",
+                "options": {
+                  "baseURL": "https://api.deepseek.com/v1",
+                  "apiKey": "${DEEPSEEK_API_KEY}"
+                },
+                "models": {
+                  "deepseek-chat": { "name": "DeepSeek Chat" },
+                  "deepseek-reasoner": { "name": "DeepSeek Reasoner" },
+                  "deepseek-v4-flash": { "name": "DeepSeek V4 Flash" },
+                  "deepseek-v4-pro": { "name": "DeepSeek V4 Pro" }
+                }
               }
             }
           }
           EOF
-          # 模型冒烟（区分"模型调不通"与"分析失败"）：opencode run 的
-          # stdout 只承载最终回复，stderr 承载日志
-          MODEL='${{ inputs.model }}'
-          if [ -z "$MODEL" ]; then MODEL='${{ vars.OPENCODE_MODEL }}'; fi
-          if [ -z "$MODEL" ]; then MODEL='volc-gateway/glm-5.3-flash'; fi
-          echo "model: $MODEL"
-          timeout 180 opencode run -m "$MODEL" --auto \
-            "请直接回复两个字符：OK" > /tmp/smoke-message.md 2>/tmp/smoke-stderr.log || {
-            echo "::error::opencode probe failed - check OPENCODE_API_KEY and model '$MODEL'"
-            tail -n 15 /tmp/smoke-stderr.log || true
-            exit 1
+          # ---- 冒烟（区分"模型调不通"与"分析失败"） ----
+          # timeout -k：opencode 的 Bun 运行时忽略 SIGTERM，不带 -k 杀不死
+          # （run 48443442016 实证：冒烟挂满 45 分钟 job 预算后 run 被取消，
+          # 清理日志见 orphan opencode 进程）。失败重试一次；stderr 落
+          # workspace 进制品（此前重定向 /tmp 不可诊断）。
+          smoke_run() {
+            timeout -k 20 180 opencode run -m "$MODEL" --auto \
+              "请直接回复两个字符：OK" > smoke-message.md 2> smoke-stderr.log
           }
-          PROBE_OUT=$(cat /tmp/smoke-message.md 2>/dev/null || true)
+          if ! smoke_run; then
+            echo "::warning::smoke attempt 1 failed (model ${MODEL}), retrying once"
+            if ! smoke_run; then
+              echo "::error::opencode probe failed twice - model '${MODEL}'（网关探测 http=${GW_CODE}/${GW_LATENCY}s）；见 smoke-stderr.log 制品"
+              tail -n 20 smoke-stderr.log || true
+              exit 1
+            fi
+          fi
+          PROBE_OUT=$(cat smoke-message.md 2>/dev/null || true)
           echo "smoke reply: ${PROBE_OUT}"
           echo "${PROBE_OUT}" | grep -q "OK" || {
             echo "::error::model replied unexpectedly: ${PROBE_OUT}"
@@ -211,9 +307,12 @@ jobs:
         run: |
           set -e
           export PATH="$HOME/.opencode/bin:$PATH"
-          MODEL='${{ inputs.model }}'
-          if [ -z "$MODEL" ]; then MODEL='${{ vars.OPENCODE_MODEL }}'; fi
-          if [ -z "$MODEL" ]; then MODEL='volc-gateway/glm-5.3-flash'; fi
+          # 模型已在 config 步骤选定（探测选路 + 冒烟验证通过），直接取用
+          MODEL='${{ steps.config.outputs.model }}'
+          if [ -z "$MODEL" ]; then
+            echo "::error::config step did not output a model (unexpected)"
+            exit 1
+          fi
           # agent 内层超时留出登录/上传/Summary 的余量
           EXEC_TIMEOUT=$(( TIMEOUT_MINUTES - 10 ))
           if [ "$EXEC_TIMEOUT" -lt 10 ]; then EXEC_TIMEOUT=10; fi
@@ -411,6 +510,8 @@ jobs:
             prompt-phase2.md
             opencode-events-phase1.log
             opencode-events-phase2.log
+            smoke-message.md
+            smoke-stderr.log
             failure-data/gate.json
             failure-data/failures.json
           if-no-files-found: ignore

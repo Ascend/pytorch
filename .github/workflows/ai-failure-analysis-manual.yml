@@ -11,10 +11,12 @@ name: AI Failure Analysis (manual)
 # 传全绿 run URL 可低成本验证"跳过"分支（如 runs/45056457618）。
 #
 # 前置：repo secrets 已配置 OPENCODE_API_KEY（火山 AI 网关 apiKey，即本地
-# opencode.jsonc 火山AI网关 块的 apiKey 值）。
-# 模型默认链：input model > repo 变量 OPENCODE_MODEL > volc-gateway/glm-5.3-flash
-# （provider/model 格式；provider 与模型清单见 _ai_failure_analysis.yml 的
-# config 步骤）。
+# opencode.jsonc 火山AI网关 块的 apiKey 值）；降级路径需 DEEPSEEK_API_KEY
+# （DeepSeek 官方 API key）——网关探测不可达时自动降级 deepseek/deepseek-chat。
+# 模型默认链：input model > repo 变量 OPENCODE_MODEL > 探测选路（网关可用
+# volc-gateway/glm-5.3-flash，否则 deepseek/deepseek-chat）；显式指定时
+# 跳过自动选路。provider 与模型清单见 _ai_failure_analysis.yml 的
+# config 步骤。
 # 本入口不设 continue-on-error：调通阶段失败必须显红。
 
 on:
