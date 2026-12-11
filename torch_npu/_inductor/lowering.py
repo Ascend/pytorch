@@ -1064,15 +1064,19 @@ def _register_npu_inductor_fallbacks():
                 x, normalized_shape, weight, bias, eps
             )
 
-        # Keep native fallbacks behind the existing LayerNormV4 switch. The
-        # custom lowering is used only when FP16/BF16 Welford has been enabled
-        # on Ascend950 and this policy does not select the fallback.
-        if (
-            is_ascend950
-            and x.dtype in (torch.float16, torch.bfloat16, torch.float32)
-            and (
-                not npu_config.enable_welford
-                or should_use_layer_norm_v4()
+        # Preserve the legacy low-precision fallback when Welford is disabled.
+        # V4-specific fallbacks (including R > 4096) apply only when Welford is
+        # enabled, so FP32 can retain its non-Welford fusion path by default.
+        legacy_low_precision_fallback = (
+            not npu_config.enable_welford
+            and x.dtype in (torch.float16, torch.bfloat16)
+        )
+        if is_ascend950 and (
+            legacy_low_precision_fallback
+            or (
+                npu_config.enable_welford
+                and x.dtype in (torch.float16, torch.bfloat16, torch.float32)
+                and should_use_layer_norm_v4()
             )
         ):
             return fallback_handler(aten.native_layer_norm.default)(
