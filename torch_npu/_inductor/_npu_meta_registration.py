@@ -10,8 +10,10 @@ from torch._decomp import decomposition_table, meta_table
 from torch._inductor import decomposition as inductor_decompo
 from torch._meta_registrations import device_hint
 from torch._ops import OpOverload, OpOverloadPacket
+from torch._prims_common import make_contiguous_strides_for
 from torch._prims_common.wrappers import out_wrapper
 from torch._subclasses import fake_tensor as _subclasses_fake_tensor
+from torch.fx.experimental.symbolic_shapes import statically_known_true
 
 
 aten = torch.ops.aten
@@ -291,8 +293,6 @@ def meta_linalg_solve_triangular(
         A, B, upper=upper, left=left, unitriangular=unitriangular
     )
     if device_hint(A) == "npu":
-        from torch._prims_common import make_contiguous_strides_for
-
         # NPU solves left-sided systems in row-major order. Right-sided
         # systems are implemented by transposing the solution, so their
         # last two dimensions are column-major.
@@ -316,6 +316,29 @@ def meta_nonzero_static(self, *, size, fill_value: int = -1):
     from torch._meta_registrations import nonzero_static
 
     return nonzero_static(self, size=size, fill_value=fill_value)
+
+
+@register_meta_npu(aten._linalg_svd.default, avoid_fallback_flag=True)
+def meta__linalg_svd(
+    A: Tensor,
+    full_matrices: bool = False,
+    compute_uv: bool = True,
+    driver: str | None = None,
+):
+    from torch._meta_registrations import _linalg_svd_meta
+
+    U, S, Vh = _linalg_svd_meta(A, full_matrices, compute_uv, driver)
+    if device_hint(A) == "npu" and compute_uv:
+        # The ATen meta declares U with the LAPACK/cuSolver column-major
+        # convention, but the npu kernel returns U row-major (Vh stays
+        # column-major), so the declared layout follows the device.
+        U = torch.empty_strided(
+            U.shape,
+            make_contiguous_strides_for(U.shape),
+            dtype=U.dtype,
+            device=U.device,
+        )
+    return U, S, Vh
 
 
 @register_meta_npu(aten.index_put.default)
@@ -441,7 +464,6 @@ def _npu_fix_qr_fallback_layouts():
     from torch._inductor import ir
 
     qr_ops = (aten.linalg_qr.default, aten.linalg_qr.out)
-    svd_ops = (aten._linalg_svd.default,)
     orig = ir.FallbackKernel.process_kernel.__func__
 
     def _rowmajor(t):
@@ -449,7 +471,9 @@ def _npu_fix_qr_fallback_layouts():
             return t
         if t.device.type != "npu":
             return t
-        strides = ir.FlexibleLayout.contiguous_strides(t.shape)
+        strides = make_contiguous_strides_for(t.shape)
+        if all(statically_known_true(actual == expected) for actual, expected in zip(t.stride(), strides)):
+            return t
         return t.as_strided(t.shape, strides, t.storage_offset())
 
     def process_kernel(cls, kernel, *args, **kwargs):
@@ -462,15 +486,6 @@ def _npu_fix_qr_fallback_layouts():
             )
             if isinstance(eo, (tuple, list)):
                 fixed = type(eo)(_rowmajor(t) for t in eo)
-                result = _replace_qr_fallback_example_output(result, fixed)
-        elif kernel in svd_ops:
-            eo = (
-                result.example_output
-                if hasattr(result, "example_output")
-                else result[0]
-            )
-            if isinstance(eo, (tuple, list)) and eo:
-                fixed = type(eo)([_rowmajor(eo[0]), *eo[1:]])
                 result = _replace_qr_fallback_example_output(result, fixed)
         return result
 
