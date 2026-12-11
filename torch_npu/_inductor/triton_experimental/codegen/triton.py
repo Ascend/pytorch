@@ -16,6 +16,7 @@
 
 import ast
 import contextlib
+import functools
 import inspect
 import math
 import struct
@@ -29,7 +30,7 @@ from typing import (
 import sympy
 import torch
 from torch._dynamo.utils import counters
-from torch._inductor import config
+from torch._inductor import config, dependencies, ir
 from torch._inductor.codegen.common import (
     ArgName,
     ConstexprArg,
@@ -40,6 +41,7 @@ from torch._inductor.codegen.multi_kernel import MultiKernel
 from torch._inductor.codegen.simd import (
     IterationRangesEntry,
     IterationRangesRoot,
+    constant_repr,
 )
 from torch._inductor.codegen.simd_kernel_features import (
     DisableReduction,
@@ -59,7 +61,24 @@ from torch._inductor.codegen.triton import (
     log,
     maybe_upcast_float32,
     texpr,
+    triton_acc_type,
 )
+try:
+    from torch._inductor.codegen.triton import (
+        ARG_REDUCTION_TYPES,
+        PLAIN_REDUCTION_TYPES,
+    )
+except ImportError:
+    # Landed upstream together with the scalar-accumulator feature; older
+    # torch has neither constant, and the narrow-int gate in
+    # _npu_dense_int_sum_reduction short-circuits on
+    # config.triton.scalar_accumulators before the property (and these
+    # readers) can run. The arg-reduce fallback keeps the real member pair
+    # (not ()) so the row-state arm and the sentinel-consumer walk stay
+    # consistent on old lines; real codegen never arms there (the
+    # use_scalar_accumulators gate short-circuits first).
+    ARG_REDUCTION_TYPES = ("argmax", "argmin")
+    PLAIN_REDUCTION_TYPES = ()
 from torch._inductor.codegen.wrapper import SymbolicCallArg
 from torch._inductor.runtime.hints import DeviceProperties, ReductionHint
 from torch._inductor.utils import (
@@ -70,6 +89,10 @@ from torch._inductor.utils import (
     sympy_subs,
     upcast_compute_type,
 )
+try:
+    from torch._inductor.utils import DeferredLineBase
+except ImportError:  # older layout keeps it beside IndentedBuffer
+    from torch.utils._indented_buffer import DeferredLineBase
 from torch._inductor.virtualized import V, ops
 from torch.utils._ordered_set import OrderedSet
 from torch.utils._sympy.functions import FloorDiv, ModularIndexing
@@ -922,6 +945,20 @@ def _npu_apply_promoted_rtree_lines(
             # we're eliminating, its indent follows the body (static: dedent 4;
             # dynamic: indent 4*(n_levels-1)) and its r0_mask -> combined mask.
             if inside_rloop:
+                # The online-softmax flush pair renders POST-LOOP: the consuming
+                # pass runs in its own loop and needs the FINAL accumulator
+                # state, so sweeping these lines into the nested tile loops
+                # leaves them defined inside one loop and consumed in another
+                # -- bisheng rejects the cross-scope use (the #5146 CI red).
+                # Emit them unswept at their own prefix and close the r-loop;
+                # a following pass's flat header re-opens its own scope.
+                if (
+                    isinstance(raw, _NPUDeferredLine)
+                    and getattr(raw, "_is_post_loop_flush", False)
+                ):
+                    inside_rloop = False
+                    new_lines.append(raw)
+                    continue
                 rep = raw
                 if dynamic:
                     if body_extra_indent and hasattr(rep, "with_prefix"):
@@ -1032,8 +1069,22 @@ def _npu_apply_promoted_rtree_lines(
             continue
 
         if inside_rloop:
-            # End of loop body: a line indented <= the loop header.
             cur_indent = line[:len(line) - len(line.lstrip())] if stripped else None
+            # The online_softmax_reduce flush is emitted by the
+            # disable_reduction teardown at the flat-loop body level; in the
+            # promoted form the tile loops nest deeper, so the indent test
+            # below cannot see the boundary. A multi-pass fusion (e.g. two
+            # prepare_softmax_online outputs sharing one promoted tree) has
+            # MORE passes after this flush with the identical tile
+            # structure -- keep the loops open so the next pass continues
+            # in scope (the flush is only semantically post-loop after the
+            # LAST pass).
+            if (
+                stripped
+                and "online_softmax_reduce" in stripped
+                and pass_index >= len(reduction_passes)
+            ):
+                inside_rloop = False
             if stripped and len(cur_indent) <= len(rloop_indent):
                 inside_rloop = False
                 # fall through to normal handling for this line
@@ -1053,6 +1104,15 @@ def _npu_apply_promoted_rtree_lines(
                     or stripped.startswith("roffset = ")
                     or stripped.startswith("rindex = ")
                 ):
+                    # Per-pass scaffolding appears once per pass; each pass's
+                    # metadata is consumed by its own redeclared header at
+                    # the drop below. Consuming here too would over-count 4x
+                    # for kernels whose scaffolding is plain strings (the
+                    # welford/mean-var multi-pass family -- the #5146 batch
+                    # norm CI red).
+                    continue
+                if stripped.startswith(f"for {prefix}offset in"):
+                    pass_index += 1
                     continue
                 # Rewrite the accumulate guard mask r0_mask -> combined mask.
                 body = stripped
@@ -1429,6 +1489,52 @@ def npu_triton_compute_type(dtype):
         triton_type_name = "float8e5b16"
     return f"tl.{triton_type_name}"
 torch._inductor.codegen.triton.triton_compute_type = npu_triton_compute_type
+
+
+# Demoted-accumulator identity (structured, per rmch architecture review):
+# NPU demotes int64 compute types to tl.int32 (the compute-type wrapper), so
+# upstream Reduction.default_accumulator's iinfo(int64) identity wraps to
+# 0/-1 through tl.int32 -- an all-negative int64 max silently returns 0 (the
+# CI numeric root cause). Patch the structured source of the identity so the
+# constant is demoted IN TANDEM with the compute-type demotion: same dtype,
+# same live-kernel exemption check, so init constant and accumulator type
+# agree by construction and no generated line ever needs re-typing.
+# Class-attribute access returns the plain function (descriptor protocol);
+# the staticmethod wrapper lives in the class __dict__, so take __func__
+# from there or the import itself raises AttributeError.
+_orig_default_accumulator = ir.Reduction.__dict__["default_accumulator"].__func__
+
+
+def _npu_default_accumulator(reduction_type, dtype):
+    result = _orig_default_accumulator(reduction_type, dtype)
+    if (
+        dtype != torch.int64
+        or not isinstance(result, int)
+        or _INT32_MIN <= result <= _INT32_MAX
+    ):
+        return result
+    try:
+        kernel = V.kernel
+    except Exception:
+        kernel = None
+    # Sentinel check by class name, not isinstance: NullKernelHandler has no
+    # pre-vendor import precedent, and a top-level import would hard-bind this
+    # module to the exact torch line that ships the class. If upstream renames
+    # it, the check fails open to "no demotion" -- today's behavior.
+    if kernel is None or type(kernel).__name__ == "NullKernelHandler":
+        # No live kernel (IR-level lowering): the demotion is a codegen-level
+        # decision, so IR-level padding semantics keep the true extreme.
+        return result
+    if getattr(kernel, "_npu_int64_exempt", False):
+        # int64-native kernel (RNG exemption): the accumulator stays tl.int64
+        # and carries the true extreme.
+        return result
+    # The kernel reads the launcher's int32 shadow buffers, so the demoted
+    # dtype's own extreme is the exact identity.
+    return -(2**31) if result < 0 else 2**31 - 1
+
+
+ir.Reduction.default_accumulator = staticmethod(_npu_default_accumulator)
 
 
 # P1-1 / R7 seams (audited 2026-08-29): int64 must not be silently demoted on
@@ -1977,6 +2083,46 @@ def _npu_reductions_fed_by(load_node):
     return reds
 
 
+def _npu_load_all_consumers_scalar_remasked(load_node):
+    """True when every forward consumer chain of this load ends in a
+    reduction the scalar-accumulator path re-masks to 0, so the load's
+    ``other=`` padding is dead and a 0 fill is exactly equivalent.  Any
+    escape through a non-reduction consumer (user ``where``, a store, a
+    scan, ...) keeps the padding live and returns False.
+    """
+    if load_node is None or not getattr(load_node, "users", None):
+        return False
+    # Only reduction types whose looped-scalar re-mask default is 0: max/min
+    # keep their -inf padding (a 0 pad would win over all-negative inputs).
+    allowed = frozenset(("online_softmax_reduce", "sum", "xor_sum")) | frozenset(
+        ARG_REDUCTION_TYPES
+    )
+    disallowed = frozenset((
+        "where", "store", "store_reduction", "scan", "sort", "bucketize",
+        "indirect_indexing", "output",
+    ))
+    seen, stack, saw_red = set(), list(load_node.users), False
+    while stack:
+        node = stack.pop()
+        if id(node) in seen:
+            continue
+        seen.add(id(node))
+        target = str(getattr(node, "target", ""))
+        if target == "reduction":
+            args = getattr(node, "args", ())
+            if len(args) < 5 or args[3] not in allowed:
+                return False
+            saw_red = True
+            continue
+        if target in disallowed:
+            return False
+        users = getattr(node, "users", None)
+        if not users:
+            return False
+        stack.extend(users)
+    return saw_red
+
+
 def _npu_solve_reduction_fill(kernel, load_node):
     """Pick the ``other=`` fill for a reduction-axis load so that every
     reduction it feeds lands on its identity on pad lanes.
@@ -2035,6 +2181,12 @@ class NPUTritonCSEVariable(TritonCSEVariable):
         self._npu_load_index = None
         self._npu_reduction_shape = None
         self._npu_pad = _PAD_TOP
+        # Linearize layout state this variable was born bound to (stamped by
+        # create_cse_var only inside an armed scalar-accumulator reduction;
+        # None otherwise).  The accumulator-init and resize lines this
+        # variable participates in render from this state; no generated
+        # text is parsed for facts.
+        self._npu_layout_state = None
 
     def update_on_args(self, name, args, kwargs):
         super().update_on_args(name, args, kwargs)
@@ -2098,6 +2250,15 @@ def _npu_wide_int_constant(value):
         if not tree.is_reduction and tree.tensor_dim is not None
     )
     shape = [] if (ndim == 0 or all_singleton) else [1] * ndim
+    if value > 2**63 - 1:
+        # Beyond signed int64 the value only fits tl.uint64; emit the unsigned
+        # type so the constant is not silently wrapped by tl.int64.
+        return V.kernel.cse.generate(
+            V.kernel.compute,
+            f"tl.full({shape}, {constant_repr(int(value))}, tl.uint64)",
+            dtype=torch.uint64,
+            shape=tuple(shape),
+        )
     return V.kernel.cse.generate(
         V.kernel.compute,
         f"tl.full({shape}, {constant_repr(int(value))}, tl.int64)",
@@ -2417,8 +2578,365 @@ class NPUTritonKernelOverrides(TritonKernelOverrides):
             return fallback_load(f"exception {e!r}")
 
 
+class _NPULinearizeLayoutState:
+    """Deferred-render layout for the online-softmax emission lines.
+
+    The combine call and its resize slices are emitted before linearize
+    re-anchors the reduction slot.  Binding the emitted lines to this
+    state makes the final text come from the post-linearize layout
+    directly, instead of a post-hoc per-line text rewrite.  Until
+    finalize() runs the state holds the pre-linearize layout, so an
+    unfinalized render matches upstream's emission."""
+
+    def __init__(self, dense_sizes, r_slots, reduction_dim):
+        self.dense_sizes = tuple(str(s) for s in dense_sizes)
+        self.r_slots = frozenset(int(i) for i in r_slots)
+        # reduction_dim may be None when the state is created by the emission
+        # proxy before the online-softmax path supplies the real dim; finalize
+        # overwrites it, and render_dim is only reached with a real dim.
+        self.reduction_dim = reduction_dim
+
+    def finalize(self, real_sizes, r_slots, real_reduction_dim: int) -> None:
+        self.dense_sizes = tuple(str(s) for s in real_sizes)
+        self.r_slots = frozenset(int(i) for i in r_slots)
+        self.reduction_dim = int(real_reduction_dim)
+
+    def render_dim(self) -> str:
+        return str(self.reduction_dim)
+
+    def resize_slice_str(self):
+        ndims = len(self.dense_sizes)
+        if ndims <= 1:
+            return None
+        slots = (
+            ["None" if i in self.r_slots else ":" for i in range(ndims)]
+            if self.r_slots
+            else [":"] * (ndims - 1) + ["None"]
+        )
+        return f"[{', '.join(slots)}]"
+
+    def render_resize(self, value: str) -> str:
+        slice_str = self.resize_slice_str()
+        return (
+            f"triton_helpers.promote_to_tensor({value})"
+            if slice_str is None
+            else f"{value}{slice_str}"
+        )
+
+    def row_state_size_str(self) -> str:
+        return f"[{', '.join(s for i, s in enumerate(self.dense_sizes) if i not in self.r_slots)}]"
+
+
+class _NPUDeferredLine(DeferredLineBase):
+    """A kernel line rendered lazily from the linearize layout state, so the
+    emitted text always reflects the final slot layout."""
+
+    def __init__(self, state, render_fn, line: str, prefix: str = ""):
+        super().__init__(line)
+        self._state = state
+        self._render_fn = render_fn
+        self._prefix = prefix
+
+    def __call__(self) -> str:
+        return f"{self._prefix}{self._render_fn(self._state)}"
+
+    def _new_line(self, line: str):
+        leading = line[: len(line) - len(line.lstrip(" "))]
+        new = type(self)(self._state, self._render_fn, line, prefix=leading)
+        # Propagate the post-loop marker through with_prefix/splice chains:
+        # the scans recognize the flush pair by this attribute, and a
+        # re-prefixed copy without it would be swept back into the loops.
+        if getattr(self, "_is_post_loop_flush", False):
+            new._is_post_loop_flush = True
+        return new
+
+
+class _NPURowStateEmission:
+    """Armed accumulator-init emission context for one reduction() call.
+
+    The upstream giant reduction method writes the scalar-accumulator init
+    lines inline (no method-level hook, no CSE mediation), so the writeline
+    proxy must recognize them at the choke point.  This context carries the
+    structured facts those lines need -- identity constant and accumulator
+    type, computed here from the same sources upstream reads
+    (Reduction.default_accumulator / triton_acc_type / iinfo) -- and the
+    CSE births inside the armed call register the line names they will use
+    (the accumulator's own name, the arg-reduce index init derived from it,
+    the online-softmax max/sum inits derived from the result variable).
+    The proxy consumes the registry to born-defer the init lines; the
+    registry lives only for the armed call, so it cannot misfire on later
+    lines."""
+
+    __slots__ = ("state", "pending", "acc_init", "index_init", "max_init", "sum_init")
+
+    def __init__(self, state):
+        self.state = state
+        # lhs name -> (identity_text, acc_type_text)
+        self.pending = {}
+        self.acc_init = None
+        self.index_init = None
+        self.max_init = None
+        self.sum_init = None
+
+
+class _NPUEmissionProxy:
+    """Writeline proxy over the kernel body buffer.  The upstream giant
+    reduction method writes per-row accumulator inits and resize slices
+    inline (no method-level hook, no CSE mediation), so the interception
+    happens at the writeline choke point, but the dispatch is structural:
+    an init line is recognized by its CSE birth registration
+    (``_NPURowStateEmission.pending``, armed per reduction() call) and a
+    resize line by the layout state its LHS variable was born bound to
+    (``NPUTritonCSEVariable._npu_layout_state``).  Matching lines are born
+    as deferred lines rendering from the post-linearize layout; the
+    generated text is never parsed for facts (the former shape-token,
+    value/type and name-gate widening parses are gone -- wide identities
+    are demoted at the source in _npu_default_accumulator instead)."""
+
+    def __init__(self, inner, kernel, orig_write=None):
+        self._inner = inner
+        self._kernel = kernel
+        # When the buffer's writeline is patched at instance level to route
+        # through this proxy, `inner.writeline` IS this proxy -- keep the
+        # pre-patch bound method for the write-out or it recurses forever.
+        self._orig_write = orig_write if orig_write is not None else inner.writeline
+
+    def __getattr__(self, name):
+        return getattr(self._inner, name)
+
+    def _init_deferred(self, line):
+        armed = getattr(self._kernel, "_npu_acc_emission", None)
+        if armed is None or not armed.pending:
+            return None
+        lhs, sep, rhs = line.partition(" = ")
+        if not sep:
+            return None
+        name = lhs.strip()
+        record = armed.pending.pop(name, None)
+        if record is None or "tl.full(" not in rhs:
+            # Not the registered init line (the giant method writes exactly
+            # one per registered name); restore and pass through unchanged.
+            if record is not None:
+                armed.pending[name] = record
+            return None
+        identity, acc_type = record
+        return _NPUDeferredLine(
+            armed.state,
+            lambda s, n=name, i=identity, t=acc_type: (
+                f"{n} = tl.full({s.row_state_size_str()}, {i}, {t})"
+            ),
+            line,
+        )
+
+    def _resize_deferred(self, line):
+        lhs, sep, rhs = line.partition(" = ")
+        if not sep:
+            return None
+        var = self._kernel.cse.varname_map.get(lhs.strip())
+        state = getattr(var, "_npu_layout_state", None) if var is not None else None
+        if state is None:
+            return None
+        old_slice = state.resize_slice_str()
+        if not old_slice or not rhs.endswith(old_slice):
+            return None
+        src = rhs[: -len(old_slice)]
+        if not src.endswith(("_max", "_sum")):
+            return None
+        return _NPUDeferredLine(
+            state,
+            lambda s, l=lhs.strip(), src=src: f"{l} = {s.render_resize(src)}",
+            line,
+        )
+
+    def writeline(self, line):
+        if isinstance(line, str):
+            deferred = self._init_deferred(line) or self._resize_deferred(line)
+            if deferred is not None:
+                line = deferred
+        self._orig_write(line)
+
+
 class NPUTritonKernel(TritonKernel):
     overrides = NPUTritonKernelOverrides  # type: ignore[assignment]
+
+    @functools.cached_property
+    # Mirrors upstream TritonKernel.use_scalar_accumulators
+    # (torch/_inductor/codegen/triton.py) with one widening: the device
+    # predicate admits "npu" alongside "cuda".  The body is copied because
+    # super() would return False on the device check before the shared
+    # conditions are observable; keep in sync when upstream changes its
+    # envelope.
+    def use_scalar_accumulators(self) -> bool:
+        """
+        Per-row accumulators for every reduction of a large inner reduction
+        loop: each block is reduced along the reduction dim before it is folded
+        into the running state, so only the per-row state stays live. The path
+        is taken around an online softmax, whose shapes were swept; the arg and
+        plain reductions fused with it (Domino cross entropy) are scalarized
+        alongside. The size, load and full-size output limits come from that
+        sweep.
+        """
+        features = self.features
+        if (
+            not getattr(config.triton, "scalar_accumulators", False)
+            # Which signed zero wins a strict max depends on the reduction
+            # block, so strict mode keeps the single-config vector path.
+            or getattr(config, "strict_signed_zero", False)
+            or getattr(self, "is_combo_kernel", False)
+            or self.cooperative_reduction
+            # Nested and sub-parent reductions emit extra nodes into the grid.
+            or getattr(
+                features, "indexing_node_schedule", features.node_schedule
+            ) is not features.node_schedule
+            or self.num_reduction_dims != 1
+            or torch.version.hip is not None
+            or V.graph.get_current_device_or_throw().type not in ("cuda", "npu")
+            or V.graph.sizevars.optimization_hint(features.reduction_numel) <= 4096
+            or features.get_reduction_hint(self.tiling_scores) != ReductionHint.INNER
+        ):
+            return False
+        online_softmax_nodes = 0
+        for node in features.reduction_nodes():
+            buf = node.node
+            # tl.reduce cannot take int1; bool-typed reductions keep the vector
+            # path, which casts after the loop.
+            if not isinstance(buf, ir.ComputedBuffer) or buf.get_dtype() == torch.bool:
+                return False
+            reduction_type = buf.get_reduction_type()
+            if reduction_type == "online_softmax_reduce":
+                online_softmax_nodes += 1
+            elif reduction_type not in ARG_REDUCTION_TYPES + PLAIN_REDUCTION_TYPES:
+                return False
+        # The sweep covered kernels with one or two online softmaxes.
+        if online_softmax_nodes not in (1, 2):
+            return False
+        nodes = OrderedSet(features.scheduler_nodes())
+        produced = OrderedSet(
+            buf.get_name() for node in nodes for buf in node.get_outputs()
+        )
+        loads = OrderedSet(
+            dep
+            for node in nodes
+            for dep in node.read_writes.reads
+            if isinstance(dep, dependencies.MemoryDep) and dep.name not in produced
+        )
+        if len(loads) > 3:
+            return False
+        sizevars = V.graph.sizevars
+        full_numel = sizevars.optimization_hint(
+            features.numel * features.reduction_numel
+        )
+        full_size_outputs = sum(
+            any(user.node not in nodes for user in buf.users)
+            and sizevars.optimization_hint(buf.node.get_numel()) >= full_numel
+            for node in nodes
+            for buf in node.get_outputs()
+        )
+        return full_size_outputs <= 1
+
+    def _npu_online_softmax_layout_state(self, dim=None):
+        state = getattr(self, "_npu_lin_layout_state", None)
+        if state is None:
+            r_slots = frozenset(
+                t.tensor_dim
+                for t in self.range_trees
+                if t.is_reduction and t.tensor_dim is not None
+            )
+            state = _NPULinearizeLayoutState(
+                self.dense_size_list(), r_slots, dim
+            )
+            self._npu_lin_layout_state = state
+        elif state.reduction_dim is None and dim is not None:
+            # The emission proxy creates the cached state with dim=None
+            # before the online-softmax path supplies the real dim; backfill
+            # it here or a finalize-skipped kernel renders render_dim() as
+            # the literal string "None".
+            state.reduction_dim = int(dim)
+        return state
+
+    def _online_softmax_reduce(
+        self, buffer, accumulator_max, accumulator_sum, dim, dtype: torch.dtype
+    ):
+        """Deferred-render variant: the combine call's dim argument and the
+        resize slices are bound to the linearize layout state, so the final
+        text reflects the post-linearize slot layout without a post-hoc
+        per-line rewrite.  Falls back to upstream for multi reduction dims,
+        where the resize shape semantics exceed the state's scope."""
+        if self.num_reduction_dims != 1 or getattr(self, "no_x_dim", False):
+            return super()._online_softmax_reduce(
+                buffer, accumulator_max, accumulator_sum, dim, dtype
+            )
+        state = self._npu_online_softmax_layout_state(dim)
+        accumulator_max = self.reduction_collapse_dims(buffer, accumulator_max, dtype)
+        accumulator_sum = self.reduction_collapse_dims(buffer, accumulator_sum, dtype)
+        result_max, result_sum = [str(self.cse.newvar(dtype=dtype)) for _ in range(2)]
+        extra = (
+            f", {config.strict_signed_zero}"
+            if hasattr(config, "strict_signed_zero")
+            else ""
+        )
+        flush_line = _NPUDeferredLine(
+            state,
+            lambda s, rm=result_max, rs=result_sum, am=str(accumulator_max), a_s=str(accumulator_sum), ex=extra: (
+                f"{rm}, {rs} = triton_helpers.online_softmax_reduce("
+                f"{am}, {a_s}, {s.render_dim()}, {config.use_fast_math}{ex})"
+            ),
+            f"{result_max}, {result_sum} = triton_helpers.online_softmax_reduce(<npu_rdim>)",
+        )
+        # Mark the flush pair post-loop: the multi-pass rewrite scans treat
+        # these lines as post-loop content and never sink them into the
+        # nested tile loops (the consuming pass needs the FINAL accumulator
+        # state from outside the loop).
+        flush_line._is_post_loop_flush = True
+        buffer.writeline(flush_line)
+        for result_var in (result_max, result_sum):
+            buffer.writeline(
+                _NPUDeferredLine(
+                    state,
+                    lambda s, v=result_var: f"{v} = {s.render_resize(v)}",
+                    f"{result_var} = <npu_resize>",
+                )
+            )
+        return result_max, result_sum
+
+    def online_softmax_reduce_final_reduction(
+        self, buffer, result_max, result_sum, peer_max, peer_sum, dim, dtype
+    ):
+        if (
+            not self._npu_linearize
+            or self.num_reduction_dims != 1
+            or getattr(self, "no_x_dim", False)
+        ):
+            return super().online_softmax_reduce_final_reduction(
+                buffer, result_max, result_sum, peer_max, peer_sum, dim, dtype
+            )
+        accumulator_max = self.reduction_collapse_dims(buffer, peer_max, dtype)
+        accumulator_sum = self.reduction_collapse_dims(buffer, peer_sum, dtype)
+        state = self._npu_online_softmax_layout_state(dim)
+        extra = (
+            f", {config.strict_signed_zero}"
+            if hasattr(config, "strict_signed_zero")
+            else ""
+        )
+        flush_line = _NPUDeferredLine(
+            state,
+            lambda s, rm=str(result_max), rs=str(result_sum), am=str(accumulator_max), a_s=str(accumulator_sum), ex=extra: (
+                f"{rm}, {rs} = triton_helpers.online_softmax_reduce("
+                f"{am}, {a_s}, {s.render_dim()}, {config.use_fast_math}{ex})"
+            ),
+            f"{result_max}, {result_sum} = triton_helpers.online_softmax_reduce(<npu_rdim>)",
+        )
+        flush_line._is_post_loop_flush = True
+        buffer.writeline(flush_line)
+        for result_var in (result_max, result_sum):
+            buffer.writeline(
+                _NPUDeferredLine(
+                    state,
+                    lambda s, v=result_var: f"{v} = {s.render_resize(v)}",
+                    f"{result_var} = <npu_resize>",
+                )
+            )
+        return result_max, result_sum
 
     def codegen_shape_assert(self, buffer, var, shape):
         if self._npu_linearize:
@@ -2669,7 +3187,67 @@ class NPUTritonKernel(TritonKernel):
         # Use the NPU CSE variable so every value carries its reduction
         # pad-lane fact (see _pad_transform / NPUTritonCSEVariable), the
         # foundation of the reduction-guard elision in reduction().
-        return NPUTritonCSEVariable(*args, **kwargs)
+        var = NPUTritonCSEVariable(*args, **kwargs)
+        armed = getattr(self, "_npu_acc_emission", None)
+        if armed is not None:
+            var._npu_layout_state = armed.state
+            name = var.name
+            if name.startswith("_"):
+                # namedvar birth = the accumulator of the armed reduction
+                # (upstream names it f"_{result_prefix}"): its value init
+                # rides this name, and the arg-reduce index init derives
+                # from it (f"_{result_prefix}_index").
+                if armed.acc_init is not None:
+                    armed.pending[name] = armed.acc_init
+                if armed.index_init is not None:
+                    armed.pending[f"{name}_index"] = armed.index_init
+            elif armed.max_init is not None:
+                # Online-softmax scalar path: no accumulator CSE birth; the
+                # max/sum init names derive from the result variable's CSE
+                # name (upstream f"_{result_var}_max/_sum").
+                armed.pending[f"_{name}_max"] = armed.max_init
+                armed.pending[f"_{name}_sum"] = armed.sum_init
+        return var
+
+    def _npu_arm_row_state_emission(self, src_dtype, reduction_type, value):
+        """Arm the structured accumulator-init emission for one reduction()
+        call, or return None when this reduction writes no registered init.
+
+        Mirrors the giant upstream method's own per-branch selection (the
+        same use_scalar_accumulators property, arg-reduce membership and
+        scalar-online-softmax tuple check), so the registry covers exactly
+        the init lines upstream writes with the pre-linearize row-state
+        shape.  Plain scalar-loop inits carry a [row, "1"] shape that never
+        matched the row state (the generic dense-size fixup owns those), so
+        they are not registered -- same as before."""
+        if not self.use_scalar_accumulators or src_dtype is None:
+            return None
+        armed = _NPURowStateEmission(self._npu_online_softmax_layout_state(None))
+        acc_type = triton_acc_type(src_dtype)
+        if reduction_type in ARG_REDUCTION_TYPES:
+            armed.acc_init = (
+                constant_repr(
+                    ir.Reduction.default_accumulator(reduction_type, src_dtype)
+                ),
+                acc_type,
+            )
+            index_dtype = self.features.select_index_dtype()
+            index_max = torch.iinfo(index_dtype).max
+            index_type = self.dtype_to_str(index_dtype)
+            if index_type == "tl.int32" and not (
+                _INT32_MIN <= index_max <= _INT32_MAX
+            ):
+                # Keep the wide index identity native tl.int64: the index
+                # accumulator is widened at birth here instead of being
+                # re-typed from parsed text.
+                index_type = "tl.int64"
+            armed.index_init = (str(index_max), index_type)
+        elif reduction_type == "online_softmax_reduce" and not isinstance(
+            value, tuple
+        ):
+            armed.max_init = ("float('-inf')", acc_type)
+            armed.sum_init = ("0.0", acc_type)
+        return armed
 
     @staticmethod
     def _reduction_identity_pad(reduction_type, src_dtype):
@@ -2801,6 +3379,37 @@ class NPUTritonKernel(TritonKernel):
         self.cse.reduction_cache[cache_key] = res
         return res
 
+    def _npu_dense_int_sum_reduction(self, dtype, src_dtype, reduction_type, value):
+        """Route narrow-int sums to the dense vector form beside an online
+        softmax combine: the vendor compiler miscompiles the scalar-carry
+        narrow-int sum in such kernels (sum rows corrupted, stable at
+        n=8200, flaky at n=4104), while the dense guard-accumulate form is
+        verified green (dense u8 sum alone, and dense i32 sum beside the
+        combine). The flip is per-call: the property is cached on the
+        instance, so it is saved and restored around this one reduction.
+        """
+        if (
+            reduction_type in ("sum", "xor_sum")
+            and src_dtype is not None
+            and not src_dtype.is_floating_point
+            and src_dtype.itemsize < 4
+            # The config attr, the property body and the ARG/PLAIN constants
+            # all landed upstream in one commit; on torch without it this
+            # getattr falls back to False and the property is never entered.
+            and getattr(config.triton, "scalar_accumulators", False)
+            and self.use_scalar_accumulators
+        ):
+            saved = self.__dict__.get("use_scalar_accumulators")
+            self.__dict__["use_scalar_accumulators"] = False
+            try:
+                return super().reduction(dtype, src_dtype, reduction_type, value)
+            finally:
+                if saved is None:
+                    self.__dict__.pop("use_scalar_accumulators", None)
+                else:
+                    self.__dict__["use_scalar_accumulators"] = saved
+        return super().reduction(dtype, src_dtype, reduction_type, value)
+
     def reduction(self, dtype, src_dtype, reduction_type, value):
         """Elide the dead accumulator ``tl.where`` guard, structurally.
 
@@ -2840,14 +3449,31 @@ class NPUTritonKernel(TritonKernel):
             if ident is not None and value._npu_pad == ident:
                 elide = True
 
-        if not elide:
-            result = super().reduction(dtype, src_dtype, reduction_type, value)
-        else:
+        # Arm the structured accumulator-init emission: while armed, the CSE
+        # births inside the giant upstream reduction method register the
+        # init-line names and the writeline proxy born-defers the matching
+        # lines from the registry (see _NPURowStateEmission).  The registry
+        # is armed-call scoped and always disarmed in finally.  Fail-open:
+        # the former text parses never raised, so an arm failure must fall
+        # back to the plain emission, not break compilation.
+        try:
+            armed = self._npu_arm_row_state_emission(src_dtype, reduction_type, value)
+        except Exception:
+            log.warning(
+                "row-state emission arm failed; emitting plain init lines",
+                exc_info=True,
+            )
+            armed = None
+        if armed is not None:
+            self._npu_acc_emission = armed
+        if elide:
             # Drop reduction masks only while emitting this reduction.
             self._npu_elide_reduction_masks = True
-            try:
-                result = super().reduction(dtype, src_dtype, reduction_type, value)
-            finally:
+        try:
+            result = self._npu_dense_int_sum_reduction(dtype, src_dtype, reduction_type, value)
+        finally:
+            self._npu_acc_emission = None
+            if elide:
                 self._npu_elide_reduction_masks = False
         if shape_vars is not None:
             for name in self.cse.varname_map.keys() - shape_vars:
@@ -2939,12 +3565,40 @@ class NPUTritonKernel(TritonKernel):
     def load(self, name: str, index: sympy.Expr):
         restore_other = False
         saved_other = None
-        if ncfg.elide_reduction_where and self._maybe_pick_reduction_load_fill():
+        if ncfg.elide_reduction_where and self._maybe_pick_reduction_load_fill(name):
             fill = self._pick_reduction_load_fill()
             if fill is not None:
                 saved_other = self._load_other
                 self._load_other = fill
                 restore_other = True
+        if not restore_other and self._load_other in (
+            float("-inf"),
+            float("inf"),
+        ):
+            # The scalar-accumulator path re-masks every value it consumes to
+            # 0; when this load feeds nothing else the padding is dead.  The
+            # vendor compiler converts -inf to 255 inside integer loads, so
+            # retype the dead sentinel at emission instead of a post-hoc text
+            # scan (the scan's mask-token union could not attribute the
+            # re-mask to the right load).  The gate reads must never break
+            # codegen: any failure here keeps the upstream fill.  Integer
+            # loads only: the -inf poisoning is an integer-load phenomenon,
+            # and a float load's -inf padding is semantically live for
+            # max/min.
+            try:
+                is_int_load = not V.graph.get_dtype(name).is_floating_point
+                scalar_path = is_int_load and bool(self.use_scalar_accumulators)
+            except Exception:
+                scalar_path = False
+            if scalar_path:
+                load_node = getattr(V.interpreter, "current_node", None)
+                if (
+                    _npu_load_touches_reduction(self, load_node) is True
+                    and _npu_load_all_consumers_scalar_remasked(load_node)
+                ):
+                    saved_other = self._load_other
+                    self._load_other = 0
+                    restore_other = True
         self._npu_capture_prepared_load_index = True
         self._npu_prepared_load_index = None
         self._npu_prepared_load_options = None
@@ -3003,10 +3657,12 @@ class NPUTritonKernel(TritonKernel):
             _apply_to_first_buffer(_int1_cast_transform, _bufs)
         return result_var
 
-    def _maybe_pick_reduction_load_fill(self):
+    def _maybe_pick_reduction_load_fill(self, name=None):
         """Cheap gate: only attempt fill selection for a reduction-axis load in
         a non-persistent reduction with no active semantic mask_loads override
-        (``_load_other is None`` means upstream would default to 0.0)."""
+        (``_load_other is None`` means upstream would default to 0.0).  A
+        special fill is a floating-point device value; integer loads keep the
+        upstream default."""
         if not self.inside_reduction:
             return False
         if getattr(self, "persistent_reduction", False):
@@ -3015,6 +3671,12 @@ class NPUTritonKernel(TritonKernel):
             # A torch-level masked_fill / index-put already pinned the fill; do
             # not second-guess it.
             return False
+        if name is not None:
+            try:
+                if not V.graph.get_dtype(name).is_floating_point:
+                    return False
+            except Exception:
+                return False
         return True
 
     def _pick_reduction_load_fill(self):
@@ -3381,7 +4043,27 @@ class NPUTritonKernel(TritonKernel):
         self._npu_int64_exempt: bool = False
         self._npu_linearize: bool = bool(ncfg.codegen_linearize) or force_linearize
         self._npu_assert_shapes = {}
+        # Armed accumulator-init emission context (see _NPURowStateEmission);
+        # set by reduction() for the duration of one upstream call, None
+        # otherwise.  The writeline proxy and create_cse_var read it.
+        self._npu_acc_emission = None
         super().__init__(*args, **kwargs)
+        # Accumulator inits and resize slices are born here (the upstream
+        # giant reduction method writes them inline, no method-level hook),
+        # so intercept at the writeline choke point: the dispatch is
+        # structural (CSE birth registry for inits, per-variable layout
+        # state binding for resizes -- see _NPUEmissionProxy) and the
+        # matching lines render deferred from the post-linearize layout.
+        # Intercept via an instance-level writeline override instead of
+        # replacing the buffer object: the buffer must stay a real
+        # IndentedBuffer because upstream sites read it polymorphically
+        # (IndentedBuffer.splice isinstance-checks its argument, and
+        # reduction-pass text scans iterate it) -- a wrapper class breaks
+        # both (CI A-class TypeError: textwrap.dedent got _NPUEmissionProxy).
+        _orig_write = self.body.writeline
+        self.body.writeline = _NPUEmissionProxy(
+            self.body, self, orig_write=_orig_write
+        ).writeline
         # Set by TEComboSubKernel after construction; ordinary kernels leave
         # these unset and keep the existing dispatch behavior.
         self._combo_num: Optional[int] = None
@@ -6003,6 +6685,20 @@ class NPUTritonKernel(TritonKernel):
             for line in self.body._lines:
                 if not isinstance(line, str):
                     if inside_r_loop:
+                        # The online-softmax flush pair renders POST-LOOP: the
+                        # consuming pass runs in its own loop and needs the
+                        # FINAL accumulator state. Sweeping these deferred
+                        # lines into the nested tile loops leaves them defined
+                        # inside one loop and consumed in another -- bisheng
+                        # rejects the cross-scope use (#5146). Emit them
+                        # unswept at their own prefix and close the r-loop.
+                        if (
+                            isinstance(line, _NPUDeferredLine)
+                            and getattr(line, "_is_post_loop_flush", False)
+                        ):
+                            inside_r_loop = False
+                            new_lines.append(line)
+                            continue
                         if (
                             isinstance(line, ReductionIndexAssignmentLine)
                             and line.index_name in superseded_reduction_index_names(
@@ -6821,6 +7517,9 @@ def _npu_rsplit_outer_applicable(kernel, *, require_output_binding: bool = True)
         return False
 
     return True
+
+
+_INT32_MIN, _INT32_MAX = -(2**31), 2**31 - 1
 
 
 class NPUTritonScheduling(TritonScheduling):
@@ -7926,6 +8625,21 @@ def {combine_name}(in_ptr0, out_ptr0, xnumel, r0_numel, XBLOCK : tl.constexpr, R
         for line in kernel.body._lines:
             if not isinstance(line, str):
                 if inside_r_loop:
+                    # The online-softmax flush pair renders POST-LOOP: the
+                    # consuming pass runs in its own loop and needs the FINAL
+                    # accumulator state. Sweeping these deferred lines into the
+                    # nested tile loops leaves them defined inside one loop and
+                    # consumed in another -- bisheng rejects the cross-scope use
+                    # (the #5146 CI red, NameError tmp6). Emit them unswept at
+                    # their own prefix and close the r-loop; a following pass's
+                    # flat header re-opens its own scope with fresh metadata.
+                    if (
+                        isinstance(line, _NPUDeferredLine)
+                        and getattr(line, "_is_post_loop_flush", False)
+                    ):
+                        inside_r_loop = False
+                        new_lines.append(line)
+                        continue
                     if (
                         isinstance(line, ReductionIndexAssignmentLine)
                         and line.index_name in superseded_reduction_index_names(
@@ -8733,6 +9447,36 @@ def {combine_name}(in_ptr0, out_ptr0, xnumel, r0_numel, XBLOCK : tl.constexpr, R
             kernel._npu_rtree_real_block
             and kernel.inside_reduction
         ):
+            # A multi-pass fusion (disable_reduction splits the online softmax
+            # into a max pass and an exp/sum pass) emits its post-pass reduce
+            # flush at the flat-loop body level; the promoted rewrite nests
+            # the flush inside the tile loop and triton-ascend's bisheng
+            # rejects the resulting cross-scope variable use (NameError, the
+            # CI red on triton-ascend 3.2.2 and 3.6 alike). The promotion
+            # only pays off on single-pass kernels, so fall back to the
+            # upstream flat emission when more than one pass was recorded.
+            _npass = len(kernel._reduction_loop_passes_for_prefix(
+                kernel.range_trees[-1].prefix
+            )) if kernel.range_trees else 0
+            # The recorded-pass count under-counts at this decision point for
+            # kernels whose multi-pass emissions share one codegen_body flush
+            # (welford/mean-var backward: several flat loops, one recording),
+            # so also count the flat r-loop headers actually present in the
+            # body -- the rewrite would have to consume one metadata per
+            # header, and a mismatch means the promoted form cannot be
+            # produced correctly for this kernel.
+            _nheaders = sum(
+                1
+                for _ln in kernel.body._lines
+                if isinstance(_ln, str)
+                and _is_flat_rloop_header(_ln.strip(), kernel.range_trees[-1].prefix)
+            ) if kernel.range_trees else 0
+            if _npass > 1 or _nheaders > 1:
+                kernel._npu_rtree_real_block = False
+        if (
+            kernel._npu_rtree_real_block
+            and kernel.inside_reduction
+        ):
             sv = V.graph.sizevars
 
             def _rdiv_key(n):
@@ -9057,6 +9801,14 @@ def {combine_name}(in_ptr0, out_ptr0, xnumel, r0_numel, XBLOCK : tl.constexpr, R
         # discarded those, causing NameError for reduction results in the second pass.
         saved_body_lines = list(kernel.body._lines)
         kernel.body = IndentedBuffer()
+        # The body object was replaced: re-apply the writeline interception so
+        # post-rebuild emissions keep the born-deferred treatment (the fresh
+        # buffer's own writeline is the pre-patch original). The registry is
+        # disarmed by then, so re-injected plain lines pass through and
+        # already-deferred objects render at output time as before.
+        kernel.body.writeline = _NPUEmissionProxy(
+            kernel.body, kernel, orig_write=kernel.body.writeline
+        ).writeline
         # Call codegen_range_tree (uses NPU-overridden iteration_ranges_get_pid
         # to emit linearize-mode pid: (group_base + i) instead of tl.program_id(0))
         kernel.codegen_range_tree()
@@ -9532,10 +10284,36 @@ def {combine_name}(in_ptr0, out_ptr0, xnumel, r0_numel, XBLOCK : tl.constexpr, R
         # rewrites here so the two passes don't fight. tl.full / tl.broadcast_to
         # dense_size replacement still runs (shared with the x-path).
         _promoted_any = bool(getattr(kernel, "_npu_rtree_promoted", {}))
-
+        r_slots = {
+            t.tensor_dim
+            for t in kernel.range_trees
+            if t.is_reduction and t.tensor_dim is not None
+        }
+        row_state_sizes = [
+            real_sizes[i]
+            for i in range(real_ndim)
+            if i not in r_slots
+        ]
+        row_state_size_str = f"[{', '.join(row_state_sizes)}]"
+        old_scalar_size_str = f"[{', '.join(old_sizes[:old_reduction_dim])}]"
+        # Bind the deferred online-softmax lines to the final layout: their
+        # dim and resize text is rendered from this state at output time.
+        state = getattr(kernel, "_npu_lin_layout_state", None)
+        if state is not None and not _promoted_any:
+            state.finalize(real_sizes, r_slots, real_reduction_dim)
         for buf in [kernel.loads, kernel.body, kernel.compute, kernel.stores,
                     kernel.post_loop_combine, kernel.post_loop_store]:
             for i, candidate in enumerate(buf._lines):
+                if isinstance(candidate, _NPUDeferredLine):
+                    # The deferred lines render from the finalized layout
+                    # state; the string fixups below must not touch them.
+                    # On the rtree-promotion path there is no finalize, so
+                    # materialize the pre-linearize render and let the
+                    # generic fixups treat it like any upstream line.
+                    if not _promoted_any:
+                        continue
+                    candidate = candidate()
+                    buf._lines[i] = candidate
                 if isinstance(candidate, str):
                     def _get():
                         return buf._lines[i]
@@ -9603,18 +10381,6 @@ def {combine_name}(in_ptr0, out_ptr0, xnumel, r0_numel, XBLOCK : tl.constexpr, R
                     ))
                 if 'tl.program_id(0)' in _get():
                     _set(_get().replace('tl.program_id(0)', '(group_base + i)'))
-
-        # NOTE: broadcast_to stripping was previously done here for reduction
-        # kernels, but it incorrectly removed broadcasts needed for correctness
-        # (e.g. broadcasting mean [x0,1] to [x0,R0_BLOCK] for variance calc).
-        # Degenerate scalar broadcasts (tl.broadcast_to(tmp, [1])) are handled
-        # in codegen_kernel's final output instead.
-
-        # Real-block multi-axis reduction rewrite (rtree_real_block). Per promoted
-        # r-tree, turn the flat for-r0_offset loop + mod/div decomp into per-node
-        # real_block tile aranges (full residency), and reshape-collapse the multi-slot
-        # accumulator before each tl.sum. Runs AFTER the generic dense_size fixup; the
-        # generic single-slot sum rewrite was suppressed above to avoid conflict.
         if getattr(kernel, "_npu_rtree_promoted", {}):
             # The flat ``for r0_offset`` loop does NOT exist in kernel.body yet
             # — it is generated later by codegen_body() from the pending

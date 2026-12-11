@@ -785,6 +785,10 @@ LOWERING_PRECISION_FALLBACK_NAMES = frozenset(
         "prims.fmod.default",
         "prims.inductor_force_stride_order.default",
         "prims.log10.default",
+        # prims.prepare_softmax_online.default is listed so that wide-precision
+        # inputs (int64/float64/complex) keep the extern fallback: this table is
+        # a conditional dtype router, not an unconditional blacklist, so the
+        # entry does not touch the fp16/bf16/fp32 online-softmax forms (#49178).
         "prims.prepare_softmax_online.default",
         "prims.reciprocal.default",
         "prims.remainder.default",

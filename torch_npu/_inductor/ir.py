@@ -1,4 +1,6 @@
 ﻿#!/usr/bin/env python3
+import os
+
 from sympy import Integer
 
 from torch._inductor import config
@@ -33,6 +35,27 @@ def num_splits(
 ):
     def _is_static(x: object) -> bool:
         return isinstance(x, (int, Integer))
+
+    # Installed by both triton-family loaders, the patched num_splits is
+    # process-wide once either ran; gate the delegation to compiles resolved
+    # to triton_experimental (the env wrapper reflects the resolved backend
+    # during compile) so other backends keep the vendor single-kernel policy.
+    if (
+        reduction_type == "online_softmax_reduce"
+        and _orig_num_splits is not None
+        and os.getenv("TORCHINDUCTOR_NPU_BACKEND", "default") == "triton_experimental"
+    ):
+        return _orig_num_splits(
+            device,
+            dst_dtype,
+            src_dtype,
+            inner_fn,
+            ranges,
+            reduction_ranges,
+            reduction_type,
+            reduction_numel,
+            input_node,
+        )
 
     reduction_numel_hint = V.graph.sizevars.optimization_hint(reduction_numel)
     numel_hint = V.graph.sizevars.optimization_hint(sympy_product(ranges))
@@ -82,5 +105,15 @@ def num_splits(
         return ReductionHint.INNER, split
     return ReductionHint.DEFAULT, 1
 
+_orig_num_splits = None
+
+
 def patch_num_splits():
+    # Online softmax reductions need the upstream split heuristic (partial
+    # max/sum kernels plus an online_softmax_combine_with_sum combine kernel);
+    # the single-kernel policy in num_splits() below never splits. Capture the
+    # upstream staticmethod once so repeated patching stays idempotent.
+    global _orig_num_splits
+    if _orig_num_splits is None:
+        _orig_num_splits = Reduction.num_splits
     Reduction.num_splits = num_splits

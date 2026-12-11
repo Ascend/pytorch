@@ -133,6 +133,15 @@ def _activate():
     _register_softmax_aclnn_fallback()
     _register_npu_inductor_flex_attention()
 
+    # The online softmax pattern gate is captured by value at pattern
+    # registration time. Widen it for npu graphs before the first compile;
+    # the widened check still requires config.online_softmax and the
+    # request-published TORCHINDUCTOR_NPU_BACKEND env, so only compiles
+    # resolved to triton_experimental enter the online softmax forms.
+    from ..fx_passes import patch_pattern_online_softmax
+
+    patch_pattern_online_softmax()
+
     device.register_interface_for_npu()
 
     enable_mspti_autotune()
