@@ -2437,7 +2437,19 @@ def _register_npu_inductor_addmm():
 
 
     @register_lowering(aten.addmm, type_promotion_kind=None)
-    def tuned_addmm(inp, mat1, mat2, *, alpha=1, beta=1, layout=None):
+    def tuned_addmm(inp, mat1, mat2, out_dtype=None, *, alpha=1, beta=1, layout=None):
+        # Upstream registers aten.addmm with an out_dtype positional; mirror it so the
+        # dtype variant does not fail with a positional-argument TypeError inside lowering.
+        # This registration also claims aten.addmm.dtype, whose Inductor lowering upstream
+        # serves only CUDA/XPU; op_plugin does implement addmm.dtype for eager, so route
+        # requests whose output dtype is not the uniform input dtype through the eager
+        # fallback kernel instead of returning the tuned path's natural dtype.
+        if out_dtype is not None and not (
+            out_dtype == inp.get_dtype() == mat1.get_dtype() == mat2.get_dtype()
+        ):
+            return fallback_handler(aten.addmm.dtype)(
+                inp, mat1, mat2, out_dtype, alpha=alpha, beta=beta
+            )
 
         # Fallback addmm using fallback handler before mm_args(), if there is no valid catlass template.
         # In case, aten_addmm.bind would decompose addmm to broadcast + mm + add.

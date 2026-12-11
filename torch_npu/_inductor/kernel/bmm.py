@@ -2157,7 +2157,18 @@ def is_batch_stride_largest_or_zero(mat1, mat2, layout) -> bool:
 
 def _register_npu_inductor_bmm():
     @L.register_lowering(aten.bmm)
-    def tuned_bmm(mat1, mat2, *, layout=None):
+    def tuned_bmm(mat1, mat2, out_dtype=None, *, layout=None):
+        # Upstream registers aten.bmm with an out_dtype positional (torch/_inductor/
+        # kernel/bmm.py). Keep the parameter list in sync, otherwise the dtype variant
+        # surfaces as "tuned_bmm() takes 2 positional arguments but 3 were given".
+        # This packet registration also claims aten.bmm.dtype, whose Inductor lowering
+        # upstream serves only CUDA/XPU; op_plugin does implement bmm.dtype for eager,
+        # so route any real dtype change through the eager fallback kernel and keep
+        # the tuned path for the uniform-dtype no-op request.
+        if out_dtype is not None and not (
+            out_dtype == mat1.get_dtype() == mat2.get_dtype()
+        ):
+            return L.fallback_handler(aten.bmm.dtype)(mat1, mat2, out_dtype)
         if all(x.get_device().type == "cpu" for x in [mat1, mat2]):
             # decompose to small ops when memory bound
             if mat1.get_size()[1] == 1 or mat2.get_size()[2] == 1:
