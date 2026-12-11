@@ -194,7 +194,7 @@ if __name__ == "__main__":
 ## 约束说明
 
 - `npushmem_put_nbi`/`npushmem_get_nbi`依赖CANN/shmem（libshmem）release/v1.7.0及以上版本；`npushmem_put`/`npushmem_get`及`npushmem_quiet`对libshmem版本无额外要求。具体请以所用CANN版本的配套说明为准。
-- `put_signal`、`wait_signal`和`barrier`支持CANN 9.2.0及以上版本。从源码构建时，需设置目标架构`NPU_SYMM_MEM_ARCH`，并使用能够编译该架构信号内核的配套BiSheng编译器。如果安装包未包含信号内核，调用这三个接口时会提示重新编译。
+- `put_signal`、`wait_signal`和`barrier`支持CANN 9.2.0及以上版本。源码构建阶段，需配置目标架构环境变量`NPU_SYMM_MEM_ARCH`（如`dav-3510`），并使用能够编译该架构信号内核的配套`bisheng`编译器。如果安装包未包含信号内核，调用这三个接口时会提示重新编译，具体配置方式请参见[源码编译](../../../installation_guide/references/building_from_source.md#symm_mem_build)。
 <!-- npu="950" id1 -->
 - 仅<term>Ascend 950PR&950DT系列产品</term>支持NPUSHMEM对称内存。
 <!-- end id1 -->
