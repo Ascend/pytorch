@@ -333,15 +333,76 @@ jobs:
           echo "Download failed after 2 attempts" >&2
           exit 1
 
+      # OBS transfers can pass obsutil's -vlength size check yet still be
+      # truncated/corrupt (seen as a 206 Partial Content download followed by
+      # "tar: Error is not recoverable"), which aborts the whole shard and
+      # leaves 0 recorded cases. Extract inside a retry loop: on a tar failure,
+      # drop the possibly-resumed partial file plus resume state, re-download
+      # from scratch, and retry before giving up.
       - name: Extract and install wheels
         run: |
-          mkdir -p /tmp/wheels
-          tar -xzf ${{ steps.sha.outputs.pytorch_wheels_tarball }} -C /tmp/wheels
-          rm ${{ steps.sha.outputs.pytorch_wheels_tarball }}
-          if [ -n "${{ steps.sha.outputs.torchnpu_wheels_tarball }}" ]; then
-            tar -xzf ${{ steps.sha.outputs.torchnpu_wheels_tarball }} -C /tmp/wheels
-            rm ${{ steps.sha.outputs.torchnpu_wheels_tarball }}
+          set -euo pipefail
+          PT_TARBALL="${{ steps.sha.outputs.pytorch_wheels_tarball }}"
+          NPU_TARBALL="${{ steps.sha.outputs.torchnpu_wheels_tarball }}"
+
+          ok=0
+          for attempt in 1 2 3; do
+            echo "=== Extract attempt ${attempt} ==="
+            rm -rf /tmp/wheels
+            mkdir -p /tmp/wheels
+            extracted=1
+            if tar -xzf "./${PT_TARBALL}" -C /tmp/wheels; then
+              rm -f "./${PT_TARBALL}"
+            else
+              echo "pytorch wheels tarball failed to extract"
+              extracted=0
+            fi
+            if [ -n "${NPU_TARBALL}" ]; then
+              if tar -xzf "./${NPU_TARBALL}" -C /tmp/wheels; then
+                rm -f "./${NPU_TARBALL}"
+              else
+                echo "torch_npu wheels tarball failed to extract"
+                extracted=0
+              fi
+            fi
+            if [ "${extracted}" = 1 ]; then
+              ok=1
+              break
+            fi
+            echo "=== Extraction failed; re-downloading wheels (attempt ${attempt}) ==="
+            df -h /tmp || true
+            rm -f "./${PT_TARBALL}" "./${NPU_TARBALL}"
+            # A resumed transfer can reproduce the corruption: drop the resume
+            # state so the next obsutil cp restarts from byte 0.
+            rm -rf ~/.obsutil_checkpoint/down
+            obsutil config -i=${{ secrets.ACCESSKEY_GUIYANG }} -k=${{ secrets.SECRETACCESSKEY_GUIYANG }} -e=obs.cn-southwest-2.myhuaweicloud.com
+            redl=1
+            for dl in 1 2; do
+              if obsutil cp "obs://pytorch-torchnpu/7day-cache/${PT_TARBALL}" "./${PT_TARBALL}" -vlength; then
+                redl=0
+                break
+              fi
+              sleep 10
+            done
+            [ "${redl}" = 0 ] || { echo "re-download of pytorch wheels failed" >&2; exit 1; }
+            if [ -n "${NPU_TARBALL}" ]; then
+              redl=1
+              for dl in 1 2; do
+                if obsutil cp "obs://pytorch-torchnpu/7day-cache/${NPU_TARBALL}" "./${NPU_TARBALL}" -vlength; then
+                  redl=0
+                  break
+                fi
+                sleep 10
+              done
+              [ "${redl}" = 0 ] || { echo "re-download of torch_npu wheels failed" >&2; exit 1; }
+            fi
+          done
+
+          if [ "${ok}" != 1 ]; then
+            echo "wheels could not be extracted after 3 attempts" >&2
+            exit 1
           fi
+
           pip install /tmp/wheels/torch-*.whl
           pip install --no-deps /tmp/wheels/torch_npu*.whl
           pip install --no-deps /tmp/wheels/torchvision-*.whl || echo "WARNING: torchvision wheel not found in tarball"
