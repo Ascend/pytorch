@@ -6,6 +6,7 @@
 
 #include <torch_npu/csrc/aten/CustomFunctions.h>
 #include <torch_npu/csrc/aten/NPUNativeFunctions.h>
+#include <torch_npu/csrc/framework/FormatHelper.h>
 #include <torch_npu/csrc/framework/utils/OpAdapter.h>
 #include <torch_npu/csrc/core/npu/NpuVariables.h>
 
@@ -120,6 +121,23 @@ at::Tensor NPUNativeFunctions::_to_copy(
         // Copy all strides
         auto r =
             at::empty_strided(self.sizes(), self.strides(), options.memory_format(c10::nullopt).pinned_memory(pin_out));
+        // When source and destination share one dense non-overlapping
+        // layout starting at offset 0, their element-to-address mapping is
+        // identical, so the cast can run as a flat contiguous copy over the
+        // storages instead of going through the strided path, which pays a
+        // transpose into contiguous and a transpose back around the kernel.
+        // The mapping only holds for strided, non-quantized tensors whose
+        // physical layout is a base format on both sides: private formats
+        // (e.g. NC1HWC0) hide a padded layout behind the logical strides.
+        if (!self.is_contiguous() && self.storage_offset() == 0 && self.layout() == c10::kStrided &&
+            !self.is_quantized() && FormatHelper::IsOpInputBaseFormat(self) && FormatHelper::IsOpInputBaseFormat(r)) {
+          const auto numel = self.numel();
+          if (numel == 0) {
+            return r;
+          }
+          r.as_strided({numel}, {1}).copy_(self.as_strided({numel}, {1}), non_blocking);
+          return r;
+        }
         r.copy_(self, non_blocking);
         return r;
       } else if (!self.is_quantized() && self.layout() == c10::kStrided) {
