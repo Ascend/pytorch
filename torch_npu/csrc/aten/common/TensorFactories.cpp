@@ -402,10 +402,13 @@ at::Tensor NPUNativeFunctions::unsafe_empty_with_format(
   // BatchMatMul, MaxPoolWithArgmaxV1. For these ops, specify the parameter
   // keep_format to ensure that the specified internal format is preserved.
   if ((!keep_format) && at_npu::native::env::CheckForbidInternalFormat()) {
-    dst_format = static_cast<int64_t>(FormatHelper::GetBaseFormat(static_cast<aclFormat>(dst_format)));
-    TORCH_WARN_ONCE(
-        "Cannot create tensor with internal format while allow_internal_format=False, "
-        "tensor will be created with base format.");
+    aclFormat format = static_cast<aclFormat>(dst_format);
+    if (!FormatHelper::IsBaseFormatType(format)) {
+      dst_format = static_cast<int64_t>(FormatHelper::GetBaseFormat(format));
+      TORCH_WARN_ONCE(
+          "Cannot create tensor with internal format while allow_internal_format=False, "
+          "tensor will be created with base format.");
+    }
   }
 
   return NPUNativeFunctions::empty_with_format(
