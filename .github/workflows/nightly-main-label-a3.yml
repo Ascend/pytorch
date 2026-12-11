@@ -9,11 +9,12 @@ on:
   workflow_dispatch:
     inputs:
       hw_classification:
-        description: 'hw_classification 过滤标签：GENERIC ACCELERATOR（通用加速器）或 ACCELERATOR（加速器专属）'
+        description: 'hw_classification 过滤标签：GENERIC（设备无关通用逻辑）/ GENERIC ACCELERATOR（通用加速器）/ ACCELERATOR（加速器专属）'
         required: false
         default: 'ACCELERATOR'
         type: choice
         options:
+          - 'GENERIC'
           - 'GENERIC ACCELERATOR'
           - 'ACCELERATOR'
       device_env:
