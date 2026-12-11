@@ -52,7 +52,7 @@ jobs:
       docker_image: swr.cn-north-4.myhuaweicloud.com/frameworkptadapter/pytorch:torch-npu-test-aarch64-cann-a3-py3.11-torch-master-cann9.3.0.p253-202612070226-f0010549
       hw_classification: 'GENERIC ACCELERATOR'
       full_scan: true
-      device_env: 'privateuse1,cpu'
+      device_env: 'privateuse1'
       # torch_npu inductor backend for the shard runs and their retries:
       # exported as TORCHINDUCTOR_NPU_BACKEND for every pytest worker.
       # 'triton_experimental' switches torch_npu's inductor codegen to

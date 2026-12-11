@@ -1,0 +1,79 @@
+name: Nightly Build and Test A3 ACCELERATOR (upstream torch main, label-filtered)
+
+on:
+  push:
+    branches:
+      - ci-test
+    paths:
+      - '.github/workflows/nightly-main-label-a3-accel.yml'
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  build:
+    uses: ./.github/workflows/_nightly_build.yml
+    secrets: inherit
+    with:
+      upstream_repo: pytorch/pytorch
+      upstream_ref: main
+      torch_npu_repo: Ascend/pytorch
+      torch_npu_ref: master
+      # Build in the dedicated builder image; the wheel-repair step in
+      # _nightly_build.yml vendors its private libs (OpenBLAS) into the
+      # torch wheel so it stays self-contained in the test image.
+      docker_image: swr.cn-north-4.myhuaweicloud.com/frameworkptadapter/pytorch:torch-npu-builder-aarch64-torch-master-202612070227-f0010549
+      runner_label: 'linux-aarch64-cpu-24'
+      max_jobs: '23'
+      # Wheels cache moved to the dedicated Guiyang bucket
+      # (pytorch-torchnpu, cn-southwest-2): probe, upload and cache-hit
+      # download during build all use it. The PyTorch source is
+      # fetched with git, no OBS source object. The Guiyang bucket is
+      # owned by a different key pair (ACCESSKEY_GUIYANG/
+      # SECRETACCESSKEY_GUIYANG), selected by the wheel steps via the
+      # cn-southwest-2 endpoint match.
+      wheels_obs_endpoint: 'obs.cn-southwest-2.myhuaweicloud.com'
+      wheels_obs_bucket: 'pytorch-torchnpu/7day-cache'
+
+  test:
+    needs: build
+    uses: ./.github/workflows/_nightly_test.yml
+    secrets: inherit
+    with:
+      resolved_short: ${{ needs.build.outputs.resolved_short }}
+      resolved_sha: ${{ needs.build.outputs.resolved_sha }}
+      pytorch_wheels_tarball: ${{ needs.build.outputs.pytorch_wheels_tarball }}
+      torchnpu_wheels_tarball: ${{ needs.build.outputs.torchnpu_wheels_tarball }}
+      upstream_repo: pytorch/pytorch
+      torch_npu_short: ${{ needs.build.outputs.torch_npu_short }}
+      case_paths_config: .github/config/nightly_test_categories.yml
+      docker_image: swr.cn-north-4.myhuaweicloud.com/frameworkptadapter/pytorch:torch-npu-test-aarch64-cann-a3-py3.11-torch-master-cann9.3.0.p253-202612070226-f0010549
+      hw_classification: 'ACCELERATOR'
+      full_scan: true
+      device_env: 'privateuse1'
+      # torch_npu inductor backend for the shard runs and their retries:
+      # exported as TORCHINDUCTOR_NPU_BACKEND for every pytest worker.
+      # 'triton_experimental' switches torch_npu's inductor codegen to
+      # the triton-ascend experimental backend.
+      inductor_npu_backend: 'triton_experimental'
+      # A3 collect on the fed pool (fed-2); shard runner labels come
+      # from nightly_test_categories.yml (fed-8 / fed-2).
+      runner_label: 'linux-aarch64-a3-800i-pytorch-fed-2'
+      # Same dedicated Guiyang wheels bucket as the build job above;
+      # collect/shard jobs download the wheels the build uploaded there.
+      wheels_obs_endpoint: 'obs.cn-southwest-2.myhuaweicloud.com'
+      wheels_obs_bucket: 'pytorch-torchnpu/7day-cache'
+      skip_list: .github/config/blacklist_testccases
+      skip_list_platform: a3
+      # Rewrites the installed triton-ascend backend's hardcoded
+      # -std=c++17 to -std=c++20 and prebuilds npu_utils.so once per
+      # shard container, working around the deterministic npu_utils
+      # build failure against torch master's C++20-only ATen headers.
+      # Validated on nightly-a3 run 39538533016: 199 graph npu_utils
+      # failures -> 0, global failures -1035, no side effects.
+      # See the Patch triton cxx20 step in _nightly_test-category.yml.
+      # Temporarily disabled 2026-11-25 (not needed for now);
+      # flip back to true to re-enable.
+      patch_triton_cxx20: false
