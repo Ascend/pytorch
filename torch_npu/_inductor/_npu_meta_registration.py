@@ -464,6 +464,12 @@ def _npu_fix_qr_fallback_layouts():
     from torch._inductor import ir
 
     qr_ops = (aten.linalg_qr.default, aten.linalg_qr.out)
+    pointwise_ops = (
+        aten.asin.default,
+        aten.erfc.default,
+        aten.atan2.default,
+        aten.fmod.Tensor,
+    )
     orig = ir.FallbackKernel.process_kernel.__func__
 
     def _rowmajor(t):
@@ -478,6 +484,18 @@ def _npu_fix_qr_fallback_layouts():
 
     def process_kernel(cls, kernel, *args, **kwargs):
         result = orig(cls, kernel, *args, **kwargs)
+        # These functional NPU kernels allocate dense row-major outputs from
+        # sizes. FakeTensor pointwise propagation can instead preserve a
+        # transposed input's strides, which misdirects compiled consumers.
+        if kernel in pointwise_ops:
+            eo = (
+                result.example_output
+                if hasattr(result, "example_output")
+                else result[0]
+            )
+            fixed = _rowmajor(eo)
+            if fixed is not eo:
+                return _replace_qr_fallback_example_output(result, fixed)
         if kernel in qr_ops:
             eo = (
                 result.example_output
