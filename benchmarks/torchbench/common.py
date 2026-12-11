@@ -791,9 +791,14 @@ class BenchmarkRunner:
         if device == "cuda" and self.args.training:
             self.optimizer = torch.optim.SGD(params, lr=learning_rate, foreach=True)
         elif device == "npu" and self.args.training:
-            # Currently, npu dynamo doesn't support foreach=True.
-            # There may be changes here in the future.
-            self.optimizer = torch.optim.SGD(params, lr=learning_rate, foreach=False)
+            # Align with upstream dynamobench/common.py: default to
+            # Adam(capturable=True, foreach=True) on NPU training to avoid
+            # 50-step SGD NaN divergence falsely tripping the fp32
+            # (equal_nan=False) eager_two_runs_differ gate (e.g. basic_gnn_gin,
+            # dm_nfnet_f0, maml_omniglot, Background_Matting).
+            self.optimizer = torch.optim.Adam(
+                params, lr=learning_rate, capturable=True, foreach=True
+            )
         else:
             self.optimizer = None
 
