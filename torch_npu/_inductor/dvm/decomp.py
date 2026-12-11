@@ -5,10 +5,15 @@ import torch
 from torch import Tensor
 from torch._C import DispatchKey
 from torch._decomp import get_decompositions, remove_decompositions
-from torch._decomp.decompositions import compute_only_pw_cast_for_opmath
+from torch._decomp.decompositions import (
+    compute_only_pw_cast_for_opmath,
+    native_layer_norm_backward,
+)
 from torch._inductor import decomposition as inductor_decomp
 from torch._inductor import inductor_prims
 from torch._inductor.decomposition import pw_cast_for_opmath
+from torch._refs import native_layer_norm
+from torch_npu.utils._dynamo import run_once
 
 from . import config as dvm_config, is_ascend950
 
@@ -16,7 +21,21 @@ aten = torch.ops.aten
 prims = torch.ops.prims
 quantized = torch.ops.quantized
 
+# Operators whose decompositions DVM overrides by default.
+dvm_decomp = [
+    aten._softmax_backward_data.default,
+    aten.erf.default,
+    aten.sigmoid.default,
+    aten.silu.default,
+    aten.silu_backward.default,
+    aten.gelu_backward.default,
+    aten.gelu.default,
+    aten.tanh.default,
+    torch.ops.npu.npu_rms_norm.default,
+]
+
 decomps_to_exclude_npu = [
+    *dvm_decomp,
     aten._batch_norm_no_update,
     aten._batch_norm_with_update,
     aten._batch_norm_with_update_functional,
@@ -25,17 +44,13 @@ decomps_to_exclude_npu = [
     aten._native_batch_norm_legit,
     aten._native_batch_norm_legit_functional,
     aten._native_batch_norm_legit_no_training,
-    aten._softmax_backward_data.default,
     aten.batch_norm_backward,
     aten.convolution_backward,
     aten.embedding,
     aten.embedding_backward,
     aten.embedding_dense_backward,
-    aten.erf.default,
     aten.expm1,
     aten.index_select,
-    aten.gelu.default,
-    aten.gelu_backward.default,
     aten.grid_sampler_2d,
     aten.grid_sampler_2d_backward,
     aten.im2col,
@@ -52,8 +67,6 @@ decomps_to_exclude_npu = [
     aten.nll_loss_forward,
     aten.reflection_pad2d,
     aten.reflection_pad2d_backward,
-    aten.silu.default,
-    aten.silu_backward.default,
     aten.slice.Tensor,
     aten.triu,
     aten.upsample_bilinear2d,
@@ -64,6 +77,7 @@ decomps_to_exclude_npu = [
     aten.upsample_nearest2d_backward,
     aten.upsample_nearest3d,
     aten.upsample_nearest3d_backward,
+    torch.ops.npu.npu_rms_norm_backward.default,
     torch.ops.npu.npu_rotary_mul,
     torch.ops.npu.npu_rotary_mul_backward,
 ]
@@ -371,7 +385,10 @@ def erf(a: Tensor) -> Tensor:
     return out
 
 
+# Operator-to-decomposition mapping, including opt-in decompositions.
 dvm_decompositions = {
+    aten.native_layer_norm.default: native_layer_norm,
+    aten.native_layer_norm_backward.default: native_layer_norm_backward,
     aten._softmax_backward_data.default: npu__softmax_backward_data,
     aten.erf.default: erf,
     aten.sigmoid.default: sigmoid,
@@ -383,9 +400,6 @@ dvm_decompositions = {
     torch.ops.npu.npu_rms_norm.default: npu_rms_norm,
     torch.ops.npu.npu_rms_norm_backward.default: npu_rms_norm_backward,
 }
-
-
-_dvm_inductor_decomp_patched = False
 
 
 def _register_inductor_decomposition_safe(overloads, fn):
@@ -414,34 +428,34 @@ def _remove_extra_random_decomps():
     inductor_decomp.fast_random_decomps.cache_clear()
 
 
-def patch_decomp():
-    """Patch Inductor decomposition for DVM paths (idempotent)."""
-    global _dvm_inductor_decomp_patched
-    if _dvm_inductor_decomp_patched:
-        return
+@run_once
+def _register_default_decompositions():
+    """Install the default DVM decompositions at backend initialization."""
     from ..decomposition import _override_matmul_should_fold_for_npu
 
     _override_matmul_should_fold_for_npu()
     _disable_cia_decompositions()
     remove_decompositions(inductor_decomp.decompositions, decomps_to_exclude_npu)
     for op, fn in dvm_decompositions.items():
-        if op is not torch.ops.npu.npu_rms_norm_backward.default:
+        if op in dvm_decomp:
             _register_inductor_decomposition_safe([op], fn)
-    for op, fn in get_decompositions(dvm_config.enable_decomp_list).items():
+    _remove_extra_random_decomps()
+
+
+@run_once
+def _patch_custom_decomp():
+    """Apply user overrides before the first AOT fallback registration."""
+    enabled = dvm_config.enable_decomp_list
+    disabled = dvm_config.disable_decomp_list
+    if not (enabled or disabled):
+        return
+
+    for op, fn in get_decompositions(enabled).items():
         inductor_decomp.decompositions.setdefault(op, fn)
     for op, fn in dvm_decompositions.items():
-        if (
-            op in dvm_config.enable_decomp_list
-            or op.overloadpacket in dvm_config.enable_decomp_list
-        ):
+        if op in enabled or op.overloadpacket in enabled:
             inductor_decomp.decompositions[op] = fn
-    for table in (
-        inductor_decomp.decompositions,
-        inductor_decomp.extra_random_decomps,
-    ):
-        remove_decompositions(table, dvm_config.disable_decomp_list)
-    _remove_extra_random_decomps()
-    _dvm_inductor_decomp_patched = True
+    remove_decompositions(inductor_decomp.decompositions, disabled)
 
 
 def _register_dvm_decompositions():

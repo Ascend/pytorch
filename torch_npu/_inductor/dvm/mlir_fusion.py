@@ -24,7 +24,7 @@ from .wrapper import NpuDvmWrapperCodeGen
 from torch_npu._inductor.dvm.inductor_patch import lowering as npu_lowering
 
 from . import config as dvm_config, is_ascend950
-from .decomp import patch_decomp
+from .decomp import _register_default_decompositions
 from .fx_test import generate_dvm_fx_case
 from .graph_build import DvmCodegenInterpreter
 from .inductor_patch.fx_graph import (
@@ -727,7 +727,7 @@ class DvmMlirFusionPatch:
         inductor_config.size_asserts = False
         inductor_config.allow_buffer_reuse = False
         inductor_config.comprehensive_padding = False
-        patch_decomp()
+        _register_default_decompositions()
         _patch_lowering_type_checks()
         _patch_lowering()
         _disable_addmm_fusion_for_dvm()
