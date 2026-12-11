@@ -707,7 +707,7 @@ class IterationRangesEntryNPUIndex(IterationRangesEntry):
                 f"base_{self.name}= tl.arange(0, {BLOCK_NAME_SUB}){dtype_cast_str}"
             )
             elide_full_reduction_loop = (
-                getattr(V.kernel, "full_static_welford_reduction", False)
+                (V.kernel.persistent_reduction or getattr(V.kernel, "full_static_welford_reduction", False))
                 and self.prefix == "r"
             )
             if not elide_full_reduction_loop:
@@ -2990,7 +2990,7 @@ class NPUIndexTritonKernel(TritonKernel):
                     do_indent = False
                     indexing_code = None
                 elide_full_reduction_loop = (
-                    self.full_static_welford_reduction
+                    (self.persistent_reduction or self.full_static_welford_reduction)
                     and range_val.prefix == "r"
                 )
                 if elide_full_reduction_loop and is_first_reduction_tiling:
@@ -3710,6 +3710,19 @@ class NPUIndexTritonKernel(TritonKernel):
             len(self.load_store_indexing),
         )
 
+    @staticmethod
+    def _normalized_expansion_signature(expansion_info):
+        """Signature of the expansion, ignoring length-1 axes."""
+        pairs = [
+            (dim, str(numel))
+            for dim, numel in zip(expansion_info["dims"], expansion_info["numels"])
+            if numel != 1
+        ]
+        return (
+            tuple(dim for dim, _ in pairs),
+            tuple(numel for _, numel in pairs),
+        )
+
     def _build_guarded_expansions(self, different_expansions):
         """
         Filter different expansions to cases with a valid Store-side unified axis.
@@ -3735,6 +3748,25 @@ class NPUIndexTritonKernel(TritonKernel):
                 prefix, dims_to_remove, total_size
             )
             if unified_axis is None:
+                continue
+            # Expansions with different signatures must not write the same
+            # sub-axis, or the later assignment clobbers the earlier one.
+            dim_owner = {}
+            shared_dims = set()  # noqa: set_linter
+            for exp in expansion_list:
+                signature = self._normalized_expansion_signature(exp)
+                for dim in exp["dims"]:
+                    owner = dim_owner.setdefault(dim, signature)
+                    if owner != signature:
+                        shared_dims.add(dim)
+            if shared_dims:
+                # Fall back to the plain multi-axis path.
+                log.warning(
+                    "Conflicting expansion orderings for %s: shared dims %s; "
+                    "fall back to plain multi-axis codegen",
+                    prefix,
+                    sorted(shared_dims),
+                )
                 continue
             guarded_expansions[prefix] = {
                 "expansion_list": expansion_list,
