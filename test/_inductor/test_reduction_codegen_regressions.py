@@ -9,6 +9,7 @@ os.environ.setdefault("TORCHINDUCTOR_NPU_BACKEND", "default")
 import torch
 from torch._inductor import config
 from torch._inductor.test_case import TestCase
+from torch._inductor.utils import run_and_get_code
 from torch.testing._internal.common_utils import run_tests
 
 import torch_npu  # noqa: F401
@@ -46,8 +47,12 @@ class TestReductionCodegenRegressions(TestCase):
         # Keep 8 * 128 reduction elements within the A2/A3 persistent threshold.
         value = torch.randn(8, 64, 128, device="npu")
         expected = fn(value)
-        actual = torch.compile(fn, fullgraph=True)(value)
+        actual, codes = run_and_get_code(torch.compile(fn, fullgraph=True), value)
         self.assertEqual(actual, expected, atol=1e-3, rtol=1e-3)
+        code = "\n".join(codes)
+        self.assertIn("@triton_heuristics.persistent_reduction(", code)
+        self.assertNotRegex(code, r"\bfor loop_r\w* in\b")
+        self.assertNotRegex(code, r"\bloops_r\w* =")
 
     @config.patch("test_configs.runtime_triton_dtype_assert", True)
     def test_arg_reduction_index_dtype(self):

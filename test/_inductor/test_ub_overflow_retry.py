@@ -1,10 +1,13 @@
 from types import SimpleNamespace
 from unittest import mock
 
+import torch
 from torch.testing._internal.common_utils import run_tests, TestCase
 from torch._inductor.runtime.triton_heuristics import Config, HeuristicType, NoTritonConfigsError
 
-from torch_npu._inductor.runtime.tile_generator import ub_overflow_retry_configs
+from torch_npu._inductor import config as npu_config
+from torch_npu._inductor.codegen.triton_utils import NPUKernelType
+from torch_npu._inductor.runtime.tile_generator import TileGenerator, ub_overflow_retry_configs
 from torch_npu._inductor.runtime.triton_heuristics import (
     NPUCachingAutotuner, NPUCostModelAutotuner, build_candidate_plan,
 )
@@ -67,6 +70,30 @@ class TestUBOverflowRetry(TestCase):
             self.assertEqual(ub_overflow_retry_configs(
                 [cfg], failures, metadata, names, ("X0BLOCK",), persistent_reduction=True,
             ), [])
+
+    def test_split_axis_stays_available_for_persistent_reduction_retry(self):
+        no_loop_axis = []
+        with mock.patch.object(npu_config, "_get_core_nums", return_value=(None, 28, 56)):
+            generator = TileGenerator(
+                [512, 8, 7, 2, 14], ["x0", "r3", "r5", "r4", "r2"],
+                [0, 1, 2, 3, 4], no_loop_axis, [0], {0}, True, torch.float32,
+                NPUKernelType.SIMT_TEMPLATE, input_ptr_num=4, dual_reduction=True,
+            )
+            configs = generator.descend_split_tiling()
+        self.assertEqual(no_loop_axis, [])
+        self.assertTrue(configs)
+        self.assertLessEqual(min(cfg.kwargs["X0BLOCK_SUB"] for cfg in configs), 4)
+        seed = Config({"X0BLOCK": 512, "X0BLOCK_SUB": 512, "R3BLOCK_SUB": 8, "R5BLOCK_SUB": 7,
+                       "R4BLOCK_SUB": 2, "R2BLOCK_SUB": 14, "split_axis": (0,), "split_blocks": (512,)})
+        meta = {"axis_names": generator.axis_name, "tiling_axis": generator.tiling_axis,
+                "no_loop_axis": no_loop_axis}
+        extra = ub_overflow_retry_configs(
+            [seed], [(seed, 181096448, 2031616)], meta, {"X0BLOCK_SUB"}, ("X0BLOCK",), persistent_reduction=True,
+        )
+        self.assertEqual([cfg.kwargs["X0BLOCK_SUB"] for cfg in extra], [4, 2, 1])
+        for cfg in extra:
+            for name, size in (("R3BLOCK_SUB", 8), ("R5BLOCK_SUB", 7), ("R4BLOCK_SUB", 2), ("R2BLOCK_SUB", 14)):
+                self.assertEqual(cfg.kwargs[name], size)
 
     def test_retry_waits_for_batch_and_publishes_success(self):
         for parallel in (False, True):
