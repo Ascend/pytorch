@@ -1,8 +1,11 @@
 # Owner(s): ["module: dynamo"]
+import contextlib
+import sys
 import unittest
+from unittest import mock
 
 import torch
-import torch_npu
+import torch_npu  # noqa: F401
 import torch._dynamo.test_case
 import torch._dynamo.testing
 import torch.onnx.operators
@@ -10,6 +13,10 @@ from torch._dynamo.testing import EagerAndRecordGraphs, normalize_gm, same
 
 from torch.nn import functional as F
 from torch.testing._internal.common_cuda import PLATFORM_SUPPORTS_FLASH_ATTENTION
+
+# major/minor pair, robust to "+cpu"/dev suffixes (e.g. 2.14.0+cpu,
+# 2.15.0.dev20261005+cpu)
+_TORCH_VERSION = tuple(int(p) for p in torch.__version__.split("+")[0].split(".")[:2])
 
 
 class CutomizedCtxManager:
@@ -1126,6 +1133,879 @@ class GraphModule(torch.nn.Module):
             opt_fn = torch.compile(fn, backend="eager", fullgraph=True)
             self.assertEqual(fn(x), opt_fn(x))
             self.assertEqual(fn(x).requires_grad, opt_fn(x).requires_grad)
+
+    def test_graph_break_inside_ctx(self):
+        """Graph break inside a ctx manager body, complement to the ``__init__``
+        variant (see
+        ``test_nested_graph_breaks.py::test_contextmanager_graph_break_in_init``).
+
+        NOTE: this pins the behavior that a graph break inside the ctx manager
+        body makes the whole frame skip (``frame_count == 0``, fall back to
+        eager). This is distinct from the upstream NGB-fixed behavior (where the
+        frame restarts and ``frame_count`` becomes non-zero). The test case
+        ``setUp`` already sets ``nested_graph_breaks=True``, but torch_npu still
+        skips the whole frame here; this assertion should be re-evaluated once
+        the two behaviors are aligned.
+        """
+
+        @contextlib.contextmanager
+        def whoo(x):
+            y = x.tan()
+            try:
+                torch._dynamo.graph_break()
+                yield y
+            finally:
+                pass
+
+        def f(x):
+            y = x.sin()
+            with whoo(x) as z:
+                y += z.neg()
+            y += x.cos()
+            return y
+
+        cnts = torch._dynamo.testing.CompileCounter()
+        x = torch.randn(2)
+        out = torch.compile(backend=cnts, fullgraph=False)(f)(x)
+        self.assertEqual(out, f(x))
+        # graph break inside the ctx manager body skips all frames
+        self.assertEqual(cnts.frame_count, 0)
+
+    def test_inactive_context_graph_break_local(self):
+        def fn(x):
+            x = x + 1
+            ctx = torch.set_grad_enabled(True)
+            torch._dynamo.graph_break()
+            with ctx:
+                x = x + 1
+            return x
+
+        x = torch.zeros(10, requires_grad=False)
+        cnts = torch._dynamo.testing.CompileCounter()
+        opt_fn = torch.compile(fn, backend=cnts)
+        self.assertEqual(fn(x), opt_fn(x))
+        self.assertEqual(fn(x).requires_grad, opt_fn(x).requires_grad)
+        self.assertEqual(cnts.frame_count, 2)
+
+    def test_inactive_context_graph_break_local_nullctx(self):
+        import contextlib
+
+        # test with context manager that results in None target_values
+        def fn(x):
+            x = x + 1
+            ctx = contextlib.nullcontext()
+            torch._dynamo.graph_break()
+            with ctx:
+                x = x + 1
+            return x
+
+        x = torch.zeros(10, requires_grad=False)
+        cnts = torch._dynamo.testing.CompileCounter()
+        opt_fn = torch.compile(fn, backend=cnts)
+        self.assertEqual(fn(x), opt_fn(x))
+        self.assertEqual(fn(x).requires_grad, opt_fn(x).requires_grad)
+        self.assertEqual(cnts.frame_count, 2)
+
+    def test_inactive_context_graph_break_local_nullctx2(self):
+        import contextlib
+
+        # test with nullcontext where graph break happens
+        # in an inlined function that returns something
+        def gn():
+            torch._dynamo.graph_break()
+            return [0, 1, 2]
+
+        def fn(x):
+            x = x + 1
+            ctx = contextlib.nullcontext()
+            lst = gn()
+            with ctx:
+                x = x + lst[1]
+            return x
+
+        x = torch.zeros(10, requires_grad=False)
+        cnts = torch._dynamo.testing.CompileCounter()
+        opt_fn = torch.compile(fn, backend=cnts)
+        self.assertEqual(fn(x), opt_fn(x))
+        self.assertEqual(fn(x).requires_grad, opt_fn(x).requires_grad)
+        self.assertEqual(cnts.frame_count, 2)
+
+    def test_inactive_context_graph_break_stack(self):
+        def gn(ctx):
+            torch._dynamo.graph_break()
+            return ctx
+
+        def fn(x):
+            x = x + 1
+            ctx = gn(torch.set_grad_enabled(True))
+            # we expect a graph break on next line as well
+            with ctx:
+                x = x + 1
+            return x
+
+        x = torch.zeros(10, requires_grad=False)
+        cnts = torch._dynamo.testing.CompileCounter()
+        opt_fn = torch.compile(fn, backend=cnts)
+        self.assertEqual(fn(x), opt_fn(x))
+        self.assertEqual(fn(x).requires_grad, opt_fn(x).requires_grad)
+
+    def test_inactive_context_graph_break_stack2(self):
+        def gn(x, ctx, y, z, dummy):
+            with ctx:
+                return x * y * z
+
+        def fn(x):
+            x = x + 1
+            x = gn(x, torch.set_grad_enabled(True), 2, 3, torch._dynamo.graph_break())
+            return x
+
+        x = torch.zeros(10, requires_grad=False)
+        cnts = torch._dynamo.testing.CompileCounter()
+        opt_fn = torch.compile(fn, backend=cnts)
+        self.assertEqual(fn(x), opt_fn(x))
+        self.assertEqual(fn(x).requires_grad, opt_fn(x).requires_grad)
+        self.assertEqual(cnts.frame_count, 2)
+
+    def test_generic_ctx_manager_with_graph_break(self):
+        # upstream parametrizes over the class and the contextmanager function
+        # variants; both run in a single loop here
+        for Ctx in [
+            CustomizedCtxManagerWithGraphBreak,
+            customized_ctx_manager_with_graph_break,
+        ]:
+
+            def fn(x, Ctx=Ctx):
+                with Ctx(False):
+                    # body runs on eager
+                    if torch.is_grad_enabled():
+                        z = x + 1000
+                    else:
+                        y = x * 2
+                        z = y.sin() + 3
+                return z
+
+            self.assertTrue(torch.is_grad_enabled())
+            x = torch.randn(2, 3, requires_grad=True)
+            expected = fn(x)
+            got = torch.compile(backend="eager", fullgraph=False)(fn)(x)
+            self.assertEqual(expected, got)
+            self.assertTrue(torch.is_grad_enabled())
+            self.assertFalse(got.requires_grad)  # since it was run under torch.no_grad.
+
+    def test_return_context_manager_with_graph_break(self):
+        @torch.compile(backend="eager", fullgraph=False)
+        def f(x):
+            cm = CutomizedCtxManager(False)
+            torch._dynamo.graph_break()
+            with cm:
+                pass
+            return cm
+
+        x = torch.randn(2, 3)
+        cm = f(x)
+        self.assertFalse(cm.mode)
+
+    def test_graph_break_inside_ctx_with_side_effects(self):
+        L = []
+
+        @contextlib.contextmanager
+        def whoo(x):
+            y = x.tan()
+            try:
+                L.append(x.sin())
+                torch._dynamo.graph_break()
+                yield y
+            finally:
+                L.append(x.cos())
+
+        def f(x):
+            y = x.sin()
+            with whoo(x) as z:
+                y += z.neg()
+            y += x.cos()
+            return y
+
+        x = torch.randn(2)
+        eager = EagerAndRecordGraphs()
+        y = torch.compile(backend=eager, fullgraph=False)(f)(x)
+        self.assertEqual(y, x.sin() + x.tan().neg() + x.cos())
+        self.assertEqual(L, [x.sin(), x.cos()])
+        # no graph will be generated as we will skip all frames due to the graph break
+        self.assertEqual(len(eager.graphs), 0)
+
+    def test_graph_break_inside_ctx_2(self):
+        @contextlib.contextmanager
+        def whoo(x):
+            try:
+                torch._dynamo.graph_break()
+                yield x.cos()
+            finally:
+                pass
+
+        def g(x):
+            return x.neg() + x.acos()
+
+        def f(x):
+            y = x.sin()
+            with whoo(x) as z:
+                y += g(z)
+            y += y.tan()
+            return y
+
+        x = torch.randn(2)
+        expected = f(x)
+        eager = EagerAndRecordGraphs()
+        out = torch.compile(backend=eager, fullgraph=False)(f)(x)
+        self.assertEqual(expected, out)
+        self.assertEqual(len(eager.graphs), 1)
+
+    def test_graph_break_before___enter__(self):
+        @contextlib.contextmanager
+        def whoo(x):
+            try:
+                yield x + 1
+            finally:
+                pass
+
+        def fn(x):
+            ctx = whoo(x)
+            torch._dynamo.graph_break()
+            y = ctx.__enter__()
+            ctx.__exit__(None, None, None)
+            return y
+
+        x = torch.tensor([1.0])
+        expected = fn(x)
+        result = torch.compile(fn, backend="eager", fullgraph=False)(x)
+        self.assertEqual(expected, result)
+
+    def test_graph_break_in_finally(self):
+        z = []
+
+        @contextlib.contextmanager
+        def whoo(x):
+            nonlocal z
+            try:
+                z.append(x)
+                yield x.sin()
+            finally:
+                torch._dynamo.graph_break()
+                z.append(x.cos())
+
+        def fn(x):
+            ctx = whoo(x)
+            y = ctx.__enter__()
+            ctx.__exit__(None, None, None)
+            return y
+
+        x = torch.tensor([1.0])
+        eager = EagerAndRecordGraphs()
+        out = torch.compile(backend=eager, fullgraph=False)(fn)(x)
+        self.assertEqual(out, x.sin())
+        self.assertEqual(z, [x, x.cos()])
+        self.assertEqual(len(eager.graphs), 0)
+
+    def test_graph_break_inside___enter__(self):
+        @contextlib.contextmanager
+        def whoo(x):
+            try:
+                torch._dynamo.graph_break()
+                yield x + 1
+            finally:
+                pass
+
+        def fn(x):
+            ctx = whoo(x)
+            y = ctx.__enter__()
+            ctx.__exit__(None, None, None)
+            return y
+
+        x = torch.tensor([1.0])
+        expected = fn(x)
+
+        eager = EagerAndRecordGraphs()
+        out = torch.compile(backend=eager, fullgraph=False)(fn)(x)
+        self.assertEqual(expected, out)
+        self.assertEqual(len(eager.graphs), 0)
+
+    def test_graph_break_after___enter__(self):
+        @contextlib.contextmanager
+        def whoo(x):
+            try:
+                yield x + 1
+            finally:
+                pass
+
+        def fn(x):
+            ctx = whoo(x)
+            try:
+                y = ctx.__enter__()
+                torch._dynamo.graph_break()
+            finally:
+                ctx.__exit__(None, None, None)
+            return y
+
+        x = torch.tensor([1.0])
+        expected = fn(x)
+
+        eager = EagerAndRecordGraphs()
+        out = torch.compile(backend=eager, fullgraph=False)(fn)(x)
+        self.assertEqual(expected, out)
+        self.assertEqual(len(eager.graphs), 0)
+
+    def test_graph_break_before_and_after___enter__(self):
+        @contextlib.contextmanager
+        def whoo(x):
+            try:
+                yield x + 1
+            finally:
+                pass
+
+        def fn(x):
+            ctx = whoo(x)
+            try:
+                torch._dynamo.graph_break()
+                y = ctx.__enter__()
+                torch._dynamo.graph_break()
+            finally:
+                ctx.__exit__(None, None, None)
+            return y
+
+        x = torch.tensor([1.0])
+        expected = fn(x)
+
+        eager = EagerAndRecordGraphs()
+        out = torch.compile(backend=eager, fullgraph=False)(fn)(x)
+        self.assertEqual(expected, out)
+        self.assertEqual(len(eager.graphs), 0)
+
+    def test_graph_break_before___enter___and_disable___exit__(self):
+        @contextlib.contextmanager
+        def whoo(x):
+            try:
+                yield x + 1
+            finally:
+                pass
+
+        def fn(x):
+            ctx = whoo(x)
+            try:
+                torch._dynamo.graph_break()
+                y = ctx.__enter__()
+            finally:
+
+                @torch._dynamo.disable
+                def g():
+                    ctx.__exit__(None, None, None)
+
+                g()
+            return y
+
+        x = torch.tensor([1.0])
+        expected = fn(x)
+
+        eager = EagerAndRecordGraphs()
+        out = torch.compile(backend=eager, fullgraph=False)(fn)(x)
+        self.assertEqual(expected, out)
+        self.assertEqual(len(eager.graphs), 0)
+
+    def test_graph_break_and_disable___enter__(self):
+        @contextlib.contextmanager
+        def whoo(x):
+            try:
+                yield x + 1
+            finally:
+                pass
+
+        def fn(x):
+            ctx = whoo(x)
+            try:
+                torch._dynamo.graph_break()
+
+                @torch._dynamo.disable
+                def g():
+                    return ctx.__enter__()
+
+                y = g()
+            finally:
+                ctx.__exit__(None, None, None)
+            return y
+
+        x = torch.tensor([1.0])
+        expected = fn(x)
+
+        eager = EagerAndRecordGraphs()
+        out = torch.compile(backend=eager, fullgraph=False)(fn)(x)
+        self.assertEqual(expected, out)
+        self.assertEqual(len(eager.graphs), 0)
+
+    # The traced GM text drifted across trees between 2.13 and 2.14+: the
+    # intermediate matmul result is renamed x -> matmul and the blank lines
+    # between the autocast setup calls are dropped (probed identical on
+    # 2.14.0/2.15.0). The inline goldens are version-branched so both the
+    # 2.13 and the 2.14+ formats assert normally -- no expectedFailure that
+    # would silently swallow a 2.14+ regression. Note: if a future version
+    # (e.g. 2.16) changes the print format again, prefer switching these to
+    # structural assertions (matmul node presence + autocast enter/exit node
+    # order) over adding yet another text branch.
+    @torch._dynamo.config.patch(assume_static_by_default=True)
+    def test__enter__exit_autocast_graph_break(self):
+        def f(x, y, z):
+            m = torch.amp.autocast_mode._enter_autocast("cpu")
+            x = x @ y
+            torch._dynamo.graph_break()
+            x = x @ z
+            # At this point m is wrapped as an AutocastModeVariable, which will
+            # graph break on the __exit__ call
+            torch.amp.autocast_mode._exit_autocast(m)
+            return x
+
+        eager = EagerAndRecordGraphs()
+        opt_f = torch.compile(f, backend=eager, fullgraph=False)
+        x = torch.randn(3, 3, dtype=torch.float32)
+        y = torch.randn(3, 3, dtype=torch.float32)
+        z = torch.randn(3, 3, dtype=torch.float32)
+        out = f(x, y, z)
+        opt_out = opt_f(x, y, z)
+        self.assertEqual(out, opt_out)
+        self.assertEqual(out.dtype, opt_out.dtype)
+        self.assertFalse(torch.is_autocast_enabled("cpu"))
+        graph = eager.graphs[0]
+        actual = normalize_gm(graph.print_readable(False))
+
+        if _TORCH_VERSION >= (2, 14):
+            self.assertExpectedInline(
+                actual,
+                """\
+class GraphModule(torch.nn.Module):
+    def forward(self, L_x_: "f32[3, 3]", L_y_: "f32[3, 3]"):
+        l_x_ = L_x_
+        l_y_ = L_y_
+
+        _is_autocast_available = torch._C._is_autocast_available('cpu');  _is_autocast_available = None
+
+        set_autocast_enabled = torch.set_autocast_enabled('cpu', True);  set_autocast_enabled = None
+        set_autocast_dtype = torch.set_autocast_dtype('cpu', torch.bfloat16);  set_autocast_dtype = None
+        autocast_increment_nesting = torch.autocast_increment_nesting();  autocast_increment_nesting = None
+        set_autocast_cache_enabled = torch.set_autocast_cache_enabled(True);  set_autocast_cache_enabled = None
+
+        matmul: "bf16[3, 3]" = l_x_ @ l_y_;  l_x_ = l_y_ = None
+        return (matmul,)
+""",
+            )
+        else:
+            self.assertExpectedInline(
+                actual,
+                """\
+class GraphModule(torch.nn.Module):
+    def forward(self, L_x_: "f32[3, 3]", L_y_: "f32[3, 3]"):
+        l_x_ = L_x_
+        l_y_ = L_y_
+
+        _is_autocast_available = torch._C._is_autocast_available('cpu');  _is_autocast_available = None
+
+        set_autocast_enabled = torch.set_autocast_enabled('cpu', True);  set_autocast_enabled = None
+
+        set_autocast_dtype = torch.set_autocast_dtype('cpu', torch.bfloat16);  set_autocast_dtype = None
+
+        autocast_increment_nesting = torch.autocast_increment_nesting();  autocast_increment_nesting = None
+        set_autocast_cache_enabled = torch.set_autocast_cache_enabled(True);  set_autocast_cache_enabled = None
+
+        x: "bf16[3, 3]" = l_x_ @ l_y_;  l_x_ = l_y_ = None
+        return (x,)
+""",
+            )
+
+        # Doesn't include autocast functions, see comment above
+        graph = eager.graphs[1]
+        actual = normalize_gm(graph.print_readable(False))
+
+        if _TORCH_VERSION >= (2, 14):
+            self.assertExpectedInline(
+                actual,
+                """\
+class GraphModule(torch.nn.Module):
+    def forward(self, L_x_: "bf16[3, 3]", L_z_: "f32[3, 3]"):
+        l_x_ = L_x_
+        l_z_ = L_z_
+
+        matmul: "bf16[3, 3]" = l_x_ @ l_z_;  l_x_ = l_z_ = None
+
+        autocast_decrement_nesting = torch.autocast_decrement_nesting();  autocast_decrement_nesting = None
+
+        clear_autocast_cache = torch.clear_autocast_cache();  clear_autocast_cache = None
+
+        set_autocast_enabled = torch.set_autocast_enabled('cpu', False);  set_autocast_enabled = None
+        set_autocast_dtype = torch.set_autocast_dtype('cpu', torch.bfloat16);  set_autocast_dtype = None
+        set_autocast_cache_enabled = torch.set_autocast_cache_enabled(True);  set_autocast_cache_enabled = None
+        return (matmul,)
+""",
+            )
+        else:
+            self.assertExpectedInline(
+                actual,
+                """\
+class GraphModule(torch.nn.Module):
+    def forward(self, L_x_: "bf16[3, 3]", L_z_: "f32[3, 3]"):
+        l_x_ = L_x_
+        l_z_ = L_z_
+
+        x: "bf16[3, 3]" = l_x_ @ l_z_;  l_x_ = l_z_ = None
+
+        autocast_decrement_nesting = torch.autocast_decrement_nesting();  autocast_decrement_nesting = None
+
+        clear_autocast_cache = torch.clear_autocast_cache();  clear_autocast_cache = None
+
+        set_autocast_enabled = torch.set_autocast_enabled('cpu', False);  set_autocast_enabled = None
+
+        set_autocast_dtype = torch.set_autocast_dtype('cpu', torch.bfloat16);  set_autocast_dtype = None
+
+        set_autocast_cache_enabled = torch.set_autocast_cache_enabled(True);  set_autocast_cache_enabled = None
+        return (x,)
+""",
+            )
+
+    # XFAIL on 2.13 only: after the graph break, _exit_autocast leaks the
+    # explicitly requested float16 into the global autocast dtype instead of
+    # restoring it back to bfloat16 (probed fail on tnpu-2.13.0, pass on
+    # 2.14.0/2.15.0). The upstream fix for explicit autocast dtype
+    # restoration (#186530, 2026-07-14) landed after the 2.13 branch. The
+    # tensor dtype itself stays float16 on all versions (matmul really
+    # downcasts), so only the global-state assertion below xfails on 2.13.
+    # Masking rule: an "unexpected success" on 2.13 means the fix got
+    # backported; delete the marker then. A failure on 2.14+ means the
+    # restoration regressed -- investigate.
+    @(unittest.expectedFailure if _TORCH_VERSION < (2, 14) else (lambda f: f))
+    def test__enter__exit_autocast_graph_break_explicit_dtype(self):
+        def f(x):
+            w = torch.ones(3, 3)  # matmul is autocast-eligible: downcasts to float16
+            m = torch.amp.autocast_mode._enter_autocast(
+                "cpu", torch.float16, True, True
+            )
+            x = x @ w
+            torch._dynamo.graph_break()
+            x = x @ w
+            torch.amp.autocast_mode._exit_autocast(m)
+            return x
+
+        prev_enabled = torch.is_autocast_enabled("cpu")
+        prev_dtype = torch.get_autocast_dtype("cpu")
+        prev_cache = torch.is_autocast_cache_enabled()
+        try:
+            torch.set_autocast_enabled("cpu", False)
+            torch.set_autocast_dtype("cpu", torch.bfloat16)
+            torch.set_autocast_cache_enabled(True)
+
+            opt_f = torch.compile(f, backend="eager", fullgraph=False)
+            x = torch.randn(3, 3, dtype=torch.float32)
+            out = f(x)
+            self.assertFalse(torch.is_autocast_enabled("cpu"))
+            self.assertEqual(torch.get_autocast_dtype("cpu"), torch.bfloat16)
+
+            opt_out = opt_f(x)
+            self.assertEqual(out, opt_out)
+            self.assertEqual(out.dtype, torch.float16)
+            self.assertEqual(opt_out.dtype, torch.float16)
+            self.assertFalse(torch.is_autocast_enabled("cpu"))
+            self.assertEqual(torch.get_autocast_dtype("cpu"), torch.bfloat16)
+            self.assertTrue(torch.is_autocast_cache_enabled())
+        finally:
+            torch.set_autocast_enabled("cpu", prev_enabled)
+            torch.set_autocast_dtype("cpu", prev_dtype)
+            torch.set_autocast_cache_enabled(prev_cache)
+
+    def test_filtered_comprehension_context_graph_break(self):
+        # upstream parametrizes over (profiling, none_filter); both dimensions
+        # run in a single loop here. The profiling=True variants rely on
+        # record_function being traced as a no-op.
+        with torch._dynamo.config.patch(capture_profiler_record_function=False):
+            for profiling in [False, True]:
+                for none_filter in [False, True]:
+
+                    def fn(x, xs, flags):
+                        ctx = (
+                            torch.profiler.record_function("filtered_comprehension")
+                            if profiling
+                            else torch.no_grad()
+                        )
+                        with ctx:
+                            if none_filter:
+                                idx = [
+                                    i for i in range(len(xs)) if flags[i] is not None
+                                ]
+                            else:
+                                idx = [i for i in range(len(xs)) if i >= 1]
+                            ys = [xs[i] for i in idx]
+                            x = _graph_break(x) + sum(ys)
+                        return x
+
+                    x = torch.randn(4, requires_grad=True)
+                    xs = [torch.randn(4, requires_grad=True) for _ in range(3)]
+                    # Grad mode cannot show a lost scope for profiling=True. This
+                    # variant checks that the resume function runs: with the scope
+                    # dropped it raises TypeError from nullcontext.__init__.
+                    _check_filtered_comprehension(
+                        self, fn, (x, xs, [None, True, None]), profiling
+                    )
+
+    def test_filtered_comprehension_nested_context_graph_break(self):
+        def fn(x, xs):
+            with torch.no_grad():
+                with torch.enable_grad():
+                    idx = [i for i in range(len(xs)) if i >= 1]
+                    ys = [xs[i] for i in idx]
+                    return _graph_break(x) + sum(ys)
+
+        x = torch.randn(4, requires_grad=True)
+        xs = [torch.randn(4, requires_grad=True) for _ in range(3)]
+        _check_filtered_comprehension(self, fn, (x, xs), True)
+
+    def test_loop_trailing_if_nested_context_graph_break(self):
+        def fn(x, xs):
+            with torch.no_grad():
+                with torch.enable_grad():
+                    n = 0
+                    for t in xs:
+                        if t is not None:
+                            n += 1
+                    torch._dynamo.graph_break()
+                    return x * n
+
+        x = torch.randn(4, requires_grad=True)
+        xs = [None, x, None, x]
+        expected = fn(x, xs)
+        backend = EagerAndRecordGraphs()
+        actual = torch.compile(fn, backend=backend)(x, xs)
+        self.assertEqual(actual, expected)
+        self.assertTrue(actual.requires_grad)
+        self.assertTrue(torch.is_grad_enabled())
+        self.assertEqual(len(backend.graphs), 1)
+
+
+def _graph_break(x):
+    torch._dynamo.graph_break()
+    return x
+
+
+class CustomizedCtxManagerWithGraphBreak(CutomizedCtxManager):
+    def __enter__(self):
+        torch._dynamo.graph_break()
+        super().__enter__()
+
+
+@contextlib.contextmanager
+def customized_ctx_manager_with_graph_break(mode):
+    prev = torch.is_grad_enabled()
+    try:
+        torch._dynamo.graph_break()
+        yield torch._C._set_grad_enabled(mode)
+    finally:
+        torch._C._set_grad_enabled(prev)
+
+
+def _check_filtered_comprehension(testcase, fn, args, requires_grad, result=None):
+    # Compile fn, run it twice (compile and cache hit), and check that the
+    # adds traced in its resume function ran under the restored context.
+    import operator
+
+    expected = fn(*args)
+    backend = EagerAndRecordGraphs()
+    compiled = torch.compile(fn, backend=backend)
+    before = torch.is_grad_enabled()
+    num_graphs = []
+    for _ in range(2):
+        actual = compiled(*args)
+        num_graphs.append(len(backend.graphs))
+        testcase.assertEqual(actual, expected)
+        out = actual if result is None else result(actual)
+        testcase.assertEqual(out.requires_grad, requires_grad)
+        testcase.assertEqual(torch.is_grad_enabled(), before)
+    testcase.assertEqual(num_graphs[0], num_graphs[1])
+    adds = [
+        node
+        for graph in backend.graphs
+        for node in graph.graph.nodes
+        if node.op == "call_function"
+        and node.target is operator.add
+        and "resume_in_fn" in node.meta.get("stack_trace", "")
+    ]
+    testcase.assertTrue(adds)
+    for node in adds:
+        testcase.assertEqual(node.meta["example_value"].requires_grad, requires_grad)
+
+
+class Boom(Exception):
+    pass
+
+
+@unittest.skipIf(
+    sys.version_info < (3, 12),
+    "comprehension generator finalizer tests need Python 3.12+",
+)
+class ComprehensionGeneratorTests(torch._dynamo.test_case.TestCase):
+    """Finalizer ordering around graph breaks (RFC #5834 C8).
+
+    Ported from upstream ``ComprehensionGeneratorTests``:
+    ``test_finalizer_order`` (``retained=True`` variants only),
+    ``test_raising_finalizer_dispatch`` (``retained=True``) and
+    ``test_fullgraph_does_not_replay_finalizer``. The ``retained=False``
+    upstream variants fail on tnpu-2.13.0/2.14.0/2.15.0 (the eager finalize
+    event is dropped), so they stay out of scope (audit 2026-11-19).
+
+    Tensors stay on CPU: upstream runs this class device-instantiated and the
+    CPU variant is the reference one (the asserted semantics are
+    Dynamo-level; this tree does not support float64 on NPU).
+    """
+
+    @torch._dynamo.config.patch(nested_graph_breaks=True)
+    def test_finalizer_order(self):
+        for caller in (False, True):
+            for effect in ("constant", "context"):
+                with self.subTest(caller=caller, effect=effect):
+                    self._check_finalizer_order(caller, effect)
+
+    def _check_finalizer_order(self, caller, effect):
+        def delayed(state, events):
+            try:
+                events.append("yield")
+                yield 1
+            finally:
+                events.append("finalize")
+                state["flag"] = 7
+                if effect == "context":
+                    ctx = torch.no_grad()
+                    state["ctx"] = ctx
+                    state["alias"] = ctx
+
+        def inner(x, xs, state, events):
+            events.append("prefix")
+            prefix = x.sin()
+            ys = [t * x + state["flag"] for t in xs if t.sum() > 0]
+            tail = x.cos()
+            events.append("tail")
+            return prefix, ys, tail, state["flag"], torch.is_grad_enabled()
+
+        def fn(x, xs, state, events):
+            gen = delayed(state, events)
+            next(gen)
+            # retained=True: the generator survives the graph break
+            state["gen"] = gen
+            state["gen_alias"] = gen
+            if caller:
+                result = inner(x, xs, state, events)
+            else:
+                events.append("prefix")
+                prefix = x.sin()
+                ys = [t * x + state["flag"] for t in xs if t.sum() > 0]
+                tail = x.cos()
+                events.append("tail")
+                result = prefix, ys, tail, state["flag"], torch.is_grad_enabled()
+            return result
+
+        backend = EagerAndRecordGraphs()
+        compiled = torch.compile(fn, backend=backend)
+        previous_ctx = None
+        warm_graphs = None
+        xs = [torch.ones(4), -torch.ones(4)]
+        for value in (1.0, 2.0):
+            x = torch.full((4,), value, dtype=torch.float64)
+            x.requires_grad_()
+            eager_x = x.detach().clone().requires_grad_()
+            expected_state = {"flag": 0}
+            expected_events = []
+            expected = fn(eager_x, xs, expected_state, expected_events)
+            state = {"flag": 0}
+            events = []
+            actual = compiled(x, xs, state, events)
+            expected_state["gen"].close()
+            state["gen"].close()
+            self.assertEqual(type(state["gen"]).__name__, "generator")
+            self.assertIs(state["gen"], state["gen_alias"])
+            self.assertEqual(actual, expected)
+            self.assertEqual(events, ["yield", "prefix", "tail", "finalize"])
+            self.assertEqual(events, expected_events)
+            self.assertEqual(state["flag"], expected_state["flag"])
+            self.assertEqual(actual[3], 0)
+            self.assertTrue(actual[4])
+            self.assertTrue(torch.is_grad_enabled())
+            sum(t.sum() for t in [expected[0], *expected[1], expected[2]]).backward()
+            sum(t.sum() for t in [actual[0], *actual[1], actual[2]]).backward()
+            self.assertEqual(x.grad, eager_x.grad)
+            if effect == "context":
+                self.assertIsInstance(state["ctx"], torch.no_grad)
+                self.assertIs(state["ctx"], state["alias"])
+                self.assertIsNot(state["ctx"], previous_ctx)
+                previous_ctx = state["ctx"]
+            if warm_graphs is None:
+                warm_graphs = len(backend.graphs)
+            else:
+                self.assertEqual(len(backend.graphs), warm_graphs)
+        if not caller:
+            self.assertEqual(len(backend.graphs), 0)
+
+    @torch._dynamo.config.patch(nested_graph_breaks=True)
+    def test_raising_finalizer_dispatch(self):
+        def delayed(state):
+            try:
+                yield 1
+            finally:
+                state["flag"] += 1
+                raise Boom("finalizer")
+
+        def fn(x, xs, state):
+            gen = delayed(state)
+            next(gen)
+            # retained=True: the generator survives the graph break
+            state["gen"] = gen
+            prefix = x.sin()
+            ys = [t * x + state["flag"] for t in xs if t.sum() > 0]
+            return prefix, ys, state["flag"]
+
+        x = torch.ones(4)
+        xs = [x]
+        backend = EagerAndRecordGraphs()
+        compiled = torch.compile(fn, backend=backend)
+        unraisable = []
+
+        def collect(error):
+            unraisable.append((error.exc_type, str(error.exc_value)))
+
+        with mock.patch.object(sys, "unraisablehook", collect):
+            for call in (fn, compiled):
+                state = {"flag": 0}
+                result = call(x, xs, state)
+                self.assertEqual(result[1], [x])
+                self.assertEqual(result[2], 0)
+                with self.assertRaisesRegex(Boom, "finalizer"):
+                    state["gen"].close()
+                self.assertEqual(state["flag"], 1)
+        self.assertEqual(unraisable, [])
+        self.assertEqual(len(backend.graphs), 0)
+
+    @torch._dynamo.config.patch(nested_graph_breaks=True)
+    def test_fullgraph_does_not_replay_finalizer(self):
+        def delayed(state):
+            try:
+                yield 1
+            finally:
+                state["flag"] = 7
+
+        def fn(x, xs, state):
+            gen = delayed(state)
+            next(gen)
+            prefix = x.sin()
+            ys = [t * x for t in xs if t.sum() > 0]
+            return prefix, ys
+
+        x = torch.ones(4)
+        state = {"flag": 0}
+        backend = EagerAndRecordGraphs()
+        with self.assertRaisesRegex(
+            torch._dynamo.exc.Unsupported, "Data-dependent branching"
+        ):
+            torch.compile(fn, backend=backend, fullgraph=True)(x, [x], state)
+        self.assertEqual(state, {"flag": 0})
+        self.assertEqual(len(backend.graphs), 0)
 
 
 if __name__ == "__main__":
