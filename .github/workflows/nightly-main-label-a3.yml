@@ -7,6 +7,23 @@ on:
     paths:
       - '.github/workflows/nightly-main-label-a3.yml'
   workflow_dispatch:
+    inputs:
+      hw_classification:
+        description: 'hw_classification 过滤标签：GENERIC ACCELERATOR（通用加速器）或 ACCELERATOR（加速器专属）'
+        required: false
+        default: 'ACCELERATOR'
+        type: choice
+        options:
+          - 'GENERIC ACCELERATOR'
+          - 'ACCELERATOR'
+      device_env:
+        description: '设备后端组合：privateuse1,cpu（默认，NPU+CPU）或 privateuse1（仅 NPU）'
+        required: false
+        default: 'privateuse1'
+        type: choice
+        options:
+          - 'privateuse1,cpu'
+          - 'privateuse1'
 
 permissions:
   id-token: write
@@ -50,9 +67,13 @@ jobs:
       torch_npu_short: ${{ needs.build.outputs.torch_npu_short }}
       case_paths_config: .github/config/nightly_test_categories.yml
       docker_image: swr.cn-north-4.myhuaweicloud.com/frameworkptadapter/pytorch:torch-npu-test-aarch64-cann-a3-py3.11-torch-master-cann9.3.0.p253-202612070226-f0010549
-      hw_classification: 'GENERIC ACCELERATOR'
+      # 由 workflow_dispatch 输入选择过滤标签；push 触发无输入时回退到
+      # GENERIC ACCELERATOR，保持与历史 push 行为一致。
+      hw_classification: ${{ inputs.hw_classification || 'GENERIC ACCELERATOR' }}
       full_scan: true
-      device_env: 'privateuse1'
+      # 由 workflow_dispatch 输入选择设备后端组合；push 触发无输入时回退到
+      # privateuse1,cpu，保持与历史 push 行为一致。
+      device_env: ${{ inputs.device_env || 'privateuse1,cpu' }}
       # torch_npu inductor backend for the shard runs and their retries:
       # exported as TORCHINDUCTOR_NPU_BACKEND for every pytest worker.
       # 'triton_experimental' switches torch_npu's inductor codegen to
