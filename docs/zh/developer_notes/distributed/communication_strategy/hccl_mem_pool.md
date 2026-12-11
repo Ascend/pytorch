@@ -84,7 +84,6 @@ if __name__ == "__main__":
 ## 约束说明
 
 - 需要CANN 9.2.0及以上版本，硬件和通信算子支持范围以所用CANN/HCCL版本的说明为准。
-- 需启用NPU缓存分配器，并关闭`expandable_segments`，具体请参见[PYTORCH_NPU_ALLOC_CONF](../../../api/environment_variable/memory_management/PYTORCH_NPU_ALLOC_CONF.md)。
 - 各rank应保持对应内存分配的大小和顺序一致，并按一致顺序注册和注销。AllGather、ReduceScatter等操作的输入、输出缓冲区均应在池中分配。
 - 注册和注销应使用同一设备、同一HCCL后端和内存池。注销前需等待通信及设备操作完成；随后释放Tensor和内存池，最后销毁进程组。
 <!-- npu="A3,950" id1 -->
