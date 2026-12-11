@@ -26,6 +26,22 @@ from .lowering import (
 )
 
 
+_original_computed_buffer_make_loader = ir.ComputedBuffer.make_loader
+
+
+def _patch_computed_buffer_make_loader(self):
+    # Keep scheduler reads for buffer placeholders in the traced FX graph.
+    device = self.get_device()
+    if (
+        self.name is not None
+        and device is not None
+        and device.type == "npu"
+        and getattr(self.data, "traced_graph", None) is not None
+    ):
+        return ir.Buffer.make_loader(self)
+    return _original_computed_buffer_make_loader(self)
+
+
 def _patch_loops_get_name(self):
     return self.node_name
 
@@ -710,6 +726,7 @@ def _patch_mutationlayout_realize_into(cls, src, dst, unsafe_alias=False):
 
 def apply_ir_patch() -> None:
     """Install traced-graph IR hooks for the backend selected by the loader."""
+    ir.ComputedBuffer.make_loader = _patch_computed_buffer_make_loader
     ir.Loops.get_name = _patch_loops_get_name
     ir.Loops.get_traced_graph = _patch_loops_get_traced_graph
     ir.Loops.create = _patch_loops_create
