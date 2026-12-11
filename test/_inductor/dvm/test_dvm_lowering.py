@@ -11,6 +11,16 @@ from torch._inductor import config
 
 class TestDvmLowering(unittest.TestCase):
     @mock.patch.dict(os.environ, TORCHINDUCTOR_NPU_BACKEND="dvm")
+    def test_returned_fill_read_after_reduction(self):
+        def fn(x):
+            fill = torch.full_like(x, 1.25)
+            return x.sum() + fill, fill
+
+        x = torch.arange(8, device="npu", dtype=torch.float32)
+        actual = torch.compile(fn, fullgraph=True)(x)
+        torch.testing.assert_close(actual, fn(x))
+
+    @mock.patch.dict(os.environ, TORCHINDUCTOR_NPU_BACKEND="dvm")
     def test_mean_static_divisor_accuracy(self):
         def fn(x):
             return x.mean(dim=-1)
