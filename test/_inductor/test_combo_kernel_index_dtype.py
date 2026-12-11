@@ -19,6 +19,11 @@ class TestComboKernelIndexDtype(unittest.TestCase):
         sub._index_dtype = sub.features.select_index_dtype()
         sub.create_inductor_meta = lambda: {}
         sub._kernel_cost_meta = lambda: {}
+        # jit_line reads sub.persistent_reduction (and iterates sub.range_trees)
+        # when building the combo meta. These stand-ins are non-reduction pointwise
+        # sub-kernels, so mark them non-persistent with an empty range_trees.
+        sub.persistent_reduction = False
+        sub.range_trees = []
         return sub
 
     def _combo_size_signature(self, subs, numel):
@@ -81,7 +86,8 @@ class TestComboKernelIndexDtype(unittest.TestCase):
         ):
             subs = [SimpleNamespace(index_dtype=dtype, create_inductor_meta=lambda: {},
                                     _kernel_cost_meta=lambda: {},
-                                    _disable_grouped_autotune=lambda *args: None)
+                                    _disable_grouped_autotune=lambda *args: None,
+                                    persistent_reduction=False, range_trees=[])
                     for dtype in dtypes]
             kernel = SimpleNamespace(
                 sub_kernels=subs, num_warps=1,

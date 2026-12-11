@@ -449,6 +449,34 @@ class NPUComboKernel(ComboKernel):
         inductor_meta["optimize_mem"] = V.graph.is_inference or V.graph.is_backward
         dispatch = self.dispatch_class
         assert dispatch is not None
+
+        # Compute the max persistent R0_BLOCK across sub-kernels.
+        # This is used by _reduction_configs() to avoid generating configs
+        # where XBLOCK * max_persistent_rblock creates pathologically large
+        # tiles that cause extreme ROCm compilation times.
+        # The max_persistent_rblock mirrors how R0_BLOCK is computed in
+        # codegen_static_numels_sub_kernel() for persistent reductions.
+        #
+        # The reduction-axis filter uses the upstream ``is_reduction`` predicate
+        # (prefix_is_reduction(self.prefix), i.e. prefix[0] == "r"), matching the
+        # axis-name convention used elsewhere in this class. Access the
+        # attributes directly (no getattr fallback) so a genuine regression that
+        # drops persistent_reduction / range_trees raises instead of silently
+        # producing 0 and leaving the key unwritten; unit-test stand-ins set both
+        # attributes explicitly.
+        max_persistent_rblock = 0
+        if not self.per_subkernel_blocks:
+            max_persistent_rblock = max(
+                (
+                    TritonKernel._get_persistent_RBLOCK(sub_tree.numel)
+                    for sub in self.sub_kernels
+                    if sub.persistent_reduction
+                    for sub_tree in sub.range_trees
+                    if sub_tree.is_reduction
+                ),
+                default=0,
+            )
+
         inductor_meta["grid_type"] = dispatch.grid_expr.__name__
         inductor_meta["combo_grid_meta"] = self.combo_grid_meta()
         inductor_meta["combo_subkernel_meta"] = self.autotune_subkernel_meta()
@@ -466,6 +494,8 @@ class NPUComboKernel(ComboKernel):
             inductor_meta["declared_constexpr_names"] = tuple(
                 arg.name for arg in argdefs if arg.is_constexpr
             )
+        if max_persistent_rblock > 0:
+            inductor_meta["max_persistent_rblock"] = max_persistent_rblock
 
         sub_metas = [sub._kernel_cost_meta() for sub in self.sub_kernels]
         self._kernel_num_gb = sum(meta.get("kernel_num_gb") or 0 for meta in sub_metas)

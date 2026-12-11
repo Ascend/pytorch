@@ -398,6 +398,12 @@ class TestComboKernelCodegen(unittest.TestCase):
         member = object.__new__(NPUIndexTritonKernel)
         member.create_inductor_meta = lambda: metadata
         other_member = object.__new__(NPUIndexTritonKernel)
+        # object.__new__ bypasses SIMDKernel.__init__, so these stand-ins lack
+        # the instance attributes jit_line now reads directly (persistent_reduction
+        # and range_trees). Both are pointwise members here, so mark them
+        # non-persistent with an empty range_trees.
+        member.persistent_reduction = other_member.persistent_reduction = False
+        member.range_trees = other_member.range_trees = []
         shared_args = SimpleNamespace(
             input_buffers={"buf1": "in_ptr1"}, inplace_buffers={}, output_buffers={}
         )
