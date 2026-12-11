@@ -1,5 +1,6 @@
 # Owner(s): ["module: dynamo"]
 import os
+import unittest
 import unittest.mock as mock
 from unittest.mock import patch
 import torch.library
@@ -8,6 +9,10 @@ import torch
 import torch_npu  # noqa: F401
 import torch._dynamo.test_case
 import torch._dynamo.testing
+import functools
+
+# major.minor of torch.__version__, ignoring "+cpu"/dev suffixes
+_TORCH_VERSION = tuple(int(p) for p in torch.__version__.split("+")[0].split(".")[:2])
 
 
 def my_custom_function(x):
@@ -89,6 +94,282 @@ class DecoratorTests(torch._dynamo.test_case.TestCase):
             @torch._dynamo.disallow_in_graph
             def fn1(x):
                 return x.cos()
+
+    def test_disable_under_eager_on_recompile_stance(self):
+        @torch._dynamo.disable
+        def inner(x):
+            return x + 1
+
+        x = torch.randn(4)
+        with torch.compiler.set_stance("eager_on_recompile"):
+            self.assertEqual(inner(x), x + 1)
+            self.assertEqual(inner(x), x + 1)
+
+    def test_disable_nn_module_with_class_decorator(self):
+        cnts = torch._dynamo.testing.CompileCounterWithBackend("eager")
+
+        @torch._dynamo.disable
+        class SimpleLinear(torch.nn.Module):
+            def __init__(self) -> None:
+                super().__init__()
+                self.layer0 = torch.nn.Linear(4, 4)
+
+            def forward(self, inp):
+                return self.layer0(torch.sigmoid(inp))
+
+        @torch.compile(backend=cnts)
+        class SimpleModel(torch.nn.Module):
+            def __init__(self) -> None:
+                super().__init__()
+                self.layer0 = SimpleLinear()
+                self.layer1 = torch.nn.Linear(4, 4)
+
+            def forward(self, inp):
+                z = self.layer0(torch.sin(inp))
+                return self.layer1(z)
+
+        def hook(module, args):
+            inp = args[0].sigmoid()
+            return (inp,)
+
+        model = SimpleModel()
+        model.layer0.register_forward_pre_hook(hook)
+
+        model(torch.randn(4))
+
+        self.assertEqual(cnts.frame_count, 2)
+
+        gm0 = cnts.graphs[0]
+        self.assertTrue(any(node.target is torch.sin for node in gm0.graph.nodes))
+        self.assertTrue(
+            all(node.target is not torch.sigmoid for node in gm0.graph.nodes)
+        )
+
+        gm1 = cnts.graphs[1]
+        self.assertTrue(
+            all(node.target is not torch.sigmoid for node in gm1.graph.nodes)
+        )
+
+    def test_disable_functools_wraps(self):
+        # functools.wraps copies _torchdynamo_orig_callable; innermost_fn must not follow it.
+        from torch._dynamo.eval_frame import innermost_fn
+
+        @torch._dynamo.disable
+        def inner_fn(x):
+            return x + 1
+
+        @functools.wraps(inner_fn)
+        def outer_wrapper(x):
+            return inner_fn(x) * 2
+
+        # innermost_fn should NOT follow the copied _torchdynamo_orig_callable
+        # because _torchdynamo_wrapper_id won't match
+        self.assertIs(innermost_fn(outer_wrapper), outer_wrapper)
+
+        # Applying disable to outer_wrapper should wrap outer_wrapper, not inner_fn
+        disabled_outer = torch._dynamo.disable(outer_wrapper)
+
+        x = torch.tensor([1.0, 2.0, 3.0])
+        expected = outer_wrapper(x)  # (x+1)*2 = [4, 6, 8]
+        actual = disabled_outer(x)
+        self.assertEqual(expected, actual)
+
+    def test_set_stance_aot_eager_then_compile(self):
+        cnts = torch._dynamo.testing.CompileCounter()
+
+        @torch.compile(backend=cnts)
+        def fn(x, y, z):
+            return x * y * z[0]
+
+        with torch.compiler.set_stance("aot_eager_then_compile"):
+            fn(2, torch.randn(2), {0: torch.randn(2)})
+            fn(3, torch.randn(3), {0: torch.randn(3)})
+            fn(4, torch.randn(4), {0: torch.randn(4)})
+
+        # Would have been 4 without stance
+        self.assertEqual(cnts.op_count, 2)
+
+    def test_set_stance_eager_on_recompile(self):
+        @torch.compile(backend="eager", dynamic=False)
+        def a(x, n):
+            if torch._dynamo.is_compiling():
+                return x + n + 1
+            return x + n + 2
+
+        inp = torch.ones(3)
+        out1 = a(inp, 1)
+        with torch.compiler.set_stance("eager_on_recompile"):
+            out2 = a(inp, 1)
+            out3 = a(inp, 2)
+
+        self.assertEqual(out1, inp + 2)
+        self.assertEqual(out2, inp + 2)
+        self.assertEqual(out3, inp + 4)
+
+    def test_set_stance_fail_on_recompile(self):
+        @torch.compile(backend="eager", dynamic=False)
+        def a(x, n):
+            if torch._dynamo.is_compiling():
+                return x + n + 1
+            return x + n + 2
+
+        inp = torch.ones(3)
+        out1 = a(inp, 1)
+        with torch.compiler.set_stance("fail_on_recompile"):
+            out2 = a(inp, 1)
+            with self.assertRaisesRegex(RuntimeError, "fail_on_recompile"):
+                a(inp, 2)
+
+        self.assertEqual(out1, inp + 2)
+        self.assertEqual(out2, inp + 2)
+
+    def test_set_stance_fail_on_recompile_with_disable(self):
+        @torch.compiler.disable
+        def inner(x):
+            return x
+
+        @torch.compile(backend="eager")
+        def f(x):
+            return inner(x)
+
+        f(torch.randn(3, 3))
+        # should not raise error
+        with torch.compiler.set_stance("fail_on_recompile"):
+            f(torch.randn(3, 3))
+
+    def test_set_stance_forbid_in_graph(self):
+        @torch.compiler.set_stance("force_eager")
+        def a(x):
+            return x + 1
+
+        @torch.compile(backend="eager")
+        def b(x):
+            return a(x)
+
+        with self.assertRaisesRegex(
+            AssertionError, "Attempt to trace forbidden callable"
+        ):
+            b(torch.ones(3))
+
+        @torch.compile(backend="eager")
+        def c(x):
+            with torch.compiler.set_stance("force_eager"):
+                return x + 1
+
+        with self.assertRaisesRegex(
+            AssertionError, "Attempt to trace forbidden callable"
+        ):
+            c(torch.ones(3))
+
+        @torch.compile(backend="eager")
+        @torch.compiler.set_stance("force_eager")
+        def d(x):
+            return x + 1
+
+        with self.assertRaisesRegex(
+            AssertionError, "Attempt to trace forbidden callable"
+        ):
+            d(torch.ones(3))
+
+        @torch.compile(backend="eager")
+        def e(x):
+            with torch._dynamo.set_stance("force_eager"):
+                return x + 1
+
+        with self.assertRaisesRegex(
+            AssertionError, "Attempt to trace forbidden callable"
+        ):
+            e(torch.ones(3))
+
+        @torch.compile(backend="eager")
+        def f(x):
+            torch._dynamo.eval_frame._set_stance("force_eager")
+            return x + 1
+
+        with self.assertRaisesRegex(
+            AssertionError, "Attempt to trace forbidden callable"
+        ):
+            f(torch.ones(3))
+
+        @torch.compile(backend="eager")
+        def g(x):
+            torch._dynamo.skip_frame()
+            # dynamo's is_compiling() is traced (True), compiler's is skipped (False)
+            if torch.compiler.is_compiling():
+                raise RuntimeError("Expect this frame to be skipped")
+            with torch.compiler.set_stance("force_eager"):
+                return x + 1
+
+        with self.assertRaisesRegex(RuntimeError, "set_stance in a torch.compile"):
+            g(torch.ones(3))
+
+    def test_set_stance_force_backend(self):
+        @torch.compile  # noqa: UNSPECIFIED_BACKEND
+        def a(x):
+            return x + 1
+
+        cnts = torch._dynamo.testing.CompileCounter()
+
+        @torch.compiler.set_stance("default", force_backend=cnts)
+        def b(x):
+            return a(x)
+
+        b(torch.ones(3))
+
+        self.assertEqual(cnts.frame_count, 1)
+
+        @torch.compiler.set_stance("default", force_backend="eager")
+        def c(x):
+            return a(x)
+
+        # just make sure this doesn't crash
+        c(torch.ones(3))
+
+        with self.assertRaisesRegex(RuntimeError, "force_backend"):
+
+            @torch.compiler.set_stance("force_eager", force_backend="eager")
+            def d(x):
+                pass
+
+    # 2.13-only xfail: rank changes under "eager_then_compile" hit a dynamic-shape
+    # bug fixed upstream after the 2.13 branch (#178869, #184689); 2.14+ must pass.
+    @(unittest.expectedFailure if _TORCH_VERSION < (2, 14) else (lambda f: f))
+    def test_set_stance_eager_then_compile_rank_change(self):
+        cnts = torch._dynamo.testing.CompileCounter()
+
+        @torch.compile(backend=cnts, dynamic=True)
+        def fn(x):
+            return x + 1
+
+        with torch.compiler.set_stance("eager_then_compile"):
+            x1 = torch.randn(10)
+            self.assertEqual(fn(x1), x1 + 1)
+            x2 = torch.randn(10)
+            self.assertEqual(fn(x2), x2 + 1)
+            x3 = torch.randn(10, 10)
+            self.assertEqual(fn(x3), x3 + 1)
+
+        self.assertEqual(cnts.frame_count, 2)
+
+    @(unittest.expectedFailure if _TORCH_VERSION < (2, 14) else (lambda f: f))
+    def test_set_stance_eager_then_compile_delayed_rank_change(self):
+        cnts = torch._dynamo.testing.CompileCounter()
+
+        @torch.compile(backend=cnts, dynamic=True)
+        def fn(x):
+            return x + 1
+
+        x1 = torch.randn(4)
+        x2 = torch.randn(4)
+
+        with torch.compiler.set_stance("eager_then_compile"):
+            self.assertEqual(fn(x1), x1 + 1)
+            self.assertEqual(fn(x2), x2 + 1)
+            self.assertEqual(fn(x2), x2 + 1)
+            x3 = torch.randn(2, 3, 4, 5)
+            self.assertEqual(fn(x3), x3 + 1)
+
+        self.assertEqual(cnts.frame_count, 2)
 
     def test_graph_break(self):
         cnts = torch._dynamo.testing.CompileCounter()
@@ -284,6 +565,54 @@ class DecoratorTests(torch._dynamo.test_case.TestCase):
 
     def test_mark_static_address_unguarded(self):
         self._test_mark_static_address(guarded=False)
+
+    def test_set_stance_force_eager(self):
+        @torch.compile(backend="eager")
+        def a(x):
+            if torch._dynamo.is_compiling():
+                return x + 1
+            return x + 2
+
+        @torch.compiler.set_stance("force_eager")
+        def b(x):
+            return a(x)
+
+        def c(x):
+            out0 = a(x)
+            with torch.compiler.set_stance("force_eager"):
+                out1 = a(x)
+            return out0, out1, a(x)
+
+        inp = torch.ones(3)
+        # test that decorating b has no overall side effect
+        self.assertEqual(a(inp), inp + 1)
+
+        self.assertEqual(b(inp), inp + 2)
+        self.assertEqual(c(inp), (inp + 1, inp + 2, inp + 1))
+
+        torch.compiler.set_stance("force_eager")
+        self.assertEqual(a(inp), inp + 2)
+        torch.compiler.set_stance("default")
+        self.assertEqual(a(inp), inp + 1)
+
+    def test_disable_not_traced_and_correct(self):
+        # disable must keep Dynamo from tracing into the function while still
+        # returning correct results (exercises the non-export hot path).
+        @torch._dynamo.disable
+        def inner(x):
+            return x + 1
+
+        def fn(x):
+            return torch.cos(inner(torch.sin(x)))
+
+        x = torch.randn(4)
+        ref = fn(x)
+
+        cnts = torch._dynamo.testing.CompileCounter()
+        res = torch.compile(fn, backend=cnts)(x)
+        self.assertEqual(ref, res)
+        # inner is disabled -> graph break around it -> two compiled frames.
+        self.assertEqual(cnts.frame_count, 2)
 
 
 if __name__ == "__main__":
