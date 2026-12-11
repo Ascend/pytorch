@@ -129,8 +129,11 @@
 
         如需指定其他Python版本，请使用--python=3.11、--python=3.12、--python=3.13、--python=3.14。
         > [!NOTE]
-        > 
-        > 默认编译Release版本。如需编译Debug版本，请在执行构建命令时设置环境变量`DEBUG=1`。
+        >
+        > - 默认编译Release版本。如需编译Debug版本，请在执行构建命令时设置环境变量`DEBUG=1`。
+        > <!-- npu="950" id9 -->
+        > - 如需启用`torch.distributed._symmetric_memory`中的`put_signal`、`wait_signal`和`barrier`信号同步接口，请在执行`bash ci/build.sh`前配置目标架构编译环境变量（如`export NPU_SYMM_MEM_ARCH=dav-3510`），具体配置方式请参见[编译对称内存信号内核（可选）](#symm_mem_build)。
+        > <!-- end id9 -->
         
     4. 在运行环境中安装生成的TorchNPU插件包，如果使用非root用户进行安装，需要在命令后加`--user`。
 
@@ -234,8 +237,11 @@
 
             如需指定其他Python版本，请使用--python=3.11、--python=3.12、--python=3.13、--python=3.14。
             > [!NOTE]
-            > 
-            > 默认编译Release版本。如需编译Debug版本，请在执行构建命令时设置环境变量`DEBUG=1`。
+            >
+            > - 默认编译Release版本。如需编译Debug版本，请在执行构建命令时设置环境变量`DEBUG=1`。
+            > <!-- npu="950" id10 -->
+            > - 如需启用`torch.distributed._symmetric_memory`中的`put_signal`、`wait_signal`和`barrier`信号同步接口，请在执行`bash ci/build.sh`前配置目标架构编译环境变量（如`export NPU_SYMM_MEM_ARCH=dav-3510`），具体配置方式请参见[编译对称内存信号内核（可选）](#symm_mem_build)。
+            > <!-- end id10 -->
 
     3. 安装pytorch/dist目录下生成的TorchNPU插件包，如果使用非root用户安装，需要在命令后加`--user`。
 
@@ -250,6 +256,44 @@
         ```bash
         pip3 install -r requirements_2.15.txt
         ```
+
+<!-- npu="950" id11 -->
+### 编译对称内存信号内核（可选）<a id="symm_mem_build"></a>
+
+默认源码编译不会构建NPUSHMEM对称内存的设备侧信号内核（`libtorch_npu_symm_mem.so`）。如需使用`torch.distributed._symmetric_memory`（`symm_mem.rendezvous`返回的`SymmetricMemory`句柄）中的`put_signal`、`wait_signal`和`barrier`三个信号同步接口（接口用法详见[NPUSHMEM对称内存](../developer_notes/distributed/communication_strategy/npushmem_ops.md)），需在执行编译命令（`bash ci/build.sh`）前配置编译环境变量；若安装包未包含该信号内核，运行时调用上述三个接口会报错并提示重新编译。
+
+- **支持范围**：目前仅支持<term>Ascend 950PR&950DT系列产品</term>（对应编译目标架构`dav-3510`），且仅适用于Python Whl安装包构建（不支持`BUILD_LIBTORCH`模式）。
+- **工具链要求**：构建环境需安装CANN 9.2.0及以上版本Toolkit（包含配套`bisheng`编译器、设备链接器`ld.lld`以及ACL运行时头文件与库），并在编译前加载CANN环境变量。
+
+相关编译环境变量说明如下：
+
+|环境变量|是否必选|说明|
+|--|--|--|
+|`NPU_SYMM_MEM_ARCH`|必选|对称内存信号内核的目标架构，同时作为内核编译开关。目前仅支持配置为`dav-3510`（对应<term>Ascend 950PR&950DT系列产品</term>）；未设置或为空时跳过信号内核编译。|
+|`ASCEND_HOME_PATH`|可选|CANN Toolkit安装根目录，用于定位`bisheng`编译器、设备链接器`ld.lld`及ACL头文件与库。执行CANN的`set_env.sh`脚本后会自动设置；未设置时也会尝试从`bisheng`所在安装目录推断。|
+|`BISHENG`|可选|`bisheng`编译器可执行文件的完整路径。未设置时，默认依次从`ASCEND_HOME_PATH/bin`、`ASCEND_HOME_PATH/compiler/ccec_compiler/bin`和`PATH`自动查找；若`bisheng`不在上述默认路径下可显式指定（显式指定无效路径时构建会直接报错）。|
+
+在容器或物理机/虚拟机环境中执行`bash ci/build.sh`前，按如下方式配置环境变量并编译（以Python 3.14为例）：
+
+```bash
+# 1. 加载CANN环境变量（请根据set_env.sh实际路径替换，需CANN 9.2.0及以上版本）
+source /usr/local/Ascend/cann/set_env.sh
+
+# 2. 开启对称内存信号内核编译并指定目标架构（目前仅支持dav-3510）
+export NPU_SYMM_MEM_ARCH=dav-3510
+
+# （可选）当bisheng不在CANN默认路径或PATH中时，显式指定可执行文件路径
+# export BISHENG=/usr/local/Ascend/cann/compiler/ccec_compiler/bin/bisheng
+
+# 3. 执行TorchNPU编译
+bash ci/build.sh --python=3.14
+```
+
+> [!NOTE]
+>
+> - 构建环境无需配备物理NPU卡，可在已安装CANN 9.2.0及以上版本Toolkit与`bisheng`的编译容器或编译机中构建Whl包，再安装至<term>Ascend 950PR&950DT系列产品</term>运行环境。
+> - 若已设置`NPU_SYMM_MEM_ARCH`（如`dav-3510`），但未显式指定`BISHENG`且环境中缺少可用的`bisheng`、`ld.lld`或配套ACL接口，CMake会输出提示并跳过信号内核编译，继续生成普通Whl包；编译完成后可检查构建日志或确认产物中是否包含`torch_npu/lib/libtorch_npu_symm_mem.so`。
+<!-- end id11 -->
 
 ## 安装后验证
 
