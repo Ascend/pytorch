@@ -1,8 +1,12 @@
 # Owner(s): ["module: dynamo"]
 
+import sys
+import unittest
+
 import torch
 import torch._dynamo.test_case
 import torch._dynamo.testing
+from torch._dynamo.testing import CompileCounter
 import torch_npu  # noqa: F401
 from torch.testing._internal.common_utils import (
     instantiate_parametrized_tests,
@@ -17,6 +21,38 @@ except ImportError:
 # for use in test_side_effects_globals
 global1, global2, global3, global4 = (torch.zeros(3),) * 4
 
+# major/minor pair, robust to "+cpu"/dev suffixes (e.g. 2.14.0+cpu,
+# 2.15.0.dev20261005+cpu)
+_TORCH_VERSION = tuple(int(p) for p in torch.__version__.split("+")[0].split(".")[:2])
+
+
+class CustomizedCtxManager:
+    def __init__(self, x):
+        self.x = x
+        torch._dynamo.graph_break()
+
+    def __enter__(self):
+        pass
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        pass
+
+
+class GraphBreakingIterator:
+    def __init__(self, value):
+        self.value = value
+        self.exhausted = False
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        if self.exhausted:
+            raise StopIteration
+        self.exhausted = True
+        value = self.value + 1
+        torch._dynamo.graph_break()
+        return value + 1
 
 
 @instantiate_parametrized_tests
@@ -96,6 +132,806 @@ class NestedGraphBreakTests(torch._dynamo.test_case.TestCase):
 
         self.assertEqual(f4(torch.zeros(3)), torch.zeros(3) + 255)
         self.assertEqual(len(torch._dynamo.utils.counters["graph_break"]), 2)
+
+
+    def test_return_after_graph_break_deep_nested(self):
+        @torch.compiler.disable
+        def f1(x):
+            return x + 1
+
+        def f2(x):
+            return f1(x + 2)
+
+        def f3(x):
+            return f2(x + 4)
+
+        def f4(x):
+            x = f3(x + 8)
+            return x + 16
+
+        def f5(x):
+            return f4(x + 32)
+
+        def f6(x):
+            return f5(x + 64)
+
+        def f7(x):
+            x = f6(x + 128)
+            return x + 256
+
+        @torch.compile(backend="eager")
+        def f8(x):
+            return f7(x + 512)
+
+        x = torch.zeros(3)
+        ref = f8(x)
+        self.assertEqual(ref, torch.zeros(3) + 1023)
+
+    def test_graph_break_in_wrapped_enable_grad(self):
+        @torch.no_grad()
+        def fn(x):
+            x = x + 1
+            # enable_grad inside no_grad
+            x = torch.enable_grad()(lambda y: y + 2)(x)
+            torch._dynamo.graph_break()
+            assert torch.compiler.is_compiling()  # noqa: S101
+            assert not torch.is_grad_enabled()  # noqa: S101
+            return x + 3
+
+        cnts = CompileCounter()
+
+        @torch.compile(backend=cnts)
+        def gn(x):
+            return fn(x)
+
+        inp = torch.randn(3)
+        self.assertEqual(gn(inp), inp + 6)
+
+    def test_graph_break_in_wrapped_user_method(self):
+        class Foo:
+            def __init__(self):
+                self.a = 1
+                self.b = 2
+
+            def fn(self, x):
+                x = x + self.a
+                torch._dynamo.graph_break()
+                assert torch.compiler.is_compiling()  # noqa: S101
+                assert not torch.is_grad_enabled()  # noqa: S101
+                return x + self.b
+
+        obj = Foo()
+
+        cnts = CompileCounter()
+
+        @torch.compile(backend=cnts)
+        def gn(x):
+            obj.fn = torch.no_grad()(obj.fn)
+            x = obj.fn(x)
+            assert torch.compiler.is_compiling()  # noqa: S101
+            assert torch.is_grad_enabled()  # noqa: S101
+            return x
+
+        inp = torch.randn(3)
+        self.assertEqual(gn(inp), inp + 3)
+        self.assertEqual(cnts.frame_count, 2)
+
+    def test_graph_break_in_wrapped_nested_function(self):
+        cnts = CompileCounter()
+
+        @torch.compile(backend=cnts)
+        def gn(x):
+            a = 1
+            b = 2
+
+            @torch.no_grad()
+            def fn(x):
+                x = x + a
+                torch._dynamo.graph_break()
+                assert torch.compiler.is_compiling()  # noqa: S101
+                assert not torch.is_grad_enabled()  # noqa: S101
+                return x + b
+
+            x = fn(x)
+            assert torch.compiler.is_compiling()  # noqa: S101
+            assert torch.is_grad_enabled()  # noqa: S101
+            return x
+
+        inp = torch.randn(3)
+        self.assertEqual(gn(inp), inp + 3)
+        self.assertEqual(cnts.frame_count, 2)
+
+    def test_contextmanager_graph_break_in_init(self):
+        from contextlib import contextmanager
+
+        @contextmanager
+        @torch._disable_dynamo(recursive=False)
+        def my_ctx():
+            yield
+
+        cnts = CompileCounter()
+
+        @torch.compile(backend=cnts)
+        def fn(x):
+            x = x + 1
+            with my_ctx():
+                x = x + 2
+            return x + 3
+
+        inp = torch.randn(3)
+        self.assertEqual(fn(inp), inp + 6)
+        # 2.13: 1 frame (ctx not enterable); 2.14+: 2 frames.
+        if _TORCH_VERSION >= (2, 14):
+            self.assertEqual(cnts.frame_count, 2)
+        else:
+            self.assertEqual(cnts.frame_count, 1)
+
+    # --- C6: generators / return-after-break ---
+
+    def test_generator_nested_graph_break(self):
+        def gen(x):
+            yield x + 1
+            torch._dynamo.graph_break()
+            yield x + 2
+
+        def fn(x):
+            x = x + 4
+            return list(gen(x))
+
+        cnts = CompileCounter()
+        opt_fn = torch._dynamo.optimize(backend=cnts)(fn)
+        x = torch.zeros(3)
+        res = fn(x)
+        # NOTE: if we enable nested graph breaks on inlined generators, we expect
+        # some sort of internal dynamo failure
+        ref = opt_fn(x)
+        same = len(res) == len(ref) and all(
+            torch.equal(a, b) for a, b in zip(res, ref)
+        )
+        self.assertTrue(same)
+        # fn should be skipped
+        self.assertEqual(cnts.frame_count, 0)
+
+        def outer(x):
+            x = x + 8
+            return fn(x)[0] + 16
+
+        cnts.clear()
+        torch.compiler.reset()
+
+        opt_fn = torch._dynamo.optimize(backend=cnts)(outer)
+        x = torch.zeros(3)
+        res = outer(x)
+        ref = opt_fn(x)
+        self.assertEqual(ref, res)
+        # only outer should be traced
+        self.assertEqual(cnts.frame_count, 2)
+
+    def test_generator_star_unpack_with_graph_break(self):
+        # *args generator across a graph break: two-pass codegen must cache the
+        # remaining items so reconstruct() doesn't see an empty generator.
+        def my_generator(n):
+            for i in range(n):
+                yield i + 1
+
+        @torch.compile(backend="eager")
+        def fn():
+            shape = my_generator(2)
+            return torch.randn(*shape, requires_grad=True)
+
+        result = fn()
+        self.assertEqual(result.shape, torch.Size([1, 2]))
+
+    def test_return_after_graph_break_nested(self):
+        # With improper implementation, returning immediately after a nested graph
+        # break may skip the rest of the top-level frame.
+        def f2(inner, x):
+            x += 2
+            return inner(x)
+
+        @torch.compile(backend="eager")
+        def f3(inner, x):
+            result = f2(inner, x)
+            x += 4
+            if result is not None:
+                x += result
+            return x
+
+        # test normal graph break
+        x = torch.zeros(3)
+
+        def inner1(x):
+            x += 1
+            return torch._dynamo.graph_break()
+
+        ref = f3(inner1, x)
+        self.assertEqual(ref, torch.zeros(3) + 7)
+
+        # test step graph break
+        x = torch.zeros(3)
+
+        def inner2(x):
+            x += 1
+            return torch._dynamo.step_unsupported()
+
+        ref = f3(inner2, x)
+        self.assertEqual(ref, torch.zeros(3) + 7)
+
+        # test store attr graph break
+
+        # make sure inner3's code options are compatible with the instructions below
+        global y
+
+        # y must cause a graph break on STORE_ATTR. A torch-internal class
+        # (UDCV with __module__ starting with "torch.") declines mutation.
+        class y:
+            __module__ = "torch._dynamo._test_marker"
+
+        def inner3(x):
+            x.attr = 1000
+            y.attr = 2000
+
+        new_inst = torch._dynamo.bytecode_transformation.create_instruction
+        insts = [
+            new_inst("LOAD_CONST", argval=1000),
+            new_inst("LOAD_CONST", argval=2000),
+            new_inst("LOAD_GLOBAL", argval="y"),
+            # NOTE: this should cause a graph break - change y if it doesn't work!
+            new_inst("STORE_ATTR", argval="attr"),
+            new_inst("RETURN_VALUE"),
+        ]
+        if sys.version_info >= (3, 11):
+            insts = [new_inst("RESUME", arg=0)] + insts
+        code_keys = torch._dynamo.bytecode_transformation.get_code_keys()
+        code_options = {k: getattr(inner3.__code__, k) for k in code_keys}
+        _, inner3_code = (
+            torch._dynamo.bytecode_transformation.clean_and_assemble_instructions(
+                insts, code_keys, code_options
+            )
+        )
+        inner3.__code__ = inner3_code
+
+        torch._dynamo.utils.counters.clear()
+        x = torch.zeros(3)
+        ref = f3(inner3, x)
+        self.assertEqual(ref, torch.zeros(3) + 1006)
+        # make sure we're actually STORE_ATTR graph breaking
+        self.assertEqual(len(torch._dynamo.utils.counters["graph_break"]), 1)
+
+        # dynamic branching is harder to test - the other tests should be enough cover
+
+    # --- C8: context managers / wrapped functions ---
+
+    def test_supported_ctx_manager(self):
+        global check, check_disabled, f1, f2, f3
+
+        @torch._dynamo.disable
+        def check_disabled(value):
+            assert torch.is_grad_enabled() == value  # noqa: S101
+
+        def check(value):
+            assert torch.is_grad_enabled() == value  # noqa: S101
+
+        def f1(x):
+            with torch.no_grad():
+                x = x + 1
+                check(False)
+                check_disabled(False)
+                check(False)
+                return x + 2
+
+        def f2(x):
+            with torch.enable_grad():
+                x = x + 4
+                check(True)
+                check_disabled(True)
+                check(True)
+                return f1(x) + 8
+
+        def f3(x):
+            with torch.no_grad():
+                x = x + 16
+                check(False)
+                check_disabled(False)
+                check(False)
+                return f2(x) + 32
+
+        cnts = CompileCounter()
+        opt_fn = torch._dynamo.optimize(backend=cnts)(f3)
+        x = torch.zeros(3)
+        res = f3(x)
+        ref = opt_fn(x)
+        self.assertEqual(ref, res)
+        self.assertEqual(cnts.frame_count, 4)
+
+    def test_inactive_ctx_manager(self):
+        global check, f1, f2, f3
+
+        def check(value):
+            assert torch.is_grad_enabled() == value  # noqa: S101
+
+        def f1(x, ctx1):
+            x = x + 1
+            ctx2 = torch.no_grad()
+            # torch.no_grad() is a stack value at the time of graph break
+            ctx3 = (torch.no_grad(), torch._dynamo.graph_break())[0]
+            x = x + 64
+            torch._dynamo.graph_break()
+            with ctx1:
+                check(False)
+            with ctx2:
+                check(False)
+            with ctx3:
+                check(False)
+            return x + 2
+
+        def f2(x, ctx1):
+            x = x + 4
+            ctx2 = torch.no_grad()
+            x = f1(x, torch.no_grad())
+            with ctx1:
+                check(False)
+            with ctx2:
+                check(False)
+            return x + 8
+
+        def f3(x):
+            x = x + 16
+            ctx = torch.no_grad()
+            x = f2(x, torch.no_grad())
+            with ctx:
+                check(False)
+            return x + 32
+
+        cnts = CompileCounter()
+        opt_fn = torch._dynamo.optimize(backend=cnts)(f3)
+        x = torch.zeros(3)
+        res = f3(x)
+        ref = opt_fn(x)
+        self.assertEqual(ref, res)
+        self.assertEqual(cnts.frame_count, 3)
+
+    def test_ctx_manager_nested_step_graph_break(self):
+        global f1, f2
+
+        def f1(x):
+            x = x + 1
+            torch._dynamo.step_unsupported()
+            return x + 2
+
+        def f2(x):
+            x = x + 4
+            with torch.no_grad():
+                x = f1(x)
+            return x + 8
+
+        cnts = torch._dynamo.testing.CompileCounter()
+        opt_fn = torch._dynamo.optimize(backend=cnts)(f2)
+        x = torch.zeros(3)
+        res = f2(x)
+        ref = opt_fn(x)
+        self.assertEqual(ref, res)
+        self.assertEqual(cnts.frame_count, 2)
+        self.assertEqual(cnts.op_count, 5)
+
+    def test_ctx_manager_active_in_nested_call(self):
+        @torch._dynamo.disable()
+        def f1(x):
+            assert not torch.is_grad_enabled()  # noqa: S101
+            return x + 1
+
+        def f2(x):
+            # order matters! should cancel out the enable_grad
+            with torch.no_grad():
+                return f1(x + 2) + 4
+
+        def f3(x):
+            with torch.enable_grad():
+                return f2(x + 8) + 16
+
+        cnts = CompileCounter()
+        opt_fn = torch._dynamo.optimize(backend=cnts)(f3)
+        x = torch.zeros(3)
+        res = f3(x)
+        ref = opt_fn(x)
+        self.assertEqual(ref, res)
+        self.assertEqual(cnts.frame_count, 2)
+
+    def test_ctx_manager_active_in_nested_step_graph_break(self):
+        def f1(x):
+            torch._dynamo.step_unsupported()
+            assert not torch.is_grad_enabled()  # noqa: S101
+            return x + 1
+
+        def f2(x):
+            return f1(x + 2) + 4
+
+        def f3(x):
+            with torch.no_grad():
+                return f2(x + 8) + 16
+
+        cnts = CompileCounter()
+        opt_fn = torch._dynamo.optimize(backend=cnts)(f3)
+        x = torch.zeros(3)
+        res = f3(x)
+        ref = opt_fn(x)
+        self.assertEqual(ref, res)
+        self.assertEqual(cnts.frame_count, 2)
+
+    def test_graph_break_in_wrapped_user_function(self):
+        def fn(x):
+            x = x + 1
+            torch._dynamo.graph_break()
+            assert torch.compiler.is_compiling()  # noqa: S101
+            assert not torch.is_grad_enabled()  # noqa: S101
+            return x + 2
+
+        cnts = torch._dynamo.testing.CompileCounter()
+
+        @torch.compile(backend=cnts)
+        def gn(x):
+            x = torch.no_grad()(fn)(x)
+            assert torch.compiler.is_compiling()  # noqa: S101
+            assert torch.is_grad_enabled()  # noqa: S101
+            return x
+
+        inp = torch.randn(3)
+        self.assertEqual(gn(inp), inp + 3)
+        self.assertEqual(cnts.frame_count, 2)
+
+    def test_graph_break_in_nested_wrapped_user_function(self):
+        # no_grad wraps enable_grad wraps no_grad wraps fn
+        def fn(x):
+            x = x + 1
+            torch._dynamo.graph_break()
+            assert torch.compiler.is_compiling()  # noqa: S101
+            assert not torch.is_grad_enabled()  # noqa: S101
+            return x + 2
+
+        cnts = torch._dynamo.testing.CompileCounter()
+
+        @torch.compile(backend=cnts)
+        def gn(x):
+            wrapped = torch.no_grad()(torch.enable_grad()(torch.no_grad()(fn)))
+            x = wrapped(x)
+            assert torch.compiler.is_compiling()  # noqa: S101
+            assert torch.is_grad_enabled()  # noqa: S101
+            return x
+
+        inp = torch.randn(3)
+        self.assertEqual(gn(inp), inp + 3)
+        self.assertEqual(cnts.frame_count, 2)
+
+    def test_graph_break_in_wrapped_user_function_with_multiple_breaks(self):
+        def fn(x):
+            x = x + 1
+            torch._dynamo.graph_break()
+            assert torch.compiler.is_compiling()  # noqa: S101
+            assert not torch.is_grad_enabled()  # noqa: S101
+            x = x + 2
+            torch._dynamo.graph_break()
+            assert torch.compiler.is_compiling()  # noqa: S101
+            assert not torch.is_grad_enabled()  # noqa: S101
+            return x + 3
+
+        cnts = CompileCounter()
+
+        @torch.compile(backend=cnts)
+        def gn(x):
+            x = torch.no_grad()(fn)(x)
+            assert torch.compiler.is_compiling()  # noqa: S101
+            assert torch.is_grad_enabled()  # noqa: S101
+            return x
+
+        inp = torch.randn(3)
+        self.assertEqual(gn(inp), inp + 6)
+        self.assertEqual(cnts.frame_count, 3)
+
+    def test_graph_break_in_sequential_wrapped_user_functions(self):
+        def fn1(x):
+            x = x + 1
+            torch._dynamo.graph_break()
+            assert torch.compiler.is_compiling()  # noqa: S101
+            assert not torch.is_grad_enabled()  # noqa: S101
+            return x + 2
+
+        def fn2(x):
+            x = x + 3
+            torch._dynamo.graph_break()
+            assert torch.compiler.is_compiling()  # noqa: S101
+            assert not torch.is_grad_enabled()  # noqa: S101
+            return x + 4
+
+        cnts = CompileCounter()
+
+        @torch.compile(backend=cnts)
+        def gn(x):
+            x = torch.no_grad()(fn1)(x)
+            assert torch.compiler.is_compiling()  # noqa: S101
+            assert torch.is_grad_enabled()  # noqa: S101
+            x = torch.no_grad()(fn2)(x)
+            assert torch.compiler.is_compiling()  # noqa: S101
+            assert torch.is_grad_enabled()  # noqa: S101
+            return x
+
+        inp = torch.randn(3)
+        self.assertEqual(gn(inp), inp + 10)
+        # 3 frames: before fn1's break, after fn1's break through fn2's break,
+        # after fn2's break to end
+        self.assertEqual(cnts.frame_count, 3)
+
+    def test_graph_break_in_wrapped_skipped_function(self):
+        from torch._dynamo.testing import _skipped_function_for_test_reconstruct
+
+        def fn(x):
+            x = x + 1
+            torch._dynamo.graph_break()
+            assert torch.compiler.is_compiling()  # noqa: S101
+            assert not torch.is_grad_enabled()  # noqa: S101
+            return x + 2
+
+        cnts = CompileCounter()
+
+        @torch.compile(backend=cnts)
+        def gn(x):
+            x = torch.no_grad()(_skipped_function_for_test_reconstruct)(fn, x)
+            assert torch.compiler.is_compiling()  # noqa: S101
+            assert torch.is_grad_enabled()  # noqa: S101
+            return x + 1
+
+        inp = torch.randn(3)
+        self.assertEqual(gn(inp), inp + 4)
+        self.assertEqual(cnts.frame_count, 3)
+
+    def test_nested_graph_break_in_custom_ctx_manager_init(self):
+        def f(x):
+            with CustomizedCtxManager(x):
+                return x + 1
+
+        cnts = CompileCounter()
+        opt_fn = torch._dynamo.optimize(backend=cnts)(f)
+        x = torch.zeros(3)
+        res = f(x)
+        ref = opt_fn(x)
+        self.assertEqual(ref, res)
+        # 2.13: 0 frames (frame skipped); 2.14+: 1 frame.
+        if _TORCH_VERSION >= (2, 14):
+            self.assertEqual(cnts.frame_count, 1)
+        else:
+            self.assertEqual(cnts.frame_count, 0)
+
+    def test_ctx_manager_c_level_enter_graph_breaks(self):
+        # Sourced ctx managers whose __enter__/__exit__ lack `.__func__` must
+        # break to eager; wrapping them would raise InternalTorchDynamoError.
+        import threading
+
+        class StaticCtx:
+            @staticmethod
+            def __enter__():
+                return None
+
+            @staticmethod
+            def __exit__(*args):
+                return False
+
+        def f(cm, x):
+            with cm:
+                return x + 1
+
+        x = torch.ones(3)
+        # sourced (VariableBuilder.wrap_user_defined path): skipped to eager,
+        # no crash
+        for cm in (threading.Lock(), threading.RLock(), StaticCtx()):
+            cnts = CompileCounter()
+            res = torch.compile(f, backend=cnts)(cm, x)
+            self.assertEqual(res, x + 1)
+            self.assertEqual(cnts.frame_count, 0)
+
+        # NOTE: the constructed-in-trace path (`with StaticCtx():` inside the
+        # traced function) still raises InternalTorchDynamoError in this tree.
+
+    def test_ctx_manager_passed_as_sourced_arg(self):
+        # Sourced ctx manager: this tree skips the frame to eager (non-fullgraph);
+        # upstream wraps it and enters it under tracing.
+        class Ctx:
+            def __init__(self, x):
+                self.x = x
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        def f_with(cm, x):
+            with cm:
+                return x + cm.x
+
+        def f_plain(cm, x):
+            return x + cm.x
+
+        cm = Ctx(torch.ones(3))
+        x = torch.zeros(3)
+        # 2.13: 0 frames (skipped to eager); 2.14+: 1 frame.
+        cnts = CompileCounter()
+        res = torch.compile(f_with, backend=cnts)(cm, x)
+        self.assertEqual(res, f_with(cm, x))
+        if _TORCH_VERSION >= (2, 14):
+            self.assertEqual(cnts.frame_count, 1)
+        else:
+            self.assertEqual(cnts.frame_count, 0)
+
+        # merely used as a plain object (attribute access, never entered)
+        cnts = CompileCounter()
+        res = torch.compile(f_plain, backend=cnts, fullgraph=True)(cm, x)
+        self.assertEqual(res, f_plain(cm, x))
+        self.assertEqual(cnts.frame_count, 1)
+
+    # --- P4: iterator-protocol graph break preservation ---
+    # map/filter/zip/groupby resume under NGB=True is broken on this tree:
+    # two cases raise wrong-result AssertionErrors and two hang. expectedFailure
+    # cannot catch the hangs, so pin NGB=False to exercise the non-NGB iterator
+    # path (the upstream fix is not backported).
+
+    @torch._dynamo.config.patch(nested_graph_breaks=False)
+    def test_map_callback_graph_break_preserves_iteration(self):
+        def transform(x):
+            torch._dynamo.graph_break()
+            return x + 1
+
+        def fn(xs):
+            return tuple(map(transform, xs))
+
+        xs = (torch.tensor(1), torch.tensor(2))
+        self.assertEqual(torch.compile(fn, backend="eager")(xs), fn(xs))
+
+    @torch._dynamo.config.patch(nested_graph_breaks=False)
+    def test_filter_input_iterator_graph_break_preserves_continuation(self):
+        def fn(x):
+            return next(filter(lambda _: True, GraphBreakingIterator(x)))
+
+        x = torch.tensor(1)
+        self.assertEqual(torch.compile(fn, backend="eager")(x), fn(x))
+
+    @torch._dynamo.config.patch(nested_graph_breaks=False)
+    def test_zip_input_iterator_graph_break_preserves_continuation(self):
+        def fn(x):
+            return next(zip(GraphBreakingIterator(x)))
+
+        x = torch.tensor(1)
+        self.assertEqual(torch.compile(fn, backend="eager")(x), fn(x))
+
+    @torch._dynamo.config.patch(nested_graph_breaks=False)
+    def test_groupby_input_iterator_graph_break_preserves_construction(self):
+        import itertools
+
+        def fn(x):
+            return itertools.groupby(GraphBreakingIterator(x))
+
+        def materialize(groups):
+            return [(key, list(group)) for key, group in groups]
+
+        x = torch.tensor(1)
+        actual = materialize(torch.compile(fn, backend="eager")(x))
+        expected = materialize(fn(x))
+        self.assertEqual(actual, expected)
+
+    def test_user_iterator_next_keeps_nested_graph_breaks(self):
+        # NOTE: unaffected by the 2.13 NGB bug; runs with the default NGB=True.
+        def fn(x):
+            return GraphBreakingIterator(x).__next__() + 1
+
+        x = torch.tensor(1)
+        cnts = CompileCounter()
+        self.assertEqual(torch.compile(fn, backend=cnts)(x), fn(x))
+        self.assertEqual(cnts.frame_count, 2)
+        self.assertEqual(cnts.op_count, 3)
+
+    # --- C8: step / nested-step and disable_nested_graph_breaks family ---
+
+    def test_disable_nested_graph_breaks(self):
+        def f1(x):
+            x = x + 1
+            torch._dynamo.graph_break()
+            return x + 2
+
+        def f2(x):
+            return f1(x + 4) + 8
+
+        # the decorator is implemented as a context manager, so the
+        # context-manager form is covered by the test below
+        @torch._dynamo.disable_nested_graph_breaks
+        def f3(x):
+            return f2(x + 16) + 32
+
+        def f4(x):
+            return f3(x + 64) + 128
+
+        def f5(x):
+            return f4(x + 256) + 512
+
+        cnts = CompileCounter()
+        opt_fn = torch.compile(f5, backend=cnts)
+        x = torch.zeros(3)
+        res = f5(x)
+        ref = opt_fn(x)
+        self.assertEqual(ref, res)
+        # 2 frames from each of f5+f4, f3, f2, f1
+        self.assertEqual(cnts.frame_count, 8)
+        self.assertEqual(cnts.op_count, 10)
+
+    def test_disable_nested_graph_breaks_context_manager(self):
+        def f1(x):
+            x = x + 1
+            torch._dynamo.graph_break()
+            return x + 2
+
+        def f2(x):
+            return f1(x + 4) + 8
+
+        def f3(x):
+            with torch._dynamo.disable_nested_graph_breaks():
+                x = f2(x + 16) + 32
+            return x + 64
+
+        cnts = CompileCounter()
+        opt_fn = torch.compile(f3, backend=cnts)
+        x = torch.zeros(3)
+        res = f3(x)
+        ref = opt_fn(x)
+        self.assertEqual(ref, res)
+        self.assertEqual(cnts.frame_count, 6)
+
+    # --- A-class: upstream-fixed cases, xfailed on 2.13 only ---
+    # Fails on 2.13, passes on 2.14+; a failure on 2.14+ is a real regression.
+
+    @(unittest.expectedFailure if _TORCH_VERSION < (2, 14) else (lambda f: f))
+    def test_exhausted_generator_across_graph_break(self):
+        """Reconstruct an exhausted generator after a graph break.
+
+        Regression test: LocalGeneratorObjectVariable.reconstruct() crashed
+        with AttributeError on 'remaining_items' when the generator was
+        exhausted, because the field was only set inside a conditional.
+        """
+        cnts = torch._dynamo.testing.CompileCounter()
+
+        def my_generator(n):
+            for i in range(n):  # noqa: UP028
+                yield i
+
+        def inner(x, val):
+            torch._dynamo.graph_break()
+            return x + val
+
+        @torch.compile(backend=cnts)
+        def fn(x):
+            gen = my_generator(3)
+            total = 0
+            for val in gen:
+                total += val
+            result = inner(x, total)
+            # Keep the exhausted generator live in locals across the break.
+            type(gen)
+            return result
+
+        inp = torch.tensor(10.0)
+        self.assertEqual(fn(inp), inp + 3)
+
+    @(unittest.expectedFailure if _TORCH_VERSION < (2, 14) else (lambda f: f))
+    def test_tree_map_graph_break_preserves_structure(self):
+        from torch.utils._pytree import tree_map
+
+        def fn():
+            inps = [torch.randn(3)]
+            return tree_map(lambda x: torch.zeros_like(x, requires_grad=True), inps)
+
+        cnts = torch._dynamo.testing.CompileCounter()
+        result = torch.compile(fn, backend=cnts)()
+        self.assertIsInstance(result, list)
+        self.assertEqual(len(result), 1)
+        self.assertIsInstance(result[0], torch.Tensor)
+        self.assertEqual(result[0].shape, (3,))
+        self.assertTrue(result[0].requires_grad)
 
 
 if __name__ == "__main__":
