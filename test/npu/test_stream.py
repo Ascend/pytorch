@@ -1,5 +1,8 @@
 import contextlib
 import ctypes
+import subprocess
+import sys
+import textwrap
 
 import torch
 
@@ -67,6 +70,45 @@ class TestNpuStream(TestCase):
         self.assertEqual(s1.device_type, s2.device_type)
         # Reconstructed stream should be usable
         s2.synchronize()
+
+    def test_reconstruct_default_and_secondary_stream_cold_start(self):
+        """Cold start: reconstruct default/secondary streams before lazy init and use them.
+
+        Default and secondary stream handles are created lazily on first use, so
+        the reconstructed stream must be accepted at construction and become
+        valid when used. Uncreated pool / sync launch streams must still fail
+        fast. Runs in a subprocess because this process has already initialised
+        the streams of device 0.
+        """
+        script = textwrap.dedent(
+            """
+            import torch
+            import torch_npu
+
+            for stream_id in (96, 64):
+                try:
+                    torch.npu.Stream(stream_id=stream_id, device_index=0, device_type=20)
+                except RuntimeError:
+                    pass
+                else:
+                    raise AssertionError("uncreated stream %d was constructed" % stream_id)
+
+            for stream_id in (0, 32):
+                s = torch.npu.Stream(stream_id=stream_id, device_index=0, device_type=20)
+                torch.npu.set_stream(s)
+                x = torch.ones(4, device="npu:0").add_(1).cpu()
+                assert x.tolist() == [2.0] * 4, x
+                s.synchronize()
+                assert s.query()
+                assert s.npu_stream != 0, "handle of stream %d is still null" % stream_id
+            print("COLD_RECONSTRUCT_OK")
+            """
+        )
+        result = subprocess.run(
+            [sys.executable, "-c", script], capture_output=True, text=True, timeout=300
+        )
+        self.assertEqual(result.returncode, 0, result.stderr[-2000:])
+        self.assertIn("COLD_RECONSTRUCT_OK", result.stdout)
 
     def test_fake_stream_id_fail_fast(self):
         """Fake stream_id should fail at construction (fail-fast)."""

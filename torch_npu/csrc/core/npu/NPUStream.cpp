@@ -358,11 +358,9 @@ LeakyStreamInternals* NPUStream_internals(NPUStream s) {
           " Did you manufacture the StreamId yourself?  Don't do that; use the",
           " official API like c10_npu::getStreamFromPool() to get a new stream.",
           PTA_ERROR(ErrCode::PARAM));
-      TORCH_CHECK(
-          default_streams[device_index].stream != nullptr,
-          "Uninitialized default NPU stream for device ",
-          device_index,
-          PTA_ERROR(ErrCode::PARAM));
+      // The handle is created lazily by initNPUStreamsOnce() when the device first becomes the
+      // current device, so it can still be null here. It becomes valid once the stream is used
+      // (e.g. via set_stream / synchronize / stream context), so only the identity is checked.
       return &default_streams[device_index];
     case StreamIdType::NORMAL:
     case StreamIdType::HIGH: {
@@ -388,13 +386,9 @@ LeakyStreamInternals* NPUStream_internals(NPUStream s) {
       return ptr;
     }
     case StreamIdType::SECONDARY: {
-      auto* ptr = &secondary_streams[device_index];
-      TORCH_CHECK(
-          ptr->stream != nullptr,
-          "Uninitialized secondary NPU stream for device ",
-          device_index,
-          PTA_ERROR(ErrCode::PARAM));
-      return ptr;
+      // Created together with the default stream in initGlobalStreamState(); its handle is
+      // also resolved lazily on use, so only the identity is checked here.
+      return &secondary_streams[device_index];
     }
     case StreamIdType::SYNCLAUNCH:
       TORCH_CHECK(
