@@ -121,12 +121,12 @@ class TileGenerator:
         self.low_dims = low_dims
         self.configs = []
         self.dtype_bytes = get_byte_per_numel(dtype)
-        self.persistent_reduction = persistent_reduction
         self.rebuild_dynamic_axis()
         # Count all low dimensions for axis pinning, then tune split axes independently.
         self.low_dims = [axis for axis in low_dims if axis not in split_axis]
         self.block_name = {}
         self.sub_block_name = {}
+        self.persistent_reduction = persistent_reduction
         self.dual_reduction = dual_reduction
         self.npu_kernel_type = npu_kernel_type
         self.max_total_numel = functools.reduce(lambda x, y: x * y, self.blocks) if self.blocks else 1
@@ -171,11 +171,8 @@ class TileGenerator:
     def rebuild_dynamic_axis(self):
         if len(self.tiling_axis) > 3 and not self.no_loop_axis:
             current_numels = 1
-            for axis in self.tiling_axis:
-                if self.persistent_reduction and self.axis_name[axis].startswith("r"):
-                    current_numels *= self.numels[axis]
             for low_dim in self.low_dims:
-                if self.axis_name[low_dim].startswith("r"):
+                if self.axis_name[low_dim] == 'r':
                     continue
                 current_numels *= self.numels[low_dim]
                 if current_numels * self.dtype_bytes > 4 * 1024:
