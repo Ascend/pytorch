@@ -1,0 +1,28 @@
+project: Ascend/pytorch
+directories:
+  - path: "./benchmarks/"
+    type: examples
+  - path: "./ci/"
+    type: build
+  - path: "./cmake/"
+    type: build
+  - path: "./docker/"
+    type: build
+  - path: "./docs/"
+    type: docs
+  - path: "./examples/"
+    type: examples
+  - path: "./figures/"
+    type: examples
+  - path: "./fxrt/"
+    type: upstream
+  - path: "./test/"
+    type: test
+  - path: "./third_party/"
+    type: third_party
+  - path: "./tools/"
+    type: packaging
+  - path: "./torch_npu/"
+    type: upstream
+  - path: "./torchnpugen/"
+    type: upstream
