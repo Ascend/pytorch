@@ -3,6 +3,17 @@
 
 #include "acl/acl_base.h"
 
+typedef enum {
+    MSPTI_SUCCESS = 0,
+    MSPTI_ERROR_INVALID_PARAMETER = 1,
+    MSPTI_ERROR_MULTIPLE_SUBSCRIBERS_NOT_SUPPORTED = 2,
+    MSPTI_ERROR_MAX_LIMIT_REACHED = 3,
+    MSPTI_ERROR_DEVICE_OFFLINE = 4,
+    MSPTI_ERROR_QUEUE_EMPTY = 5,
+    MSPTI_ERROR_INNER = 999,
+    MSPTI_ERROR_FORCE_INT = 0x7fffffff
+} msptiResult;
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -26,6 +37,8 @@ typedef enum msptiActivityKind {
 } msptiActivityKind;
 
 ACL_FUNC_VISIBILITY bool msptiActivityIsEnabled(msptiActivityKind kind);
+
+ACL_FUNC_VISIBILITY msptiResult msptiActivityDisableMarkerDomain(const char* name);
 
 #ifdef __cplusplus
 }
