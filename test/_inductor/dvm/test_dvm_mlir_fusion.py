@@ -323,44 +323,27 @@ class TestDvmByMlir(TestCase):
         self.assertNotIn("torch.ops.npu.npu_rms_norm.default(", code)
         self.assertIn("@dvm.kernel", code)
 
+    @mock.patch.dict(os.environ, TORCHINDUCTOR_NPU_BACKEND="dvm")
     def test_rms_norm_decomp_disabled(self):
         subprocess.run(
             [sys.executable, "-c", textwrap.dedent("""
-                import os
-                os.environ.pop("TORCHINDUCTOR_NPU_BACKEND", None)
-
                 import torch
-                import torch_npu
                 from torch._inductor.utils import run_and_get_code
-                from torch_npu._inductor.dvm import config as dvm_config
+                from torch_npu._inductor.dvm import config
 
-                dvm_config.disable_decomp_list = [torch.ops.npu.npu_rms_norm]
-                dvm_config.enable_decomp_list = [torch.ops.npu.npu_rms_norm_backward]
-                os.environ["TORCHINDUCTOR_NPU_BACKEND"] = "dvm"
-
-                # The lazy design runs the default->dvm backend switch (which
-                # reloads torch._inductor.graph) on the first compile call;
-                # run_and_get_code hooks GraphLowering.save_output_code on the
-                # module current when it starts, so load the DVM backend up
-                # front to keep the reload outside the collection window.
-                from torch_npu.utils._dynamo import register_inductor_npu
-
-                register_inductor_npu()
+                config.disable_decomp_list = [torch.ops.npu.npu_rms_norm]
+                config.enable_decomp_list = [torch.ops.npu.npu_rms_norm_backward.default]
 
                 def model(x, gamma, grad):
                     y, rstd = torch.ops.npu.npu_rms_norm.default(x, gamma)
-                    dx, dgamma = torch.ops.npu.npu_rms_norm_backward.default(
-                        grad, x, gamma, rstd
-                    )
-                    return y, rstd, dx, dgamma
+                    return y, rstd, *torch.ops.npu.npu_rms_norm_backward.default(grad, x, gamma, rstd)
 
+                torch.manual_seed(0)
                 x = torch.randn(8, 16, 1024, device="npu")
-                gamma = torch.randn(1024, device="npu")
-                grad = torch.randn_like(x)
-                with torch.no_grad():
-                    expect = model(x, gamma, grad)
-                    result, codes = run_and_get_code(torch.compile(model), x, gamma, grad)
-                torch.testing.assert_close(result, expect, atol=1e-4, rtol=1e-4)
+                args = (x, torch.randn(1024, device="npu"), torch.randn_like(x))
+                expected = model(*args)
+                result, codes = run_and_get_code(torch.compile(model, fullgraph=True), *args)
+                torch.testing.assert_close(result, expected, atol=1e-4, rtol=1e-4)
                 code = "\\n".join(codes)
                 assert "torch.ops.npu.npu_rms_norm.default(" in code
                 assert "torch.ops.npu.npu_rms_norm_backward.default(" not in code

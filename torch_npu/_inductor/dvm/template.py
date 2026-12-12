@@ -263,11 +263,6 @@ def _register_dvm_mm_template_decompositions():
         (torch.ops.npu.npu_linear_backward.default, npu_linear_backward),
         (aten.matmul_backward.default, _matmul_backward_inductor),
     ):
-        if (
-            op in dvm_config.disable_decomp_list
-            or op.overloadpacket in dvm_config.disable_decomp_list
-        ):
-            continue
         _register_inductor_decomposition_safe([op], fn)
 
 
