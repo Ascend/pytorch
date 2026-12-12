@@ -10,12 +10,13 @@ from ..decomposition import disable_implicit_decomposition
 from . import config as dvm_config
 from .inductor_patch.fx_graph import patch_dvm_mlir_post_grad_pass
 from .npu_lowering import _register_npu_inductor_fallbacks
-from .decomp import _register_dvm_decompositions
+from .decomp import _patch_custom_decomp, _register_dvm_decompositions
 
 
 def wrap_aot_autograd(fn):
     @functools.wraps(fn)
     def npu_aot_autograd(*args, **kwargs):
+        _patch_custom_decomp()
         _register_npu_inductor_fallbacks()
         return fn(*args, **kwargs)
     return npu_aot_autograd
