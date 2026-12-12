@@ -1047,7 +1047,7 @@ dynamic\_profile动态采集，主要功能是在执行模型训练/在线推理
 使用流程如下：
 
 1. 在PyTorch脚本中添加Ascend PyTorch Profiler接口，并通过[experimental\_config](#experimental参数说明)的`mstx`参数开启自定义打点功能。
-2. （可选）搭配profiler\_level开关设置为Level\_none（可根据实际采集需要，配置对应的level）以及mstx\_domain\_include或mstx\_domain\_exclude的domain过滤属性，采集打点数据。
+2. （可选）搭配profiler\_level开关设置为Level\_none（可根据实际采集需要，配置对应的level）以及mstx\_domain\_include或mstx\_domain\_exclude的domain过滤属性，采集打点数据。默认不采集communication域的打点数据。如需采集，请在mstx\_domain\_include中显式指定communication。
 3. 在PyTorch脚本中对于想采集的事件调用[torch\_npu.npu.mstx](https://gitcode.com/Ascend/op-plugin/blob/master/docs/zh/custom_APIs/torch_npu-npu/torch_npu-npu_list.md#table17382716193111)系列接口，采集对应事件的耗时。
 
 **注意事项**

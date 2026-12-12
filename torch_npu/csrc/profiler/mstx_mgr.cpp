@@ -346,6 +346,9 @@ bool MstxMgr::isMstxEnable() {
 bool MstxMgr::isMstxTxDomainEnable(const std::string& domainName) {
   // if domain_include_ and domain_exclude_ are both empty, return true to enable all domains.
   if (domain_include_.empty() && domain_exclude_.empty()) {
+    if (domainName == "communication") {
+      return false;
+    }
     return true;
   }
   // if domain_include_ is not empty, only enable domains in domain_include_.
