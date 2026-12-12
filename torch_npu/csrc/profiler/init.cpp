@@ -18,6 +18,7 @@
 #include "torch_npu/csrc/profiler/mstx_range.h"
 #include "torch_npu/csrc/toolkit/profiler/common/utils.h"
 #include "torch_npu/csrc/framework/interface/LibAscendHal.h"
+#include "torch_npu/csrc/framework/interface/MsptiInterface.h"
 #include "torch_npu/csrc/core/npu/NPUException.h"
 #include "torch_npu/csrc/core/npu/NPUStream.h"
 
@@ -117,6 +118,7 @@ PyObject* profiler_initExtension(PyObject* _unused, PyObject *unused)
     m.def("_get_host_uid", torch_npu::toolkit::profiler::Utils::GetHostUid);
 
     torch_npu::profiler::python_tracer::init();
+    at_npu::native::MsptiActivityDisableMarkerDomain("communication");
     Py_RETURN_TRUE;
 }
 
