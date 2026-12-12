@@ -182,16 +182,7 @@ def rebuild_flattened_dims(indexing):
             # don't create duplicated axis, e.g. y1:1024, y1 % 1024 is duplicated
             expr, divisor, length = pair[1]
             if not old_node.parent.duplicated_check(divisor, length):
-                # The matched node may be a sibling sub-axis (rindex % 7 vs
-                # r2 % 7); only an identity mod collapses into the parent axis.
-                is_identity_mod = (
-                    isinstance(expr, ModularIndexing)
-                    and sympy.sympify(expr.args[1]) == 1
-                    and V.graph.sizevars.statically_known_equals(
-                        expr.args[2], old_node.length
-                    )
-                )
-                if is_identity_mod and expr not in V.kernel.expr_substituted:
+                if expr not in V.kernel.expr_substituted:
                     V.kernel.expr_substituted[expr] = old_node.symbol()
                 break
 
