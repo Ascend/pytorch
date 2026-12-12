@@ -812,7 +812,7 @@ def fold_reduce(graph: torch.fx.Graph) -> None:
     """Remove reduces (such as sum) over size-1 dims: they do not change the values,
     so they can be replaced by the equivalent view op."""
     changed = False
-    reduce_tup = (torch.ops.aten.sum.dim_IntList,)
+    reduce_tup = (torch.ops.aten.sum.dim_IntList, torch.ops.aten.mean.dim)
     candidates = [
         node
         for node in graph.nodes
