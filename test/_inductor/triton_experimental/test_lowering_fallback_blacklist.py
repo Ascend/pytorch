@@ -1,6 +1,8 @@
 # Copyright (c) 2026, Huawei Technologies Co., Ltd
 #
 import os
+import subprocess
+import sys
 import types
 import unittest
 from contextlib import ExitStack
@@ -12,6 +14,7 @@ import torch
 from torch._inductor import config, metrics
 from torch._inductor.codegen.triton import TritonScheduling
 from torch._inductor.codegen.wrapper import PythonWrapperCodegen
+from torch._inductor.utils import run_and_get_code
 from torch.testing._internal.common_utils import TestCase, run_tests
 
 import torch_npu  # noqa: F401
@@ -22,7 +25,414 @@ aten = torch.ops.aten
 prims = torch.ops.prims
 
 
+def _emitted_code(codes):
+    """Strip comment lines so codegen assertions inspect only emitted statements."""
+    return "\n".join(
+        line
+        for line in "\n".join(codes).splitlines()
+        if not line.lstrip().startswith("#")
+    )
+
+
 class TestLoweringFallbackBlacklist(TestCase):
+    def test_convolution_bias_fallback_scope(self):
+        # The name-matched policy list must not carry convolution at all: bias
+        # preservation is handled via ExternKernelChoice(aten_convolution) in
+        # lowering._register_convolution_bias_routing(), without FallbackKernel.
+        for op in (aten.convolution, aten.convolution.default, aten.convolution.out):
+            with self.subTest(op=op):
+                self.assertFalse(policy.is_lowering_fallback(op))
+
+    def test_convolution_bias_routing(self):
+        # _is_fallback_handler and _npu_conv_bias_routing must be falsy: a bare
+        # Mock auto-creates them as truthy child mocks and would be skipped.
+        def make_upstream():
+            return mock.Mock(
+                _is_fallback_handler=False, _npu_conv_bias_routing=False
+            )
+
+        conv_up = make_upstream()
+        conv_def_up = make_upstream()
+        uconv_up = make_upstream()
+        uconv_def_up = make_upstream()
+        out_lowering = make_upstream()
+        registered = {
+            aten.convolution: conv_up,
+            aten.convolution.default: conv_def_up,
+            aten._convolution: uconv_up,
+            aten._convolution.default: uconv_def_up,
+            aten.convolution.out: out_lowering,
+        }
+        npu_x = mock.Mock()
+        cpu_x = mock.Mock()
+
+        def fake_device_type(node):
+            return "npu" if node is npu_x else "cpu"
+
+        with (
+            mock.patch.object(lowering, "lowerings", registered),
+            mock.patch.object(lowering, "fallback_handler") as fallback_ctor,
+            mock.patch.object(lowering, "_npu_convolution_with_bias") as npu_conv,
+            mock.patch.object(lowering.ir, "get_device_type", side_effect=fake_device_type),
+        ):
+            lowering._register_convolution_bias_routing()
+            # Scheme A uses ExternKernelChoice(aten_convolution), never FallbackKernel.
+            fallback_ctor.assert_not_called()
+            # .out keeps whatever lowering it had; only the routed keys change.
+            self.assertIs(registered[aten.convolution.out], out_lowering)
+
+            conv_tail = ((1,), (0,), (1,), False, (0,), 1)
+            uconv_tail = conv_tail + (False, False, True, True)
+            specs = (
+                (aten.convolution, conv_up, conv_tail),
+                (aten.convolution.default, conv_def_up, conv_tail),
+                (aten._convolution, uconv_up, uconv_tail),
+                (aten._convolution.default, uconv_def_up, uconv_tail),
+            )
+            for key, upstream, tail in specs:
+                with self.subTest(key=key):
+                    routed = registered[key]
+                    self.assertIsNot(routed, upstream)
+                    self.assertTrue(getattr(routed, "_npu_conv_bias_routing", False))
+                    upstream.reset_mock()
+                    npu_conv.reset_mock()
+
+                    # NPU bias is None -> upstream lowering.
+                    routed(npu_x, "w", None, *tail)
+                    upstream.assert_called_once_with(npu_x, "w", None, *tail)
+                    npu_conv.assert_not_called()
+
+                    # Non-NPU (CPU) bias is not None -> upstream lowering (no cross-device hijack).
+                    routed(cpu_x, "w", "b", *tail)
+                    self.assertEqual(upstream.call_count, 2)
+                    npu_conv.assert_not_called()
+
+                    # NPU bias is not None -> _npu_convolution_with_bias (first 9 conv args).
+                    routed(npu_x, "w", "b", *tail)
+                    npu_conv.assert_called_once_with(npu_x, "w", "b", *conv_tail)
+                    self.assertEqual(upstream.call_count, 2)
+
+                    # Unrecognised/short call form delegates safely to upstream.
+                    routed(npu_x, "w")
+                    self.assertEqual(upstream.call_count, 3)
+                    self.assertEqual(npu_conv.call_count, 1)
+
+    def test_convolution_bias_routing_is_idempotent(self):
+        # Calling _register_convolution_bias_routing() a second time must not
+        # double-wrap already-routed entries.
+        registered = {
+            key: mock.Mock(_is_fallback_handler=False, _npu_conv_bias_routing=False)
+            for key in (
+                aten.convolution,
+                aten.convolution.default,
+                aten._convolution,
+                aten._convolution.default,
+            )
+        }
+        with mock.patch.object(lowering, "lowerings", registered):
+            lowering._register_convolution_bias_routing()
+            first = dict(registered)
+            lowering._register_convolution_bias_routing()
+            for key, fn in first.items():
+                with self.subTest(key=key):
+                    self.assertIs(registered[key], fn)
+
+    def test_convolution_bias_routing_skips_fallback_lowering(self):
+        already_fallback = mock.Mock(
+            _is_fallback_handler=True, _npu_conv_bias_routing=False
+        )
+        registered = {aten.convolution.default: already_fallback}
+        with mock.patch.object(lowering, "lowerings", registered):
+            lowering._register_convolution_bias_routing()
+        self.assertIs(registered[aten.convolution.default], already_fallback)
+
+    @unittest.skipUnless(torch.npu.is_available(), "requires an NPU")
+    def test_convolution_not_in_global_fallback_set(self):
+        # Run backend activation in a fresh subprocess so this test never
+        # mutates the parent process's global Inductor registries and never
+        # depends on earlier test methods having activated triton_experimental.
+        env = os.environ.copy()
+        env["TORCHINDUCTOR_NPU_BACKEND"] = "triton_experimental"
+        script = (
+            "import torch, torch_npu, torch_npu._inductor\n"
+            "from torch._inductor import lowering as upstream_lowering\n"
+            "aten = torch.ops.aten\n"
+            "torch_npu._inductor._load_backend()\n"
+            "assert aten.reflection_pad2d.default in upstream_lowering.fallbacks\n"
+            "assert aten.convolution.default not in upstream_lowering.fallbacks\n"
+            "assert aten.convolution not in upstream_lowering.fallbacks\n"
+            "assert aten._convolution.default not in upstream_lowering.fallbacks\n"
+        )
+        result = subprocess.run(
+            [sys.executable, "-c", script],
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    @unittest.skipUnless(torch.npu.is_available(), "requires an NPU")
+    @config.patch({"implicit_fallbacks": False, "force_disable_caches": True})
+    def test_convolution_keeps_bias_in_native_call(self):
+        def fn(x, weight, bias):
+            return torch.nn.functional.conv2d(x, weight, bias)
+
+        for dtype in (torch.float16, torch.float32):
+            with self.subTest(dtype=dtype):
+                x = torch.full((1, 1, 4, 4), 1.00390625, device="npu", dtype=dtype)
+                weight = torch.full((1, 1, 3, 3), 0.333251953125, device="npu", dtype=dtype)
+                bias = torch.tensor([-3.0], device="npu", dtype=dtype)
+                torch._dynamo.reset()
+                try:
+                    compiled = torch.compile(
+                        fn, fullgraph=True, options={"npu_backend": "triton_experimental"})
+                    actual, codes = run_and_get_code(compiled, x, weight, bias)
+                    emitted = _emitted_code(codes)
+                    self.assertRegex(
+                        emitted,
+                        r"extern_kernels\.convolution\([^\n]+,\s*(?!None\b)[A-Za-z_]\w*,\s*stride=",
+                    )
+                    self.assertNotIn("bias=None", emitted)
+                    self.assertNotIn("aten.convolution.default(", emitted)
+                    self.assertNotRegex(emitted, r"\btriton_\w+\.run\(")
+                    torch.testing.assert_close(actual, fn(x, weight, bias), rtol=0, atol=0)
+                finally:
+                    torch._dynamo.reset()
+
+    @unittest.skipUnless(torch.npu.is_available(), "requires an NPU")
+    @config.patch({"implicit_fallbacks": False, "force_disable_caches": True})
+    def test_conv_transpose1d_float16_keeps_bias_in_native_call(self):
+        """The one opinfo method this fix restores as a whole:
+        test_comprehensive_nn_functional_conv_transpose1d_npu_float16."""
+        def fn(x, weight, bias):
+            return torch.nn.functional.conv_transpose1d(x, weight, bias)
+
+        # Values chosen so the pre-bias accumulator cancels against the bias:
+        # 9 * 1.00390625 * 0.333251953125 == 3.0109... and bias == -3.0, so the
+        # peeled form (round to fp16, then add) loses the low bits that the
+        # native in-kernel add keeps.
+        x = torch.full((1, 1, 6), 1.00390625, device="npu", dtype=torch.float16)
+        weight = torch.full((1, 1, 3), 0.333251953125, device="npu", dtype=torch.float16)
+        bias = torch.tensor([-3.0], device="npu", dtype=torch.float16)
+        torch._dynamo.reset()
+        try:
+            compiled = torch.compile(
+                fn, fullgraph=True, options={"npu_backend": "triton_experimental"})
+            actual, codes = run_and_get_code(compiled, x, weight, bias)
+            emitted = _emitted_code(codes)
+            self.assertRegex(
+                emitted,
+                r"extern_kernels\.convolution\([^\n]+,\s*(?!None\b)[A-Za-z_]\w*,\s*stride=",
+            )
+            # Non-vacuous negative checks: baseline peels bias into bias=None +
+            # a separate triton bias-add kernel, neither of which may appear.
+            self.assertNotIn("bias=None", emitted)
+            self.assertNotIn("aten.convolution.default(", emitted)
+            self.assertNotRegex(emitted, r"\btriton_\w+\.run\(")
+            torch.testing.assert_close(actual, fn(x, weight, bias), rtol=0, atol=0)
+        finally:
+            torch._dynamo.reset()
+
+    @unittest.skipUnless(torch.npu.is_available(), "requires an NPU")
+    @config.patch({"implicit_fallbacks": False, "force_disable_caches": True})
+    def test_underscore_convolution_fp16_keeps_bias(self):
+        def fn(x, weight, bias):
+            return torch.ops.aten._convolution.default(
+                x, weight, bias, [1, 1], [0, 0], [1, 1], False, [0, 0], 1,
+                False, False, True, True,
+            )
+
+        x = torch.full((1, 1, 4, 4), 1.00390625, device="npu", dtype=torch.float16)
+        weight = torch.full((1, 1, 3, 3), 0.333251953125, device="npu", dtype=torch.float16)
+        bias = torch.tensor([-3.0], device="npu", dtype=torch.float16)
+        torch._dynamo.reset()
+        try:
+            compiled = torch.compile(
+                fn, fullgraph=True, options={"npu_backend": "triton_experimental"})
+            actual, codes = run_and_get_code(compiled, x, weight, bias)
+            emitted = _emitted_code(codes)
+            self.assertRegex(
+                emitted,
+                r"extern_kernels\.convolution\([^\n]+,\s*(?!None\b)[A-Za-z_]\w*,\s*stride=",
+            )
+            self.assertNotIn("bias=None", emitted)
+            self.assertNotIn("aten.convolution.default(", emitted)
+            self.assertNotRegex(emitted, r"\btriton_\w+\.run\(")
+            torch.testing.assert_close(actual, fn(x, weight, bias), rtol=0, atol=0)
+        finally:
+            torch._dynamo.reset()
+
+    @unittest.skipUnless(torch.npu.is_available(), "requires an NPU")
+    @config.patch({"implicit_fallbacks": False, "force_disable_caches": True})
+    def test_unbatched_convolution_keeps_bias(self):
+        def fn(x, weight, bias):
+            return torch.nn.functional.conv2d(x, weight, bias)
+
+        x = torch.full((1, 4, 4), 1.00390625, device="npu", dtype=torch.float16)
+        weight = torch.full((1, 1, 3, 3), 0.333251953125, device="npu", dtype=torch.float16)
+        bias = torch.tensor([-3.0], device="npu", dtype=torch.float16)
+        torch._dynamo.reset()
+        try:
+            compiled = torch.compile(
+                fn, fullgraph=True, options={"npu_backend": "triton_experimental"})
+            actual, codes = run_and_get_code(compiled, x, weight, bias)
+            emitted = _emitted_code(codes)
+            self.assertRegex(
+                emitted,
+                r"extern_kernels\.convolution\([^\n]+,\s*(?!None\b)[A-Za-z_]\w*,\s*stride=",
+            )
+            self.assertNotIn("bias=None", emitted)
+            self.assertNotRegex(emitted, r"\btriton_\w+\.run\(")
+            torch.testing.assert_close(actual, fn(x, weight, bias), rtol=0, atol=0)
+        finally:
+            torch._dynamo.reset()
+
+    @unittest.skipUnless(torch.npu.is_available(), "requires an NPU")
+    @config.patch({"implicit_fallbacks": False, "force_disable_caches": True})
+    def test_conv_bias_relu_uses_extern_convolution(self):
+        def fn(x, weight, bias):
+            return torch.relu(torch.nn.functional.conv2d(x, weight, bias, padding=1))
+
+        torch.manual_seed(0)
+        x = torch.randn(2, 8, 8, 8, device="npu", dtype=torch.float16)
+        weight = torch.randn(8, 8, 3, 3, device="npu", dtype=torch.float16)
+        bias = torch.randn(8, device="npu", dtype=torch.float16)
+        torch._dynamo.reset()
+        try:
+            compiled = torch.compile(
+                fn, fullgraph=True, options={"npu_backend": "triton_experimental"})
+            actual, codes = run_and_get_code(compiled, x, weight, bias)
+            emitted = _emitted_code(codes)
+            self.assertRegex(
+                emitted,
+                r"extern_kernels\.convolution\([^\n]+,\s*(?!None\b)[A-Za-z_]\w*,\s*stride=",
+            )
+            self.assertNotIn("bias=None", emitted)
+            self.assertNotIn("aten.convolution.default(", emitted)
+            torch.testing.assert_close(actual, fn(x, weight, bias), rtol=0, atol=0)
+        finally:
+            torch._dynamo.reset()
+
+    @unittest.skipUnless(torch.npu.is_available(), "requires an NPU")
+    @config.patch({"implicit_fallbacks": False, "force_disable_caches": True,
+                   "conv_1x1_as_mm": True})
+    def test_bias_less_1x1_convolution_still_becomes_mm(self):
+        """The routing must preserve convert_1x1_conv_to_mm for both bias-less
+        (mm) and bias-ful (addmm) 1x1 convolutions."""
+        def fn_no_bias(x, weight):
+            return torch.nn.functional.conv2d(x, weight)
+
+        def fn_with_bias(x, weight, bias):
+            return torch.nn.functional.conv2d(x, weight, bias)
+
+        x = torch.randn(2, 8, 4, 4, device="npu", dtype=torch.float16)
+        weight = torch.randn(16, 8, 1, 1, device="npu", dtype=torch.float16)
+        bias = torch.randn(16, device="npu", dtype=torch.float16)
+        torch._dynamo.reset()
+        try:
+            compiled = torch.compile(
+                fn_no_bias, fullgraph=True, options={"npu_backend": "triton_experimental"})
+            actual, codes = run_and_get_code(compiled, x, weight)
+            emitted = _emitted_code(codes)
+            self.assertIn("extern_kernels.mm(", emitted)
+            self.assertNotIn("aten.convolution.default(", emitted)
+            self.assertEqual(actual, fn_no_bias(x, weight))
+
+            compiled_b = torch.compile(
+                fn_with_bias, fullgraph=True, options={"npu_backend": "triton_experimental"})
+            actual_b, codes_b = run_and_get_code(compiled_b, x, weight, bias)
+            emitted_b = _emitted_code(codes_b)
+            self.assertIn("extern_kernels.addmm(", emitted_b)
+            self.assertNotIn("aten.convolution.default(", emitted_b)
+            self.assertNotIn("bias=None", emitted_b)
+            self.assertEqual(actual_b, fn_with_bias(x, weight, bias))
+        finally:
+            torch._dynamo.reset()
+
+    @unittest.skipUnless(torch.npu.is_available(), "requires an NPU")
+    @config.patch({"implicit_fallbacks": False, "force_disable_caches": True})
+    def test_dynamic_depthwise_convolution_keeps_bias(self):
+        def fn(x, weight, bias):
+            return torch.nn.functional.conv2d(
+                x, weight, bias, padding=1, groups=x.shape[1]
+            )
+
+        torch._dynamo.reset()
+        try:
+            compiled = torch.compile(
+                fn,
+                fullgraph=True,
+                dynamic=True,
+                options={"npu_backend": "triton_experimental"},
+            )
+            for channels in (4, 8):
+                with self.subTest(channels=channels):
+                    x = torch.full(
+                        (2, channels, 4, 4),
+                        1.00390625,
+                        device="npu",
+                        dtype=torch.float16,
+                    )
+                    weight = torch.full(
+                        (channels, 1, 3, 3),
+                        0.333251953125,
+                        device="npu",
+                        dtype=torch.float16,
+                    )
+                    bias = torch.full(
+                        (channels,), -3.0, device="npu", dtype=torch.float16
+                    )
+                    actual, codes = run_and_get_code(compiled, x, weight, bias)
+                    emitted = _emitted_code(codes)
+                    self.assertRegex(
+                        emitted,
+                        r"extern_kernels\.convolution\([^\n]+,\s*(?!None\b)[A-Za-z_]\w*,\s*stride=",
+                    )
+                    self.assertNotIn("bias=None", emitted)
+                    self.assertNotIn("aten.convolution.default(", emitted)
+                    self.assertNotRegex(emitted, r"\btriton_\w+\.run\(")
+                    torch.testing.assert_close(
+                        actual, fn(x, weight, bias), rtol=0, atol=0
+                    )
+        finally:
+            torch._dynamo.reset()
+
+    @unittest.skipUnless(torch.npu.is_available(), "requires an NPU")
+    def test_cpu_convolution_not_hijacked_after_te_activation(self):
+        # Run backend activation in a fresh subprocess so parent registries
+        # remain untouched.
+        env = os.environ.copy()
+        env["TORCHINDUCTOR_NPU_BACKEND"] = "triton_experimental"
+        script = (
+            "import torch, torch_npu, torch_npu._inductor\n"
+            "from torch._inductor import config\n"
+            "from torch._inductor.utils import run_and_get_code\n"
+            "torch_npu._inductor._load_backend()\n"
+            "def fn(x, w, b):\n"
+            "    return torch.nn.functional.conv2d(x, w, b, padding=1)\n"
+            "x = torch.randn(1, 2, 4, 4, device='cpu', dtype=torch.float32)\n"
+            "w = torch.randn(2, 2, 3, 3, device='cpu', dtype=torch.float32)\n"
+            "b = torch.randn(2, device='cpu', dtype=torch.float32)\n"
+            "with config.patch({'force_disable_caches': True}):\n"
+            "    compiled = torch.compile(fn, fullgraph=True)\n"
+            "    actual, codes = run_and_get_code(compiled, x, w, b)\n"
+            "emitted = '\\n'.join(\n"
+            "    line for line in '\\n'.join(codes).splitlines()\n"
+            "    if not line.lstrip().startswith('#')\n"
+            ")\n"
+            "assert 'aten.convolution.default(' not in emitted, emitted\n"
+            "torch.testing.assert_close(actual, fn(x, w, b))\n"
+        )
+        result = subprocess.run(
+            [sys.executable, "-c", script],
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_policy(self):
         for expected, ops in (
             (False, (aten.logical_and, aten.logical_and.default, aten.logical_and.out,

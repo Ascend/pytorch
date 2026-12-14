@@ -1089,6 +1089,7 @@ def _register_npu_inductor_fallbacks():  # noqa: F811
     _register_value_only_max_min_dim_lowerings()
     _register_dtype_aware_triton_routing()
     _wrap_scan_safe_domain_guard()
+    _register_convolution_bias_routing()
     _register_precision_fallbacks()
 
 
@@ -1114,6 +1115,206 @@ def _register_value_only_max_min_dim_lowerings():
         overwrite_lowering(op, _lowering, type_promotion_kind=None)
 
 
+def _extract_conv_args(args, kwargs, expected_len):
+    names = (
+        "x",
+        "weight",
+        "bias",
+        "stride",
+        "padding",
+        "dilation",
+        "transposed",
+        "output_padding",
+        "groups",
+    )
+    if len(args) >= 9:
+        return args[:9]
+    if len(args) + len(kwargs) < expected_len:
+        return None
+    values = list(args)
+    for name in names[len(values):]:
+        if name in kwargs:
+            values.append(kwargs[name])
+        elif name == "x" and "input" in kwargs:
+            values.append(kwargs["input"])
+        else:
+            return None
+    return tuple(values[:9])
+
+
+def _npu_convolution_with_bias(
+    x,
+    weight,
+    bias,
+    stride,
+    padding,
+    dilation,
+    transposed,
+    output_padding,
+    groups,
+):
+    """Lower NPU bias-ful convolution via upstream ExternKernelChoice without bias peeling."""
+    from torch._inductor import config
+    from torch._inductor.kernel import conv as upstream_conv
+    from torch._inductor.utils import pad_listlike, sympy_product
+
+    stride = tuple(stride)
+    padding = tuple(padding)
+    dilation = tuple(dilation)
+    output_padding = tuple(output_padding)
+    if not isinstance(groups, int):
+        groups = V.graph.sizevars.guard_int(groups)
+    if not isinstance(groups, int):
+        raise AssertionError(f"Expected int for groups, got {type(groups)}")
+
+    stride = tuple(V.graph.sizevars.guard_int_seq(stride))
+    padding = tuple(V.graph.sizevars.guard_int_seq(padding))
+    if transposed:
+        dilation = tuple(V.graph.sizevars.guard_int_seq(dilation))
+
+    if len(x.get_size()) == len(weight.get_size()) - 1:
+        return lowerings[aten.squeeze](
+            _npu_convolution_with_bias(
+                lowerings[aten.expand](x, [1, *x.get_size()]),
+                weight,
+                bias,
+                stride,
+                padding,
+                dilation,
+                transposed,
+                output_padding,
+                groups,
+            ),
+            dim=0,
+        )
+
+    _, _, *kernel_shape = V.graph.sizevars.guard_int_seq(weight.get_size())
+    ndim = len(kernel_shape)
+    stride = pad_listlike(stride, ndim)
+    padding = pad_listlike(padding, ndim)
+    dilation = pad_listlike(dilation, ndim)
+    output_padding = pad_listlike(output_padding, ndim)
+    conv_kwargs = {
+        "stride": stride,
+        "padding": padding,
+        "dilation": dilation,
+        "transposed": transposed,
+        "output_padding": output_padding,
+        "groups": groups,
+    }
+
+    hints_fn = getattr(V.graph.sizevars, "guarding_hints_or_throw", None)
+    if hints_fn is None:
+        hints_fn = V.graph.sizevars.size_hints
+
+    def channels_last_conv():
+        if V.graph.layout_opt and ndim == 2:
+            return True
+        layout = upstream_conv.conv_layout(x, weight, None, **conv_kwargs)
+        req_stride_order = ir.get_stride_order(hints_fn(layout.stride))
+        return req_stride_order == ir.NHWC_STRIDE_ORDER
+
+    autotuning_gemm = config.max_autotune or config.max_autotune_gemm
+    if (
+        (config.conv_1x1_as_mm or (autotuning_gemm and channels_last_conv()))
+        and upstream_conv.is_ones(kernel_shape)
+        and upstream_conv.is_ones(stride)
+        and upstream_conv.is_zeros(padding)
+        and upstream_conv.is_ones(dilation)
+        and not transposed
+        and upstream_conv.is_zeros(output_padding)
+        and groups == 1
+        and V.graph.sizevars.statically_known_gt(sympy_product(x.get_size()), 0)
+    ):
+        return upstream_conv.convert_1x1_conv_to_mm(x, weight, bias)
+
+    x.realize()
+    weight.realize()
+    if V.graph.layout_opt and ndim == 2:
+        V.graph.num_channels_last_conv += 1
+        x = ir.ExternKernel.require_channels_last(x)
+        weight = ir.ExternKernel.require_channels_last(weight)
+        layout = upstream_conv.conv_layout(x, weight, None, **conv_kwargs)
+    else:
+        layout = upstream_conv.conv_layout(x, weight, None, **conv_kwargs)
+        req_stride_order = ir.get_stride_order(hints_fn(layout.stride))
+        x = ir.ExternKernel.require_stride_order(x, req_stride_order)
+        weight = ir.ExternKernel.require_stride_order(weight, req_stride_order)
+
+    ordered_kwargs = [
+        "stride",
+        "padding",
+        "dilation",
+        "transposed",
+        "output_padding",
+        "groups",
+    ]
+    bias = ir.ExternKernel.realize_input(bias)
+    if bias is None:
+        raise AssertionError("bias must not be None after realize_input")
+    bias.freeze_layout()
+    V.graph.sizevars.guard_int_seq(bias.get_size())
+    args = [x, weight, bias]
+    choices = [
+        upstream_conv.aten_convolution.bind(
+            args, layout, ordered_kwargs, **conv_kwargs
+        )
+    ]
+    selected = upstream_conv.autotune_select_algorithm(
+        "convolution", choices, args, layout
+    )
+    return selected[0] if isinstance(selected, tuple) else selected
+
+
+def _register_convolution_bias_routing():
+    """Keep bias inside NPU convolution via ExternKernelChoice, without FallbackKernel.
+
+    The upstream lowering peels the bias off for every non-CPU device
+    (torch/_inductor/kernel/conv.py: "peel off the bias, cudnn is slower with
+    it") and adds it back as a separate pointwise op, which rounds the
+    convolution output to the tensor dtype before the bias is applied. CANN's
+    convolution adds bias inside the kernel, off the fp32 accumulator, so the
+    peeled form rounds twice and diverges from NPU eager by one ulp of the
+    pre-bias magnitude -- far above the opinfo tolerances once the output
+    cancels (nn.functional.conv3d f32, nn.functional.conv_transpose{1,2}d f16).
+
+    For NPU convolutions with ``bias is not None``, route to
+    ``_npu_convolution_with_bias`` which keeps upstream's unbatched handling,
+    ``convert_1x1_conv_to_mm`` (``addmm``), ``conv_layout`` / stride ordering,
+    and ``ExternKernelChoice(aten_convolution)`` while skipping only the cuDNN
+    bias-peel branch. Bias-less and non-NPU (e.g. CPU) convolutions delegate
+    directly to upstream. Both ``aten.convolution`` and ``aten._convolution``
+    are wrapped because upstream ``_convolution`` invokes Python
+    ``convolution(...)`` directly instead of ``lowerings[aten.convolution]``.
+    """
+    routed_specs = (
+        (aten.convolution, 9),
+        (aten.convolution.default, 9),
+        (aten._convolution, 13),
+        (aten._convolution.default, 13),
+    )
+    for key, expected_len in routed_specs:
+        upstream = lowerings.get(key)
+        if (
+            upstream is None
+            or getattr(upstream, "_is_fallback_handler", False)
+            or getattr(upstream, "_npu_conv_bias_routing", False)
+        ):
+            continue
+
+        def routed(*args, _upstream=upstream, _expected_len=expected_len, **kwargs):
+            conv_args = _extract_conv_args(args, kwargs, _expected_len)
+            if conv_args is None:
+                return _upstream(*args, **kwargs)
+            x, _, bias = conv_args[0], conv_args[1], conv_args[2]
+            if bias is None or ir.get_device_type(x) != "npu":
+                return _upstream(*args, **kwargs)
+            return _npu_convolution_with_bias(*conv_args)
+
+        routed._npu_conv_bias_routing = True
+        lowerings[key] = routed
+
+
 def _register_precision_fallbacks():
     """Guard full-width values after fallback and dtype routing registration."""
     for op, upstream in list(lowerings.items()):
@@ -1132,6 +1333,8 @@ def _register_precision_fallbacks():
                     return _native(*args, **kwargs)
             return _upstream(*args, **kwargs)
 
+        if getattr(upstream, "_npu_conv_bias_routing", False):
+            guarded._npu_conv_bias_routing = True
         lowerings[op] = guarded
 
 

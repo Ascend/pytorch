@@ -278,6 +278,10 @@ LOWERING_FALLBACK_NAMES = frozenset(
         "aten.cholesky_inverse.out",
         "aten.cholesky_solve.out",
         "aten.constant_pad_nd.out",
+        # aten.convolution is deliberately NOT listed here. NPU bias-ful
+        # convolutions keep bias inside ExternKernelChoice(aten_convolution) /
+        # convert_1x1_conv_to_mm via lowering._register_convolution_bias_routing(),
+        # avoiding both bias peeling and FallbackKernel overhead.
         "aten.cummax",
         "aten.cummin",
         "aten.cumprod",
