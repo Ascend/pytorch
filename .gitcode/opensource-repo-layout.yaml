@@ -1,5 +1,9 @@
 project: Ascend/pytorch
 directories:
+  - path: "./.ci/"
+    type: build
+  - path: "./.gitcode/"
+    type: build
   - path: "./benchmarks/"
     type: examples
   - path: "./ci/"
@@ -26,3 +30,13 @@ directories:
     type: upstream
   - path: "./torchnpugen/"
     type: upstream
+
+files:
+  - path: "./setup.py"
+    type: build-manifest
+  - path: "./build_libtorch_npu.py"
+    type: build-manifest
+  - path: "./env.sh"
+    type: build-manifest
+  - path: "./generate_code.sh"
+    type: build-manifest
