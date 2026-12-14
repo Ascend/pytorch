@@ -137,12 +137,12 @@ x = torch.tensor([1.0, -1.0], device="npu:0")  # log(-1) 将产生 NaN
 try:
     f(x)
 except AssertionError as error:
-    print("检测到 NaN：", error)
+    print("检测到 NaN:", error)
 ```
 
 **导出结果验证：**
 
-- **导出失败定位**：优先使用Draft Export生成诊断报告，区分是语法/控制流不支持，还是底层算子缺少Meta实现。
+- **导出失败定位**：优先使用Draft Export生成诊断报告，区分是语法/控制流不支持，还是底层算子缺少FakeTensor或Meta Kernel实现。
 - **接口一致性核对**：导出成功后，检查`ExportedProgram`记录的输入输出结构，确认与原模型的调用方式一致。
 - **精度比对**：在NPU上使用同一组固定输入，分别运行原模型与`ep.module()`，比对两者输出确认数值一致。
 
