@@ -113,8 +113,6 @@ from ..reduction_index_alias import (
 )
 
 
-
-
 _original_check_shape = None
 
 
@@ -2941,6 +2939,7 @@ class _NPUEmissionProxy:
 
 class NPUTritonKernel(TritonKernel):
     overrides = NPUTritonKernelOverrides  # type: ignore[assignment]
+    _npu_disable_linearize = False
 
     @functools.cached_property
     # Mirrors upstream TritonKernel.use_scalar_accumulators
@@ -4415,7 +4414,18 @@ class NPUTritonKernel(TritonKernel):
         # loop and _npu_triton_compute_type. Non-RNG kernels keep the legacy
         # demoted-to-i32 behavior unchanged.
         self._npu_int64_exempt: bool = False
-        self._npu_linearize: bool = bool(ncfg.codegen_linearize) or force_linearize
+        # PyTorch < 2.15 lacks SIMDScheduling._build_combo_kernel and
+        # ComboKernel._codegen_sub_kernel_bodies, so upstream generic
+        # ComboKernel (e.g. during benchmark_combo_kernel) cannot inject the
+        # NPU linearize preamble; keep such sub-kernels on upstream headers.
+        disable_linearize = self._npu_disable_linearize or (
+            bool(kwargs.get("is_combo_kernel", False))
+            and not getattr(self, "_npu_is_te_combo_subkernel", False)
+            and not _has_upstream_combo_hooks()
+        )
+        self._npu_linearize: bool = not disable_linearize and (
+            force_linearize or bool(ncfg.codegen_linearize)
+        )
         self._npu_assert_shapes = {}
         # Armed accumulator-init emission context (see _NPURowStateEmission);
         # set by reduction() for the duration of one upstream call, None
@@ -4440,8 +4450,8 @@ class NPUTritonKernel(TritonKernel):
         ).writeline
         # Set by TEComboSubKernel after construction; ordinary kernels leave
         # these unset and keep the existing dispatch behavior.
-        self._combo_num: Optional[int] = None
-        self._combo_local_tile: Optional[str] = None
+        self._combo_num: int | None = None
+        self._combo_local_tile: str | None = None
         self._axis_split_subs: Dict[sympy.Symbol, sympy.Expr] = {}
         # A reduction pass is created at the same boundary where codegen_body()
         # flushes a reduction loop.  Alias expressions are attached later, after
@@ -7914,6 +7924,53 @@ def _npu_rsplit_outer_applicable(kernel, *, require_output_binding: bool = True)
     return True
 
 
+def _has_upstream_combo_hooks() -> bool:
+    """Whether upstream Inductor exposes the 2.15+ ComboKernel extension hooks."""
+    from torch._inductor.codegen.triton_combo_kernel import ComboKernel
+
+    return hasattr(TritonScheduling, "_build_combo_kernel") and hasattr(
+        ComboKernel, "_codegen_sub_kernel_bodies"
+    )
+
+
+# Dtypes whose pointer argument a noinline device function can legalize below
+# Ascend950. Measured on triton-ascend 3.6.0 (910B2): float32, float16, bfloat16,
+# int64, int32, int16, int8, uint8, bool all compile; float64 fails MLIR
+# compilation. Only float64 is rejected. (rmch P0: the old empty set rejected
+# float32 too, contradicting test_generic_static_float_noinline_linearized_dispatch.)
+# On Ascend950 (soc >= 260) noinline pointers fail for every dtype;
+# _triton_supports_noinline_pointers() gates that SoC out before this table.
+_NOINLINE_PTR_OK_DTYPES = (
+    torch.float32,
+    torch.float16,
+    torch.bfloat16,
+    torch.int64,
+    torch.int32,
+    torch.int16,
+    torch.int8,
+    torch.uint8,
+    torch.bool,
+)
+
+
+def _npu_noinline_ptr_unsupported(dtype) -> bool:
+    return dtype not in _NOINLINE_PTR_OK_DTYPES
+
+
+def _dep_is_unsupported_noinline_ptr(dep) -> bool:
+    """True when a dependency has a pointer dtype CANN noinline cannot legalize."""
+    try:
+        return _npu_noinline_ptr_unsupported(V.graph.get_dtype(dep.name))
+    except (AttributeError, RuntimeError, KeyError):
+        return False
+
+
+class NPUNonLinearizedComboKernel(NPUTritonKernel):
+    """Emit upstream range headers from construction for generic combo members."""
+
+    _npu_disable_linearize = True
+
+
 _INT32_MIN, _INT32_MAX = -(2**31), 2**31 - 1
 
 
@@ -8016,6 +8073,245 @@ class NPUTritonScheduling(TritonScheduling):
                 return "estimated UB use exceeds capacity"
         return None
 
+    def _build_combo_kernel(
+        self,
+        fusion_pns,
+        node_schedule_map,
+        enable_autotune,
+        mixed_sizes,
+        per_subkernel_blocks,
+        only_gen_src_code,
+    ):
+        """Build upstream generic combos with the NPU linearize preamble."""
+        from .triton_combo_kernel import (
+            NPUComboKernel,
+            _triton_supports_noinline_pointers,
+        )
+
+        if per_subkernel_blocks and not _triton_supports_noinline_pointers():
+            # Keep the combo on inline dispatch instead of emitting a device
+            # function the backend cannot compile. Demote before constructing
+            # NPUComboKernel and its sub-kernels so outer dispatch, higher-dim
+            # fallback, and pid_cache agree.
+            per_subkernel_blocks = False
+
+        dynamic_numel_nodes = {
+            pn: any(
+                not isinstance(numel, (int, sympy.Integer))
+                for prefix, numel in node_schedule_map[pn].tiling.items()
+                if not prefix_is_reduction(prefix)
+            )
+            for pn in fusion_pns
+        }
+        if per_subkernel_blocks and any(dynamic_numel_nodes.values()):
+            # The current CANN noinline path rejects dynamic generic combos in
+            # MLIR. Keep the generic combo, but use its working inline dispatch.
+            per_subkernel_blocks = False
+
+        if per_subkernel_blocks and any(
+            _dep_is_unsupported_noinline_ptr(dep)
+            for pn in fusion_pns
+            for dep in pn.read_writes.reads | pn.read_writes.writes
+        ):
+            # Below Ascend950, CANN legalizes pointer args for float32/float16/
+            # bfloat16/int64/int32/int16/int8/uint8/bool on noinline device calls;
+            # only float64 fails MLIR compilation (Ascend950 is already demoted
+            # by _triton_supports_noinline_pointers above). Keep the generic combo,
+            # but use its inline dispatch when any dependency is float64.
+            per_subkernel_blocks = False
+
+        kernel = NPUComboKernel(
+            triton_kernel_cls=self.kernel_type,
+            enable_autotune=enable_autotune,
+            mixed_sizes=mixed_sizes,
+            per_subkernel_blocks=per_subkernel_blocks,
+        )
+        for pn in fusion_pns:
+            node_info = node_schedule_map[pn]
+            free_numels = [
+                (prefix, numel)
+                for prefix, numel in node_info.tiling.items()
+                if not prefix_is_reduction(prefix)
+            ]
+            has_dynamic_numel = dynamic_numel_nodes[pn]
+            has_higher_grid_dim = any(
+                prefix in ("y", "z") for prefix, _ in free_numels
+            )
+            use_upstream_codegen = has_dynamic_numel or (
+                not per_subkernel_blocks and has_higher_grid_dim
+            )
+            if use_upstream_codegen:
+                # Generic combos do not yet plumb per-node dynamic numel args
+                # through the NPU preamble. Inline dispatch is also x-only,
+                # whereas linearized NPU indexing expects a flattened x/y tile.
+                # Select the class before construction: range headers are emitted
+                # by NPUTritonKernel.__init__, so toggling the flag later is too late.
+                triton_kernel_cls = NPUNonLinearizedComboKernel
+            else:
+                triton_kernel_cls = self.kernel_type
+            subkernel = NPUComboKernel.create_triton_kernel(
+                node_info.tiling,
+                features=node_info.features,
+                optimize_mask=not mixed_sizes,
+                triton_kernel_cls=triton_kernel_cls,
+                tiling_scores=node_info.tiling_scores,
+                per_subkernel_blocks=per_subkernel_blocks,
+            )
+            self.process_kernel(
+                kernel.create_sub_kernel(subkernel),
+                node_info.node_schedule,
+                only_gen_src_code,
+            )
+        return kernel
+
+    @staticmethod
+    def _npu_has_64bit_non_linearizable_member(nodes, effective_per_subkernel_blocks):
+        """True if any member both requires 64-bit indexing and cannot linearize
+        inside generic ``NPUComboKernel`` (dynamic numel or 2D+ inline dispatch).
+
+        Past 2**31 elements (or unbacked dynamic shapes), non-linearized NPU
+        indexing upcasts tile aranges to int64 and doubles UB / miscomputes,
+        while generic combos cannot yet linearize dynamic or 2D+ inline
+        members. Fall back to standalone ``NPUTritonKernel`` where
+        ``force_linearize`` runs safely.
+        """
+        for pn in nodes:
+            members = pn.get_nodes()
+            if not members:
+                continue
+            _, (numel, rnumel) = max(
+                members, key=lambda n: int(n.is_reduction())
+            ).group
+            is_dynamic = not isinstance(numel, (int, sympy.Integer))
+            buffer_names = OrderedSet()
+            for node in members:
+                buffer_names.update(node.get_buffer_names())
+                buffer_names.update(node.used_buffer_names())
+            try:
+                buffers = [V.graph.get_buffer(name) for name in buffer_names]
+                needs_64bit = not TritonScheduling.can_use_32bit_indexing(
+                    numel * rnumel, buffers
+                )
+            except Exception:
+                needs_64bit = True
+                buffers = []
+            if not needs_64bit:
+                # ``force_linearize`` keys off ``select_index_dtype``, which
+                # returns ``tl.int64`` for a 64-bit *element* dtype just as it
+                # does past 2**31 elements. Such a member has the linearize
+                # structure forced back on after construction, so it cannot be
+                # linearized inside the generic combo either and needs the same
+                # fallback even though the numel gate says int32 suffices.
+                if not any(
+                    buf.get_dtype() in (torch.int64, torch.float64)
+                    for buf in buffers
+                ):
+                    continue
+                needs_64bit = True
+            if is_dynamic:
+                return True
+            if not effective_per_subkernel_blocks:
+                # 1D static tensors stay linearized on NPUTritonKernel (single x
+                # axis); multi-dim tensors may tile onto y/z and would require
+                # NPUNonLinearizedComboKernel.
+                for buf in buffers:
+                    try:
+                        non_unit_dims = sum(
+                            1
+                            for s in buf.get_size()
+                            if not V.graph.sizevars.statically_known_equals(s, 1)
+                        )
+                        if non_unit_dims > 1:
+                            return True
+                    except Exception:
+                        return True
+        return False
+
+    @classmethod
+    def _npu_should_fallback(cls, nodes, per_subkernel_blocks):
+        """Keep the NPU fallback when upstream generic combo cannot safely fuse.
+
+        Falls back on:
+          1. PyTorch < 2.15 lacking upstream ``_build_combo_kernel`` /
+             ``_codegen_sub_kernel_bodies`` hooks (needed by ``NPUComboKernel``).
+          2. Members that simultaneously need 64-bit indexing (requiring
+             linearize on NPU) and non-linearized upstream combo codegen
+             (dynamic shapes or 2D+ inline dispatch).
+          3. Mismatched ``max``/``min`` arg-reduction r-axes under effective
+             inline dispatch (single shared ``R0_BLOCK`` clamps indices).
+        """
+        from .triton_combo_kernel import _triton_supports_noinline_pointers
+
+        if not _has_upstream_combo_hooks():
+            return True
+
+        effective_per_subkernel_blocks = (
+            bool(per_subkernel_blocks) and _triton_supports_noinline_pointers()
+        )
+        if effective_per_subkernel_blocks:
+            for pn in nodes:
+                members = pn.get_nodes()
+                if members:
+                    _, (numel, _) = max(
+                        members, key=lambda n: int(n.is_reduction())
+                    ).group
+                    if not isinstance(numel, (int, sympy.Integer)):
+                        effective_per_subkernel_blocks = False
+                        break
+                if any(
+                    _dep_is_unsupported_noinline_ptr(dep)
+                    for dep in pn.read_writes.reads | pn.read_writes.writes
+                ):
+                    effective_per_subkernel_blocks = False
+                    break
+
+        if cls._npu_has_64bit_non_linearizable_member(
+            nodes, effective_per_subkernel_blocks
+        ):
+            return True
+        if effective_per_subkernel_blocks:
+            return False
+        return cls._npu_reduction_rnumels_disagree(nodes)
+
+    @staticmethod
+    def _npu_reduction_rnumels_disagree(nodes):
+        """Whether arg-reduction combo members' r-axes differ in length.
+
+        Handing these combos to upstream ``ComboKernel`` produces one
+        ``size_hints`` entry and one shared ``R0_BLOCK`` for the whole kernel:
+        ``ComboKernel.select_combo_heuristics`` only keeps the hints of the
+        reduction member with the largest x hint. When two reduction members
+        have different r-axes, one of them then runs its reduction loop with the
+        other's block width, and the index accumulator of ``max``/``min`` is
+        clamped to the shorter r-axis. ``values`` stay correct, so only
+        ``indices`` are wrong -- silently, with no error.
+
+        Such combos keep using the NPU fallback until per-subkernel block
+        arguments are wired up; everything else still delegates upstream, so the
+        kernel-count semantics this MR restores are unaffected.
+        """
+        rnumels = []
+        needs_index = False
+        for pn in nodes:
+            members = pn.get_nodes()
+            if not any(n.is_reduction() for n in members):
+                continue
+            red = max(members, key=lambda n: int(n.is_reduction()))
+            _, (_, rnumel) = red.group
+            rnumels.append(V.graph.sizevars.simplify(rnumel))
+            # ``max``/``min`` go through ArgReduction and also produce in-axis
+            # indices (``argmax_with_value`` at the IR level); ``sum``/``mean``
+            # only fold to a scalar.
+            buf = getattr(getattr(red, "node", None), "data", None)
+            if "arg" in str(getattr(buf, "reduction_type", "")):
+                needs_index = True
+        if len(rnumels) < 2:
+            return False
+        first = rnumels[0]
+        if not any(r != first for r in rnumels[1:]):
+            return False
+        return needs_index
+
     def codegen_combo_kernel(self, combo_kernel_node):
         from .triton_combo_kernel import (
             TEComboKernel,
@@ -8030,7 +8326,11 @@ class NPUTritonScheduling(TritonScheduling):
         reason = self._te_combo_reject_reason(nodes)
         if reason is not None:
             log.debug("TE combo rejected: %s", reason)
-            self._codegen_combo_fallback(nodes)
+            if self._npu_should_fallback(nodes, combo_kernel_node.per_subkernel_blocks):
+                log.debug("combo has mismatched reduction r-axes, keep NPU fallback")
+                self._codegen_combo_fallback(nodes)
+            else:
+                super().codegen_combo_kernel(combo_kernel_node)
             return
 
         infos = {}
@@ -8121,7 +8421,11 @@ class NPUTritonScheduling(TritonScheduling):
             )
         ):
             log.debug("TE combo rejected: unsupported tiling or partition")
-            self._codegen_combo_fallback(nodes)
+            if self._npu_should_fallback(nodes, combo_kernel_node.per_subkernel_blocks):
+                log.debug("combo has mismatched reduction r-axes, keep NPU fallback")
+                self._codegen_combo_fallback(nodes)
+            else:
+                super().codegen_combo_kernel(combo_kernel_node)
             return
 
         generated = []
@@ -8145,12 +8449,12 @@ class NPUTritonScheduling(TritonScheduling):
                 sub.set_combo_slot(slot, f"local_tile_{slot}")
                 combo.create_sub_kernel(sub)
                 schedules.append(info.node_schedule)
-            for sub in combo.sub_kernels:
-                self._npu_repermute_tensor_dims(sub, sub.features)
             for sub, schedule in zip(combo.sub_kernels, schedules):
+                # re-permute + linearize preamble is emitted inside
+                # codegen_node_schedule_with_kernel, which is the single entry
+                # point shared by this path, codegen_node_schedule and upstream's
+                # benchmark codegen.
                 self.codegen_node_schedule_with_kernel(schedule, sub)
-            for sub, schedule in zip(combo.sub_kernels, schedules):
-                self._apply_linearize(sub, schedule)
 
             with V.set_kernel_handler(combo):
                 src = combo.codegen_kernel()
@@ -8184,6 +8488,11 @@ class NPUTritonScheduling(TritonScheduling):
             self.scheduler.buffer_names_to_free.update(pending_frees)
         self.free_buffers_in_scheduler()
 
+    # NOTE: ``benchmark_combo_kernel`` is deliberately NOT overridden.  The
+    # upstream benchmark and (after #47844) the TE-reject final codegen both
+    # reach ``_build_combo_kernel``; using one construction path keeps their
+    # dispatch semantics aligned.  The benchmark's generic ComboKernel needs
+    # the NPU preamble independently of the final TE-reject routing.
     def create_kernel_choices(self, kernel_features, kernel_args, kernel_kwargs):
         """Override to always use NPUTritonKernel."""
         return [self.kernel_type(*kernel_args, **kernel_kwargs)]
@@ -8337,23 +8646,9 @@ class NPUTritonScheduling(TritonScheduling):
         kernels = self.create_kernel_choices(
             kernel_features, [tiling], {"features": kernel_features}
         )
-        # Pre-permute tensor_dim per range_tree from the actual memory strides of
-        # node_schedule reads/writes. Must run BEFORE codegen_node_schedule_with_kernel:
-        # that pass emits body lines (tl.full, tl.broadcast_to, tl.sum) by stringifying
-        # dense_size_str() at emit time, so a later tensor_dim change leaves stale shapes.
-        # See _npu_repermute_tensor_dims.
         for kernel in kernels:
-            self._npu_repermute_tensor_dims(kernel, kernel_features)
-            # Issue #5017: single-kernel batches run the linearize pass inside
-            # codegen_node_schedule_with_kernel (covers the benchmarking entry);
-            # multi-kernel batches keep the skip via the len(kernels) == 1 gate.
-            kernel._npu_multi_kernel = len(kernels) > 1
             kernel._npu_allow_rsplit = len(kernels) == 1
-        for kernel in kernels:
             self.codegen_node_schedule_with_kernel(node_schedule, kernel)
-
-        if kernels and kernels[0]._npu_linearize:
-            self._apply_linearize(kernels[0] if len(kernels) == 1 else None, node_schedule)
 
         # r-axis cross-core split was decided before Pass 2 codegen so masks,
         # loops, and workspace stores were emitted natively without source
@@ -10789,6 +11084,14 @@ def {combine_name}(in_ptr0, out_ptr0, xnumel, r0_numel, XBLOCK : tl.constexpr, R
     def codegen_node_schedule_with_kernel(self, node_schedule, kernel):
         """
         Override to track index_vars and var_ranges per node (needed for linearize mode).
+
+        The linearize preamble is emitted here rather than in codegen_node_schedule
+        so that every entry point gets it: upstream's
+        generate_kernel_code_from_nodes (benchmark codegen) and process_kernel
+        (combo sub-kernels) call this method directly. Without the pre-body
+        re-permute + post-body linearize those paths emit a body that reads
+        x0/x0mask/x0_blocks without ever defining them, so the kernel fails to
+        compile.
         """
         # Kernel-level int64 exemption: kernels containing
         # inductor_randint need true i64 semantics end to end. The
@@ -10820,6 +11123,12 @@ def {combine_name}(in_ptr0, out_ptr0, xnumel, r0_numel, XBLOCK : tl.constexpr, R
         if kernel._npu_linearize:
             kernel.var_ranges_per_node = []
             kernel.index_vars_per_node = []
+            # Pre-permute tensor_dim per range_tree from the actual memory strides
+            # of node_schedule reads/writes. Must run BEFORE the body codegen:
+            # that pass emits body lines (tl.full, tl.broadcast_to, tl.sum) by
+            # stringifying dense_size_str() at emit time, so a later tensor_dim
+            # change leaves stale shapes. See _npu_repermute_tensor_dims.
+            self._npu_repermute_tensor_dims(kernel, kernel.features)
 
         with kernel:
             stack = contextlib.ExitStack()
@@ -10875,15 +11184,13 @@ def {combine_name}(in_ptr0, out_ptr0, xnumel, r0_numel, XBLOCK : tl.constexpr, R
 
                     node.codegen(index_vars)
 
-        # Issue #5017: speedup_by_fusion benchmarking generates candidates via
-        # SIMDScheduling.generate_kernel_code_from_nodes, which calls this method
-        # directly without going through codegen_node_schedule, so the header
-        # state built by _apply_linearize (var_tensor_dims slots, {node}_blocks
-        # preloop defs) is missing. Multi-kernel batches keep upstream semantics
-        # (linearize skipped); _npu_multi_kernel is only set for len(kernels) > 1.
+        # Issue #5017: every entry point that reached the body above --
+        # including upstream's benchmark codegen and combo sub-kernels -- needs
+        # the post-body re-anchor of var_tensor_dims, group-based dispatch and
+        # the NPU range-tree header. Must run exactly once (it rewrites
+        # kernel.body and sets _linearize_applied).
         if (
             kernel._npu_linearize
-            and not getattr(kernel, "_npu_multi_kernel", False)
             and not getattr(kernel, "_linearize_applied", False)
         ):
             self._apply_linearize(kernel, node_schedule)
@@ -10966,6 +11273,29 @@ def _patch_zero_dim_cpu_tensor_for_npu():
     Scheduler.update_zero_dim_cpu_tensor = _npu_update_zero_dim_cpu_tensor
 
 
+def _npu_check_config(
+    cfg, *, xnumel=None, ynumel=None, znumel=None, z0_numel=None
+):
+    # Older Ascend callers use znumel/ZBLOCK; newer upstream callers use
+    # z0_numel and may provide Z0_BLOCK.
+    if z0_numel is not None:
+        znumel = z0_numel
+    for numel, label in zip((xnumel, ynumel, znumel), "XYZ"):
+        if numel is None:
+            continue
+        block_name = f"{label}BLOCK"
+        if label == "Z" and z0_numel is not None and "Z0_BLOCK" in cfg:
+            block_name = "Z0_BLOCK"
+        block = cfg[block_name]
+        if numel == 1 and block != 1:
+            raise AssertionError(
+                "[triton_experimental] TritonKernel.indexing assumes numel == 1 => BLOCK == 1"
+                f" but {label.lower()}numel=={numel} and {block_name}={block} (cfg={cfg})."
+            )
+        # Do not restore upstream's max_block % block check: NPU allows
+        # non-power-of-2 YBLOCK (e.g. 48) and XBLOCK > 4096 (e.g. 8192/16384/960).
+
+
 def apply_npu_codegen_patches():
     """Install the NPU codegen/scheduler monkeypatches (called from overrides.py)."""
     _patch_npu_shape_assert()
@@ -11006,17 +11336,6 @@ def apply_npu_codegen_patches():
     _triton_codegen.triton_compute_type = _npu_triton_compute_type
 
     import torch._inductor.runtime.triton_heuristics as _triton_heuristics
-
-    def _npu_check_config(cfg, *, xnumel=None, ynumel=None, znumel=None):
-        for numel, label in zip((xnumel, ynumel, znumel), "XYZ"):
-            if numel is None:
-                continue
-            block = cfg[f"{label}BLOCK"]
-            if numel == 1 and block != 1:
-                raise RuntimeError(
-                    "[triton_experimental] TritonKernel.indexing assumes numel == 1 => BLOCK == 1"
-                    f" but {label.lower()}numel=={numel} and {label}BLOCK={block} (cfg={cfg})."
-                )
 
     _triton_heuristics.check_config = _npu_check_config
 
