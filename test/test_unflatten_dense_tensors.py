@@ -135,6 +135,87 @@ class TestFlattenDenseTensors(TestCase):
         with self.assertRaises(RuntimeError):
             torch._utils._flatten_dense_tensors([cpu_tensor, device_tensor])
 
+    def test_fake_tensor_and_compile(self):
+        from torch._subclasses.fake_tensor import FakeTensorMode
+
+        with FakeTensorMode():
+            a = torch.empty((2, 3), dtype=torch.float32, device=device_type)
+            b = torch.empty((2,), dtype=torch.float32, device=device_type)
+            out = torch._C._nn.flatten_dense_tensors([a, b])
+            self.assertEqual(out.shape, torch.Size([8]))
+            self.assertEqual(out.device.type, device_type)
+
+        cpu_a = torch.arange(6, dtype=torch.float32).reshape(2, 3)
+        cpu_b = torch.tensor([-1.0, 2.0], dtype=torch.float32)
+        expected = torch._C._nn.flatten_dense_tensors([cpu_a, cpu_b])
+        dev_a, dev_b = cpu_a.to(device_type), cpu_b.to(device_type)
+
+        for dynamic in (False, True):
+            with self.subTest(dynamic=dynamic):
+                fn = torch.compile(
+                    lambda x, y: torch._C._nn.flatten_dense_tensors([x, y]),
+                    backend="aot_eager",
+                    fullgraph=True,
+                    dynamic=dynamic,
+                )
+                actual = fn(dev_a, dev_b)
+                self.assertEqual(actual.cpu(), expected)
+
+    def test_internal_format_under_dispatch_mode(self):
+        if device_type != "npu":
+            self.skipTest("NPU internal format test requires NPU device")
+        import torch_npu
+        from torch.utils._python_dispatch import TorchDispatchMode
+
+        class PassthroughMode(TorchDispatchMode):
+            def __torch_dispatch__(self, func, types, args=(), kwargs=None):
+                return func(*args, **(kwargs or {}))
+
+        cpu_a = torch.arange(32 * 64, dtype=torch.float32).reshape(32, 64)
+        cpu_b = torch.arange(16 * 48, dtype=torch.float32).reshape(16, 48).neg()
+        expected = torch._C._nn.flatten_dense_tensors([cpu_a, cpu_b])
+
+        a_nz = torch_npu.npu_format_cast(cpu_a.to("npu"), 29)
+        b_nz = torch_npu.npu_format_cast(cpu_b.to("npu"), 29)
+        with PassthroughMode():
+            actual = torch._C._nn.flatten_dense_tensors([a_nz, b_nz])
+        self.assertEqual(actual.cpu(), expected)
+
+    def test_meta_and_wrapped_tensors(self):
+        from torch.testing._internal.two_tensor import TwoTensor
+
+        flatten = torch._C._nn.flatten_dense_tensors
+        a_cpu = torch.arange(6, dtype=torch.float32).reshape(2, 3)
+        b_cpu = torch.tensor([-1.0, 2.0], dtype=torch.float32)
+        expected = torch.cat((a_cpu.reshape(-1), b_cpu.reshape(-1)))
+        meta_out = flatten([a_cpu.to("meta"), b_cpu.to("meta")])
+        self.assertEqual(meta_out.shape, expected.shape)
+        self.assertEqual(meta_out.dtype, expected.dtype)
+        self.assertEqual(meta_out.device.type, "meta")
+
+        if device_type != "npu":
+            self.skipTest("wrapped NPU tensor cases require an NPU device")
+        a, b = a_cpu.to(device_type), b_cpu.to(device_type)
+        wrapped = flatten([TwoTensor(a, -a), TwoTensor(b, -b)])
+        self.assertIsInstance(wrapped, TwoTensor)
+        self.assertEqual(wrapped.a.cpu(), expected)
+        self.assertEqual(wrapped.b.cpu(), -expected)
+
+        inputs = [torch._to_functional_tensor(t) for t in (a, b)]
+        torch._enable_functionalization(reapply_views=True)
+        try:
+            functional_out = flatten(inputs)
+        finally:
+            torch._disable_functionalization()
+        torch._sync(functional_out)
+        self.assertEqual(torch._from_functional_tensor(functional_out).cpu(), expected)
+        grad_a, grad_b = torch.func.grad(
+            lambda x, y: flatten([x, y]).sum(), argnums=(0, 1)
+        )(a, b)
+        self.assertEqual(grad_a.cpu(), torch.ones_like(a_cpu))
+        self.assertEqual(grad_b.cpu(), torch.ones_like(b_cpu))
+        self.assertEqual(torch._from_functional_tensor(functional_out).cpu(), expected)
+
 
 class TestUnflattenDenseTensors(TestCase):
     """Test cases for torch._utils._unflatten_dense_tensors."""
