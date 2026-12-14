@@ -6225,6 +6225,16 @@ class NPUTritonKernel(TritonKernel):
         count = total_cores * x_numel_expr
         ws_arg = WorkspaceArg(
             count=count,
+            # UNINITIALIZED, not ZERO_ON_CALL: every rsplit-partial program
+            # unconditionally stores its (possibly zero) accumulator to its own
+            # workspace slot -- ``_acc = tl.full([R0_BLOCK, real_block_x0], 0,
+            # ...)`` is written to ``ws_ptr`` even when its [r0_lo, r0_hi)
+            # window is empty and the loop runs zero times. So no slot is left
+            # holding stale memory, and the combine kernel's full-core sum is
+            # correct without an extra workspace zeroing pass. ZERO_ON_CALL
+            # would launch an extra aclnnInplaceZero before every rsplit call
+            # for no correctness benefit and a measurable steady-state
+            # slowdown.
             zero_mode=WorkspaceZeroMode.UNINITIALIZED,
             device=V.graph.get_current_device_or_throw(),
             outer_name=WorkspaceArg.unique_name(),
@@ -6264,9 +6274,20 @@ class NPUTritonKernel(TritonKernel):
         ):
             value_shape = ", ".join(map(str, value.shape))
             indexing_str += f".broadcast_to({value_shape})"
+        # Bound the partial store: only lanes with rsplit_id < rsplit_nsplit
+        # may write, otherwise an out-of-range program id writes past its
+        # workspace row into the next core's live data (issue #5371). Guard the
+        # WHOLE mask expression in parentheses so an existing "|" in the mask
+        # cannot let the bound bind only to the last operand (a | b & bound).
+        mask_str = indexing.mask_str
+        bound = "rsplit_id < rsplit_nsplit"
+        if mask_str and mask_str != "None":
+            store_mask = f"({mask_str}) & ({bound})"
+        else:
+            store_mask = bound
         return DeferredLine(
             name,
-            f"tl.store({ws_name} + (rsplit_id * ({x_total})) + ({indexing_str}), {value}, {indexing.mask_str})",
+            f"tl.store({ws_name} + (rsplit_id * ({x_total})) + ({indexing_str}), {value}, {store_mask})",
         )
 
     def store_reduction(self, name: str, index: sympy.Expr, value: CSEVariable):

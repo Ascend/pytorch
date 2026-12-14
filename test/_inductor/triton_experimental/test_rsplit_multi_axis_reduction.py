@@ -65,6 +65,52 @@ class TestRsplitMultiAxisReduction(TestCase):
             _, code = run_and_get_code(cf, x)
             self.assertIn("ws_ptr", "\n".join(code))
 
+    def test_rsplit_partial_store_is_bounded(self):
+        """The rsplit-partial store must be bounded by rsplit_id < rsplit_nsplit.
+
+        Without the bound, an out-of-range program id writes past its workspace
+        row into the next core's live data (issue #5371). The bound is emitted at
+        _npu_emit_rsplit_store_line as "(mask) & (rsplit_id < rsplit_nsplit)".
+        This is a codegen-level assertion: compile a shape that triggers the
+        rsplit path and pin the bound in the generated store mask.
+        """
+        # A 2-D keepdim sum keeps an x axis so the r-split partial store has a
+        # non-trivial mask; a plain 1-D scalar sum's mask is None and the
+        # generated store carries the bare bound. Cover both.
+        cf1 = torch.compile(lambda t: t.sum(), backend="inductor")
+        x1 = torch.randn(65536, device="npu")
+        torch._dynamo.reset()
+        _, code1 = run_and_get_code(cf1, x1)
+        joined1 = '\n'.join(code1)
+        # The rsplit split must actually fire: the workspace pointer is what
+        # the partial store is redirected into, so assert it unconditionally
+        # rather than silently skipping the bound check when the split does
+        # not happen.
+        self.assertIn("ws_ptr", joined1, "the rsplit workspace must be present")
+        self.assertIn(
+            "rsplit_id < rsplit_nsplit",
+            joined1,
+            "the rsplit-partial store must be bounded by rsplit_id < rsplit_nsplit",
+        )
+
+        # When the store already has a mask, the bound must parenthesize it so
+        # it binds the whole mask, not just the last operand (a | b & bound).
+        # This guards the codegen fix for issue #5371.
+        cf2 = torch.compile(lambda t: t.sum(-1), backend="inductor")
+        # Small x + long r: x must stay below cores * 256 so rsplit fires on
+        # every SoC (Ascend950 rejects 4096 x 4096), and unaligned x=5 keeps
+        # the partial store's x0mask non-trivial.
+        x2 = torch.randn(5, 65536, device="npu")
+        torch._dynamo.reset()
+        _, code2 = run_and_get_code(cf2, x2)
+        joined2 = '\n'.join(code2)
+        self.assertIn("ws_ptr", joined2, "the 2-D rsplit workspace must be present")
+        self.assertIn(
+            "(x0mask) & (rsplit_id < rsplit_nsplit)",
+            joined2,
+            "an existing '|' mask must be wrapped as (mask) & (rsplit_id < rsplit_nsplit)",
+        )
+
     def test_issue_5972_basic(self):
         # No expect_split here: reducing [0, 2, 3] keeps dim 1 (C) as the x axis,
         # and in NCHW that axis has stride 64, so the input is not contiguous.
