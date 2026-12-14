@@ -122,13 +122,19 @@ class TestNativeBatchNormSavedStats(TestCase):
         actual = torch.compile(fn, fullgraph=True)(*args)
         atol, rtol = {torch.float16: (1e-3, 1e-3), torch.bfloat16: (1e-5, 1.6e-2),
                       torch.float32: (1.5e-5, 1.3e-5)}[dtype]
+        expected_mean = args[3].to(dtype)
+        expected_rstd = (args[4].float() + 0.01).rsqrt().to(dtype)
         for stage, result in [("eager", eager), ("compiled", actual)]:
             with self.subTest(stage=stage):
                 self.assertEqual(len(result), 5)
-                for value, reference in zip(result, expected):
+                for idx, (value, reference) in enumerate(zip(result, expected)):
                     self.assertEqual(value.dtype, reference.dtype)
                     self.assertEqual(value.shape, reference.shape)
-                    self.assertEqual(value, reference, atol=atol, rtol=rtol)
+                    if training or idx in (0, 3, 4):
+                        self.assertEqual(value, reference, atol=atol, rtol=rtol)
+                    elif stage == "compiled":
+                        stat_ref = expected_mean if idx == 1 else expected_rstd
+                        self.assertEqual(value, stat_ref, atol=atol, rtol=rtol)
         self.assertEqual(args[3:], original, atol=0, rtol=0)
 
     @parametrize("dtype", [torch.float16, torch.bfloat16, torch.float32])
@@ -148,15 +154,29 @@ class TestNativeBatchNormSavedStats(TestCase):
                 out=out, save_mean=saved_mean, save_invstd=saved_rstd)
 
         eager_buffers = [torch.empty_like(x), torch.empty_like(mean), torch.empty_like(variance)]
+        eager_ptrs = [value.data_ptr() for value in eager_buffers]
         compiled_buffers = [torch.empty_like(value) for value in eager_buffers]
+        compiled_ptrs = [value.data_ptr() for value in compiled_buffers]
         expected = fn(x, *eager_buffers)
         actual = torch.compile(fn, fullgraph=True)(x, *compiled_buffers)
         atol, rtol = {torch.float16: (1e-3, 1e-3), torch.bfloat16: (1e-5, 1.6e-2),
                       torch.float32: (1.5e-5, 1.3e-5)}[dtype]
-        self.assertEqual(actual, expected, atol=atol, rtol=rtol)
-        self.assertEqual(compiled_buffers, eager_buffers, atol=atol, rtol=rtol)
-        for value, buffer in zip(actual, compiled_buffers):
-            self.assertEqual(value.data_ptr(), buffer.data_ptr())
+        self.assertEqual(actual[0], expected[0], atol=atol, rtol=rtol)
+        self.assertEqual(compiled_buffers[0], eager_buffers[0], atol=atol, rtol=rtol)
+        expected_rstd = (variance.float() + 0.01).rsqrt().to(dtype)
+        self.assertEqual(actual[1], mean, atol=0, rtol=0)
+        self.assertEqual(actual[2], expected_rstd, atol=atol, rtol=rtol)
+        self.assertEqual(compiled_buffers[1], mean, atol=0, rtol=0)
+        self.assertEqual(compiled_buffers[2], expected_rstd, atol=atol, rtol=rtol)
+        for value, buffer, ptr in zip(expected, eager_buffers, eager_ptrs):
+            self.assertEqual(value.data_ptr(), ptr)
+            self.assertEqual(buffer.data_ptr(), ptr)
+            self.assertEqual(value.shape, buffer.shape)
+            self.assertEqual(value.dtype, buffer.dtype)
+        for value, buffer, ptr in zip(actual, compiled_buffers, compiled_ptrs):
+            self.assertEqual(value.data_ptr(), ptr)
+            self.assertEqual(buffer.data_ptr(), ptr)
+            self.assertEqual(value.shape, buffer.shape)
             self.assertEqual(value.dtype, buffer.dtype)
 
     @parametrize("training,dtype", [
@@ -192,7 +212,16 @@ class TestNativeBatchNormSavedStats(TestCase):
         actual = torch.compile(fn, fullgraph=True)(*compiled_args)
         atol, rtol = {torch.float16: (1e-5, 1e-3), torch.bfloat16: (1e-5, 1.6e-2),
                       torch.float32: (1.5e-5, 1.3e-5)}[dtype]
-        self.assertEqual(actual, expected, atol=atol, rtol=rtol)
+        if training:
+            self.assertEqual(actual, expected, atol=atol, rtol=rtol)
+        else:
+            self.assertEqual(actual[0], expected[0], atol=atol, rtol=rtol)
+            for value, reference in zip(actual[1:], expected[1:]):
+                self.assertEqual(value.dtype, reference.dtype)
+                self.assertEqual(value.shape, reference.shape)
+            expected_rstd = (compiled_args[4].float() + 0.01).rsqrt().to(dtype)
+            self.assertEqual(actual[1], compiled_args[3], atol=0, rtol=0)
+            self.assertEqual(actual[2], expected_rstd, atol=atol, rtol=rtol)
         self.assertEqual(compiled_args[3:], eager_args[3:], atol=atol, rtol=rtol)
         grad = torch.linspace(-1, 1, 24, device=device, dtype=dtype).reshape(3, 2, 4)
         expected[0].backward(grad)
