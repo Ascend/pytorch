@@ -208,6 +208,14 @@ refactor_clamp_stride: bool = False
 # no-realize path.
 realize_permute_gather: bool = True
 
+# Launch floor for the realize path above, in elements. Below this the permuted
+# buffer is so small that a separate copy kernel is pure launch overhead: the
+# consumer's strided read of the tiny table is cheap, while materializing it adds
+# a whole kernel. Measured on a [16, 16] f32 reduction-output transpose feeding a
+# pointwise epilogue (nested reduction test): realize 0.270ms / 3 kernels vs
+# zero-copy view 0.206ms / 2 kernels, identical values. 0 disables the floor.
+permute_realize_min_elems: int = 1024
+
 # Codegen a contiguous-DMA + tl.gather for a permute that pushes a non-unit stride
 # onto the reduction axis, instead of the strided tl.load (scalar gather on Ascend).
 # Keeps the permute as a zero-copy logical view (no realize buffer) and rewrites the

@@ -555,6 +555,31 @@ def _elemsize_of(x):
         return 4
 
 
+def _permute_below_realize_floor(result) -> bool:
+    """Whether ``result`` is under ``permute_realize_min_elems`` (keep the view).
+
+    ``get_numel`` can return a statically-simplifiable SymPy expression even
+    when the shape is known; ``sizevars.simplify`` collapses it before the
+    integer test.  A genuinely symbolic numel, a failed query, or a disabled
+    floor (``0``) all fall through to the realize path.
+    """
+    floor = ncfg.permute_realize_min_elems
+    if floor <= 0:
+        return False
+    try:
+        numel = result.get_numel()
+    except Exception:
+        return False
+    if isinstance(numel, sympy.Expr):
+        try:
+            numel = V.graph.sizevars.simplify(numel)
+        except Exception:
+            return False
+    if not isinstance(numel, (int, sympy.Integer)):
+        return False
+    return int(numel) < floor
+
+
 def npu_permute(x, dims):
     """NPU permute: realize a permute that pushes a NON-UNIT stride onto the inner
     axis into a contiguous buffer, instead of folding it into the consumer's loads
@@ -562,7 +587,15 @@ def npu_permute(x, dims):
     fwd softmax pos_bias 279us->30us). OFF by default (realize_permute_gather): a
     non-unit inner stride is often fine (transpose-for-matmul). When on: inner
     stride statically != 1, inner length statically > 1, input an unrealized
-    producer or plain buffer; else delegate to upstream permute."""
+    producer or plain buffer; else delegate to upstream permute.
+
+    A launch floor sits on top of those gates: a permute with fewer than
+    ``config.permute_realize_min_elems`` elements keeps the zero-copy view.  At
+    that size the committed copy kernel is pure launch overhead (a [16, 16]
+    reduction-output transpose measured 3 kernels / 0.270 ms realized versus
+    2 kernels / 0.206 ms as a strided read), so the consumer reads the view
+    instead.  A symbolic ``numel`` (or ``permute_realize_min_elems == 0``) falls
+    back to the realize path."""
     result = _upstream_permute(x, dims)
     # enable_permute_gather keeps the permute as a zero-copy logical view: the
     # consumer's reduction load is rewritten (codegen) into a contiguous DMA +
@@ -640,6 +673,12 @@ def npu_permute(x, dims):
         and not isinstance(inner, ir.InputBuffer)
     )
     if not is_realizable:
+        return result
+
+    # Launch floor: a tiny permuted buffer is cheaper read strided from the
+    # consumer kernel than materialized in a kernel of its own (see
+    # config.permute_realize_min_elems for the measurement).
+    if _permute_below_realize_floor(result):
         return result
 
     try:
