@@ -2,7 +2,6 @@ import os
 import functools
 import operator
 from typing import Optional, Tuple
-import sympy
 import torch
 import torch._ops
 from torch import Tensor
@@ -272,21 +271,25 @@ def _register_triton_decompositions():
                 ):
                     return NotImplemented
                 from torch.fx.experimental.symbolic_shapes import free_unbacked_symbols
-                from torch.fx.experimental.symbolic_shapes import guard_or_false
 
-                # Preserve LayerNorm for lowering's unbacked-shape fallback policy.
+                # Preserve unbacked shapes for lowering's fallback policy.
+                # Backed symbols on non-R axes remain eligible for arithmetic
+                # decomposition, since some Welford fusion cases depend on it.
                 if free_unbacked_symbols(input.shape) or free_unbacked_symbols(normalized_shape):
                     return NotImplemented
                 # Preserve the aten op for the V4-controlled large-R fallback.
                 # The native_layer_norm lowering makes the actual fallback
-                # decision after this decomposition declines the op.
+                # decision after this decomposition declines the op. A
+                # symbolic R must also be deferred: its SymPy comparison is
+                # a Relational, not a bool/SymBool accepted by guard_or_false.
                 if npu_config.enable_layernorm_v4:
-                    within_welford_limit = sympy_product(normalized_shape) <= 4096
-                    # Static SymPy comparisons yield BooleanTrue/BooleanFalse;
-                    # guard_or_false accepts only bool or SymBool.
-                    if isinstance(within_welford_limit, sympy.logic.boolalg.Boolean):
-                        within_welford_limit = bool(within_welford_limit)
-                    if not guard_or_false(within_welford_limit):
+                    reduction_numel = sympy_product(normalized_shape)
+                    # Only R determines the 4096 policy. Defer symbolic R to
+                    # lowering's sizevars query, but allow symbols on outer
+                    # dimensions (e.g. s0) to keep the decomposition path.
+                    if getattr(reduction_numel, "free_symbols", ()):
+                        return NotImplemented
+                    if reduction_numel > 4096:
                         return NotImplemented
                 return _native_layer_norm_decomposition(
                     input, normalized_shape, weight, bias, eps
