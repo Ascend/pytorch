@@ -11,12 +11,12 @@ NPUGraph是一种在Eager Mode（单算子执行模式）下使用的静态图�
 
     重放时的内存管理是核心要点：捕获阶段分配的张量内存地址在重放时保持不变。若需要在不同step之间使用新数据，必须通过`copy_()`将新数据写入捕获时占用的内存地址，而不能直接对张量重新赋值（如`tensor = new_data`），否则变量将指向新内存地址，重放仍在旧地址上操作导致数据失效。该机制在`make_graphed_callables`内部实现中自动处理。对于前向和反向传播，当检测到输入张量的`data_ptr()`与捕获时不同时，自动执行`copy_()`更新。
 
-3. **更新（Update）**：对于需要动态参数（如序列长度）的算子（如FlashAttention），NPUGraph通过专用的update机制在重放前刷新参数值，无需重新捕获整张图。该机制由[_npugraph_handlers](https://gitcode.com/Ascend/op-plugin/blob/master/docs/zh/custom_APIs/torch_npu-npu/torch_npu-npu_npugraph_handlers.md)中的算子Handler自动管理，用户通过`auto_dispatch_capture=True`启用。
+3. **更新（Update）**：对于需要动态参数（如序列长度）的算子（如FlashAttention），NPUGraph通过专用的update机制在重放前刷新参数值，无需重新捕获整张图。该机制由[_npugraph_handlers](https://gitcode.com/Ascend/op-plugin/blob/26.3.0/docs/zh/custom_APIs/torch_npu-npu/torch_npu-npu_npugraph_handlers.md)中的算子Handler自动管理，用户通过`auto_dispatch_capture=True`启用。
 
     <!-- npu="950" id1 -->
     在<term>Ascend 950PR&950DT系列产品</term>场景下，支持**tiling下沉**的算子还可以通过另一种方式处理序列长度变化。Tiling用于决定如何将算子的计算任务分配给设备上的各个计算核。采用tiling下沉后，依赖序列长度的任务切分计算会在设备侧执行，并成为捕获图的一部分。每次重放时，设备从NPU张量中读取当前的实际长度，重新计算任务分配，因此这类算子无需通过graph update机制刷新参数。
 
-    例如，CANN的`cann_ops_transformer`扩展提供了`flash_attn_metadata`和`flash_attn`接口。将两个调用一起捕获到同一张图中：`flash_attn_metadata`在设备侧AI CPU上生成任务切分信息（metadata），`flash_attn`使用该信息执行注意力计算。重放前，只需将新的实际长度写入已有的NPU张量，无需设置`auto_dispatch_capture=True`，也无需调用图更新接口。具体用法见下方[通过tiling下沉使用FlashAttention](#示例通过tiling下沉使用flashattention)，参数及约束请参见CANN的[FlashAttention接口文档](https://gitcode.com/cann/ops-transformer/blob/master/attention/flash_attn/docs/torchapi_flash_attn.md)。
+    例如，CANN的`cann_ops_transformer`扩展提供了`flash_attn_metadata`和`flash_attn`接口。将两个调用一起捕获到同一张图中：`flash_attn_metadata`在设备侧AI CPU上生成任务切分信息（metadata），`flash_attn`使用该信息执行注意力计算。重放前，只需将新的实际长度写入已有的NPU张量，无需设置`auto_dispatch_capture=True`，也无需调用图更新接口。具体用法见下方[通过tiling下沉使用FlashAttention](#示例通过tiling下沉使用flashattention)，参数及约束请参见CANN的[FlashAttention接口文档](https://gitcode.com/cann/ops-transformer/blob/9.3.0/attention/flash_attn/docs/torchapi_flash_attn.md)。
 
     该方式仅适用于支持tiling下沉的算子及配置。重放时，张量形状、数据类型、内存地址和静态属性仍需保持不变；可以变化的是算子支持的输入张量内容，例如实际序列长度。
     <!-- end id1 -->
@@ -212,7 +212,7 @@ if __name__ == "__main__":
 
 本示例将`flash_attn_metadata`和`flash_attn`一起捕获，并使用不同的实际KV序列长度重放同一张图。K/V张量始终保留128个token的容量，NPU张量`seqused_kv`指定当前重放时每个batch样本实际使用的token数量。
 
-请在该算子支持的<term>Ascend 950PR&950DT系列产品</term>上运行示例，使用版本匹配的PyTorch、torch_npu和提供`FlashAttnMetadata`、`FlashAttn`算子的CANN环境，并按照[安装说明](https://gitcode.com/cann/ops-transformer/blob/master/torch_extension/README.md)安装`cann_ops_transformer`扩展。
+请在该算子支持的<term>Ascend 950PR&950DT系列产品</term>上运行示例，使用版本匹配的PyTorch、torch_npu和提供`FlashAttnMetadata`、`FlashAttn`算子的CANN环境，并按照[安装说明](https://gitcode.com/cann/ops-transformer/blob/9.3.0/torch_extension/README.md)安装`cann_ops_transformer`扩展。
 
 ```python
 import torch
