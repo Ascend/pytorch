@@ -748,6 +748,48 @@ def print_accuracy_diff_summary(ref, res, tol, equal_nan, is_training):
             )
 
 
+# These models currently fail accuracy with eager Adam optimizer (or use
+# sparse gradients unsupported by Adam, e.g. dlrm), so upstream PyTorch
+# dynamobench/common.py falls back to SGD when running the full benchmarks.
+# https://github.com/pytorch/pytorch/issues/115966
+BENCHMARK_USE_SGD = {
+    # TorchBench
+    "BERT_pytorch",
+    "LearningToPaint",
+    "alexnet",
+    "dcgan",
+    "demucs",
+    "densenet121",
+    "dlrm",
+    "fastNLP_Bert",
+    "mobilenet_v2",
+    "phlippe_densenet",
+    "phlippe_resnet",
+    "pytorch_stargan",
+    "resnet18",
+    "shufflenet_v2_x1_0",
+    "speech_transformer",
+    "squeezenet1_1",
+    "stable_diffusion_text_encoder",
+    "vgg16",
+    # HF
+    "AlbertForMaskedLM",
+    "BartForCausalLM",
+    "ElectraForCausalLM",
+    "M2M100ForConditionalGeneration",
+    "MBartForCausalLM",
+    "OPTForCausalLM",
+    "PLBartForCausalLM",
+    "PegasusForCausalLM",
+    "TrOCRForCausalLM",
+    "XGLMForCausalLM",
+    # TIMM
+    "adv_inception_v3",
+    "ghostnet_100",
+    "tf_efficientnet_b0",
+}
+
+
 class BenchmarkRunner:
     def __init__(self):
         self.model_iter_fn = None
@@ -791,14 +833,24 @@ class BenchmarkRunner:
         if device == "cuda" and self.args.training:
             self.optimizer = torch.optim.SGD(params, lr=learning_rate, foreach=True)
         elif device == "npu" and self.args.training:
-            # Align with upstream dynamobench/common.py: default to
-            # Adam(capturable=True, foreach=True) on NPU training to avoid
-            # 50-step SGD NaN divergence falsely tripping the fp32
-            # (equal_nan=False) eager_two_runs_differ gate (e.g. basic_gnn_gin,
-            # dm_nfnet_f0, maml_omniglot, Background_Matting).
-            self.optimizer = torch.optim.Adam(
-                params, lr=learning_rate, capturable=True, foreach=True
-            )
+            if name in BENCHMARK_USE_SGD:
+                # Match upstream dynamobench/common.py: fall back to SGD for
+                # models in BENCHMARK_USE_SGD (e.g. dlrm with sparse gradients,
+                # squeezenet1_1, fastNLP_Bert, ghostnet_100). Keep foreach=False
+                # on NPU so sparse-grad models like dlrm work cleanly.
+                self.optimizer = torch.optim.SGD(
+                    params, lr=learning_rate, foreach=False
+                )
+                self.optimizer.step = torch._dynamo.disable(self.optimizer.step)
+            else:
+                # Align with upstream dynamobench/common.py: default to
+                # Adam(capturable=True, foreach=True) on NPU training to avoid
+                # 50-step SGD NaN divergence falsely tripping the fp32
+                # (equal_nan=False) eager_two_runs_differ gate (e.g. basic_gnn_gin,
+                # dm_nfnet_f0, maml_omniglot, Background_Matting).
+                self.optimizer = torch.optim.Adam(
+                    params, lr=learning_rate, capturable=True, foreach=True
+                )
         else:
             self.optimizer = None
 
