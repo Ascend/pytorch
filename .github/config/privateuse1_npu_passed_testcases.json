@@ -56470,7 +56470,6 @@
   "test/test_indexing.py::TestIndexingDevicePRIVATEUSE1::test_take_along_dim_invalid_npu_int64",
   "test/test_indexing.py::TestIndexingDevicePRIVATEUSE1::test_take_along_dim_npu_float32",
   "test/test_indexing.py::TestIndexingDevicePRIVATEUSE1::test_take_along_dim_npu_int64",
-  "test/test_indexing.py::TestIndexingDevicePRIVATEUSE1::test_unravel_index_errors_npu",
   "test/test_indexing.py::TestIndexingDevicePRIVATEUSE1::test_variable_slicing_npu",
   "test/test_indexing.py::TestIndexingDevicePRIVATEUSE1::test_zero_dim_index_npu",
   "test/test_masked.py::TestMaskedPRIVATEUSE1::test_mask_layout_sparse_csr_masked_amax_npu_bfloat16",
