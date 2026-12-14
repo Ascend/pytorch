@@ -16,6 +16,7 @@
 
 import logging
 import sympy
+from ..config import Ascend950 as _SOC_VERSION_ASCEND_950
 from . import config as ncfg
 from . import device_props as _device_props
 from . import rescue_rules
@@ -473,13 +474,21 @@ import threading as _threading
 _expand_reentry = _threading.local()
 
 
+def _is_lt_soc_version_950() -> bool:
+    try:
+        soc = _device_props._soc_version_no_init()
+        return soc is None or soc < _SOC_VERSION_ASCEND_950
+    except Exception:
+        return True
+
+
 def npu_expand(x, sizes, **kwargs):
     """NPU expand: realize a SHORT tail-axis broadcast into its own contiguous
     buffer so the consumer reads a full [s,c] operand and bishengir keeps the vector
-    path. Pinned no-fuse. Gated by realize_tail_bcast (see _is_tail_axis_broadcast).
+    path on pre-950 devices. Pinned no-fuse (see _is_tail_axis_broadcast).
     ``**kwargs`` is forwarded untouched to the upstream handler."""
     result = _orig_expand(x, sizes, **kwargs)
-    if not ncfg.realize_tail_bcast:
+    if not ncfg.realize_tail_bcast or not _is_lt_soc_version_950():
         return result
     if not _is_tail_axis_broadcast(x, sizes):
         return result

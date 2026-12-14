@@ -1,9 +1,11 @@
 import os
 import unittest
+from unittest import mock
 
 os.environ.setdefault("TORCHINDUCTOR_NPU_BACKEND", "triton_experimental")
 
 import torch
+from torch._inductor import config as inductor_config
 from torch._inductor.utils import run_and_get_code
 from torch.testing._internal.common_utils import TestCase, run_tests
 
@@ -17,6 +19,31 @@ EXPERIMENTAL_MARKER = (
 DEFAULT_MARKER = (
     "import torch_npu._inductor.runtime.triton_heuristics as triton_heuristics"
 )
+
+
+class TestTailBroadcastSocGate(TestCase):
+    def test_tail_bcast_soc_version_gate(self):
+        from torch_npu._inductor.triton_experimental import device_props, lowering
+
+        for soc, expected in (
+            (223, True),  # Ascend910B3
+            (250, True),  # First Atlas A3 SoC
+            (256, True),  # Last Atlas A3 SoC
+            (259, True),  # Immediately below Ascend950
+            (260, False),  # Ascend950
+            (270, False),  # Future SoC
+            (-1, True),  # UnsupportedSocVersion
+            (None, True),
+        ):
+            with self.subTest(soc=soc), mock.patch.object(
+                device_props, "_soc_version_no_init", return_value=soc
+            ):
+                self.assertEqual(lowering._is_lt_soc_version_950(), expected)
+
+        with mock.patch.object(
+            device_props, "_soc_version_no_init", side_effect=RuntimeError("probe failed")
+        ):
+            self.assertTrue(lowering._is_lt_soc_version_950())
 
 
 @unittest.skipUnless(torch.npu.is_available(), "requires an NPU")
@@ -74,6 +101,52 @@ class TestKernelPatterns(TestCase):
         expected = fn(x, y)
         actual = self._compile(fn, x, y)
         torch.testing.assert_close(actual, expected, atol=1e-4, rtol=1e-4)
+
+    def test_small_mm_pointwise_triton_fusion(self):
+        from torch_npu._inductor.triton_experimental import config as te_config
+        from torch_npu._inductor.triton_experimental.lowering import (
+            _is_lt_soc_version_950,
+        )
+
+        if _is_lt_soc_version_950():
+            self.skipTest("single-kernel tail broadcast requires Ascend 950 or later")
+
+        generator = torch.Generator(device="npu").manual_seed(0)
+
+        def mm_fn(a, b):
+            return (a.unsqueeze(-1) * b.unsqueeze(0)).sum(dim=1)
+
+        def mm_relu_fn(a, b, bias):
+            return torch.relu(mm_fn(a, b) + bias)
+
+        with inductor_config.patch(fx_graph_cache=False), te_config.patch(
+            realize_tail_bcast=True, select_extract_slice=True
+        ):
+            for dtype in (torch.float32, torch.bfloat16, torch.float16):
+                tol = 1e-4 if dtype == torch.float32 else 2e-2
+                for m, k, n in ((64, 2, 2), (2048, 2, 2), (2048, 2, 4), (2048, 4, 2)):
+                    a = torch.randn(m, k, device="npu", dtype=dtype, generator=generator)
+                    b = torch.randn(k, n, device="npu", dtype=dtype, generator=generator)
+                    bias = torch.randn(n, device="npu", dtype=dtype, generator=generator)
+                    expected = torch.mm(a, b)
+                    for fn, args, ref in (
+                        (mm_fn, (a, b), expected),
+                        (mm_relu_fn, (a, b, bias), torch.relu(expected + bias)),
+                    ):
+                        with self.subTest(dtype=dtype, shape=(m, k, n), op=fn.__name__):
+                            torch._dynamo.reset()
+                            compiled = torch.compile(
+                                fn, fullgraph=True,
+                                options={"npu_backend": "triton_experimental"},
+                            )
+                            out, codes = run_and_get_code(compiled, *args)
+                            code = "\n".join(codes)
+                            self.assertIn(EXPERIMENTAL_MARKER, code)
+                            self.assertNotIn("extern_kernels.mm", code)
+                            # PyTorch can emit module-level kernels instead of
+                            # wrapping their source in async_compile.triton().
+                            self.assertEqual(code.count("@triton.jit\n"), 1)
+                            torch.testing.assert_close(out, ref, atol=tol, rtol=tol)
 
     def test_kernel_gather_and_scatter(self):
         def gather_fn(x, index):
