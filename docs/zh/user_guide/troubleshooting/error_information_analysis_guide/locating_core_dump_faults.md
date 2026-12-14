@@ -71,7 +71,7 @@ GDB命令行调试主要针对core dump场景，执行脚本后会在前文设�
     (gdb) thread apply all bt     # 查看所有线程的堆栈
     ```
 
-    根据回显中的函数堆栈找到出错的位置。
+    根据回显中的函数堆栈定位出错的位置。
 
-    **图 1**  查看堆栈
+    **图 1** 查看堆栈
     ![gdb执行bt和thread apply all bt命令后输出的函数调用堆栈回显，用于定位出错位置](../../../figures/viewing_stack.png "查看堆栈")

@@ -1292,7 +1292,7 @@
 **原生文档**：[torch.distributed.checkpoint.FileSystemReader.checkpoint\_id](https://docs.pytorch.org/docs/2.10/distributed.checkpoint.html#torch.distributed.checkpoint.FileSystemReader.checkpoint_id)
 
 **产品支持情况**：
-
+  
 <!-- npu="910b" id401 -->
 - <term>Atlas A2训练系列产品</term>：支持
 <!-- end id401 -->

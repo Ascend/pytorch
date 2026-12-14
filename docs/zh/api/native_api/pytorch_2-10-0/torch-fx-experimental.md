@@ -1323,7 +1323,7 @@
 <!-- end id176 -->
 
 <!-- npu="910b,A3" id332 -->
-**限制与说明**： 需通过`torch.compile`获取SymInt
+**限制与说明**：需通过`torch.compile`获取SymInt
 
 </div>
 <!-- end id332 -->

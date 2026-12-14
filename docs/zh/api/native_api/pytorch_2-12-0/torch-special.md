@@ -140,7 +140,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id3 -->
 
-**限制与说明**：`input`仅支持fp16，fp32，int64，bool
+**限制与说明**： `input`仅支持fp16，fp32，int64，bool
 
 </div>
 

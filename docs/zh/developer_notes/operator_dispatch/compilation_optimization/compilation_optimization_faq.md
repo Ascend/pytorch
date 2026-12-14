@@ -14,13 +14,13 @@
 
 - 编译时出现错误“fatal error: 'filesystem' file not found.”。
 
-    gcc版本过低，请执行gcc --version命令查询版本，并升级至gcc 8及以上版本，具体请参考[安装GCC](https://ubuntu.com/developers/docs/howto/gcc-setup/)。
+    GCC版本过低，请执行gcc --version命令查询版本，并升级至GCC 8及以上版本，具体请参考[安装GCC](https://ubuntu.com/developers/docs/howto/gcc-setup/)。
 
 - “Error while loading shared libraries: libomp.so: cannot open shared object file: No such file or directory.”
 
     TorchNPU构建时默认使用了OpenMP。TorchNPU运行环境需要安装毕昇编译器包，并设置LD\_LIBRARY\_PATH环境变量，以便可以正确找到动态库libomp.so。
 
-- PyTorch和TorchNPU中profile生成路径是否可以相同？
+- PyTorch和TorchNPU中profile生成路径是否可以相同。
 
     可以相同，并且可以合并使用同一个profdata，编译器会识别内部信息，互不干扰。
 

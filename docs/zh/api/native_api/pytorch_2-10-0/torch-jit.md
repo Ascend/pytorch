@@ -5,7 +5,7 @@
 > - TorchScript已废弃，请优先使用`torch.export`或`torch.compile`；本页保留继承版本的支持信息供存量代码参考。
 > - 若API标注有“限制与说明”，表示该API在昇腾NPU上的支持度和原生版本存在差异，请务必查阅具体说明，以确保适配昇腾NPU平台。
 > - 本支持清单的范围以[PyTorch社区文档](https://pytorch.org/docs/2.10/)为准，社区文档中未列出的接口不在本清单范围内；已在社区文档中存在但未收录于本清单的API尚未验证，请谨慎使用，我们将在验证完成后更新文档。
-> - 产品支持范围说明：文档中仅提供已验证的产品信息，未经过验证产品暂不纳入。
+> - 产品支持范围说明：文档中仅提供已验证的产品信息，未经过验证的产品暂不纳入。
 > - 目录下罗列的模块和原生文档一致，对于模块的相关说明请查看原生文档[LINK](https://pytorch.org/docs/2.10/jit.html)。
 
 <div style="border:1px solid #d1d5da;margin:10px 0;padding:16px 20px;background-color:#f3f4f5;border-radius:.25rem">
@@ -538,7 +538,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id69 -->
 
-**限制与说明**：默认方法会抛出异常。所测自定义方法通过 `@torch.jit.export` 导出后可直接调用；经 `torch.jit.save()` / `torch.jit.load()` 后，所测示例直接调用会触发 PyTorch 默认异常，该行为在 CPU 和 NPU 上一致。
+**限制与说明**：默认方法会抛出异常。所测自定义方法通过`@torch.jit.export`导出后可直接调用；经`torch.jit.save()` / `torch.jit.load()`后，所测示例直接调用会触发PyTorch默认异常，该行为在CPU和NPU上一致。
 
 </div>
 
@@ -562,7 +562,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id72 -->
 
-**限制与说明**：通过 `torch.jit.script()` 得到的 `RecursiveScriptModule` 不支持调用此方法；所测示例经 `torch.jit.save()` / `torch.jit.load()` 后得到的 `RecursiveScriptModule` 也不支持调用，该行为在 CPU 和 NPU 上一致。
+**限制与说明**：通过`torch.jit.script()`得到的`RecursiveScriptModule`不支持调用此方法；所测示例经`torch.jit.save()` / `torch.jit.load()`后得到的`RecursiveScriptModule`也不支持调用，该行为在CPU和NPU上一致。
 
 </div>
 
@@ -586,7 +586,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id75 -->
 
-**限制与说明**：通过 `torch.jit.script()` 得到的 `RecursiveScriptModule` 不支持调用此方法；所测示例经 `torch.jit.save()` / `torch.jit.load()` 后得到的 `RecursiveScriptModule` 也不支持调用，该行为在 CPU 和 NPU 上一致。
+**限制与说明**：通过`torch.jit.script()`得到的`RecursiveScriptModule`不支持调用此方法；所测示例经`torch.jit.save()` / `torch.jit.load()`后得到的`RecursiveScriptModule`也不支持调用，该行为在CPU和NPU上一致。
 
 </div>
 
@@ -746,7 +746,7 @@
 - <term>Ascend 950DT系列产品</term>：不支持
 <!-- end id246 -->
 
-**限制与说明**：该接口用于将模块参数和缓冲区迁移到 MTIA；它是 MTIA 专用设备迁移接口，不表示支持 Ascend NPU 设备迁移。
+**限制与说明**：该接口用于将模块参数和缓冲区迁移到MTIA；它是MTIA专用设备迁移接口，不表示支持Ascend NPU设备迁移。
 
 </div>
 
@@ -1250,7 +1250,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id174 -->
 
-**限制与说明**：`input`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`input`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool
 
 </div>
 
@@ -1517,8 +1517,8 @@
 <!-- npu="910b,A3,950" id251 -->
 **限制与说明**：
 
-- `strict_fusion` 会检查 TorchScript 图中的算子是否完成融合。Python 上下文管理器可调用或 TorchScript 编译成功，并不表示 NPU 已完成 TensorExpr 融合。
-- 在 A2、A3 和 A5 的实测环境中，优化后的 NPU 加法用例未生成 `prim::TensorExprGroup`，第二次调用报 `Found unfused operators: aten::add.Tensor`。此结果限于所测用例和配置。
+- `strict_fusion`会检查TorchScript图中的算子是否完成融合。Python上下文管理器可调用或TorchScript编译成功，并不表示NPU已完成TensorExpr融合。
+- 在 Atlas A2训练系列产品、Atlas A3训练系列产品和Ascend 950DT系列产品的实测环境中，优化后的NPU加法用例未生成`prim::TensorExprGroup`，第二次调用报`Found unfused operators: aten::add.Tensor`。此结果限于所测用例和配置。
 
 </div>
 <!-- end id251 -->

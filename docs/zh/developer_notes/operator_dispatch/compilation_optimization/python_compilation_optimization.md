@@ -12,7 +12,7 @@ Python从3.6及以上版本开始支持LTO（链接时优化）与PGO（性能�
 
     基于Unix的系统，Python源码编译时会尝试使用可用的系统库。只有相关系统头文件可用时，才会构建可选组件，如果编译时头文件不可用，编译可以完成，但运行程序时如果调用到该组件，则会报错。
 
-    - 在基于Fedora、RHEL、CentOS和其他dnf的系统上：
+    - 在基于Fedora、RHEL、CentOS和其他DNF的系统上：
 
         ```shell
         sudo dnf install gcc gcc-c++ make gdb glibc-devel libstdc++-devel openssl-devel \

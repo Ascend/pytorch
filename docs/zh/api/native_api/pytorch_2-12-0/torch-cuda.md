@@ -4,8 +4,8 @@
 >
 > - 若API标注有“限制与说明”，表示该API在昇腾NPU上的支持度和原生版本存在差异，请务必查阅具体说明，以确保适配昇腾NPU平台。
 > - 本支持清单的范围以[PyTorch社区文档](https://pytorch.org/docs/2.12/)为准，社区文档中未列出的接口不在本清单范围内；已在社区文档中存在但未收录于本清单的API尚未验证，请谨慎使用，我们将在验证完成后更新文档。
-> - 产品支持范围说明：文档中仅提供已验证的产品信息，未经过验证产品暂不纳入。
-> - 在使用支持的CUDA接口时，需要将API名称中的CUDA替换为NPU形式才能使用：将torch.cuda.替换为torch_npu.npu.或torch.npu.。torch_npu.npu.和torch.npu.两种调用方式，功能一致。举例如下：
+> - 产品支持范围说明：文档中仅提供已验证的产品信息，未经过验证的产品暂不纳入。
+> - 在使用支持的CUDA接口时，需要将API名称中的CUDA替换为NPU形式才能使用：将`torch.cuda.`替换为`torch_npu.npu.`或`torch.npu.`。`torch_npu.npu.`和`torch.npu.`两种调用方式功能一致。举例如下：
 >
 >   `torch.cuda.current_device` --> `torch_npu.npu.current_device`<br>
 >   `torch.cuda.current_device` --> `torch.npu.current_device`
@@ -439,11 +439,11 @@
 <div style="margin-left: 2em">
 
 **原生文档**：[torch.cuda.is_initialized](https://pytorch.org/docs/2.12/generated/torch.cuda.is_initialized.html)
-
+  
 <!-- npu="910b,A3" id390 -->
 **NPU 形式名称**：torch_npu.npu.is_initialized
 <!-- end id390 -->
-
+  
 **产品支持情况**：
 
 <!-- npu="910b" id43 -->
@@ -455,7 +455,7 @@
 <!-- npu="950" id392 -->
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id392 -->
-
+  
 </div>
 
 ### torch.cuda.is\_tf32\_supported
@@ -698,7 +698,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id243 -->
 
-**限制与说明**： 可使用`npu-smi info -t common -i <id>`查看Aicore curFreq(MHZ)指标代替。
+**限制与说明**： 可使用`npu-smi info -t common -i <id>`查看Aicore curFreq(MHz)指标代替。
 
 </div>
 
@@ -2224,14 +2224,14 @@
 
 **限制与说明**：
 
-- `torch.npu.memory.MemPool`、`torch.npu.MemPool`和`torch_npu.npu.MemPool`功能一致。
-- 函数原型为`MemPool(allocator=None, use_on_oom=False, no_split=False)`。`allocator`用于指定内存池使用的NPU内存分配器；`use_on_oom=True`表示内存池外的内存申请发生OOM时，可以将该内存池作为最后的内存分配来源；`no_split=True`表示不拆分该内存池中的内存段。
-- `id`属性返回类型为`Tuple[int, int]`的内存池唯一标识。对于用户通过本接口创建的内存池，第一个`int`固定为0，用于与NPUGraph内部创建的内存池进行区分；第二个`int`是用户内存池的递增唯一编号，每创建一个新的用户内存池，该编号递增。
-- `use_count()`返回内存池当前的引用计数，返回值类型为`int`。`MemPool`对象本身持有一个引用；进入`torch.npu.use_mem_pool`上下文后引用计数加1，退出上下文后引用计数减1。
-- `snapshot()`返回根据当前内存池ID过滤后的NPU内存分配器状态快照，返回值类型为`list`。与原生PyTorch接口不同，当前NPU接口不支持`include_traces`参数。
-- `torch.npu.use_mem_pool`仅将当前线程中的内存申请路由到指定内存池，在上下文中创建的新线程不会自动使用该内存池。回收内存池前，需要退出`torch.npu.use_mem_pool`上下文，并释放使用该内存池的Tensor。
+- `torch.npu.memory.MemPool`、`torch.npu.MemPool`和`torch_npu.npu.MemPool`功能一致
+- 函数原型为`MemPool(allocator=None, use_on_oom=False, no_split=False)`。`allocator`用于指定内存池使用的NPU内存分配器；`use_on_oom=True`表示内存池外的内存申请发生OOM时，可以将该内存池作为最后的内存分配来源；`no_split=True`表示不拆分该内存池中的内存段
+- `id`属性返回类型为`Tuple[int, int]`的内存池唯一标识。对于用户通过本接口创建的内存池，第一个`int`固定为0，用于与NPUGraph内部创建的内存池进行区分；第二个`int`是用户内存池的递增唯一编号，每创建一个新的用户内存池，该编号递增
+- `use_count()`返回内存池当前的引用计数，返回值类型为`int`。`MemPool`对象本身持有一个引用；进入`torch.npu.use_mem_pool`上下文后引用计数加1，退出上下文后引用计数减1
+- `snapshot()`返回根据当前内存池ID过滤后的NPU内存分配器状态快照，返回值类型为`list`。与原生PyTorch接口不同，当前NPU接口不支持`include_traces`参数
+- `torch.npu.use_mem_pool`仅将当前线程中的内存申请路由到指定内存池，在上下文中创建的新线程不会自动使用该内存池。回收内存池前，需要退出`torch.npu.use_mem_pool`上下文，并释放使用该内存池的Tensor
 <!-- npu="950" id244 -->
-- Ascend 950DT系列产品支持使用默认NPU缓存分配器创建内存池，不支持通过`allocator`参数指定`NPUPluggableAllocator`。
+- Ascend 950DT系列产品支持使用默认NPU缓存分配器创建内存池，不支持通过`allocator`参数指定`NPUPluggableAllocator`
 <!-- end id244 -->
 
 <a class="method_anchor" id="torch_cuda_MemPool_id"></a>

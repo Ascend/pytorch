@@ -82,7 +82,7 @@
                 export LLVM_PROFILE_FILE=/tmp/profile/default_%m.profraw
                 ```
 
-                参考命令中%m允许在线合并profile数据，改为%p将按pid记录数据。
+                参考命令中%m允许在线合并profile数据，改为%p将按PID记录数据。
 
             - 根据实际情况操作，正常跑模型即可，基于插桩的二进制在运行时会比正常二进制性能差，无需关注。
 

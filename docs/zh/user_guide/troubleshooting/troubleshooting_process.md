@@ -4,7 +4,7 @@
 
 **故障处理总体流程主要包括以下环节：收集故障信息、分析故障原因、故障排除以及记录故障处理过程**。具体实施过程如[图1](#故障处理流程图)所示。
 
-**图1**  故障处理流程<a id="故障处理流程图"></a> 
+**图1** 故障处理流程<a id="故障处理流程图"></a>
 ![故障处理总体流程图：依次为收集故障信息、分析故障原因、故障排除、记录故障处理过程四个环节](../../figures/troubleshooting_process.png "故障处理流程")
 
 - 参考“错误码”处理
@@ -21,7 +21,7 @@
 
     关于日志级别的详细介绍，请参见《CANN 日志参考》中的“[设置日志级别](https://gitcode.com/cann/runtime/blob/9.2.0/docs/zh/log_ref/setting_log_levels.md)”章节。
 
-    关于日志路径以及日志文件的详细介绍，请参见《CANN 日志参考》中的“[查看日志（Ascend EP）](https://gitcode.com/cann/runtime/blob/9.2.0/docs/zh/log_ref/viewing_logs_ep.md)”章节。
+    关于日志路径以及日志文件的详细介绍，请参见《CANN 日志参考》中的“[日志（Ascend EP）](https://gitcode.com/cann/runtime/blob/9.2.0/docs/zh/log_ref/viewing_logs_ep.md)”章节。
 
     关于回显信息，TorchNPU的告警信息默认正常打印，集群场景下告警信息会正常打印在首节点的屏幕上。
 

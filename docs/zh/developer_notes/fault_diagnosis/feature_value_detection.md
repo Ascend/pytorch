@@ -35,7 +35,7 @@
 使用NPU\_ASD\_CONFIG环境变量开启或关闭特征值检测和checksum联动功能。
 
 - enable：可选配置为true或false，默认值为false。特征值检测是否开启的标志。
-- with\_checksum：可选配置为true或false，默认值为false。Checksum联动功能是否开启的标志。
+- with\_checksum：可选配置为true或false，默认值为false。checksum联动功能是否开启的标志。
 - cooldown：正整数，最小值为1，默认值为5，单位：分钟。冷却抑制时间窗，单次checksum联动开启时间窗复用该时间窗，按需进行配置。
 - strikes\_num：正整数，最小值为1，默认值为3。三振出局异常次数限制，按需进行配置。
 - strikes\_window：正整数，最小值为1，默认值为480，单位：分钟。三振出局时间窗，按需进行配置。

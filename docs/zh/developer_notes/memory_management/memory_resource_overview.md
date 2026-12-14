@@ -178,26 +178,26 @@ TorchNPU自身提供的内存管理功能如下表所示，涵盖内存分配、
     <td rowspan="3">内存管理</td>
     <td>内存池（MemPool）</td>
     <td><code>torch.npu.MemPool()</code>、<code>torch.npu.use_mem_pool()</code></td>
-    <td>支持用户创建和使用独立的内存池，将特定张量的内存分配路由到指定内存池。与 <code>torch.cuda.MemPool()</code> 对应。</td>
+    <td>支持用户创建和使用独立的内存池，将特定张量的内存分配路由到指定内存池，与 <code>torch.cuda.MemPool()</code> 对应。</td>
     <td><a href="https://docs.pytorch.org/docs/stable/generated/torch.cuda.memory.MemPool.html">MemPool</a><br><a href="https://docs.pytorch.org/docs/stable/cuda.html#torch.cuda.use_mem_pool">torch.cuda.use_mem_pool</a></td>
   </tr>
   <tr>
     <td>进程内存限制</td>
     <td><code>torch.npu.set_per_process_memory_fraction()</code>、<code>torch.npu.get_per_process_memory_fraction()</code></td>
-    <td>设置/获取当前进程可占用的最大NPU内存比例。与 <code>torch.cuda.set_per_process_memory_fraction()</code> 对应。</td>
+    <td>设置/获取当前进程可占用的最大NPU内存比例，与 <code>torch.cuda.set_per_process_memory_fraction()</code> 对应。</td>
     <td><a href="https://docs.pytorch.org/docs/stable/generated/torch.cuda.memory.set_per_process_memory_fraction.html">set_per_process_memory_fraction</a><br><a href="https://docs.pytorch.org/docs/stable/generated/torch.cuda.memory.get_per_process_memory_fraction.html">get_per_process_memory_fraction</a></td>
   </tr>
   <tr>
     <td>内存快照API</td>
     <td><code>torch.npu.memory._record_memory_history()</code>、<code>torch.npu.memory._dump_snapshot()</code>、<code>torch.npu.memory._snapshot()</code></td>
-    <td>主动记录内存分配历史并导出快照进行分析。与 <code>torch.cuda.memory._record_memory_history()</code> 等接口对应。</td>
+    <td>主动记录内存分配历史并导出快照进行分析，与 <code>torch.cuda.memory._record_memory_history()</code> 等接口对应。</td>
     <td><a href="https://docs.pytorch.org/docs/stable/torch_cuda_memory.html#torch.cuda.memory._record_memory_history">_record_memory_history</a><br><a href="https://docs.pytorch.org/docs/stable/torch_cuda_memory.html#torch.cuda.memory._dump_snapshot">_dump_snapshot</a><br><a href="https://docs.pytorch.org/docs/stable/torch_cuda_memory.html#torch.cuda.memory._snapshot">_snapshot</a></td>
   </tr>
   <tr>
     <td rowspan="2">调试分析</td>
     <td>内存可视化</td>
     <td><code>torch.npu.memory._save_segment_usage()</code>、<code>torch.npu.memory._save_memory_usage()</code></td>
-    <td>生成内存使用的SVG火焰图，直观展示内存分配布局。与CUDA端 <code>_memory_viz</code> 工具对应。</td>
+    <td>生成内存使用的SVG火焰图，直观展示内存分配布局，与CUDA端 <code>_memory_viz</code> 工具对应。</td>
     <td><a href="https://github.com/pytorch/pytorch/blob/main/torch/cuda/_memory_viz.py">torch.cuda._memory_viz.segments / memory（SVG 可视化源码）</a></td>
   </tr>
   <tr>

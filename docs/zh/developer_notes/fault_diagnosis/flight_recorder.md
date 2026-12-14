@@ -23,7 +23,7 @@ PyTorch社区提供了FR的使用教程与上游分析工具说明，可结合�
 
 FR配置按“记录与输出”和“触发转储”两类划分。记录与输出相关环境变量如下表，取值、默认行为和支持型号以各变量详情页为准。
 
-**表 1**  记录和输出配置
+**表 1** 记录和输出配置
 
 | 环境变量 | 默认值 | 说明 |
 | --- | --- | --- |
@@ -37,7 +37,7 @@ FR配置按“记录与输出”和“触发转储”两类划分。记录与输
 
 缓冲区条数、C++调用栈采集和转储路径的读取规则如下。存在多个配置时，按表中顺序使用第一个已配置的变量。
 
-**表 2**  配置读取优先级（从高到低）
+**表 2** 配置读取优先级（从高到低）
 
 | 配置项 | 优先级 |
 | --- | --- |
@@ -66,11 +66,11 @@ FR配置按“记录与输出”和“触发转储”两类划分。记录与输
 - **WatchDog异常出口额外采集**：由[TORCH_HCCL_EXTRA_DUMP_ON_EXEC](../../api/environment_variable/collective_communication/TORCH_HCCL_EXTRA_DUMP_ON_EXEC.md)=1开启。WatchDog捕获标准异常后额外尝试广播诊断请求并在当前rank采集快照，可覆盖communicator预检查发现异步错误、异步错误查询接口本身失败等可能未经过常规转储请求的情况。本地调用不依赖监控或常规转储开关；远端是否响应仍由各rank的监控配置和执行时序决定。
 - **命名管道手动触发**：设置[TORCH_HCCL_DEBUG_INFO_PIPE_FILE](../../api/environment_variable/collective_communication/TORCH_HCCL_DEBUG_INFO_PIPE_FILE.md)为管道前缀后，向`<prefix><rank>.pipe`写入非空内容可请求当前rank异步采集。需开启监控且FR缓冲区大于0。
 
-常规自动转储时，监控线程每次等待转储结果的超时时间由 `TORCH_HCCL_WAIT_TIMEOUT_DUMP_MILSEC` 控制，默认为 15 秒。首次等待超时后，监控线程会再尝试一次不包含 FR 条目调用栈的转储，单次等待上限与首次相同。
+常规自动转储时，监控线程每次等待转储结果的超时时间由`TORCH_HCCL_WAIT_TIMEOUT_DUMP_MILSEC`控制，默认为15秒。首次等待超时后，监控线程会再尝试一次不包含FR条目调用栈的转储，单次等待上限与首次相同。
 
-WatchDog 广播故障转储信号后，会等待 `TORCH_HCCL_WAIT_TIMEOUT_DUMP_MILSEC` 配置值的 4 倍时长，默认为 60 秒。
+WatchDog广播故障转储信号后，会等待 `TORCH_HCCL_WAIT_TIMEOUT_DUMP_MILSEC` 配置值的4倍时长，默认为60秒。
 
-默认进程组的监控线程按 `TORCH_HCCL_COORD_CHECK_MILSEC` 指定的间隔轮询协调转储请求，默认间隔为 1000 毫秒。
+默认进程组的监控线程按 `TORCH_HCCL_COORD_CHECK_MILSEC` 指定的间隔轮询协调转储请求，默认间隔为1000毫秒。
 
 > [!NOTE]
 >
@@ -108,7 +108,7 @@ python -m torch.distributed.flight_recorder.fr_trace ./fr_analysis
 
 #### 入参说明
 
-**表 3**  离线分析工具参数
+**表 3** 离线分析工具参数
 
 | 参数名 | 含义 | 使用限制 |
 | --- | --- | --- |
@@ -132,7 +132,7 @@ python -m torch.distributed.flight_recorder.fr_trace ./fr_analysis
 
 排查时先确认文件属于同一次任务，检查缺失rank和版本信息，再查看最早出现不匹配的进程组及通信序列，随后比较相关rank的操作类型、输入输出形状、数据类型和状态，结合调用栈及业务分支定位原因。
 
-**表 4**  原始FR数据中的主要字段
+**表 4** 原始FR数据中的主要字段
 
 | 字段 | 说明 |
 | --- | --- |
@@ -152,7 +152,7 @@ python -m torch.distributed.flight_recorder.fr_trace ./fr_analysis
 
 `scheduled`表示尚未观测到开始，`started`表示已观测到开始但尚未观测到完成，`completed`表示已观测到完成。单次快照中的状态差异也可能来自采集时刻不同，不能只凭状态差异认定根因。
 
-**表 5**  常见匹配结果
+**表 5** 常见匹配结果
 
 | 结果 | 说明和排查方向 |
 | --- | --- |

@@ -35,7 +35,7 @@
 | 功能场景 | 进程/线程名称 | 归属 | 简介 |
 |---|---|---|---|
 | DataLoader | pt_data_worker（子进程） | torch | worker子进程，数据预加载与预处理。OS进程名 `pt_data_worker`，`DataLoader(num_workers>0)` 时创建。 |
-| DataLoader | pt_data_pin（线程） | torch (TorchNPU适配) | pin_memory线程，锁定数据页到物理内存，加速CPU→NPU传输。OS线程名 `pt_data_pin`，Python线程名 `_pin_memory_loop`。`DataLoader(pin_memory=True)` 时创建。 |
+| DataLoader | pt_data_pin（线程） | torch（TorchNPU适配） | pin_memory线程，锁定数据页到物理内存，加速CPU→NPU传输。OS线程名 `pt_data_pin`，Python线程名 `_pin_memory_loop`。`DataLoader(pin_memory=True)` 时创建。 |
 | 多卡训练 | torchrun子进程 | torch | 每个NPU一个独立训练子进程（OS名 `python3`）。torchrun自动设 `OMP_NUM_THREADS=1`，intra-op线程池缩减。 |
 | 多卡训练 | hccl_watchdog_t | TorchNPU | HCCL通信看门狗，检测通信超时或进程挂起。`init_process_group(backend='hccl')` 时创建，每rank一个。 |
 | 多卡训练 | pt_tcpstore_uv | torch | TCPStore后台通信线程（libuv），TCP事件循环和进程间键值同步。分布式init时创建。 |
@@ -164,4 +164,4 @@ torch.get_num_interop_threads()
 | CaffeTaskThread | TorchNPU | Event大量操作或集合通信触发，永久驻留 |
 | pt_autograd_0~7 | torch | 反向传播或torch.compile触发，永久驻留 |
 | NPUProfiler | TorchNPU | Profiling期间存在，结束后回收 |
-| MSVP_\* | CANN (msprof) | Profiling期间存在，结束后回收 |
+| MSVP_\* | CANN (msProf) | Profiling期间存在，结束后回收 |

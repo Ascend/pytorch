@@ -43,7 +43,7 @@
 4. 另外，此处表明TorchNPU调用底层接口报错，还可以查看plog日志，根据日志中的首报错分析故障原因。
 
     **图 4** plog日志中查找报错组件  
-    ![plog日志截图：报错组件为ASCENDCL，报错算子为DynamicGRUV2，用于定位异常组件](../../../../figures/locate_component_reports_error_plog.png "plog日志中查找报错组件")
+    ![plog日志截图：报错组件为AscendCL，报错算子为DynamicGRUV2，用于定位异常组件](../../../../figures/locate_component_reports_error_plog.png "plog日志中查找报错组件")
 
     上述打印信息中的报错组件为AscendCL，报错信息为算子DynamicGRUV2，可据此找到对应异常组件，如果仍然不能根据报错信息明确故障组件，请提交[GitCode Issues](https://gitcode.com/Ascend/pytorch/issues)获取帮助。
 

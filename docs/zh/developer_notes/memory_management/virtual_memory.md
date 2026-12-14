@@ -4,9 +4,9 @@
 
 虚拟内存管理机制主要是将地址和内存的概念分离。通过配置环境变量PYTORCH\_NPU\_ALLOC\_CONF或修改torch.npu.memory.\_set\_allocator\_settings接口的“expandable\_segments”属性值，可开启虚拟内存管理机制。该机制使PyTorch管理虚拟内存和物理内存的映射，并允许多次申请连续内存。通过构建可扩展的内存段并动态调整内存块大小，可以有效减少内存碎片的产生。对于有较多内存碎片的模型，可以降低设备内存占用率。
 
-如[图1](#虚拟地址与物理内存映射)所示，通过底层提供的接口，可以预先预留大块的虚拟地址空间作为一个内存块。用户不断申请内存时，可以得到在连续地址上的内存块，分别与不同地址的物理内存映射，释放内存时，连续地址的内存块可以合并成为一个内存块。
+如[图1](#虚拟地址与物理内存映射)所示，通过底层提供的接口，可以预留大块的虚拟地址空间作为一个内存块。用户不断申请内存时，可以得到在连续地址上的内存块，分别与不同地址的物理内存映射，释放内存时，连续地址的内存块可以合并成为一个内存块。
 
-**图 1** 虚拟地址与物理内存映射  <a id="虚拟地址与物理内存映射"></a>  
+**图1** 虚拟地址与物理内存映射 <a id="虚拟地址与物理内存映射"></a>
 ![虚拟地址与物理内存映射示意图：预留的大块连续虚拟地址分别映射到不同物理内存块，释放后可合并](../../figures/mapping_between_virtual_addresses_and_physical_memory.png)
 
 ## 使用场景
@@ -18,7 +18,7 @@
 可选择如下任一方式：
 
 - 设置环境变量PYTORCH\_NPU\_ALLOC\_CONF=expandable\_segments:<value\>，此环境变量使用详情请参考《环境变量》中的“[PYTORCH\_NPU\_ALLOC\_CONF](../../api/environment_variable/memory_management/PYTORCH_NPU_ALLOC_CONF.md)”章节。
-- 修改torch.npu.memory.\_set\_allocator\_settings（“expandable\_segments: <value\>”）接口中的“expandable\_segments”属性值。
+- 修改torch.npu.memory.\_set\_allocator\_settings("expandable\_segments: <value\>")接口中的“expandable\_segments”属性值。
 
     value可以取值为True或False。默认为False。
 

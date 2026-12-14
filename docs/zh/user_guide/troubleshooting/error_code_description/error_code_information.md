@@ -18,7 +18,7 @@ Check if the input parameters are as expected.
 
 ## ERR\*\*002
 
-该错误码代表参数类型错误。“\*\*”表示不同模块，ERR01002代表在OPS算子侧存在错误的参数类型，ERR04002代表在PROF模块中存在错误的参数类型。
+该错误码表示参数类型错误。“\*\*”表示不同模块，ERR01002代表在OPS算子侧存在错误的参数类型，ERR04002代表在PROF模块中存在错误的参数类型。
 
 **Symptom**
 
@@ -35,7 +35,7 @@ Find the error line and check the parameter's dtype.
 
 ## ERR\*\*003
 
-该错误码代表数值错误。“\*\*”表示不同模块，例如ERR01003代表在OPS算子侧参数的值、shape或维度等存在错误。
+该错误码表示数值错误。“\*\*”表示不同模块，例如ERR01003代表在OPS算子侧参数的值、shape或维度等存在错误。
 
 **Symptom**
 
@@ -112,7 +112,7 @@ Some features are not supported.
 
 **Solution**
 
-According to the error information, use other similar functions instead, or submit an issue to request for support at  [https://gitcode.com/Ascend/pytorch/issues](https://gitcode.com/Ascend/pytorch/issues).
+According to the error information, use other similar functions instead, or submit an issue to request for support at [https://gitcode.com/Ascend/pytorch/issues](https://gitcode.com/Ascend/pytorch/issues).
 
 ## ERR\*\*008
 

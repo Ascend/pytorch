@@ -16,13 +16,13 @@ RuntimeError: Expected all tensors to be on the same device. Expected NPU tensor
 
 ## 原因分析
 
-使用torch相关API对tensor操作时，打印错误码“ERR01002”。
+使用torch相关API对Tensor操作时，打印错误码“ERR01002”。
 
-输入的tensor的device类型不一致，导致算子不能正常调用，需要tensor的device均为CPU或均为NPU。
+输入的Tensor的device类型不一致，导致算子不能正常调用，需要Tensor的device均为CPU或均为NPU。
 
 ## 解决措施
 
-检查传入的tensor的device、dtype等属性是否正确。如果device类型不一致，需要修改为同一device。
+检查传入的Tensor的device、dtype等属性是否正确。如果device类型不一致，需要修改为同一device。
 
 比如将：
 

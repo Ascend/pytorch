@@ -14,7 +14,7 @@
 **图 2** 内存分配器状态历史记录示意图  
 ![内存分配器状态历史记录示意图：左侧时间轴选择内存分配器事件后，展示该事件的内存分配器状态可视化摘要](../../figures/memory_allocator_status_history.png)
 
-另外，在保存内存快照的同时，内存溢出（OOM）时各组件当前实时占用的内存（curMemSize）和运行过程中的最大占用内存（memPeakSize）都被保存到OOM\_SNAPSHOT\_PATH路径下的csv文件中，用户可以将csv文件下载后用excel等工具查看。
+另外，在保存内存快照的同时，内存溢出（OOM）时各组件当前实时占用的内存（curMemSize）和运行过程中的最大占用内存（memPeakSize）都被保存到OOM\_SNAPSHOT\_PATH路径下的CSV文件中，用户可以将CSV文件下载后用Excel等工具查看。
 
 通过环境变量OOM\_SNAPSHOT\_ENABLE和OOM\_SNAPSHOT\_PATH，来控制内存快照的记录情况。当配合TASK\_QUEUE\_ENABLE=2使用时，还可以查看taskqueue多级流水申请的Workspace内存使用情况。
 
@@ -63,7 +63,7 @@ torch.npu.memory._dump_snapshot("my_snapshot.pickle")
 ## 约束说明
 
 - TorchNPU 6.0.0及以上版本支持该功能。
-- 内存溢出（OOM）时保存内存快照csv文件特性，仅在Ascend HDK 25.5.0及以上版本和CANN商用8.5.0及以上版本上支持。
+- 内存溢出（OOM）时保存内存快照CSV文件的特性，仅在Ascend HDK 25.5.0及以上版本和CANN商用8.5.0及以上版本上支持。
 - 该特性使用方式与PyTorch社区保持一致，但具体存储字段和结构存在差异。结构相同的部分可参考社区说明文档，差异化的内容以TorchNPU实际输出为准。
 
 > [!NOTICE]

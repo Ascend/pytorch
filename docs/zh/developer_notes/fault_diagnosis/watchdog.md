@@ -31,7 +31,7 @@ WatchDog与训练代码运行在同一个进程中，不是独立的监控进程
 
 请在启动训练进程、初始化HCCL进程组前配置环境变量。
 
-**表 1**  WatchDog与心跳监控基本配置
+**表 1** WatchDog与心跳监控基本配置
 
 | 环境变量 | 默认值 | 说明 |
 | --- | --- | --- |
@@ -39,7 +39,7 @@ WatchDog与训练代码运行在同一个进程中，不是独立的监控进程
 | [TORCH_HCCL_BLOCKING_WAIT](../../api/environment_variable/collective_communication/TORCH_HCCL_BLOCKING_WAIT.md) | 0 | 设为1时在用户调用Work等待接口时进行主机侧阻塞等待，不创建WatchDog线程，也不启动心跳监控。 |
 | [TORCH_HCCL_ENABLE_MONITORING](../../api/environment_variable/collective_communication/TORCH_HCCL_ENABLE_MONITORING.md) | 0 | 是否启动心跳监控线程。设为0时不启动线程。 |
 | [TORCH_HCCL_DUMP_ON_TIMEOUT](../../api/environment_variable/collective_communication/TORCH_HCCL_DUMP_ON_TIMEOUT.md) | 0 | 是否启用Work异常、通信超时及心跳停滞诊断中的常规自动FR转储，默认不开启。 |
-| [TORCH_HCCL_DESYNC_DEBUG](../../api/environment_variable/collective_communication/TORCH_HCCL_DESYNC_DEBUG.md) | 0 | 记录各rank通信进度，并在Work超时时尝试生成Desync报告。`TORCH_DISTRIBUTED_DEBUG=DETAIL`也会启用相关诊断。 默认不开启。|
+| [TORCH_HCCL_DESYNC_DEBUG](../../api/environment_variable/collective_communication/TORCH_HCCL_DESYNC_DEBUG.md) | 0 | 记录各rank通信进度，并在Work超时时尝试生成Desync报告。`TORCH_DISTRIBUTED_DEBUG=DETAIL`也会启用相关诊断。默认不开启。|
 | [TORCH_HCCL_EXTRA_DUMP_ON_EXEC](../../api/environment_variable/collective_communication/TORCH_HCCL_EXTRA_DUMP_ON_EXEC.md) | 0 | 在WatchDog捕获标准异常后，额外尝试广播诊断请求并在本地采集快照。默认不开启。|
 | [TORCH_HCCL_STATUS_SAVE_ENABLE](../../api/environment_variable/collective_communication/TORCH_HCCL_STATUS_SAVE_ENABLE.md) | 0 | 是否保存HCCL进程组状态。WatchDog周期检查和故障处理中会使用，输出不是FR文件。 |
 | [TORCH_HCCL_STATUS_SAVE_PATH](../../api/environment_variable/collective_communication/TORCH_HCCL_STATUS_SAVE_PATH.md) | `/tmp` | 状态文件保存目录，仅在开启状态保存时生效。 |
@@ -50,7 +50,7 @@ WatchDog与训练代码运行在同一个进程中，不是独立的监控进程
 
 ### 选择异步错误处理策略
 
-**表 2**  Work异常分支的错误处理模式
+**表 2** Work异常分支的错误处理模式
 
 | 取值 | 模式 | 清理通信器 | 在该分支抛出异常 |
 | --- | --- | --- | --- |
@@ -65,7 +65,7 @@ WatchDog与训练代码运行在同一个进程中，不是独立的监控进程
 
 ### 区分各类超时
 
-**表 3**  超时与轮询配置
+**表 3** 超时与轮询配置
 
 | 配置 | 单位与默认行为 | 控制范围 |
 | --- | --- | --- |
@@ -73,10 +73,10 @@ WatchDog与训练代码运行在同一个进程中，不是独立的监控进程
 | [HCCL_CONNECT_TIMEOUT](https://gitcode.com/cann/hccl/blob/9.2.0/docs/zh/user_guide/hccl_env/HCCL_CONNECT_TIMEOUT.md) | 秒，默认120。 | HCCL建链等待时间。 |
 | [HCCL_EXEC_TIMEOUT](https://gitcode.com/cann/hccl/blob/9.2.0/docs/zh/user_guide/hccl_env/HCCL_EXEC_TIMEOUT.md) | 秒，默认1836。 | 底层HCCL执行超时。 |
 | [TORCH_HCCL_HEARTBEAT_TIMEOUT_SEC](../../api/environment_variable/collective_communication/TORCH_HCCL_HEARTBEAT_TIMEOUT_SEC.md) | 秒，默认600。 | 心跳监控检查WatchDog进展的时间间隔，以及诊断后的额外等待时间。|
-| [TORCH_HCCL_WAIT_TIMEOUT_DUMP_MILSEC](../../api/environment_variable/collective_communication/TORCH_HCCL_WAIT_TIMEOUT_DUMP_MILSEC.md) | 毫秒，默认 15000（15 秒）。 | 监控线程每次等待异步转储结果的超时时间。WatchDog广播故障转储信号后，按该值的 4 倍等待，默认为 60 秒。 |
+| [TORCH_HCCL_WAIT_TIMEOUT_DUMP_MILSEC](../../api/environment_variable/collective_communication/TORCH_HCCL_WAIT_TIMEOUT_DUMP_MILSEC.md) | 毫秒，默认15000（15秒）。 | 监控线程每次等待异步转储结果的超时时间。WatchDog广播故障转储信号后，按该值的 4 倍等待，默认为 60 秒。 |
 | [TORCH_HCCL_COORD_CHECK_MILSEC](../../api/environment_variable/collective_communication/TORCH_HCCL_COORD_CHECK_MILSEC.md) | 毫秒，默认1000。 | 全局进程组监控线程轮询共享诊断请求和有效管道的间隔。 |
 
-异步错误处理模式为1或3，且进程组的timeout恰好是 1800秒时，后端会调整watchdog超时时间。
+异步错误处理模式为1或3，且进程组的timeout恰好是1800秒时，后端会调整WatchDog超时时间。
 
 - 如果HCCL_EXEC_TIMEOUT大于0，就将WatchDog超时设为：HCCL执行超时＋1800秒。
 - 如果HCCL_EXEC_TIMEOUT=0，表示HCCL执行不设超时，WatchDog超时也会被设为一个很大的值。
@@ -84,7 +84,7 @@ WatchDog与训练代码运行在同一个进程中，不是独立的监控进程
 
 ### 高级诊断与错误传播
 
-**表 4**  高级配置
+**表 4** 高级配置
 
 | 环境变量 | 默认值 | 说明 |
 | --- | --- | --- |
@@ -99,7 +99,7 @@ WatchDog与训练代码运行在同一个进程中，不是独立的监控进程
 
 排查时先保留所有rank的完整日志，找到最早的设备、HCCL或用户线程错误，再按进程组和通信序列对齐。其他rank后续报超时，可能是首个故障导致的结果。
 
-**表 5**  常见日志及含义
+**表 5** 常见日志及含义
 
 | 日志片段 | 含义与排查方向 |
 | --- | --- |
