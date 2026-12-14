@@ -1405,6 +1405,145 @@ def _binary_cross_entropy_with_logits_backward_inductor(
     return backward(grad_output, self, target, weight_opt, pos_weight_opt).to(target.dtype)
 
 
+def _override_isclose_decomp():
+    """Override aten.isclose.default with the functional form of its
+    CompositeImplicitAutograd implementation.
+
+    The C++ CIA implementation (aten/src/ATen/native/TensorCompare.cpp)
+    accumulates the boolean lanes with in-place ``bitwise_and_`` /
+    ``bitwise_or_``, so letting AOT trace through it produces a graph that
+    aot_autograd rejects ("expected to have an entirely functional graph").
+    Excluding the op from decomposition and routing it through an explicit
+    fallback keeps compiles working, but turns isclose into an opaque node
+    that cuts the pointwise/reduction fusion boundary around it.
+
+    This override mirrors the Python reference ``torch._refs.isclose``:
+    the dtype / rtol / atol validation, the ``equal_nan`` NaN pairing gated
+    on float-or-complex inputs, the zero-tolerance short-circuit (an
+    int-to-float lift with ``rtol == atol == 0`` would otherwise report
+    ``2**30`` equal to ``2**30 + 1`` for int64), and the default-dtype lift
+    for operands that are neither floating point nor complex -- complex
+    operands keep their dtype, the reference only lifts integer/bool
+    inputs. Only the two in-place accumulators are replaced, by functional
+    ``bitwise_and`` / ``bitwise_or``.
+
+    Non-NPU tensors never reach this override's math. ``aten.isclose`` is
+    CompositeImplicitAutograd and upstream registers no decomposition for
+    it anywhere (``torch._refs`` deliberately does not), so a CPU trace
+    decomposes the op through its C++ composite during fake-tensor tracing
+    and inductor fuses the resulting formula: with torch_npu imported the
+    generated code stays that same fused kernel, with no ``aten.isclose``
+    leaf and no fallback site (#4939). The device gate below is the belt
+    for the path where this table entry is consulted with non-NPU tensors
+    (a mixed-device graph compiled by this backend): it lifts the entry
+    out of every table the tracer consults and re-dispatches the raw op,
+    which traces through the C++ composite exactly as upstream does.
+    """
+    from torch._inductor.decomposition import decompositions as _ind_decomps
+
+
+    def _isclose(self, other, rtol=1e-05, atol=1e-08, equal_nan=False):
+        if self.device.type != "npu" or self.is_complex() or other.is_complex():
+            # Keep the upstream trace for non-NPU tensors and for complex
+            # operands: temporarily lift this entry out of every
+            # decomposition table the tracer consults (the live dict,
+            # select_decomp_table(), and the proxy mode's snapshot) so the
+            # raw op below falls through to its CompositeImplicitAutograd
+            # composite -- the same sub-op formula a CPU trace produces
+            # without this entry -- then restore.
+            # For complex the constraint is a capability boundary, not a
+            # device one: aclnnIsClose has no DT_COMPLEX64 kernel (see
+            # agent_space/opinfo/CONSTRAINTS.md), and computing the
+            # comparison out of eq/abs/le sub-ops here would be exactly the
+            # self-assembled compensation that boundary forbids. Complex
+            # operands therefore keep the pre-override behaviour (the
+            # in-place composite trace that AOT rejects) instead of gaining
+            # a new capability through this formula. Same device gate as the
+            # native_dropout / softmax overrides.
+            from torch._inductor.decomposition import select_decomp_table
+            from torch.fx.experimental.proxy_tensor import get_proxy_mode
+
+            tables = {id(_ind_decomps): _ind_decomps}
+            t = select_decomp_table()
+            tables[id(t)] = t
+            try:
+                mode = get_proxy_mode()
+            except Exception:
+                mode = None
+            if mode is not None:
+                mt = getattr(mode, "decomposition_table", None)
+                if mt is not None:
+                    tables[id(mt)] = mt
+            saved = {}
+            try:
+                for tbl in tables.values():
+                    saved[id(tbl)] = tbl.pop(aten.isclose.default, None)
+                return aten.isclose(self, other, rtol, atol, equal_nan)
+            finally:
+                for tbl in tables.values():
+                    s = saved.get(id(tbl))
+                    if s is not None:
+                        tbl[aten.isclose.default] = s
+
+        # Mirror torch._refs._check_close_args: reject mixed dtypes and
+        # non-negative-tolerances instead of silently type-promoting. The
+        # predicate must be the ATen form (``rtol >= 0`` negated), NOT
+        # ``rtol < 0``: a NaN tolerance fails every comparison, so ``< 0``
+        # is False for it and would let it through, while ATen's
+        # TORCH_CHECK(rtol >= 0, ...) rejects it.
+        if self.dtype != other.dtype:
+            raise RuntimeError(
+                f"torch.isclose: Attempting to compare tensors of different "
+                f"dtypes {self.dtype} and {other.dtype}!"
+            )
+        if not (rtol >= 0):
+            raise RuntimeError(
+                f"torch.isclose: rtol must be greater than or equal to "
+                f"zero, but got {rtol}!"
+            )
+        if not (atol >= 0):
+            raise RuntimeError(
+                f"torch.isclose: atol must be greater than or equal to "
+                f"zero, but got {atol}!"
+            )
+
+        a, b = self, other
+        eq = torch.eq(a, b)
+        if equal_nan and (a.is_floating_point() or a.is_complex()):
+            eq = torch.bitwise_or(
+                eq, torch.bitwise_and(torch.isnan(a), torch.isnan(b))
+            )
+        # Zero tolerances degenerate to an equality check; short-circuit so
+        # the int-to-float lift below cannot produce false positives.
+        if rtol == 0 and atol == 0:
+            return eq
+        if not a.is_floating_point() and not a.is_complex():
+            a = a.to(torch.get_default_dtype())
+            b = b.to(torch.get_default_dtype())
+        tol = torch.add(torch.abs(torch.mul(b, rtol)), atol)
+        diff = torch.abs(torch.sub(a, b))
+        finite = torch.bitwise_and(
+            torch.eq(diff, diff), torch.ne(torch.abs(diff), float("inf"))
+        )
+        return torch.bitwise_or(eq, torch.bitwise_and(finite, torch.le(diff, tol)))
+
+    _ind_decomps[aten.isclose.default] = _isclose
+
+    # This override removes aten.isclose.default from both the exclusion
+    # list and EXPLICIT_FALLBACK_LIST, so make_fallback no longer registers
+    # it (and would in any case assert against an op having BOTH a fallback
+    # and a decomposition). Keep the strict-mode registration the fallback
+    # list used to provide by installing the lowering directly, as the
+    # softmax override does: decomposed traces never emit the leaf, but a
+    # trace region that skips this decomposition (implicit_fallbacks=False)
+    # still lowers instead of erroring with MissingOperatorWithoutDecomp.
+    from torch._inductor.lowering import fallback_handler, lowerings
+
+    lowerings[aten.isclose.default] = fallback_handler(
+        aten.isclose.default, add_to_fallback_set=True
+    )
+
+
 def _register_triton_experimental_decompositions():
     """Install all triton_experimental decomposition-table overrides and prune the
     exclusion list. Called directly by ``_load_triton_experimental_backend``.
@@ -1462,6 +1601,7 @@ def _register_triton_experimental_decompositions():
     _override_rms_norm_decomp()
     _override_kl_div_backward_decomp()
     _override_native_dropout_decomp()
+    _override_isclose_decomp()
     decompositions[aten.binary_cross_entropy_with_logits.default] = _binary_cross_entropy_with_logits_inductor
     decompositions[npu.npu_binary_cross_entropy_with_logits_backward.default] = (
         _binary_cross_entropy_with_logits_backward_inductor
