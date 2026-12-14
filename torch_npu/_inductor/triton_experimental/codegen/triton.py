@@ -2162,6 +2162,147 @@ def _npu_solve_reduction_fill(kernel, load_node):
     return None
 
 
+# --- select-lane axis-symbol dataflow --------------------------------------
+#
+# ``NPUTritonCSEVariable._npu_axis_syms`` is the set of free (non-reduction)
+# range-tree axis names a value actually varies over:
+#
+#   frozenset()      loop-invariant scalar -- occupies extent 1 in every slot
+#   {"x0", "x1"}     varies along those axes
+#   None             unknown (TOP); every consumer must fail safe
+#
+# It is computed as each op is emitted, from the operands upstream already
+# hands to ``update_on_args``, so it is exact SSA dataflow over the IR -- the
+# select-lane rewrite reads it instead of re-deriving extents by parsing the
+# generated kernel body.
+#
+# Ops that do not preserve the operand-union rule (reductions, scans, anything
+# that reshapes or takes its value from memory) are listed below and yield TOP;
+# loads and ``masked`` are seeded explicitly where their address and mask facts
+# are known. Everything else is pointwise: the union of its operands.
+_NPU_AXIS_SYMS_OPAQUE = frozenset({
+    "reduction",
+    "scan",
+    "sort",
+    "welford_reduce",
+    "welford_combine",
+    "masked",
+    "load",
+    "load_seed",
+    "store",
+    "store_reduction",
+    "indirect_indexing",
+    "bucketize",
+    "frexp",
+    "inline_asm_elementwise",
+    "check_bounds",
+    "device_assert",
+    "output",
+})
+
+
+def _npu_axis_syms_of(value):
+    """The axis-sym fact of one operand, or TOP when it cannot be known."""
+    if isinstance(value, NPUTritonCSEVariable):
+        return value._npu_axis_syms
+    if isinstance(value, CSEVariable):
+        # A plain upstream CSE variable carries no fact.
+        return None
+    if isinstance(value, (int, float, bool, str, torch.dtype, type(None))):
+        # Literals and non-value operands (dtype, mode strings) are invariant.
+        return frozenset()
+    if isinstance(value, sympy.Expr):
+        return _npu_axis_syms_from_sympy(value)
+    return None
+
+
+def _npu_axis_syms_from_sympy(expr):
+    """Axis names a sympy index/value expression varies over, or None.
+
+    A size/stride symbol (``ks0``, ``s0``) is loop-invariant and contributes no
+    axis. A ``tmp`` symbol stands for an earlier CSE variable, so its own fact
+    is inherited. A reduction leaf yields TOP: this dataflow only reasons about
+    the free slots the select-lane rewrite can widen.
+    """
+    kernel = V.kernel
+    nodes = getattr(kernel, "range_tree_nodes", None)
+    if nodes is None or not isinstance(expr, sympy.Expr):
+        return None
+    syms = set()
+    for sym in expr.free_symbols:
+        node = nodes.get(sym)
+        if node is not None:
+            if node.root.is_reduction:
+                return None
+            syms.add(node.name)
+            continue
+        if symbol_is_type(sym, _DIM_SYMT):
+            continue
+        var = kernel.cse.varname_map.get(getattr(sym, "name", ""))
+        if var is None:
+            return None
+        inherited = getattr(var, "_npu_axis_syms", None)
+        if inherited is None:
+            return None
+        syms |= inherited
+    return frozenset(syms)
+
+
+def _npu_axis_syms_transform(name, args, kwargs):
+    """The axis-sym fact an op produces from its operands."""
+    if name == "constant":
+        return frozenset()
+    if name in ("index_expr", "value_expr"):
+        return _npu_axis_syms_from_sympy(args[0]) if args else None
+    if name in _NPU_AXIS_SYMS_OPAQUE:
+        return None
+    syms = set()
+    for value in list(args) + list((kwargs or {}).values()):
+        fact = _npu_axis_syms_of(value)
+        if fact is None:
+            return None
+        syms |= fact
+    return frozenset(syms)
+
+
+def _npu_axis_syms_of_mask_term(kernel, term):
+    """The axis-sym fact of one ``mask_vars`` entry, or None when unknown.
+
+    A mask term is one of three structural things, in this order:
+
+      * a CSE temporary (``tmp3`` from ``ops.lt`` etc.) -- inherit its fact;
+      * a per-node mask ``<node>mask`` -- that single axis;
+      * a coarse tree mask ``<prefix>mask`` -- every axis of that tree that
+        owns a free tensor slot.
+
+    A reduction tree/node yields TOP, matching ``_npu_axis_syms_from_sympy``:
+    this dataflow only reasons about the free slots the select-lane rewrite
+    can widen.
+    """
+    if not isinstance(term, str):
+        return None
+    var = getattr(kernel, "cse", None)
+    var = var.varname_map.get(term) if var is not None else None
+    if var is not None:
+        return getattr(var, "_npu_axis_syms", None)
+    if not term.endswith("mask"):
+        return None
+    stem = term[:-4]
+    for node in (getattr(kernel, "range_tree_nodes", None) or {}).values():
+        if getattr(node, "name", None) == stem:
+            if node.root.is_reduction:
+                return None
+            return frozenset({node.name})
+    for tree in getattr(kernel, "range_trees", ()) or ():
+        if getattr(tree, "prefix", None) != stem:
+            continue
+        if tree.is_reduction:
+            return None
+        dims = getattr(tree, "var_tensor_dims", {}) or {}
+        return frozenset(dims.keys())
+    return None
+
+
 class NPUTritonCSEVariable(TritonCSEVariable):
     """A Triton CSE variable that also carries its reduction pad-lane fact.
 
@@ -2181,6 +2322,8 @@ class NPUTritonCSEVariable(TritonCSEVariable):
         self._npu_load_index = None
         self._npu_reduction_shape = None
         self._npu_pad = _PAD_TOP
+        # TOP until an op or load() proves otherwise; see the lattice above.
+        self._npu_axis_syms = None
         # Linearize layout state this variable was born bound to (stamped by
         # create_cse_var only inside an armed scalar-accumulator reduction;
         # None otherwise).  The accumulator-init and resize lines this
@@ -2190,6 +2333,14 @@ class NPUTritonCSEVariable(TritonCSEVariable):
 
     def update_on_args(self, name, args, kwargs):
         super().update_on_args(name, args, kwargs)
+        # ``masked`` runs an inner graph and ``NPUTritonKernelOverrides.masked``
+        # seeds ``_npu_axis_syms`` immediately before ``CSEProxy._default``
+        # calls ``update_on_args("masked", ...)``; skip overwriting it with TOP.
+        if name != "masked":
+            try:
+                self._npu_axis_syms = _npu_axis_syms_transform(name, args, kwargs)
+            except Exception:
+                self._npu_axis_syms = None
         if (
             config.test_configs.runtime_triton_shape_assert
             and self._npu_shape_op is None
@@ -2325,12 +2476,35 @@ def _npu_kernel_is_degenerate(kernel):
 class NPUTritonKernelOverrides(TritonKernelOverrides):
     @staticmethod
     def masked(mask, body, other):
-        if not config.test_configs.runtime_triton_shape_assert:
-            return TritonKernelOverrides.masked(mask, body, other)
+        """``ops.masked`` with the two NPU-side facts its result needs.
 
+        ``masked`` runs an inner graph, so ``update_on_args`` cannot derive the
+        result from its operands and lists it as opaque (TOP). Both facts are
+        seeded here, where the body's own result is in hand: the shape op (only
+        under the strict shape asserts) and the axis-sym fact, which is the
+        union of the mask's, the body result's and the fill's -- exactly the
+        operand-union rule the opaque list suppressed.
+
+        The body instrumentation is skipped entirely -- upstream is called
+        with the raw body -- when both of its consumers are off: the strict
+        shape asserts and the select-lane rewrite (``select_extract_slice``,
+        on by default). ``test_linearize_shape.py`` pins that contract from
+        both sides: ``test_disabled_delegates_to_upstream`` (both off ->
+        parent sees the raw body) and ``test_select_lane_enabled_wraps_body``
+        (rewrite on -> parent sees the wrapper).
+        """
+        if not (
+            config.test_configs.runtime_triton_shape_assert
+            or ncfg.select_extract_slice
+        ):
+            return TritonKernelOverrides.masked(mask, body, other)
         tracked_body = _ShapeTrackedMaskedBody(body)
         result = TritonKernelOverrides.masked(mask, tracked_body, other)
-        if isinstance(result, NPUTritonCSEVariable) and result is not tracked_body.result:
+        if (
+            config.test_configs.runtime_triton_shape_assert
+            and isinstance(result, NPUTritonCSEVariable)
+            and result is not tracked_body.result
+        ):
             op = result._npu_shape_op
             if op is not None:
                 name, args, _ = op
@@ -2338,6 +2512,15 @@ class NPUTritonKernelOverrides(TritonKernelOverrides):
                     fill = args[2]
                     if isinstance(fill, NPUTritonCSEVariable) and fill._npu_shape_op is None:
                         fill._npu_shape_op = ("identity", (tracked_body.result,), {})
+        if isinstance(result, NPUTritonCSEVariable):
+            syms = set()
+            for operand in (mask, tracked_body.result, other):
+                fact = _npu_axis_syms_of(operand)
+                if fact is None:
+                    syms = None
+                    break
+                syms |= fact
+            result._npu_axis_syms = None if syms is None else frozenset(syms)
         return result
 
 
@@ -3630,11 +3813,14 @@ class NPUTritonKernel(TritonKernel):
                     self.outside_loop_vars.add(result_var)
             if config.test_configs.runtime_triton_shape_assert:
                 result_var._npu_load_index = self._npu_prepared_load_index
-            # Seed the pad-lane fact while the chosen ``other`` fill is still
-            # live on self._load_other (the seeding reads it).
+            # Seed the pad-lane and axis-sym facts while the chosen ``other``
+            # fill is still live on self._load_other (both seedings read it).
+            mask_term_syms = self._seed_load_axis_syms(
+                result_var, index, self._npu_prepared_load_index
+            )
             self._maybe_record_select_lane_load(
                 name, result_var, index, self._npu_prepared_load_index,
-                self._npu_prepared_load_options,
+                self._npu_prepared_load_options, mask_term_syms,
             )
             self._record_reduction_load_padinfo(result_var, index)
             self._npu_pg_record(result_var, name, index)
@@ -3787,6 +3973,44 @@ class NPUTritonKernel(TritonKernel):
         # Masked pad lanes → exact ``other`` fill; else (OOB / non-float other) unknown.
         result_var._npu_pad = ("c", other_val) if covered and other_val is not None else _PAD_TOP
 
+    def _seed_load_axis_syms(self, result_var, index, prepared_index):
+        """Seed a loaded var's axis-sym fact and return the mask-term facts.
+
+        ``load`` is opaque to ``update_on_args`` (its value comes from memory),
+        so the fact is seeded here, where the three structural sources are all
+        live:
+
+          * the *address* -- the prepared sympy index, whose range-tree leaves
+            name the axes the loaded value varies over;
+          * the *mask* -- ``result_var.mask_vars``, each term resolved by
+            ``_npu_axis_syms_of_mask_term`` (a 2-D loaded mask therefore hands
+            ``{x0, x1}`` straight to its consumer);
+          * the ``other`` *fill* -- ``self._load_other``, the value upstream is
+            about to splice in on masked-off lanes.
+
+        Any unknown source yields TOP, so a consumer can never read a narrower
+        extent than the value really has. Returns the per-term mask facts so
+        the caller can record them without resolving the names twice.
+        """
+        if not isinstance(prepared_index, sympy.Expr):
+            prepared_index = index
+        mask_terms = tuple(getattr(result_var, "mask_vars", ()) or ())
+        mask_term_syms = {
+            term: _npu_axis_syms_of_mask_term(self, term) for term in mask_terms
+        }
+        if not isinstance(result_var, NPUTritonCSEVariable):
+            return mask_term_syms
+        syms = _npu_axis_syms_from_sympy(prepared_index)
+        for fact in list(mask_term_syms.values()) + [
+            _npu_axis_syms_of(self._load_other)
+        ]:
+            if syms is None or fact is None:
+                syms = None
+                break
+            syms = syms | fact
+        result_var._npu_axis_syms = syms
+        return mask_term_syms
+
     def _maybe_record_select_lane_load(
         self,
         name: str,
@@ -3794,6 +4018,7 @@ class NPUTritonKernel(TritonKernel):
         index: sympy.Expr,
         prepared_index: sympy.Expr | None = None,
         options=None,
+        mask_term_syms=None,
     ):
         """Structurally flag a stride-k select-lane load for the extract_slice
         rewrite, keyed by its result-var name.
@@ -3814,10 +4039,13 @@ class NPUTritonKernel(TritonKernel):
         rewrite, so no text classification is needed there. Gated on
         NPU_SELECT_EXTRACT_SLICE and only in linearize mode.
 
-        Alongside the lane/index, record the two shape facts the rewrite needs
-        (address inner extent, mask block shapes). They are read off the load's
-        IndexingOptions and the CSEProxy-maintained CSE shapes while both are
-        live, so the rewrite never has to scan the generated body.
+        Alongside the lane/index, record every shape fact the rewrite needs:
+        the address's inner extent, the mask block shapes, the axis-sym fact of
+        the loaded value, the per-term mask facts, and whether ``indexing()``
+        put a ``tl.broadcast_to`` on the pointer (with the shape it broadcast
+        to). They are read off the load's IndexingOptions, ``mask_vars`` and
+        the CSEProxy-maintained CSE metadata while all of them are live, so the
+        rewrite never has to parse or scan the generated body.
         """
         if not ncfg.select_extract_slice:
             return
@@ -3865,6 +4093,18 @@ class NPUTritonKernel(TritonKernel):
                 options, prepared_index
             ),
             "mask_terms": list(getattr(result_var, "mask_vars", ()) or ()),
+            # Axis-sym dataflow facts: which free axes the loaded value varies
+            # over, and the same per mask term (the rewrite needs the terms
+            # apart to tell the replaced inner mask from the rest).
+            "value_axis_syms": getattr(result_var, "_npu_axis_syms", None),
+            "mask_term_syms": dict(mask_term_syms or {}),
+            # ``append_broadcast``: indexing() widened the address to
+            # ``expand_shape``, so every non-1 entry of it is a slot the
+            # emitted pointer really spans, on top of the index's own axes.
+            "has_ptr_broadcast": bool(getattr(options, "expand_str", None)),
+            "ptr_expand_shape": tuple(
+                str(e) for e in (getattr(options, "expand_shape", None) or ())
+            ),
         }
 
     @staticmethod
@@ -3903,6 +4143,140 @@ class NPUTritonKernel(TritonKernel):
             if var is not None and not self._shape_inner_extent_is_one(
                 getattr(var, "shape", None)
             ):
+                return True
+        return False
+
+    def _select_lane_axis_slots(self, axis_name, slot_of_name, _seen=None):
+        """Tensor slots one range-tree axis name occupies, or None.
+
+        A free axis normally owns exactly one slot (``var_tensor_dims``). In
+        linearize mode a fused axis is decomposed into ``outer*c + inner`` and
+        recorded in ``tree_node_mapping``; such a name owns no slot of its own,
+        so it expands to the slots of the split children it maps to. A name
+        that is neither -- a foreign axis, or a reduction leaf -- yields None
+        and every caller fails safe.
+        """
+        slot = slot_of_name.get(axis_name)
+        if slot is not None:
+            return frozenset((slot,))
+        if _seen is None:
+            _seen = set()
+        if axis_name in _seen:
+            return None
+        _seen.add(axis_name)
+        for tree in self.range_trees:
+            mapped = (getattr(tree, "tree_node_mapping", {}) or {}).get(axis_name)
+            if mapped is None:
+                continue
+            slots = set()
+            for sym in getattr(mapped, "free_symbols", ()) or ():
+                part = self._select_lane_axis_slots(
+                    getattr(sym, "name", str(sym)), slot_of_name, _seen
+                )
+                if part is None:
+                    return None
+                slots |= part
+            return frozenset(slots)
+        return None
+
+    def _select_lane_syms_slots(self, syms, slot_of_name):
+        """Slots a set of axis names spans, or None if any cannot be placed."""
+        if syms is None:
+            return None
+        slots = set()
+        for name in syms:
+            part = self._select_lane_axis_slots(name, slot_of_name)
+            if part is None:
+                return None
+            slots |= part
+        return frozenset(slots)
+
+    def _select_lane_spanned_slots(self, target, ndim, slot_of_name):
+        """Exact set of tensor slots the loaded value spans, or None.
+
+        ``extract_slice`` sizes must describe the VALUE being sliced, not the
+        kernel tile. Both contributions are facts recorded at load() time, so
+        nothing here reads the generated body:
+
+          * ``value_axis_syms`` -- the axes the value varies over (address,
+            mask terms and ``other`` fill, unioned by ``_seed_load_axis_syms``
+            over the CSEProxy dataflow), mapped to slots here;
+          * ``has_ptr_broadcast`` -- ``indexing()`` emitted
+            ``tl.broadcast_to(addr, expand_shape)``, which gives the pointer a
+            real extent at every non-1 slot of that shape even where the
+            address itself does not vary.
+
+        None means some operand's placement could not be proven, so the caller
+        must leave the load untouched rather than guess a width of 1.
+        """
+        slots = self._select_lane_syms_slots(
+            target.get("value_axis_syms"), slot_of_name
+        )
+        if slots is None:
+            return None
+        if not target.get("has_ptr_broadcast"):
+            return slots
+        shape = target.get("ptr_expand_shape") or ()
+        if len(shape) != ndim:
+            return None
+        return slots | {s for s, extent in enumerate(shape) if extent != "1"}
+
+    def _select_lane_extract_sizes(
+        self,
+        target,
+        ndim,
+        inner_slot,
+        slot_to_name,
+        name_to_token,
+        inner_size,
+        *,
+        require_inner_unspanned=False,
+    ):
+        """Per-slot ``extract_slice`` sizes for one select-lane load.
+
+        The inner slot takes ``inner_size`` (caller's geometry); every other
+        slot takes its tile token when the loaded value spans that slot and
+        ``1`` when it does not. Returns ``None`` if the value's spanned slots
+        cannot be proven, if ``require_inner_unspanned`` is set and the value
+        already spans ``inner_slot``, or if a needed tile token is missing.
+        """
+        slot_of_name = {name: slot for slot, name in slot_to_name.items()}
+        spanned_slots = self._select_lane_spanned_slots(target, ndim, slot_of_name)
+        if spanned_slots is None:
+            return None
+        if require_inner_unspanned and inner_slot in spanned_slots:
+            return None
+        sizes = []
+        for s in range(ndim):
+            if s == inner_slot:
+                sizes.append(inner_size)
+                continue
+            axis = slot_to_name.get(s)
+            tok = name_to_token.get(axis)
+            if tok is None:
+                return None
+            sizes.append(tok if s in spanned_slots else "1")
+        return sizes
+
+    def _select_lane_other_mask_spans_inner(
+        self, target, inner_slot, inner_mask_tok, slot_of_name
+    ):
+        """True iff a mask term other than the replaced inner one spans the
+        inner slot -- or cannot be placed at all.
+
+        Case B swaps only the inner mask TOKEN for the widened-tail mask. Every
+        other term keeps its original extent, so one that carries the inner
+        slot (a coarse ``xmask``, or a derived predicate over the inner axis)
+        would be ANDed against the k*-wide lane mask and collide there
+        ("incompatible dimensions at index N"). The per-term axis-sym facts are
+        recorded at load() time, so this is a dataflow query, not a walk over
+        the emitted mask expression.
+        """
+        for term, syms in (target.get("mask_term_syms") or {}).items():
+            if term == inner_mask_tok:
+                continue
+            slots = self._select_lane_syms_slots(syms, slot_of_name)
+            if slots is None or inner_slot in slots:
                 return True
         return False
 
@@ -6955,7 +7329,10 @@ class NPUTritonKernel(TritonKernel):
         if not targets:
             return
 
-        # slot -> node-name across all free (non-reduction) trees.
+        # slot -> node-name and node-name -> tile token across all free
+        # (non-reduction) trees. These two tables are the whole vocabulary the
+        # rewrite needs: the per-load extents come from the axis-sym facts
+        # recorded at load() time, not from the generated text.
         slot_to_name = {}
         name_to_token = {}
         for tree in self.range_trees:
@@ -6963,27 +7340,22 @@ class NPUTritonKernel(TritonKernel):
                 continue
             for nm, slot in (getattr(tree, "var_tensor_dims", {}) or {}).items():
                 slot_to_name[slot] = nm
-            name_to_token.update(
-                getattr(tree, "node_block_constexpr", {}) or {}
-            )
+            name_to_token.update(getattr(tree, "node_block_constexpr", {}) or {})
         if not slot_to_name:
             return
+
         ndim = self.triton_tensor_ndim()
         inner_slot = ndim - 1
         inner_name = slot_to_name.get(inner_slot)
         if inner_name is None:
             return
 
-        # Build extract sizes once (real per-slot tile tokens; inner slot -> 1).
-        sizes = []
+        # Every non-inner slot needs its tile token; the per-load sizes below
+        # pick between that token and 1. A missing token means this layout
+        # cannot be sliced at all → leave every load untouched.
         for s in range(ndim):
-            if s == inner_slot:
-                sizes.append("1")
-                continue
-            tok = name_to_token.get(slot_to_name.get(s))
-            if tok is None:
-                return  # a needed tile token is missing → leave loads untouched
-            sizes.append(tok)
+            if s != inner_slot and name_to_token.get(slot_to_name.get(s)) is None:
+                return
         offsets = ", ".join(["0"] * ndim)
         strides = ", ".join(["1"] * ndim)
         bcast = self.indexing_size_str(inner_slot)
@@ -7052,6 +7424,19 @@ class NPUTritonKernel(TritonKernel):
                 new_lines.append(line)
                 continue
 
+            # Size the non-inner slots from THIS load's value, not from the
+            # kernel tile: every slot the value's axis-sym fact places (address
+            # axes, mask terms, ``other`` fill) plus any slot the pointer's
+            # tl.broadcast_to widened keeps its tile token; unplaced slots take
+            # 1. An unknown fact or a real inner extent fails safe (None).
+            load_sizes = self._select_lane_extract_sizes(
+                target, ndim, inner_slot, slot_to_name, name_to_token, "1",
+                require_inner_unspanned=True,
+            )
+            if load_sizes is None:
+                new_lines.append(line)
+                continue
+
             lane_var = f"_es_lane{counter}"
             full_var = f"_es_full{counter}"
             counter += 1
@@ -7067,7 +7452,7 @@ class NPUTritonKernel(TritonKernel):
             slice_expr = self.overrides.extract_slice(
                 full_var,
                 "[" + offsets + "]",
-                "[" + ", ".join(sizes) + "]",
+                "[" + ", ".join(load_sizes) + "]",
                 "[" + strides + "]",
             )
             new_lines.append(f"{indent}{lhs} = {slice_expr}")
@@ -7135,28 +7520,41 @@ class NPUTritonKernel(TritonKernel):
             return None
         base_addr = self.index_to_str(base_index)
 
-        # The inner mask token (e.g. ``x1mask``) must be present in ``rest`` so we
-        # can replace it with a widened-tail mask. Without it we cannot safely
+        # Case B reconstructs the pointer directly from base_addr + lane, so it
+        # would silently drop the address broadcast indexing() asked for. The
+        # fact is the load's own ``append_broadcast`` (recorded at load() time
+        # as has_ptr_broadcast), not a scan of the emitted pointer.
+        if target.get("has_ptr_broadcast"):
+            return None
+
+        # The inner mask token (e.g. ``x1mask``) must be present so we can
+        # replace it with a widened-tail mask. Without it we cannot safely
         # bound the extra lanes the k*-wide load pulls in.
+        # Positional form only, exactly as upstream's load emission builds it
+        # (``tl.load(ptr, mask, other=...)``; see CSEPython / codegen_loader:
+        # the mask is always the second positional argument). Inductor never
+        # emits ``mask=`` as a keyword for its own loads, so a keyword form is
+        # a shape this rewrite did not generate and cannot vouch for:
+        # recognizing and rewriting it would be a post-generation AST edit of
+        # an unknown shape. Leave such a line untouched (fail safe, no
+        # rewrite) instead of extending the parse-and-rewrite chain to it.
         inner_mask_tok = f"{inner_name}mask"
-        if len(load_ast.args) < 2 or not _npu_ast_has_name(
-            load_ast.args[1], inner_mask_tok
-        ):
+        if len(load_ast.args) < 2:
+            return None
+        mask_ast = load_ast.args[1]
+        if not _npu_ast_has_name(mask_ast, inner_mask_tok):
             return None
 
         # Widening the inner lane also widens its mask, but every OTHER mask
-        # operand keeps its original shape. A per-tree ``<name>mask`` broadcasts
-        # against the widened lane; a *derived* predicate on the inner index
-        # (e.g. ``tmp2 = ge(x0, 4)``, still ``real_block`` wide) does not, and
-        # the emitted ``tl.load(..., tmp2 & _es_smask0 & x1mask)`` dies with
-        # "ValueError: Cannot make_shape_compatible: incompatible dimensions".
-        for _node in ast.walk(load_ast.args[1]):
-            if (
-                isinstance(_node, ast.Name)
-                and _node.id != inner_mask_tok
-                and not _node.id.endswith("mask")
-            ):
-                return None
+        # operand keeps its original shape. A per-node outer ``<name>mask``
+        # broadcasts against the widened lane; a derived predicate or coarse
+        # mask spanning the inner slot (e.g. ``tmp2 = ge(x0, 4)``, ``xmask``,
+        # or ``tmp0mask``) does not and collides with the k*-wide lane mask.
+        slot_of_name = {nm: slot for slot, nm in slot_to_name.items()}
+        if self._select_lane_other_mask_spans_inner(
+            target, inner_slot, inner_mask_tok, slot_of_name
+        ):
+            return None
 
         # Transitive inner-index guard: the widened mask swap below replaces
         # only the inner mask TOKEN. Any other mask term that carries a real
@@ -7173,19 +7571,17 @@ class NPUTritonKernel(TritonKernel):
             return None
 
         # extract_slice geometry: inner slot keeps its real tile block but with
-        # stride k; every other slot is identity (size = its tile token, stride 1).
-        sizes = []
-        strides = []
-        for s in range(ndim):
-            if s == inner_slot:
-                sizes.append(inner_tok)
-                strides.append(str(k))
-                continue
-            tok = name_to_token.get(slot_to_name.get(s))
-            if tok is None:
-                return None
-            sizes.append(tok)
-            strides.append("1")
+        # stride k; every other slot is identity stride 1, sized from THIS
+        # load's value — its tile token when the value's axis-sym fact places
+        # it on that slot and 1 when it does not (see
+        # _select_lane_spanned_slots).
+        sizes = self._select_lane_extract_sizes(
+            target, ndim, inner_slot, slot_to_name, name_to_token, inner_tok,
+            require_inner_unspanned=False,
+        )
+        if sizes is None:
+            return None
+        strides = [str(k) if s == inner_slot else "1" for s in range(ndim)]
 
         lane_var = f"_es_slane{counter}"
         full_var = f"_es_sfull{counter}"
@@ -7198,9 +7594,8 @@ class NPUTritonKernel(TritonKernel):
         inner_off = f"{inner_name}offset"
         inner_numel = f"{inner_name}numel"
         widened_mask = f"({k}*{inner_off} + {lane_var}) < {k}*{inner_numel}"
-        load_ast.args[1] = _npu_ast_replace_name(
-            load_ast.args[1], inner_mask_tok, fmask_var
-        )
+        replaced_mask = _npu_ast_replace_name(mask_ast, inner_mask_tok, fmask_var)
+        load_ast.args[1] = replaced_mask
         pointer = target["pointer"]
         load_ast.args[0] = ast.parse(
             f"{pointer} + ({base_addr} + {k}*{inner_off} + {lane_var})",

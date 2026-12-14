@@ -1,25 +1,32 @@
 # Copyright (c) 2026, Huawei Technologies Co., Ltd. All rights reserved.
-"""Regression coverage for the three select-lane rewrite guards.
+"""Regression coverage for the select-lane rewrite guards and its dataflow.
 
 ``NPU_SELECT_EXTRACT_SLICE`` rewrites a stride-k select/slice load into a
 contiguous full load plus a register-level ``extract_slice``. Widening the
-inner slot is only sound while that slot carries no other real extent, so the
-rewrite bails out on three structural facts captured at load() time:
+inner slot is only sound while that slot carries no other real extent, and the
+``extract_slice`` sizes must describe the loaded VALUE rather than the kernel
+tile. Every fact both decisions need is captured at load() time:
 
-  * ``addr_real_inner``  - the load address already has a real inner extent
+  * ``addr_real_inner``   - the load address already has a real inner extent
     (IndexingOptions ``expand_shape``, or a CSE temporary's block shape),
-  * foreign base axis    - the address minus the ``k*inner`` term references an
+  * foreign base axis     - the address minus the ``k*inner`` term references an
     axis that owns no tensor slot of this kernel's layouts,
-  * foreign mask         - a mask term other than the replaced inner mask has a
-    real inner extent.
+  * ``value_axis_syms``   - the axes the loaded value varies over, unioned by
+    ``_seed_load_axis_syms`` from the sympy address, the ``mask_vars`` terms and
+    the ``other`` fill over the ``update_on_args`` dataflow,
+  * ``mask_term_syms``    - the same, per mask term, so Case B can tell the
+    replaced inner mask from the rest,
+  * ``has_ptr_broadcast`` - ``indexing()`` emitted ``tl.broadcast_to`` on the
+    address, which gives the pointer a real extent at every non-1 slot.
 
-The first block pins each predicate on its own. The second drives
-``_maybe_rewrite_select_lane_load`` on a synthetic kernel to show that every
-guard is wired to the rewrite (the load is left alone) and that the unguarded
-path still emits the contiguous ``extract_slice`` load. The last test compiles
-a real graph, so the safe path keeps its end-to-end coverage.
+None of these is recovered by parsing the generated kernel body. The first
+block pins each predicate and each dataflow rule on its own; the second drives
+``_maybe_rewrite_select_lane_load`` on a synthetic kernel to show every guard
+is wired to the rewrite and that the unguarded path still emits the contiguous
+``extract_slice`` load; the last block compiles and runs real graphs on NPU.
 """
 
+import ast
 import os
 from types import SimpleNamespace
 from unittest import mock
@@ -28,6 +35,7 @@ os.environ.setdefault("TORCHINDUCTOR_NPU_BACKEND", "triton_experimental")
 
 import sympy
 import torch
+import torch.nn.functional as F
 from torch._inductor.codegen.triton import IndexingOptions, TritonKernel
 from torch._inductor.utils import run_and_get_code
 from torch.testing._internal.common_utils import TestCase, run_tests
@@ -37,9 +45,37 @@ import torch_npu  # noqa: F401
 import torch_npu._inductor  # noqa: F401
 from torch_npu._inductor.triton_experimental.codegen import triton as npu_triton_codegen
 
+try:
+    import triton
+    import triton.language as tl
+    from triton.language.extra.cann.extension import extract_slice
+except ImportError:
+    triton = None
+    tl = None
+    extract_slice = None
+
+if triton is not None and extract_slice is not None:
+    @triton.jit
+    def _repro_temp_outer_mask_kernel(src, dst, WIDTH: tl.constexpr):
+        row = tl.arange(0, 4)[:, None, None]
+        col = tl.arange(0, 8)[None, :, None]
+        mask = (row < 4) & ((col % 2) == 0)
+        ptr = src + tl.broadcast_to(8 * row, [4, 8, 1])
+
+        if WIDTH == 0:
+            value = tl.load(ptr, mask, other=0.0)
+        else:
+            lane = tl.arange(0, 8)[None, None, :]
+            loaded = tl.load(ptr + lane, mask, other=0.0)
+            value = extract_slice(loaded, [0, 0, 0], [4, WIDTH, 1], [1, 1, 1])
+
+        tl.store(dst + 8 * row + col, tl.broadcast_to(value, [4, 8, 1]))
+else:
+    _repro_temp_outer_mask_kernel = None
+
 NPUTritonKernel = npu_triton_codegen.NPUTritonKernel
 
-x0, x1, y0 = sympy.symbols("x0 x1 y0")
+x0, x1, x2, y0, r0 = sympy.symbols("x0 x1 x2 y0 r0")
 
 
 def _bare_kernel(**attrs):
@@ -50,6 +86,32 @@ def _bare_kernel(**attrs):
     for name, value in attrs.items():
         setattr(kernel, name, value)
     return kernel
+
+
+def _target(lane, index, **facts):
+    """A ``_npu_select_lane_loads`` entry as ``load()`` records it."""
+    target = {
+        "lane": lane,
+        "index": index,
+        "pointer": "in_ptr0",
+        "addr_real_inner": False,
+        "mask_terms": (),
+        "value_axis_syms": frozenset(),
+        "mask_term_syms": {},
+        "has_ptr_broadcast": False,
+        "ptr_expand_shape": (),
+    }
+    target.update(facts)
+    return target
+
+
+def _cse_var(name, axis_syms, mask_vars=()):
+    """An NPUTritonCSEVariable carrying only the fields the dataflow reads."""
+    var = object.__new__(npu_triton_codegen.NPUTritonCSEVariable)
+    var.name = name
+    var.mask_vars = tuple(mask_vars)
+    var._npu_axis_syms = axis_syms
+    return var
 
 
 class TestSelectLaneGuards(TestCase):
@@ -157,7 +219,7 @@ class TestSelectLaneGuards(TestCase):
             x0: SimpleNamespace(root=SimpleNamespace(is_reduction=False))
         }
         kernel.args = SimpleNamespace(input=lambda name: f"in_ptr_{name}")
-        result_var = SimpleNamespace(name="tmp0", mask_vars=("x0mask",))
+        result_var = _cse_var("tmp0", frozenset({"x0"}), mask_vars=("x0mask",))
         with mock.patch.object(npu_triton_codegen.ncfg, "select_extract_slice", True):
             kernel._maybe_record_select_lane_load(
                 "in0",
@@ -167,12 +229,18 @@ class TestSelectLaneGuards(TestCase):
                 options=SimpleNamespace(
                     expand_str="[XBLOCK, 1]", expand_shape=("XBLOCK", "4")
                 ),
+                mask_term_syms={"x0mask": frozenset({"x0"})},
             )
         target = kernel._npu_select_lane_loads["tmp0"]
         self.assertEqual(target["lane"], 2)
         self.assertEqual(target["pointer"], "in_ptr_in0")
         self.assertTrue(target["addr_real_inner"])
         self.assertEqual(target["mask_terms"], ["x0mask"])
+        # The dataflow facts the rewrite reads instead of the generated body.
+        self.assertEqual(target["value_axis_syms"], frozenset({"x0"}))
+        self.assertEqual(target["mask_term_syms"], {"x0mask": frozenset({"x0"})})
+        self.assertTrue(target["has_ptr_broadcast"])
+        self.assertEqual(target["ptr_expand_shape"], ("XBLOCK", "4"))
 
     def test_indexing_capture_tracks_the_emitted_options(self):
         # The select-lane guards read the captured IndexingOptions. The
@@ -256,25 +324,29 @@ class TestSelectLaneGuards(TestCase):
         )
 
     def _case_a_kernel(self, addr_real_inner):
-        line = "tmp0 = tl.load(in_ptr0 + (8*x0), xmask, other=0.0)"
-        target = {
-            "lane": 4,
-            "index": 8 * x0,
-            "pointer": "in_ptr0",
-            "addr_real_inner": addr_real_inner,
-            "mask_terms": (),
-        }
+        # Use the per-node outer mask emitted by linearize mode; a coarse
+        # ``xmask`` in a 2-slot kernel spans the inner slot too and must bail
+        # out (tested separately below).
+        line = "tmp0 = tl.load(in_ptr0 + (8*x0), x0mask, other=0.0)"
+        target = _target(
+            4, 8 * x0,
+            addr_real_inner=addr_real_inner,
+            value_axis_syms=frozenset({"x0"}),
+            mask_term_syms={"x0mask": frozenset({"x0"})},
+        )
         return self._rewrite_kernel([line], {"tmp0": target}), line
 
     def _case_b_kernel(self, addr_real_inner=False):
         line = "tmp0 = tl.load(in_ptr0 + (2*x1 + 128*x0), x1mask, other=0.0)"
-        target = {
-            "lane": 2,
-            "index": 2 * x1 + 128 * x0,
-            "pointer": "in_ptr0",
-            "addr_real_inner": addr_real_inner,
-            "mask_terms": ("x0mask",),
-        }
+        target = _target(
+            2, 2 * x1 + 128 * x0,
+            addr_real_inner=addr_real_inner,
+            mask_terms=("x0mask",),
+            value_axis_syms=frozenset({"x0", "x1"}),
+            mask_term_syms={
+                "x1mask": frozenset({"x1"}), "x0mask": frozenset({"x0"})
+            },
+        )
         return self._rewrite_kernel([line], {"tmp0": target}), line
 
     def test_select_lane_rewrite_fires_when_no_guard_trips(self):
@@ -315,6 +387,568 @@ class TestSelectLaneGuards(TestCase):
         ):
             self.assertEqual(self._run_rewrite(kernel), line)
 
+    def test_keyword_mask_load_is_left_untouched(self):
+        # Case B (strided slice: the address keeps the inner axis, so
+        # direct_inner is True and the rewrite reaches the mask-token check
+        # this pins). Upstream's own load emission always passes the mask
+        # positionally (tl.load(ptr, mask, other=...)); a keyword ``mask=``
+        # form is not a shape Inductor generates, so it is not a shape this
+        # rewrite can vouch for. Recognizing and rewriting it would be a
+        # post-generation AST edit of an unknown form: the rewrite must skip
+        # the line entirely (fail safe) instead.
+        line = "tmp0 = tl.load(in_ptr0 + (2*x1 + 128*x0), mask=x1mask, other=0.0)"
+        target = _target(
+            2, 2 * x1 + 128 * x0,
+            mask_terms=("x0mask",),
+            value_axis_syms=frozenset({"x0", "x1"}),
+            mask_term_syms={"x1mask": frozenset({"x1"}), "x0mask": frozenset({"x0"})},
+        )
+        kernel = self._rewrite_kernel([line], {"tmp0": target})
+        self.assertEqual(self._run_rewrite(kernel), line)
+
+    # -- extract_slice sizes describe the VALUE, not the kernel tile -------
+    def _rewrite_kernel_3d(self, lines, targets, *, extra_ptrs=(), range_tree_nodes=None, varname_map=None):
+        kernel = self._rewrite_kernel(lines, targets)
+        kernel.range_trees = [
+            SimpleNamespace(
+                is_reduction=False,
+                prefix="x",
+                var_tensor_dims={"x0": 0, "x1": 1, "x2": 2},
+                node_block_constexpr={
+                    "x0": "XBLOCK", "x1": "YBLOCK", "x2": "ZBLOCK",
+                },
+                tree_node_mapping={},
+                mask_name=lambda: "xmask",
+            )
+        ]
+        kernel.triton_tensor_ndim = lambda: 3
+        if extra_ptrs:
+            kernel.args = SimpleNamespace(
+                input_buffers={f"buf{i}": p for i, p in enumerate(extra_ptrs)},
+                output_buffers={},
+                sizevars={},
+            )
+        if range_tree_nodes is not None:
+            kernel.range_tree_nodes = range_tree_nodes
+        if varname_map is not None:
+            kernel.cse = SimpleNamespace(varname_map=varname_map)
+        return kernel
+
+    # -- the axis-sym dataflow that replaced the body-text slot analysis ----
+    def test_axis_syms_transform_is_pointwise_union_and_fails_safe(self):
+        transform = npu_triton_codegen._npu_axis_syms_transform
+        a = _cse_var("tmp0", frozenset({"x0"}))
+        b = _cse_var("tmp1", frozenset({"x1"}))
+        top = _cse_var("tmp2", None)
+        # Pointwise ops union their operands' facts.
+        self.assertEqual(transform("add", (a, b), {}), frozenset({"x0", "x1"}))
+        self.assertEqual(transform("where", (a, b, 0.0), {}), frozenset({"x0", "x1"}))
+        self.assertEqual(transform("to_dtype", (a,), {"dtype": torch.float32}),
+                         frozenset({"x0"}))
+        # A literal is loop-invariant; ``constant`` is invariant by definition.
+        self.assertEqual(transform("mul", (a, 2.0), {}), frozenset({"x0"}))
+        self.assertEqual(transform("constant", (3.0, torch.float32), {}), frozenset())
+        # One unknown operand poisons the result.
+        self.assertIsNone(transform("add", (a, top), {}))
+        # Ops that do not preserve the union rule are TOP.
+        for name in ("reduction", "load", "masked", "sort", "indirect_indexing"):
+            with self.subTest(op=name):
+                self.assertIsNone(transform(name, (a,), {}))
+
+    def test_axis_syms_from_sympy(self):
+        kernel = _bare_kernel(
+            range_tree_nodes={
+                x0: SimpleNamespace(name="x0", root=SimpleNamespace(is_reduction=False)),
+                x1: SimpleNamespace(name="x1", root=SimpleNamespace(is_reduction=False)),
+                r0: SimpleNamespace(name="r0", root=SimpleNamespace(is_reduction=True)),
+            },
+            cse=SimpleNamespace(varname_map={"tmp0": _cse_var("tmp0", frozenset({"x1"}))}),
+        )
+        from_sympy = npu_triton_codegen._npu_axis_syms_from_sympy
+        with npu_triton_codegen.V.set_kernel_handler(kernel):
+            self.assertEqual(from_sympy(2 * x0), frozenset({"x0"}))
+            self.assertEqual(from_sympy(2 * x0 + 128 * x1), frozenset({"x0", "x1"}))
+            self.assertEqual(from_sympy(sympy.Integer(7)), frozenset())
+            # A reduction leaf is TOP: this dataflow only places free slots.
+            self.assertIsNone(from_sympy(2 * x0 + r0))
+            # A tmp symbol inherits the CSE variable's own fact...
+            self.assertEqual(
+                from_sympy(2 * x0 + sympy.Symbol("tmp0")), frozenset({"x0", "x1"})
+            )
+            # ...and an unknown symbol that is neither node, size nor CSE is TOP.
+            self.assertIsNone(from_sympy(2 * x0 + sympy.Symbol("mystery")))
+            # A size symbol is loop-invariant, so it is dropped rather than
+            # poisoning the fact. Build its name from the module's own prefix
+            # table, which is what symbol_is_type matches on.
+            size_name = (
+                npu_triton_codegen.prefix_str[npu_triton_codegen.SymT.SIZE] + "0"
+            )
+            size_sym = sympy.Symbol(size_name, integer=True, positive=True)
+            self.assertTrue(
+                npu_triton_codegen.symbol_is_type(
+                    size_sym, npu_triton_codegen._DIM_SYMT
+                )
+            )
+            self.assertEqual(from_sympy(2 * x0 + size_sym), frozenset({"x0"}))
+
+    def test_axis_syms_of_mask_term(self):
+        of_mask_term = npu_triton_codegen._npu_axis_syms_of_mask_term
+        kernel = _bare_kernel(
+            range_trees=[
+                SimpleNamespace(
+                    prefix="x",
+                    is_reduction=False,
+                    var_tensor_dims={"x0": 0, "x1": 1},
+                ),
+                SimpleNamespace(
+                    prefix="r0",
+                    is_reduction=True,
+                    var_tensor_dims={"r0": 2},
+                ),
+            ],
+            range_tree_nodes={
+                x0: SimpleNamespace(name="x0", root=SimpleNamespace(is_reduction=False)),
+                r0: SimpleNamespace(name="r0", root=SimpleNamespace(is_reduction=True)),
+            },
+            cse=SimpleNamespace(
+                varname_map={"tmp3": _cse_var("tmp3", frozenset({"x0", "x1"}))}
+            ),
+        )
+        # A CSE temporary inherits its own fact (a 2-D loaded mask hands both
+        # axes to the load that consumes it).
+        self.assertEqual(of_mask_term(kernel, "tmp3"), frozenset({"x0", "x1"}))
+        # A per-node mask is exactly that axis.
+        self.assertEqual(of_mask_term(kernel, "x0mask"), frozenset({"x0"}))
+        # A coarse tree mask is every axis of that tree that owns a slot.
+        self.assertEqual(of_mask_term(kernel, "xmask"), frozenset({"x0", "x1"}))
+        # Reduction node / tree, and anything unrecognised, are TOP.
+        self.assertIsNone(of_mask_term(kernel, "r0mask"))
+        self.assertIsNone(of_mask_term(kernel, "opaque_mask"))
+        self.assertIsNone(of_mask_term(kernel, "not_a_mask"))
+        self.assertIsNone(of_mask_term(kernel, None))
+
+    def test_seed_load_axis_syms_unions_address_mask_and_other(self):
+        kernel = _bare_kernel(
+            range_trees=[
+                SimpleNamespace(
+                    prefix="x", is_reduction=False,
+                    var_tensor_dims={"x0": 0, "x1": 1},
+                )
+            ],
+            range_tree_nodes={
+                x0: SimpleNamespace(name="x0", root=SimpleNamespace(is_reduction=False)),
+                x1: SimpleNamespace(name="x1", root=SimpleNamespace(is_reduction=False)),
+            },
+            cse=SimpleNamespace(varname_map={}),
+            _load_other=None,
+        )
+        with npu_triton_codegen.V.set_kernel_handler(kernel):
+            # Address only.
+            var = _cse_var("tmp0", None, mask_vars=())
+            kernel._seed_load_axis_syms(var, 8 * x0, 8 * x0)
+            self.assertEqual(var._npu_axis_syms, frozenset({"x0"}))
+
+            # Address + a mask term carrying the other axis.
+            kernel.cse.varname_map["tmpm"] = _cse_var("tmpm", frozenset({"x1"}))
+            var = _cse_var("tmp1", None, mask_vars=("tmpm",))
+            facts = kernel._seed_load_axis_syms(var, 8 * x0, 8 * x0)
+            self.assertEqual(var._npu_axis_syms, frozenset({"x0", "x1"}))
+            self.assertEqual(facts, {"tmpm": frozenset({"x1"})})
+
+            # A non-float ``other`` fill is still a literal: invariant.
+            kernel._load_other = float("-inf")
+            var = _cse_var("tmp2", None, mask_vars=("x0mask",))
+            kernel._seed_load_axis_syms(var, 8 * x0, 8 * x0)
+            self.assertEqual(var._npu_axis_syms, frozenset({"x0"}))
+
+            # An ``other`` fill that is itself an unknown value poisons it.
+            kernel._load_other = _cse_var("tmpf", None)
+            var = _cse_var("tmp3", None, mask_vars=())
+            kernel._seed_load_axis_syms(var, 8 * x0, 8 * x0)
+            self.assertIsNone(var._npu_axis_syms)
+
+            # So does an unknown mask term.
+            kernel._load_other = None
+            var = _cse_var("tmp4", None, mask_vars=("opaque_mask",))
+            facts = kernel._seed_load_axis_syms(var, 8 * x0, 8 * x0)
+            self.assertIsNone(var._npu_axis_syms)
+            self.assertEqual(facts, {"opaque_mask": None})
+
+    def test_cse_proxy_masked_preserves_seeded_axis_syms(self):
+        # ``CSEProxy`` does not override ``masked``, so ``ops.masked(...)`` runs
+        # ``NPUTritonKernelOverrides.masked`` and then ``do_cse`` calls
+        # ``csevar.update_on_args("masked", ...)``. That follow-up call must
+        # preserve the axis-sym fact already seeded by ``masked()`` rather than
+        # clobbering it with TOP.
+        import contextlib
+        from torch._inductor.codegen.common import CSE, CSEProxy
+        from torch._inductor.utils import IndentedBuffer
+        from torch.utils._sympy.value_ranges import ValueRanges
+        from torch_npu._inductor.triton_experimental import config as ncfg
+
+        def make_var(name, dtype, axis_syms):
+            var = npu_triton_codegen.NPUTritonCSEVariable(
+                name, ValueRanges.unknown(), dtype, ("XBLOCK",)
+            )
+            var._npu_axis_syms = axis_syms
+            return var
+
+        def run_masked_via_proxy(target, body_syms):
+            mask = make_var("tmp_mask", torch.bool, frozenset({"x0"}))
+            body_result = make_var("tmp_body", torch.float32, body_syms)
+            node = SimpleNamespace(target=target, args=("buffer", "input0"))
+            output = SimpleNamespace(args=(node,))
+            body = mock.Mock(
+                return_value=body_result,
+                graph=mock.Mock(find_nodes=mock.Mock(return_value=[output])),
+            )
+            kernel = _bare_kernel(
+                cse=CSE(name_prefix="tmp"),
+                compute=IndentedBuffer(),
+                is_combo_kernel=False,
+                current_node=None,
+                mask_loads=mock.Mock(
+                    return_value=contextlib.nullcontext(mask)
+                ),
+            )
+            proxy = CSEProxy(kernel, npu_triton_codegen.NPUTritonKernelOverrides)
+            graph = SimpleNamespace(
+                is_unspec_arg=lambda _: False,
+                get_current_device_or_throw=lambda: torch.device("npu"),
+            )
+            update_names = []
+            orig_update = npu_triton_codegen.NPUTritonCSEVariable.update_on_args
+
+            def record_update(var_self, name, args, kwargs):
+                update_names.append(name)
+                return orig_update(var_self, name, args, kwargs)
+
+            with (
+                npu_triton_codegen.V.set_kernel_handler(kernel),
+                npu_triton_codegen.V.set_ops_handler(proxy),
+                npu_triton_codegen.V.set_graph_handler(graph),
+                mock.patch.object(
+                    npu_triton_codegen.NPUTritonCSEVariable,
+                    "update_on_args",
+                    record_update,
+                ),
+            ):
+                via_proxy = proxy.masked(mask, body, 0.0)
+            self.assertIn("masked", update_names)
+            return via_proxy, body_result
+
+        # Direct masked-load body (need_where=False) and explicit where body
+        # (need_where=True) both preserve the union of mask and body facts.
+        for target in ("load", "add"):
+            with self.subTest(target=target):
+                via_proxy, body_result = run_masked_via_proxy(
+                    target, frozenset({"x1"})
+                )
+                if target == "load":
+                    self.assertIs(via_proxy, body_result)
+                self.assertEqual(
+                    via_proxy._npu_axis_syms, frozenset({"x0", "x1"})
+                )
+
+        # An unknown (TOP) body result still fails safe to None through CSEProxy.
+        via_proxy_top, _ = run_masked_via_proxy("load", None)
+        self.assertIsNone(via_proxy_top._npu_axis_syms)
+
+        # When both consumers are disabled, masked delegates to upstream where
+        # and stays fail-safe TOP.
+        with (
+            torch._inductor.config.patch(
+                {"test_configs.runtime_triton_shape_assert": False}
+            ),
+            ncfg.patch(select_extract_slice=False),
+        ):
+            via_proxy_off, _ = run_masked_via_proxy("add", frozenset({"x1"}))
+            self.assertIsNone(via_proxy_off._npu_axis_syms)
+
+    def test_axis_slots_expand_through_tree_node_mapping(self):
+        # A fused axis owns no slot of its own; linearize records its split in
+        # tree_node_mapping, so it must expand to the children's slots.
+        kernel = _bare_kernel(
+            range_trees=[
+                SimpleNamespace(tree_node_mapping={"x0": x1 * 8 + x2}),
+            ]
+        )
+        slot_of_name = {"x1": 0, "x2": 1}
+        self.assertEqual(
+            kernel._select_lane_axis_slots("x1", slot_of_name), frozenset({0})
+        )
+        self.assertEqual(
+            kernel._select_lane_axis_slots("x0", slot_of_name), frozenset({0, 1})
+        )
+        # An axis that is neither a slot owner nor a mapped fusion is TOP.
+        self.assertIsNone(kernel._select_lane_axis_slots("y0", slot_of_name))
+        # A mapping onto an unplaceable child is TOP too.
+        kernel.range_trees = [SimpleNamespace(tree_node_mapping={"x0": y0 * 8 + x2})]
+        self.assertIsNone(kernel._select_lane_axis_slots("x0", slot_of_name))
+
+    def test_spanned_slots_adds_the_pointer_broadcast_slots(self):
+        kernel = _bare_kernel(range_trees=[SimpleNamespace(tree_node_mapping={})])
+        slot_of_name = {"x0": 0, "x1": 1, "x2": 2}
+        spanned = kernel._select_lane_spanned_slots
+
+        # Axis facts alone.
+        self.assertEqual(
+            spanned({"value_axis_syms": frozenset({"x0"})}, 3, slot_of_name),
+            frozenset({0}),
+        )
+        # An unknown fact fails safe.
+        self.assertIsNone(spanned({"value_axis_syms": None}, 3, slot_of_name))
+        # append_broadcast widens every non-1 slot of expand_shape, even where
+        # the address itself does not vary.
+        self.assertEqual(
+            spanned(
+                {
+                    "value_axis_syms": frozenset({"x0"}),
+                    "has_ptr_broadcast": True,
+                    "ptr_expand_shape": ("XBLOCK", "YBLOCK", "1"),
+                },
+                3,
+                slot_of_name,
+            ),
+            frozenset({0, 1}),
+        )
+        # A recorded shape of the wrong rank cannot be placed -> fail safe.
+        self.assertIsNone(
+            spanned(
+                {
+                    "value_axis_syms": frozenset({"x0"}),
+                    "has_ptr_broadcast": True,
+                    "ptr_expand_shape": ("XBLOCK", "1"),
+                },
+                3,
+                slot_of_name,
+            )
+        )
+
+    def test_other_mask_spans_inner_reads_the_recorded_term_facts(self):
+        kernel = _bare_kernel(range_trees=[SimpleNamespace(tree_node_mapping={})])
+        slot_of_name = {"x0": 0, "x1": 1}
+        spans = kernel._select_lane_other_mask_spans_inner
+        # The replaced inner mask is exempt; an outer term is fine.
+        self.assertFalse(
+            spans(
+                {"mask_term_syms": {"x1mask": frozenset({"x1"}),
+                                    "x0mask": frozenset({"x0"})}},
+                1, "x1mask", slot_of_name,
+            )
+        )
+        # Another term carrying the inner axis collides with the widened lane.
+        self.assertTrue(
+            spans(
+                {"mask_term_syms": {"tmp2": frozenset({"x1"})}},
+                1, "x1mask", slot_of_name,
+            )
+        )
+        # So does an unknown term.
+        self.assertTrue(
+            spans({"mask_term_syms": {"tmp2": None}}, 1, "x1mask", slot_of_name)
+        )
+
+    def _sizes_of(self, kernel):
+        """Run the rewrite with a capturing ``extract_slice`` and return the
+        sizes list it was asked for."""
+        seen = []
+
+        def capture(x, offsets, sizes, strides):
+            seen.append((sizes, strides))
+            return "EXTRACT_SLICE"
+
+        kernel.overrides = SimpleNamespace(extract_slice=capture)
+        self._run_rewrite(kernel)
+        return seen
+
+    def test_case_b_sizes_follow_the_loaded_value(self):
+        # Address carries x0 -> the value spans slot 0, which keeps its block.
+        kernel, _ = self._case_b_kernel()
+        self.assertEqual(self._sizes_of(kernel), [("[XBLOCK, YBLOCK]", "[1, 2]")])
+
+        # Neither the address nor the mask mentions x0: the load is one element
+        # wide on slot 0 and a later broadcast reaches the tile shape. Asking
+        # extract_slice for XBLOCK rows there would read past the value.
+        line = "tmp0 = tl.load(in_ptr0 + (2*x1), x1mask, other=0.0)"
+        inner_only = _target(
+            2, 2 * x1,
+            value_axis_syms=frozenset({"x1"}),
+            mask_term_syms={"x1mask": frozenset({"x1"})},
+        )
+        kernel = self._rewrite_kernel([line], {"tmp0": inner_only})
+        self.assertEqual(self._sizes_of(kernel), [("[1, YBLOCK]", "[1, 2]")])
+
+        # A temporary mask carrying only the outer axis spans slot 0, so the
+        # value is XBLOCK wide there even though the address never mentions x0.
+        outer_mask = _target(
+            2, 2 * x1,
+            value_axis_syms=frozenset({"x0", "x1"}),
+            mask_term_syms={
+                "x1mask": frozenset({"x1"}), "tmp0mask": frozenset({"x0"})
+            },
+        )
+        kernel = self._rewrite_kernel(
+            ["tmp1 = tl.load(in_ptr0 + (2*x1), tmp0mask & x1mask, other=0.0)"],
+            {"tmp1": outer_mask},
+        )
+        self.assertEqual(self._sizes_of(kernel), [("[XBLOCK, YBLOCK]", "[1, 2]")])
+
+        # A mask term other than the replaced inner one that spans the inner
+        # slot (a derived predicate over x1, or a coarse xmask) collides with
+        # the k*-wide lane mask -> bail out.
+        for term_syms in (
+            {"x1mask": frozenset({"x1"}), "tmp0mask": frozenset({"x1"})},
+            {"x1mask": frozenset({"x1"}), "xmask": frozenset({"x0", "x1"})},
+            {"x1mask": frozenset({"x1"}), "tmp0mask": None},
+        ):
+            with self.subTest(mask_term_syms=sorted(term_syms)):
+                bad = _target(
+                    2, 2 * x1,
+                    value_axis_syms=frozenset({"x0", "x1"}),
+                    mask_term_syms=term_syms,
+                )
+                bad_line = (
+                    "tmp1 = tl.load(in_ptr0 + (2*x1), tmp0mask & x1mask, other=0.0)"
+                )
+                kernel = self._rewrite_kernel([bad_line], {"tmp1": bad})
+                self.assertEqual(self._run_rewrite(kernel), bad_line)
+
+        # Case B rebuilds the pointer from base + lane, so an address the
+        # indexing() stage broadcast (append_broadcast) must bail out.
+        bcast_line = (
+            "tmp0 = tl.load(in_ptr0 + tl.broadcast_to(2*x1, [XBLOCK, YBLOCK]), "
+            "x1mask, other=0.0)"
+        )
+        bcast = _target(
+            2, 2 * x1,
+            value_axis_syms=frozenset({"x0", "x1"}),
+            mask_term_syms={"x1mask": frozenset({"x1"})},
+            has_ptr_broadcast=True,
+            ptr_expand_shape=("XBLOCK", "YBLOCK"),
+        )
+        kernel = self._rewrite_kernel([bcast_line], {"tmp0": bcast})
+        self.assertEqual(self._run_rewrite(kernel), bcast_line)
+
+    def test_case_a_sizes_follow_the_loaded_value(self):
+        # Three slots so a select (inner axis absent) can still leave a middle
+        # slot unspanned: the value's fact names x0 only.
+        line = "tmp0 = tl.load(in_ptr0 + (8*x0), x0mask, other=0.0)"
+        target = _target(
+            4, 8 * x0,
+            value_axis_syms=frozenset({"x0"}),
+            mask_term_syms={"x0mask": frozenset({"x0"})},
+        )
+        kernel = self._rewrite_kernel_3d([line], {"tmp0": target})
+        self.assertEqual(
+            self._sizes_of(kernel), [("[XBLOCK, 1, 1]", "[1, 1, 1]")]
+        )
+
+    def test_case_a_temporary_outer_mask_preserves_outer_extent(self):
+        # Regression for Blinkblade's review finding: a temporary mask carries
+        # outer axis x1 without naming ``x1mask``; the loaded value is YBLOCK
+        # wide on slot 1, so extract_slice must keep [XBLOCK, YBLOCK, 1] rather
+        # than truncating slot 1 to width 1. Each case below is the fact
+        # ``load()`` records for one of the three structural sources.
+        cases = {
+            # 1) indexing() broadcast the address to [XBLOCK, YBLOCK, 1].
+            "ptr_broadcast": _target(
+                8, 8 * x0,
+                value_axis_syms=frozenset({"x0"}),
+                mask_term_syms={"tmp_mask": frozenset({"x0"})},
+                has_ptr_broadcast=True,
+                ptr_expand_shape=("XBLOCK", "YBLOCK", "1"),
+            ),
+            # 2) a temporary mask over x1, with no x1mask anywhere.
+            "temporary_mask": _target(
+                8, 8 * x0,
+                value_axis_syms=frozenset({"x0", "x1"}),
+                mask_term_syms={"tmp_mask": frozenset({"x0", "x1"})},
+            ),
+            # 3) a loaded 2-D mask tensor: its own seeded fact carries x1.
+            "loaded_mask": _target(
+                8, 8 * x0,
+                value_axis_syms=frozenset({"x0", "x1"}),
+                mask_term_syms={
+                    "tmp_mask": frozenset({"x0", "x1"}),
+                    "x0mask": frozenset({"x0"}),
+                },
+            ),
+        }
+        line = "tmp0 = tl.load(in_ptr0 + (8*x0), tmp_mask, other=0.0)"
+        for name, target in cases.items():
+            with self.subTest(source=name):
+                kernel = self._rewrite_kernel_3d([line], {"tmp0": target})
+                self.assertEqual(
+                    self._sizes_of(kernel), [("[XBLOCK, YBLOCK, 1]", "[1, 1, 1]")]
+                )
+
+        # A dynamic size symbol in the address (PR #49824 alignment) is
+        # loop-invariant, so it neither adds a slot nor poisons the fact.
+        ks0 = sympy.Symbol("ks0")
+        dyn = _target(
+            8, 8 * x0 + ks0,
+            value_axis_syms=frozenset({"x0"}),
+            mask_term_syms={"x0mask": frozenset({"x0"})},
+        )
+        kernel = self._rewrite_kernel_3d(
+            ["tmp0 = tl.load(in_ptr0 + (8*x0 + ks0), x0mask, other=0.0)"],
+            {"tmp0": dyn},
+        )
+        self.assertEqual(
+            self._sizes_of(kernel), [("[XBLOCK, 1, 1]", "[1, 1, 1]")]
+        )
+
+    def test_case_a_unsafe_mask_broadcast_or_address_skips_rewrite(self):
+        line = "tmp0 = tl.load(in_ptr0 + (8*x0), tmp_mask, other=0.0)"
+        unsafe = {
+            # 1) the value spans the inner slot x2 (temporary mask over x2):
+            #    appending the lane vector there would collide.
+            "mask_spans_inner": _target(
+                8, 8 * x0,
+                value_axis_syms=frozenset({"x0", "x2"}),
+                mask_term_syms={"tmp_mask": frozenset({"x0", "x2"})},
+            ),
+            # 2) a coarse tree mask spans every slot, inner included.
+            "coarse_tree_mask": _target(
+                8, 8 * x0,
+                value_axis_syms=frozenset({"x0", "x1", "x2"}),
+                mask_term_syms={"xmask": frozenset({"x0", "x1", "x2"})},
+            ),
+            # 3) the pointer broadcast reaches the inner block.
+            "ptr_broadcast_inner": _target(
+                8, 8 * x0,
+                value_axis_syms=frozenset({"x0"}),
+                mask_term_syms={"x0mask": frozenset({"x0"})},
+                has_ptr_broadcast=True,
+                ptr_expand_shape=("XBLOCK", "YBLOCK", "ZBLOCK"),
+            ),
+            # 4) an unknown mask term poisoned the value's fact (TOP).
+            "unknown_mask": _target(
+                8, 8 * x0,
+                value_axis_syms=None,
+                mask_term_syms={"opaque_mask": None},
+            ),
+            # 5) a foreign axis that owns no tensor slot of this kernel.
+            "foreign_axis": _target(
+                8, 8 * x0 + y0,
+                value_axis_syms=frozenset({"x0", "y0"}),
+                mask_term_syms={"x0mask": frozenset({"x0"})},
+            ),
+            # 6) a recorded pointer shape of the wrong rank cannot be placed.
+            "ptr_shape_rank_mismatch": _target(
+                8, 8 * x0,
+                value_axis_syms=frozenset({"x0"}),
+                mask_term_syms={"x0mask": frozenset({"x0"})},
+                has_ptr_broadcast=True,
+                ptr_expand_shape=("XBLOCK", "1"),
+            ),
+        }
+        for name, target in unsafe.items():
+            with self.subTest(case=name):
+                kernel = self._rewrite_kernel_3d([line], {"tmp0": target})
+                self.assertEqual(self._run_rewrite(kernel), line)
+
     # -- end to end: the safe path keeps the optimization ------------------
     def test_safe_path_rewrites_a_real_graph(self):
         if not torch.npu.is_available():
@@ -330,6 +964,120 @@ class TestSelectLaneGuards(TestCase):
         self.assertIn("extract_slice(", source)
         self.assertIn("_es_sfull", source)
         torch.testing.assert_close(actual, fn(x))
+
+    def test_broadcast_mask_reduction_matches_eager(self):
+        # A masked reduction broadcasts the mask over the outer axis, so the
+        # mask load's address and mask both omit it and the loaded value is one
+        # row. Sizing extract_slice from the kernel tile instead read past that
+        # row, so every output row but the first held foreign data. The shape /
+        # dtype assert configs are what the OpInfo suite runs with and what
+        # puts this load on the rewritten path.
+        if not torch.npu.is_available():
+            self.skipTest("requires an NPU")
+
+        def fn(t, mask):
+            return torch.masked.sum(t, dim=-1, mask=mask)
+
+        t = torch.arange(1, 13, dtype=torch.int32, device="npu").reshape(3, 2, 1, 2)
+        mask = torch.tensor(
+            [[[True, False]], [[False, True]]], device="npu"
+        ).reshape(2, 1, 2)
+        expected = fn(t, mask)
+        with torch._inductor.config.patch(
+            {
+                "test_configs.runtime_triton_dtype_assert": True,
+                "test_configs.runtime_triton_shape_assert": True,
+            }
+        ):
+            compiled = torch.compile(
+                fn, options={"npu_backend": "triton_experimental"}
+            )
+            actual = compiled(t, mask)
+        self.assertEqual(actual.cpu().tolist(), expected.cpu().tolist())
+
+
+    def test_broadcast_mask_norm_matches_eager(self):
+        if not torch.npu.is_available():
+            self.skipTest("requires an NPU")
+
+        def fn(t, mask):
+            return torch.masked.norm(t, 2.0, dim=-1, mask=mask)
+
+        t = torch.arange(1, 13, dtype=torch.float32, device="npu").reshape(3, 2, 1, 2)
+        mask = torch.tensor([[[[True, False]], [[True, True]]]], device="npu")
+        expected = fn(t, mask)
+        with torch._inductor.config.patch(
+            {
+                "test_configs.runtime_triton_dtype_assert": True,
+                "test_configs.runtime_triton_shape_assert": True,
+            }
+        ):
+            compiled = torch.compile(
+                fn, fullgraph=True, options={"npu_backend": "triton_experimental"}
+            )
+            actual = compiled(t, mask)
+        torch.testing.assert_close(actual.cpu(), expected.cpu())
+
+    def test_temporary_outer_mask_extract_slice_executes_correctly(self):
+        if not torch.npu.is_available():
+            self.skipTest("requires an NPU")
+        # NOT a capability gate: the rewrite emits ``extract_slice``, so an NPU
+        # environment whose triton-ascend cannot provide it is a real gap in
+        # the optimization, not a case to skip over. Fail loudly instead.
+        self.assertIsNotNone(
+            _repro_temp_outer_mask_kernel,
+            "triton.language.extra.cann.extension.extract_slice is missing; "
+            "the select-lane rewrite it emits cannot run in this environment",
+        )
+
+        # Verify the rewrite computes width 8 (not 1) for slot 1 when a
+        # temporary mask carries the outer axis, and execute the resulting
+        # extract_slice geometry on NPU against the unrewritten load.
+        lines = [
+            "tmp_mask = (x0 < 4) & ((x1 % 2) == 0)",
+            "tmp0 = tl.load(in_ptr0 + tl.broadcast_to(8*x0, [4, 8, 1]), tmp_mask, other=0.0)",
+        ]
+        target = _target(
+            8, 8 * x0,
+            value_axis_syms=frozenset({"x0", "x1"}),
+            mask_term_syms={"tmp_mask": frozenset({"x0", "x1"})},
+        )
+        kernel = self._rewrite_kernel_3d(lines, {"tmp0": target})
+        kernel.range_trees[0].node_block_constexpr = {
+            "x0": "4", "x1": "8", "x2": "1",
+        }
+        seen = self._sizes_of(kernel)
+        self.assertEqual(seen, [("[4, 8, 1]", "[1, 1, 1]")])
+        emitted_width = ast.literal_eval(seen[0][0])[1]
+
+        src = torch.arange(1, 33, dtype=torch.float32, device="npu")
+        ref = torch.empty((4, 8), dtype=torch.float32, device="npu")
+        out = torch.empty((4, 8), dtype=torch.float32, device="npu")
+        _repro_temp_outer_mask_kernel[(1,)](src, ref, 0)
+        _repro_temp_outer_mask_kernel[(1,)](src, out, emitted_width)
+        expected = torch.tensor(
+            [[row, 0.0] * 4 for row in (1.0, 9.0, 17.0, 25.0)]
+        )
+        self.assertEqual(ref.cpu().tolist(), expected.tolist())
+        self.assertEqual(out.cpu().tolist(), expected.tolist())
+
+    def test_padded_selected_broadcast_matches_eager(self):
+        if not torch.npu.is_available():
+            self.skipTest("requires an NPU")
+
+        def fn(a, b):
+            s = a[:, 0].view(4, 1, 1).expand(4, 6, 8)
+            p = F.pad(s, (0, 0, 1, 1), value=0.0)
+            return p + b
+
+        a = torch.arange(1, 33, dtype=torch.float32, device="npu").reshape(4, 8)
+        b = torch.zeros((4, 8, 8), dtype=torch.float32, device="npu")
+        expected = fn(a, b)
+        compiled = torch.compile(
+            fn, options={"npu_backend": "triton_experimental"}
+        )
+        actual = compiled(a, b)
+        torch.testing.assert_close(actual.cpu(), expected.cpu())
 
 
 if __name__ == "__main__":

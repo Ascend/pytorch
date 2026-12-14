@@ -128,13 +128,50 @@ class TestMaskedShapeMetadata(TestCase):
     @torch._inductor.config.patch({"test_configs.runtime_triton_shape_assert": False})
     def test_disabled_delegates_to_upstream(self):
         from torch._inductor.codegen.triton import TritonKernelOverrides
+        from torch_npu._inductor.triton_experimental import config as ncfg
         from torch_npu._inductor.triton_experimental.codegen.triton import NPUTritonKernelOverrides
 
-        body = object()
+        # ``masked``'s body instrumentation now has two consumers: the strict
+        # shape asserts (still gated on runtime_triton_shape_assert) and the
+        # select-lane rewrite, whose axis-sym facts are seeded whenever that
+        # rewrite is on -- and select_extract_slice defaults to on. "Disabled"
+        # therefore means both consumers are off; only then must the override
+        # delegate to upstream with the raw, unwrapped body.
+        with ncfg.patch(select_extract_slice=False):
+            body = object()
+            with mock.patch.object(TritonKernelOverrides, "masked", return_value=mock.sentinel.result) as parent:
+                result = NPUTritonKernelOverrides.masked("mask", body, 0)
+            self.assertIs(result, mock.sentinel.result)
+            parent.assert_called_once_with("mask", body, 0)
+
+    @torch._inductor.config.patch({"test_configs.runtime_triton_shape_assert": False})
+    def test_select_lane_enabled_wraps_body(self):
+        from torch._inductor.codegen.triton import TritonKernelOverrides
+        from torch_npu._inductor.triton_experimental.codegen.triton import (
+            NPUTritonKernelOverrides,
+            _ShapeTrackedMaskedBody,
+        )
+
+        # The complementary contract to test_disabled_delegates_to_upstream:
+        # with the select-lane rewrite left on (its default) and the strict
+        # shape asserts off, masked() must still wrap the body. The
+        # composite's axis-syms are seeded from mask | body result | fill,
+        # and only the wrapper can observe the body's own result, so
+        # upstream receives the wrapper rather than the raw body. The
+        # shape-op correction itself stays gated on the asserts: the mocked
+        # upstream result is not an NPUTritonCSEVariable, so nothing else
+        # runs and the result passes straight through.
+        body = SimpleNamespace(graph=object())
         with mock.patch.object(TritonKernelOverrides, "masked", return_value=mock.sentinel.result) as parent:
             result = NPUTritonKernelOverrides.masked("mask", body, 0)
         self.assertIs(result, mock.sentinel.result)
-        parent.assert_called_once_with("mask", body, 0)
+        parent.assert_called_once()
+        (call_mask, tracked, call_other), _ = parent.call_args
+        self.assertEqual(call_mask, "mask")
+        self.assertEqual(call_other, 0)
+        self.assertIsInstance(tracked, _ShapeTrackedMaskedBody)
+        self.assertIs(tracked.body, body)
+        self.assertIs(tracked.graph, body.graph)
 
 
 class TestLinearizeShape(TestCase):
