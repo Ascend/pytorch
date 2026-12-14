@@ -3,7 +3,7 @@
 ## Function Description
 
 <!-- npu="A3,910b" id5 -->
-<term>Atlas A2 training products</term>/<term>Atlas A3 training products</term>, this environment variable can be used to forcibly disable INF_NAN mode. Disabling INF_NAN mode causes Inf and NaN generated during computation to be converted to the maximum value and 0 of the corresponding data type, leading to differences in subsequent operation results. Therefore, forced interception is implemented. If you must disable INF_NAN mode, set this environment variable to "1" to forcibly disable INF_NAN mode. After disabling it, pay attention to the changes in Inf and NaN values.
+For <term>Atlas A2 training products</term>/<term>Atlas A3 training products</term>, this environment variable can be used to forcibly disable INF_NAN mode. Disabling INF_NAN mode causes Inf and NaN generated during computation to be converted to the maximum value and 0 of the corresponding data type, leading to differences in subsequent operation results. Therefore, forced interception is implemented. If you must disable INF_NAN mode, set this environment variable to "1" to forcibly disable INF_NAN mode. After disabling it, pay attention to the changes in Inf and NaN values.
 <!-- end id5 -->
 
 <!-- npu="A3,910b" id1 -->

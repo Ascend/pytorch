@@ -2,15 +2,15 @@
 
 ## Function Description
 
-This environment variable enables the experimental feature of automatic caching precompile. When enabled, `torch.compile` automatically serializes Dynamo cache entries and backend compilation artifacts into the global Precompile Cache during compilation, and automatically loads and reuses them in subsequent runs, thereby skipping repeated compilation and speeding up subsequent compilation.
+This environment variable enables the experimental feature of automatic caching precompile. When enabled, `torch.compile` automatically serializes Dynamo cache entries and backend compilation artifacts into the precompile cache (Precompile Cache) during compilation, and automatically loads and reuses them in subsequent runs, thereby skipping repeated compilation and speeding up subsequent compilation.
 
 - Default value "0": disables automatic caching precompile.
 - Set to "1": enables automatic caching precompile.
 
 When enabled, the system performs the following:
 
-- **Automatic loading at compile time**: when `torch.compile` is called, existing compilation caches are automatically searched for and loaded from DynamoCache.
-- **Automatic saving after compilation**: after compilation completes, Dynamo cache entries and backend artifacts (such as the AOTAutograd cache) are automatically written to DynamoCache.
+- **Automatic loading at compile time**: when `torch.compile` is called, existing cache entries are automatically searched for and loaded from the precompile cache.
+- **Automatic saving after compilation**: after compilation completes, Dynamo cache entries and backend artifacts (such as the AOTAutograd cache) are automatically written to the precompile cache.
 - **Guard filtering**: automatically discards non-serializable guards (such as `ID_MATCH`, `CLOSURE_MATCH`, `WEAKREF_ALIVE`, and `DICT_VERSION`) to ensure that caches can be reused across processes.
 - **Works with `torch.compiler.save_cache_artifacts()`**: when `save_cache_artifacts()` is called, the cache entries in `PrecompileContext` are saved as well.
 

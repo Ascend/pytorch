@@ -13,7 +13,7 @@ The default value of this environment variable is "0".
 >
 > - This environment variable is read during the global initialization phase of `ProcessGroupHCCL.cpp` and must be set before loading the `torch_npu` extension.
 > - The status file is saved in the directory specified by `TORCH_HCCL_STATUS_SAVE_PATH`, and the saving interval is controlled by `TORCH_HCCL_STATUS_SAVE_INTERVAL`.
-> - Status saving is performed in the WatchDog thread. When the WatchDog exits abnormally, the error status is automatically appended.
+> - Status saving is performed in the Watchdog thread. When the Watchdog exits abnormally, the error status is automatically appended.
 
 This environment variable is provided by TorchNPU. PyTorch has no directly corresponding environment variable.
 

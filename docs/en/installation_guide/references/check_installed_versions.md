@@ -24,7 +24,7 @@ Run the following commands to check the versions of the installed Python, PyTorc
 
     ```text
     torch     2.13.0+cpu
-    torch_npu      2.13.0rc1
+    torch_npu      2.13.0
     ```
 
     > [!NOTE]

@@ -1,6 +1,6 @@
 # Overview
 
-OpPlugin is the operator plugin of TorchNPU, providing developers who use the PyTorch framework with convenient NPU operator library invocation capabilities. The primary objective of this chapter is to guide users with a certain level of PyTorch proficiency in completing the operator adaptation work. This chapter provides an overview of single-operator adaptation, the adaptation process, and guidance on adaptation development.
+OpPlugin is the operator plugin of TorchNPU, providing developers who use the PyTorch framework with convenient NPU operator library invocation capabilities. This document is intended for users with a certain level of PyTorch proficiency, introducing the concept, value, and process of single-operator adaptation to guide users in completing the operator adaptation work.
 
 ## What Is Operator Adaptation
 
@@ -10,9 +10,10 @@ Operators, as the smallest computational units in deep learning tasks (such as c
 
 From a technical perspective, operator adaptation serves as a "bridge" connecting upper-layer PyTorch framework operators with underlying Ascend hardware computing resources, addressing two core challenges: first, semantic compatibility — eliminating cross-platform interface differences and data format incompatibilities to ensure operator functionality is executable; second, capability mapping — translating PyTorch framework computation requests into execution instructions recognizable by Ascend hardware, maximizing hardware utilization.
 
-> [!NOTE]  
-> ATen IR (ATen Intermediate Representation) is the core intermediate representation at the underlying layer of the PyTorch deep learning framework, serving as the key bridge connecting PyTorch's upper-layer user interfaces with underlying hardware execution logic.<br>
-> ATen IR is defined by PyTorch officially, encapsulating the core semantic information of operators (name, input/output parameter types, computation logic description), shielding the syntactic differences of upper-layer APIs and the implementation details of underlying hardware. It serves as the unified "language" for operator dispatch, compilation optimization, and cross-hardware adaptation within the PyTorch framework. For ATen IR interface documentation, refer to [pytorch/aten/src/ATen/native](https://github.com/pytorch/pytorch/tree/main/aten/src/ATen/native).
+> [!NOTE]
+>
+> - ATen IR (ATen Intermediate Representation) is the core intermediate representation at the underlying layer of the PyTorch deep learning framework, serving as the key bridge connecting PyTorch's upper-layer user interfaces with underlying hardware execution logic.
+> - ATen IR is defined by PyTorch officially, encapsulating the core semantic information of operators (name, input/output parameter types, computation logic description), shielding the syntactic differences of upper-layer APIs and the implementation details of underlying hardware. It serves as the unified "language" for operator dispatch, compilation optimization, and cross-hardware adaptation within the PyTorch framework. For ATen IR interface documentation, refer to [pytorch/aten/src/ATen/native](https://github.com/pytorch/pytorch/tree/main/aten/src/ATen/native).
 
 ## Why Operator Adaptation Is Necessary
 
@@ -29,4 +30,4 @@ Operator adaptation is not merely a technical retrofit, but a critical initiativ
 ## How to Perform Operator Adaptation
 
 - For detailed operations on single-operator adaptation, refer to the subsequent chapters.
-- For graph-mode operator development, refer to the "[Custom Operator Graph Integration](https://gitcode.com/Ascend/torchair/blob/master/docs/en/custom_op_graph/overview.md)" section in *TorchAir*.
+- For graph-mode operator development, refer to the "[Custom Operator Graph Integration](https://gitcode.com/Ascend/torchair/blob/26.3.0/docs/en/custom_op_graph/overview.md)" section in *TorchAir*.

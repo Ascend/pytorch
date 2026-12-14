@@ -13,7 +13,7 @@ The default threshold is 1000000,10000.
 > The factory default thresholds are the optimal values. You are advised not to modify them. If the following situations occur, adjust the thresholds based on the actual scenario and pay attention to the related impacts.
 >
 > - Scenarios requiring larger thresholds: if an alarm occurs and you confirm that the value fluctuation is normal and does not affect training, increase the thresholds.
->     - If `val` exceeds `NPU_ASD_UPPER_THRESH` and triggers an alarm, increase the `NPU_ASD_UPPER_THRESH` threshold based on the `val` value (recommended: `val`\*2).
+>     - If the feature value (`val`) exceeds `NPU_ASD_UPPER_THRESH` and triggers an alarm, increase the `NPU_ASD_UPPER_THRESH` threshold based on the `val` value (recommended: `val`\*2).
 >     - If the jump amplitude exceeds `NPU_ASD_SIGMA_THRESH` and triggers an alarm, increase the `NPU_ASD_SIGMA_THRESH` threshold based on the ratio of `(val-pre_val)` to `(max-min)` (recommended: `(val-pre_val)`/`(max-min)`\*2).
 > 
 >     Related impact: Increasing the thresholds causes the detection rate to decrease to some extent, but also reduces the false positive rate.

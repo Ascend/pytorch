@@ -18,7 +18,7 @@ For <term>Atlas A2 training products</term>/<term>Atlas A3 training products</te
 For <term>Ascend 950DT products</term>, only INF_NAN mode is supported, and this environment variable does not take effect.
 <!-- end id5 -->
 
-Saturation mode: Inf is set to max, NaN is set to 0.
+Saturation mode: positive and negative Inf are set to the maximum positive and negative finite values of the corresponding data type, respectively, and NaN is set to 0.
 
 Inf example
 

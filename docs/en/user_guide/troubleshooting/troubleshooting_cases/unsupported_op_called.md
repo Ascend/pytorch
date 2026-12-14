@@ -1,0 +1,24 @@
+# Unsupported Operator Called
+
+## Symptom
+
+Keyword "Warning: CAUTION: The operator 'xxx' is not currently supported on the NPU backend and will fall back to run on the CPU. This may have performance implications. \(function npu\_cpu\_fallback\)"
+
+```text
+[W compiler_depend.ts:51] Warning: CAUTION: The operator 'aten::linalg_lstsq.out' is not currently supported on the NPU backend and will fall back to run on the CPU. This may have performance implications. (function npu_cpu_fallback)
+Traceback (most recent call last):
+  File "temp_1.py", line 4, in <module>
+    torch.linalg.lstsq(torch.randn(1, 3, 3).npu(), torch.randn(2, 3, 3).npu())
+RuntimeError: _copy_from_and_resize now only support copy with same size!
+[ERROR] 2024-11-28-11:37:15 (PID:6547, Device:0, RankID:-1) ERR01007 OPS feature not supported
+```
+
+## Cause Analysis
+
+When the model is running, the system prints error code "ERR01007".
+
+The reason is that the model calls an operator that is not yet supported on the NPU, so PyTorch falls back to executing the operator on the CPU.
+
+## Solution
+
+If only an alarm is triggered without an error, no handling is required when performance improvement is not a concern. In other cases, use another replaceable and supported torch API instead. For details, refer to [Custom APIs](https://gitcode.com/Ascend/op-plugin/blob/master/docs/zh/custom_APIs/overview.md) or Native APIs.

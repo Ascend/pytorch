@@ -21,7 +21,7 @@ export ACL_OP_COMPILER_CACHE_DIR=/home/cache
 - This environment variable can only be used in single-operator mode and is not supported in graph mode.
 - This environment variable must be used in conjunction with [ACL\_OP\_COMPILER\_CACHE\_MODE](ACL_OP_COMPILER_CACHE_MODE.md).
 - If both the environment variable and torch_npu_option are set, the torch_npu_option method in the code takes precedence.
-- If the `ACL_OP_DEBUG_LEVEL` compilation option is set, the compilation cache feature is enabled only when the compilation option value is 0 or 3. Other values disable the compilation cache feature. For details about the ACL_OP_DEBUG_LEVEL compilation option, see the "[aclCompileOpt](https://gitcode.com/cann/ge/blob/9.2.0/docs/en/api/graph_engine_api/c/acl/aclCompileOpt.md)" section in the *CANN Graph Engine API*.
+- If the `ACL_OP_DEBUG_LEVEL` compilation option is set, the compilation cache feature is enabled only when the compilation option value is 0 or 3. Other values disable the compilation cache feature. For details about the ACL_OP_DEBUG_LEVEL compilation option, see the "[aclCompileOpt](https://gitcode.com/cann/ge/blob/9.3.0/docs/en/api/graph_engine_api/c/acl/aclCompileOpt.md)" section in the *CANN Graph Engine API*.
 
 ## Supported Products
 

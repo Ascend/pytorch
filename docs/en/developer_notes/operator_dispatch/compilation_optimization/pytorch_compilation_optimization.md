@@ -10,7 +10,7 @@ Take PyTorch 2.7.1 as an example for compilation optimization.
 
 1. Dependency installation.
 
-    It is recommended to compile PyTorch in a container. For details, see [Building from Source](../../../installation_guide/building_from_source.md).
+    It is recommended to compile PyTorch in a container. For details, see [Building from Source](../../../installation_guide/references/building_from_source.md).
 
     For the BiSheng environment variable configuration, see [Installing BiSheng Compiler](install_bisheng_compiler.md).
 
@@ -123,7 +123,7 @@ Take PyTorch 2.7.1 as an example for compilation optimization.
             Run the following command:
 
             ```shell
-            llvm-profdata merge /path/to/profile -o default.profdata
+            llvm-profdata merge /path/to/profile -o /path/to/profile/default.profdata
             ```
 
             This command can merge all profraw files in the `/path/to/profile` directory. Profile data files are not affected by the machine environment and can be migrated to other machines for use.

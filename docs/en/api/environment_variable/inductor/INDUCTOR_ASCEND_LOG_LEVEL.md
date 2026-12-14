@@ -5,10 +5,10 @@
 This environment variable configures the log level of the Inductor module, controlling the verbosity of log output.
 
 - Default value `WARNING`: outputs warning information.
-- Set to `DEBUG`: most detailed debugging information.
-- Set to `INFO`: general information.
-- Set to `ERROR`: error information.
-- Set to `CRITICAL`: critical error information.
+- Set to `DEBUG`: outputs the most detailed debugging information.
+- Set to `INFO`: outputs general information.
+- Set to `ERROR`: outputs error information.
+- Set to `CRITICAL`: outputs critical error information.
 
 > [!NOTE]
 >
@@ -17,6 +17,8 @@ This environment variable configures the log level of the Inductor module, contr
 PyTorch configures the log level through `torch._inductor.config.log_level`; TorchNPU provides the related configuration through this environment variable.
 
 ## Configuration Example
+
+The following settings set the Ascend Inductor log level to `DEBUG`.
 
 ```bash
 export INDUCTOR_ASCEND_LOG_LEVEL=DEBUG

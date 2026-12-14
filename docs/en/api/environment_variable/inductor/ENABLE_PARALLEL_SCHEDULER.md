@@ -2,11 +2,11 @@
 
 ## Function Description
 
-This environment variable controls whether to enable the parallel scheduler FX pass. When enabled, `torch_npu` groups and reorders scheduling nodes by operator type (Cube/Vector) during graph optimization, splitting matrix multiplication (Cube) and vector (Vector) operators into different pipeline groups, improving parallelism between computation and communication and between large and small operators.
+This environment variable controls whether to enable the parallel scheduler FX pass. When enabled, `torch_npu` groups and reorders scheduling nodes by operator type (Cube/Vector) during graph optimization, splitting matrix multiplication (Cube) and vector (Vector) operators into different stream groups, improving parallelism between computation and communication and between large and small operators.
 
 - Default value `false`: the parallel scheduler is not enabled.
 - Set to `true`: enables the parallel scheduler.
-- Set to other values such as "1": the parallel scheduler is not enabled; only `true` (case-insensitive) takes effect.
+- Set to other values such as `1`: the parallel scheduler is not enabled; only `true` (case-insensitive) takes effect.
 
 > [!NOTE]
 >

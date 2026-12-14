@@ -4,7 +4,7 @@ libtorch\_npu is the C++ version of the TorchNPU plugin, which includes the head
 
 ## Build Procedure
 
-1. Refer to [Building from Source](../building_from_source.md) to complete the installation of the dependencies, PyTorch, and TorchNPU.
+1. Refer to [Building from Source](building_from_source.md) to complete the installation of the dependencies, PyTorch, and TorchNPU.
 2. Install CMake 3.18.0 or later. For details, see [Installing CMake](https://cmake.org/download/).
 3. Obtain the libtorch\_npu source code.
 
@@ -16,14 +16,7 @@ libtorch\_npu is the C++ version of the TorchNPU plugin, which includes the head
 
 4. Run the build to generate the libtorch\_npu installation package.
     > [!NOTE]
-    > 
-    > Currently, libtorch\_npu uses CXX11\_ABI=0 by default and supports configuring CXX11\_ABI=1. The command is as follows:
-    >
-    > ```bash
-    > export _GLIBCXX_USE_CXX11_ABI=1
-    > ```
-    >
-    > You can select the ABI version based on actual conditions. The ABI must be consistent with that of the PyTorch framework.
+    > Currently, libtorch\_npu uses CXX11\_ABI=1 by default. You can select the ABI version based on actual conditions. The ABI must be consistent with that of the PyTorch framework.
 
     ```bash
     python3 build_libtorch_npu.py
@@ -35,12 +28,14 @@ libtorch\_npu is the C++ version of the TorchNPU plugin, which includes the head
     - lib: Generated C++ library files.
     - share: Contains Torch\_npuConfig.cmake, which is used to obtain the necessary header files, library files, and other configuration files during the build.
 
+    When the source version, ABI, and related build options are consistent, the libtorch_npu.so built in this way exports the same C++ interface symbols as the `libtorch_npu.so` in the TorchNPU installation package. For details, see [TorchNPU Shared Libraries](torchnpu_shared_libraries.md).
+
 ## libtorch Inference Test
 
 Take the "pytorch/examples/libtorch\_resnet" model under the master branch of the TorchNPU source repository as an example to describe the quick use of libtorch inference.
 
 1. You need to install torch, TorchNPU, torchvision, hypothesis, expecttest, and packaging in advance.
-    - For the installation of torch, TorchNPU, and torchvision, see [Building from Source](../building_from_source.md) and [Installing torchvision](https://pytorch.org/get-started/locally/).
+    - For the installation of torch, TorchNPU, and torchvision, see [Building from Source](building_from_source.md) and [Installing torchvision](https://pytorch.org/get-started/locally/).
     - To install hypothesis, expecttest, and packaging, run the following commands. If you install as a non-root user, append `--user` to the command, for example: **pip3 install expecttest --user**.
 
         ```bash
@@ -87,7 +82,7 @@ Take the "pytorch/examples/libtorch\_resnet" model under the master branch of th
     |--|--|
     |torch_npu::init_npu()|Initialization is required before using the NPU device. The input value format is npu:*id*, where id is the NPU card number.|
     |at::Device()|Constructs an NPU device by passing an NPU string. The input value format is npu:*id*, where id is the NPU card number.|
-    |torch_npu::finalize_npu()|Deinitialization is required after using the NPU device. The input value format is npu:*id*, where id is the NPU card number.|
+    |torch_npu::finalize_npu()|Deinitialization is required after using the NPU device. This API takes no input parameters.|
 
 4. Run the build and perform inference.
 
@@ -107,4 +102,4 @@ Take the "pytorch/examples/libtorch\_resnet" model under the master branch of th
 
     > [!NOTE]
     >
-    > In the aarch64 environment, an error is reported that the torch.libs/\*.so library does not exist. See [torch.libs/libopenblasp-r0-56e95da7.3.24.so does not exist](../FAQ.md#issue-1-torchlibslibopenblasp-r0-56e95da7324so-link-error-or-missing-libgfortran).
+    > In the aarch64 environment, an error is reported that the torch.libs/\*.so library does not exist. See [torch.libs/libopenblasp-r0-56e95da7.3.24.so does not exist](../references/faq.md#issue-1-torchlibslibopenblasp-r0-56e95da7324so-link-error-or-missing-libgfortran).

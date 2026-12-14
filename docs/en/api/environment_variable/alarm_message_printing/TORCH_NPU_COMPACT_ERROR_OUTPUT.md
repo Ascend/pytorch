@@ -2,8 +2,7 @@
 
 ## Function Description
 
-This environment variable simplifies error message printing. When enabled, custom error information such as the CANN internal call stack and TorchNPU error codes is transferred to plog, retaining only valid error descriptions to improve the readability of exception information. For details about plog, refer to plog Log Information.
-<!-- [plog Log Information](../../../user_guide/user_guide/troubleshooting/error_information_analysis_guide/error_information_classification/plog_log.md) -->
+This environment variable simplifies error message printing. When enabled, custom error information such as the CANN internal call stack and TorchNPU error codes is transferred to plog, retaining only valid error descriptions to improve the readability of exception information. For details about plog, refer to [plog Log Information](../../../user_guide/troubleshooting/error_information_analysis_guide/error_information_classification/plog_log.md).
 
 - When set to `0`: Normal ERROR printing is performed.
 - When set to `1`: Compact ERROR printing is enabled.
@@ -16,26 +15,7 @@ The default value of this environment variable is `0`.
 export TORCH_NPU_COMPACT_ERROR_OUTPUT=1
 ```
 
-## Usage Constraints
-
-None
-
-## Supported Products
-
-<!-- npu="910" id1 -->
-- <term>Atlas training products</term>
-<!-- end id1 -->
-<!-- npu="910b" id2 -->
-- <term>Atlas A2 training products</term>
-<!-- end id2 -->
-<!-- npu="A3" id3 -->
-- <term>Atlas A3 training products</term>
-<!-- end id3 -->
-<!-- npu="950" id4 -->
-- <term>Ascend 950DT products</term>
-<!-- end id4 -->
-
-## Output Example
+### Output Example
 
 - When set to the default value `0`, normal ERROR printing is performed:
 
@@ -62,3 +42,22 @@ None
     ......
     RuntimeError: CANN error: The argument is invalid.Reason: Set device failed, invalid device, set drv device=100, valid device range is [0, 8) Solution: 1.Check the input parameter range of the function. 2.Check the function invocation relationship.
     ```
+
+## Usage Constraints
+
+None
+
+## Supported Products
+
+<!-- npu="910" id1 -->
+- <term>Atlas training products</term>
+<!-- end id1 -->
+<!-- npu="910b" id2 -->
+- <term>Atlas A2 training products</term>
+<!-- end id2 -->
+<!-- npu="A3" id3 -->
+- <term>Atlas A3 training products</term>
+<!-- end id3 -->
+<!-- npu="950" id4 -->
+- <term>Ascend 950DT products</term>
+<!-- end id4 -->

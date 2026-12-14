@@ -2,12 +2,118 @@
 
 ## Tool Usage Navigation
 
+Two performance tuning tools are available for PyTorch in the Ascend NPU environment:
+
+- [Native torch.profiler Interface](#profiling-performance-data-in-the-ascend-npu-environment-using-the-native-torchprofiler-interface): You can use the native torch.profiler interface directly in the Ascend NPU environment to profile performance data. 
+
+  For users who have used the native torch.profiler interface before, this method is recommended.
+
+- [Ascend PyTorch Profiler Interface](#ascend-pytorch-profiler-interface): A Profiler tool dedicated to the Ascend NPU environment, with API naming and functions that differ from the native interfaces.
+
+### Profiling Performance Data in the Ascend NPU Environment Using the Native torch.profiler Interface
+
+The Ascend NPU environment is compatible with using the native torch.profiler interface to profile performance data, as follows:
+
+1. Add the native torch.profiler interface to the training script.
+
+   For detailed descriptions of the native torch.profiler interface, see *[torch.profiler](https://docs.pytorch.org/docs/stable/profiler.html)*.
+
+2. Change the CUDA fields in the native torch.profiler interface to NPU accordingly.
+
+> [!NOTE]
+>
+> Torch and torch_npu must be version 2.12.0 or later.
+
+The following is executable sample code, and the highlighted positions are the added native torch.profiler interfaces.
+
+<details>
+<summary><b>Click to expand the example</b></summary>
+
+```diff
+from pathlib import Path
+
++import torch
++from torch import nn
+
+
+class TinyModel(nn.Module):
+    def __init__(self) -> None:
+        super().__init__()
+        self.network = nn.Sequential(
+            nn.Linear(1024, 2048),
+            nn.ReLU(),
+            nn.Linear(2048, 1024),
+            nn.ReLU(),
+            nn.Linear(1024, 10),
+        )
+
+    def forward(self, inputs: torch.Tensor) -> torch.Tensor:
+        return self.network(inputs)
+
+def main() -> None:
+    steps = 8
+    batch_size = 32
+    output_dir = Path("profiler_output")
+    output_dir.mkdir(parents=True, exist_ok=True)
+    device = torch.device("npu:0")
+    model = TinyModel().to(device)
+    optimizer = torch.optim.AdamW(model.parameters(), lr=1e-3)
+    loss_function = nn.CrossEntropyLoss()
+    inputs = torch.randn(batch_size, 1024, device=device)
+    labels = torch.randint(0, 10, (batch_size,), device=device)
+
++    with torch.profiler.profile(
++        activities = [
++            torch.profiler.ProfilerActivity.CPU,
++            torch.profiler.ProfilerActivity.NPU,
++        ],
++        schedule=torch.profiler.schedule(wait=1, warmup=1, active=3, repeat=1),
++        on_trace_ready=torch.profiler.tensorboard_trace_handler(str(output_dir)),
++        record_shapes=True,
++        profile_memory=True,
++        with_stack=True,
++        with_modules=True,
++    ) as profiler:
++        for step in range(steps):
++            optimizer.zero_grad(set_to_none=True)
++            predictions = model(inputs)
++            loss = loss_function(predictions, labels)
++            loss.backward()
++            optimizer.step()
++            torch.npu.synchronize()
++            profiler.step()
+
++    events = profiler.events()
++    for index, event in enumerate(events[:20]):
++        print(
++            f"[{index}] name={event.name}, "
++            f"device_type={event.device_type}, "
++            f"self_cpu_time_total={event.self_cpu_time_total:.3f} us, "
++            f"self_device_time_total={event.self_device_time_total:.3f} us, "
++            f"input_shapes={event.input_shapes}"
++        )
+
++    summary = profiler.key_averages(group_by_input_shape=True).table(
++        sort_by="self_device_time_total", row_limit=30
++    )
++    (output_dir / "operator_summary.txt").write_text(summary, encoding="utf-8")
++    print(summary)
+
+
+if __name__ == "__main__":
+    main()
+```
+
+</details><br>
+
+### Ascend PyTorch Profiler Interface
+
 Ascend PyTorch Profiler supports performance data profiling and parsing, and can be used in the following order.
 
 | Procedure             | Corresponding Section                                                     |
 | -------------------- | ------------------------------------------------------------ |
 | Data Profiling             | You can choose any one of the following profiling methods based on actual requirements. Note that no more than two methods can be used for profiling in the same process.<br>[Profiling and Automatic Parsing](#profiling-and-automatic-parsing)<br>&#8226; [Profile and Parse Performance Data (torch\_npu.profiler.profile)](#profiling-and-parsing-performance-data-torch-npu-profiler-profile)<br>(Recommended) Provides complete profiling interfaces. You can freely select the content to profile by manually adding interfaces to the code.<br>&#8226; [Profile and Parse Performance Data (dynamic\_profile)](#profiling-and-parsing-performance-data-dynamic-profile)<br>(Recommended) Supports starting profiling at any time during training, and supports starting profiling without modifying user code, offering a more flexible profiling method. |
-| (Optional) Extended Profiling Features | If you need to profile other data, you can use the following features.<br>[Extended Profiling Features](#extended-profiling-features)<br/>&#8226; [Profile and Parse mstx Data](#profiling-and-parsing-mstx-data)<br>&#8226; [Profile Environment Variable Information](#profiling-environment-variable-information)<br>&#8226; [Mark the Performance Data Profiling Process](#marking-the-performance-data-profiling-process)<br>&#8226; [Device Memory Visualization](#memory-visualization)<br>&#8226; [Create a Profiler Subthread for Profiling](#profiling-in-a-profiler-subthread) |
+| (Optional) Extended Profiling Features | If you need to profile other data, you can use the following features.<br>[Extended Profiling Features](#extended-profiling-features)<br/>&#8226; [Profile and Parse mstx Data](#profiling-and-parsing-mstx-data)<br>&#8226; [Profile Environment Variable Information](#profiling-environment-variable-information)<br>&#8226; [Add Metadata](#adding-metadata)<br>&#8226; [Device Memory Visualization](#memory-visualization)<br>&#8226; [Create a Profiler Subthread for Profiling](#profiling-in-a-profiler-subthread) |
 | (Optional) Data Parsing      | [Offline Parsing](#offline-parsing)<br>Generally, data profiling interfaces perform automatic parsing during profiling. Therefore, offline parsing is applicable to scenarios where unparsed raw performance data needs to be parsed. |
 | Data Analysis             | After profiling and automatic parsing or offline parsing is completed, you can view the corresponding performance data files in the performance data directory. For details about the files, see [Output Result File Description](#output-result-files-description), or import the performance data into the [MindStudio Insight](https://gitcode.com/Ascend/msinsight/blob/master/docs/en/user_guide/overview.md) tool for analysis. |
 
@@ -17,15 +123,11 @@ Ascend PyTorch Profiler is a performance analysis tool developed for the PyTorch
 
 Ascend PyTorch Profiler can comprehensively profile performance data in PyTorch training/online inference scenarios, mainly including PyTorch-layer operator information, CANN-layer operator information, underlying NPU operator information, and operator memory usage information, enabling all-round analysis of the performance status during PyTorch training/online inference.
 
-> [!NOTE]
->
-> Ascend PyTorch Profiler is a Profiler tool developed specifically for the Ascend NPU environment. Its API naming and functions differ from the native interfaces. For specific usage, see this document. In addition, the Ascend NPU environment is also compatible with the native torch.profiler. To use the native interface, see [Profiling Performance Data in the Ascend NPU Environment Using the Native torch.profiler Interface](#profiling-performance-data-in-the-ascend-npu-environment-using-the-native-torchprofiler-interface).
-
 ## Before You Start
 
 **Environment Preparation**
 
-- Install the CANN Toolkit development kit or operator package of the matching version and configure environment variables. For details, see *[CANN Quick Installation](https://www.hiascend.com/en/cann/download)*.
+- Install the CANN Toolkit development kit or operator package of the matching version and configure environment variables. For details, see [CANN Quick Installation](https://www.hiascend.com/en/cann/download).
 - Prepare a training model developed based on PyTorch 2.1.0 or later and the matching dataset, and migrate the original PyTorch model to the Ascend AI processor according to the "[Model Migration](https://gitcode.com/Ascend/ModelZoo-PyTorch/blob/master/PyTorch/docs/en/model_migration/README.md)" section in the PyTorch Training Model Migration and Tuning Guide.
 
 **Constraints**
@@ -664,7 +766,7 @@ Use the torch\_npu.profiler.profile series of interfaces to profile and parse pe
 
 **Precautions**
 
-None
+On openEuler 24.03 LTS SP1, when the kernel version is `6.6.0-72.0.0.76` to `6.6.0-80.0.0.85`, automatic parsing may get stuck. Before profiling, set `analyse_flag` to `False`; after profiling is complete, process the data using [Offline Parsing](#offline-parsing).
 
 **Usage Example**
 
@@ -683,14 +785,14 @@ None
 
         ...
 
-        # Add the Profiling profiling extension configuration parameters. For detailed parameter introduction, see the parameter description below.
+        # Add the Profiler extension configuration parameters. For detailed parameter introduction, see the parameter description below.
         experimental_config = torch_npu.profiler._ExperimentalConfig(
             export_type=torch_npu.profiler.ExportType.Text,
             profiler_level=torch_npu.profiler.ProfilerLevel.Level0,
             aic_metrics=torch_npu.profiler.AiCMetrics.AiCoreNone
         )
 
-        # Add the Profiling profiling basic configuration parameters. For detailed parameter introduction, see the parameter description below.
+        # Add the Profiler basic configuration parameters. For detailed parameter introduction, see the parameter description below.
         with torch_npu.profiler.profile(
             activities=[
                 torch_npu.profiler.ProfilerActivity.CPU,
@@ -715,14 +817,14 @@ None
         import torch_npu
         ...
 
-        # Add the Profiling profiling extension configuration parameters. For detailed parameter introduction, see the parameter description below.
+        # Add the Profiler extension configuration parameters. For detailed parameter introduction, see the parameter description below.
         experimental_config = torch_npu.profiler._ExperimentalConfig(
             export_type=torch_npu.profiler.ExportType.Text,
             profiler_level=torch_npu.profiler.ProfilerLevel.Level0,
             aic_metrics=torch_npu.profiler.AiCMetrics.AiCoreNone
         )
 
-        # Add the Profiling profiling basic configuration parameters. For detailed parameter introduction, see the parameter description below.
+        # Add the Profiler basic configuration parameters. For detailed parameter introduction, see the parameter description below.
         prof = torch_npu.profiler.profile(
             activities=[
                 torch_npu.profiler.ProfilerActivity.CPU,
@@ -766,7 +868,7 @@ None
 
     For detailed descriptions of the performance data result files, see [Output Result File Description](#output-result-files-description).
 
-    See *[MindStudio Insight System Tuning](https://gitcode.com/Ascend/msinsight/blob/master/docs/en/user_guide/system_tuning.md)* to visualize and analyze the parsed performance data files.
+    See [MindStudio Insight System Tuning](https://gitcode.com/Ascend/msinsight/blob/master/docs/en/user_guide/system_tuning/system_tuning_overview.md) to visualize and analyze the parsed performance data files.
 
     You can use the [Performance Analysis Tool (msprof-analyze)](https://gitcode.com/Ascend/msprof-analyze/blob/master/docs/en/quick_start/msprof-analyze_quick_start.md) to assist in analyzing performance data.
 
@@ -796,6 +898,10 @@ For details, see *[torch_npu.profiler Interface List](https://gitcode.com/Ascend
 > [!NOTE]
 >
 > Only one of the above methods can be used. Do not enable dynamic\_profile with two or more methods at the same time.
+
+**Precautions**
+
+On openEuler 24.03 LTS SP1, when the kernel version is `6.6.0-72.0.0.76` to `6.6.0-80.0.0.85`, automatic parsing may get stuck. Before profiling, set `analyse` to `false` in the dynamic profiling configuration file; after profiling is complete, process the data using [Offline Parsing](#offline-parsing).
 
 **Usage Example (Environment Variable Method)** <a name="environment-variable-method"></a>
 
@@ -836,7 +942,7 @@ For details, see *[torch_npu.profiler Interface List](https://gitcode.com/Ascend
 
     For detailed descriptions of the performance data result files, see [Output Result File Description](#output-result-files-description).
 
-    See *[MindStudio Insight System Tuning](https://gitcode.com/Ascend/msinsight/blob/master/docs/en/user_guide/system_tuning.md)* to visualize and analyze the parsed performance data files.
+    See [MindStudio Insight System Tuning](https://gitcode.com/Ascend/msinsight/blob/master/docs/en/user_guide/system_tuning/system_tuning_overview.md) to visualize and analyze the parsed performance data files.
 
     You can use the [Performance Analysis Tool (msprof-analyze)](https://gitcode.com/Ascend/msprof-analyze/blob/master/docs/en/quick_start/msprof-analyze_quick_start.md) to assist in analyzing performance data.
 
@@ -879,7 +985,7 @@ For details, see *[torch_npu.profiler Interface List](https://gitcode.com/Ascend
 
     For detailed descriptions of the performance data result files, see [Output Result File Description](#output-result-files-description).
 
-    See *[MindStudio Insight System Tuning](https://gitcode.com/Ascend/msinsight/blob/master/docs/en/user_guide/system_tuning.md)* to visualize and analyze the parsed performance data files.
+    See [MindStudio Insight System Tuning](https://gitcode.com/Ascend/msinsight/blob/master/docs/en/user_guide/system_tuning/system_tuning_overview.md) to visualize and analyze the parsed performance data files.
 
     You can use the [Performance Analysis Tool (msprof-analyze)](https://gitcode.com/Ascend/msprof-analyze/blob/master/docs/en/quick_start/msprof-analyze_quick_start.md) to assist in analyzing performance data.
 
@@ -926,7 +1032,7 @@ For details, see *[torch_npu.profiler Interface List](https://gitcode.com/Ascend
 
     For detailed descriptions of the performance data result files, see [Output Result File Description](#output-result-files-description).
 
-    See *[MindStudio Insight System Tuning](https://gitcode.com/Ascend/msinsight/blob/master/docs/en/user_guide/system_tuning.md)* to visualize and analyze the parsed performance data files.
+    See [MindStudio Insight System Tuning](https://gitcode.com/Ascend/msinsight/blob/master/docs/en/user_guide/system_tuning/system_tuning_overview.md) to visualize and analyze the parsed performance data files.
 
     You can use the [Performance Analysis Tool (msprof-analyze)](https://gitcode.com/Ascend/msprof-analyze/blob/master/docs/en/quick_start/msprof-analyze_quick_start.md) to assist in analyzing performance data.
 
@@ -1102,9 +1208,9 @@ If the user code only involves pure CPU-side operations, there is no need to pas
 
 Open the instrumentation data with the MindStudio Insight tool. The visualization effect is as follows:
 
-**Figure 1**  Example of instrumentation results
+**Figure 1** Example of instrumentation results
 
-![](../figures/profiler/dot_result.png "../figures/profiler/dot_result.png")
+![MsTx timeline in MindStudio Insight, showing the location and time details of the optimizer_stop instrumentation point](../figures/profiler/dot_result.png)
 
 By default, the mstx function collects performance data of communication operators, dataloader duration, and checkpoint saving interface duration. The data content formats are as follows:
 
@@ -1164,35 +1270,67 @@ None
 - When the export\_type of the experimental\_config parameter is configured as torch\_npu.profiler.ExportType.Text, the environment variable information configured in the above steps is saved in the profiler\_metadata.json file in the \{worker\_name\}\_\{timestamp\}\_ascend\_pt directory and in the META\_DATA table in the ascend\_pytorch\_profiler\_\{Rank\_ID\}.db file.
 - When the export\_type of the experimental\_config parameter is configured as torch\_npu.profiler.ExportType.Db, the environment variable information is written to the META\_DATA table in the ascend\_pytorch\_profiler\_\{Rank\_ID\}.db file.
 
-### Mark the Performance Data Profiling Process <a id="marking-the-performance-data-profiling-process"></a>
+### Adding Metadata <a id="adding-metadata"></a>
 
 **Feature Description**
 
-Mark the performance data profiling process in the form of custom string keys and string values.
+Add metadata in the form of custom string keys and values.
+
+Metadata can be used to mark performance data. In a customized way, it helps users understand the classification of the currently collected data or other information. The specific information can be customized.
 
 **Precautions**
 
-None
+- add_metadata_json and add_metadata can be called at the same time, but it is recommended not to mark the same type of data, to maintain data consistency.
+- The value of json must be a valid JSON string. It is recommended to use Python's json.dumps to generate it, to avoid errors caused by manual input.
+
+**Interface Description**
+
+| Class/Function Name | Description |
+|--|--|
+|preset_metadata_json|Adds a string marker in JSON format before the Profiler is started (preset metadata). Values:<br>&#8226; *key*: String key.<br/>&#8226; *value*: String value, in JSON format.<br/>Must be called before profiler.start(); it is a static configuration and can be used to mark information such as the model name, NPU model, and random seed.<br/>Configuration format: `prof.preset_metadata_json("test_key2", json.dumps({"key1": test_value1, "key2": test_value2}))`|
+|add_metadata_json|Adds a string marker in JSON format while the Profiler is running (dynamic JSON metadata). Values:<br>&#8226; *key*: String key.<br/>&#8226; *value*: String value, in JSON format.<br/>Must be called after profiler.start(). As the Profiler runs, it can dynamically record the Value of attributes such as the Loss, learning rate, and Batch size at different points in time.<br/>Configuration format: `prof.add_metadata_json("test_key2", json.dumps({"key1": test_value1, "key2": test_value2}))`|
+|add_metadata|Adds a plain string marker while the Profiler is running (dynamic text metadata). Values:<br>&#8226; *key*: String key.<br/>&#8226; *value*: String value.<br/>Must be called after profiler.start(). As the Profiler runs, it can dynamically record the Value of attributes such as error/anomaly information, branch identifiers, and data sample identifiers during the Profiler process.<br/>Configuration format: `prof.add_metadata("test_key1", "test_value1")`|
 
 **Usage Example**
 
 ```python
-with torch_npu.profiler.profile(...)  as prof:
-    prof.add_metadata(key, value)
+import json
+import torch
+import torch_npu
+
+# Preset metadata configuration
+config = {
+    "model_name":"ResNet50",
+    "batch_size": 32
+}
+
+# Add Profiler basic configuration
+prof = torch_npu.profiler.profile(
+    activities=[
+        torch_npu.profiler.ProfilerActivity.CPU,
+        torch_npu.profiler.ProfilerActivity.NPU
+        ])
+
+# Set preset metadata
+prof.preset_metadata_json("global_config", json.dumps(config))
+
+prof.start()    # Start performance data profiling
+
+for step in range(steps):    # Training function
+    metadata = {
+        "step_id": step
+    }
+    prof.add_metadata_json("step_info", json.dumps(metadata))    # Set dynamic JSON metadata
+    train_one_step()    # Training function
+prof.add_metadata("train_info", f"train {steps} steps")    # Set dynamic text metadata
+prof.stop()    # End performance data profiling
 ```
-
-add\_metadata and add\_metadata\_json can be configured under torch\_npu.profiler.profile. They must be added after profiler initialization and before finalize, that is, in the code of the performance data profiling process.
-
-**Table 1**  Description of the add\_metadata interface
-
-| Class/Function Name | Description |
-|--|--|
-|add_metadata|Adds a string marker. Values:<br>&#8226; *key*: String key.<br/>&#8226; *value*: String value.<br/>Example: prof.add_metadata("test_key1", "test_value1")|
-|add_metadata_json|Adds a string marker in JSON format. Values:<br/>&#8226; *key*: String key.<br/>&#8226; *value*: String value, in JSON format.<br/>Example: prof.add_metadata_json("test_key2", json.dumps({"key1": test_value1, "key2": test_value2}))|
 
 **Output Description**
 
-The metadata data passed in when calling this interface is written to the profiler\_metadata.json file in the root directory of the Ascend PyTorch Profiler profiling results.
+The metadata passed in when calling the interface is written to the profiler\_metadata.json file in the root directory of the Ascend PyTorch Profiler profiling results.
+
+You can view it visually using the MindStudio Insight tool.
 
 ### Device Memory Visualization <a id="memory-visualization"></a>
 
@@ -1252,8 +1390,8 @@ with torch_npu.profiler.profile(
 
 After profiling is performed and memory\_timeline.html is exported, the visualization effect is as follows:
 
-**Figure 1**  memory\_timeline
-![](../figures/profiler/memory_timeline.png "../figures/profiler/memory_timeline.png")
+**Figure 1** memory\_timeline
+![memory_timeline memory timeline chart, with the horizontal axis representing occupation time and the vertical axis representing device memory usage by category, marking the maximum allocation and total reserved amount](../figures/profiler/memory_timeline.png)
 
 - Time\(ms\): The horizontal axis, indicating the memory occupation duration of tensor types, in ms.
 - Memory\(GB\): The vertical axis, indicating the memory size occupied by tensor types, in GB.
@@ -1343,8 +1481,8 @@ if __name__ == "__main__":
 
 After subthread profiling is completed, the generated subthread performance data is as follows:
 
-**Figure 1**  Subthread performance data
-![](../figures/profiler/child_thread_profile_data.png "../figures/profiler/child_thread_profile_data.png")
+**Figure 1** Subthread performance data
+![Subthread performance data timeline, where the main thread and two subthreads run in parallel, and the aten-prefixed timelines are the collected torch operators](../figures/profiler/child_thread_profile_data.png)
 
 In the preceding figure, Thread 455385 is the main thread, which can be collected by Profiler normally and does not need attention in this feature scenario. In the other two threads, the timeline with the aten prefix is the torch operator data collected by this feature.
 
@@ -1393,7 +1531,7 @@ None
 
     For detailed descriptions of the performance data result files, see [Output Result File Description](#output-result-files-description).
 
-    See *[MindStudio Insight System Tuning](https://gitcode.com/Ascend/msinsight/blob/master/docs/en/user_guide/system_tuning.md)* to visualize and analyze the parsed performance data files.
+    See [MindStudio Insight System Tuning](https://gitcode.com/Ascend/msinsight/blob/master/docs/en/user_guide/system_tuning/system_tuning_overview.md) to visualize and analyze the parsed performance data files.
 
     You can use the [Performance Analysis Tool (msprof-analyze)](https://gitcode.com/Ascend/msprof-analyze/blob/master/docs/en/quick_start/msprof-analyze_quick_start.md) to assist in analyzing performance data.
 
@@ -1464,8 +1602,8 @@ For details about the PLATFORM directory, see [PLATFORM_{timestamp}](https://git
 
 **trace\_view.json**
 
-**Figure 1**  trace\_view
-![](../figures/profiler/trace_view.png "../figures/profiler/trace_view.png")
+**Figure 1** trace\_view
+![Overall trace_view timeline, divided from top to bottom into four areas: upper-layer application, CANN layer, underlying NPU data, and operator details](../figures/profiler/trace_view.png)
 
 As shown in Figure 1, the trace data mainly displays the following areas:
 
@@ -1478,27 +1616,24 @@ As shown in Figure 1, the trace data mainly displays the following areas:
 >
 > trace\_view.json can be opened using the MindStudio Insight tool, `chrome://tracing/`, and `https://ui.perfetto.dev/`.
 
-**Figure 2**  trace\_view (record\_shapes)
-![](../figures/profiler/trace_view_record_shapes.png "../figures/profiler/trace_view_record_shapes.png")
+**Figure 2** trace\_view (record\_shapes)
+![trace_view with record_shapes enabled, where upper-layer application operators additionally display Input Dims and Input type information](../figures/profiler/trace_view_record_shapes.png)
 
 When record\_shapes is enabled, the upper-layer application operators in trace\_view display the Input Dims and Input type information.
 
-**Figure 3**  trace\_view (with\_stack)
-![](../figures/profiler/trace_view_with_stack.png "../figures/profiler/trace_view_with_stack.png")
+Same as record_shapes, when with\_stack is enabled, the upper-layer application operators in trace\_view display the Call stack information.
 
-When with\_stack is enabled, the upper-layer application operators in trace\_view display the Call stack information.
+**Figure 3** trace\_view (GC)
+![trace_view with GC detection enabled, where the Python GC layer time period indicates the execution time of this garbage collection](../figures/profiler/trace_view_GC.png)
 
-**Figure 4**  trace\_view (GC)
-![](../figures/profiler/trace_view_GC.png "../figures/profiler/trace_view_GC.png")
-
-In the profiling result in Figure 4, the time period of the Python GC layer is the execution time of this GC.
+In the profiling result in Figure 3, the time period of the Python GC layer is the execution time of this GC.
 
 When GC is executed, the current process is blocked and must wait for GC to complete. If GC takes too long, you can adjust the GC parameters (refer to gc.set\_threshold in [Garbage Collector](https://docs.python.org/zh-cn/3/library/gc.html)) to alleviate the process blocking caused by GC.
 
 **kernel\_details.csv**
 
-**Figure 5**  kernel\_details
-![](../figures/profiler/kernel_details.png "../figures/profiler/kernel_details.png")
+**Figure 4** kernel\_details
+![kernel_details.csv table view, listing NPU operator information by fields such as Step Id, Stream ID, Name, and Duration](../figures/profiler/kernel_details.png)
 
 The file contains the information of all operators executed on the NPU. If the user frontend calls schedule for Step marking, the Step Id field is added. However, if warmup (not 0) is set in schedule and operators are asynchronously executed after each Step of training/online inference, the operators asynchronously executed during the warmup phase may be collected, resulting in no Step Id field in kernel\_details.csv.
 
@@ -1506,7 +1641,7 @@ The field information is shown in Table 1.
 
 > [!NOTE]
 >
-> When the aic\_metrics parameter of experimental\_config is configured, the kernel\_details.csv file adds corresponding fields based on the aic\_metrics configuration of the experimental\_config parameter. For the main added content, see [experimental\_config Parameter Description](#experimental_config-parameter-description). For detailed descriptions of the related fields in the file, see [op\_summary (Operator Detailed Information)](https://gitcode.com/Ascend/msprof/blob/master/docs/en/user_guide/profile_data_file_references.md).
+> When the aic\_metrics parameter of experimental\_config is configured, the kernel\_details.csv file adds corresponding fields based on the aic\_metrics configuration of the experimental\_config parameter. For the main added content, see [experimental\_config Parameter Description](#experimental-parameters-description). For detailed descriptions of the related fields in the file, see [op\_summary (Operator Detailed Information)](https://gitcode.com/Ascend/msprof/blob/master/docs/en/user_guide/profile_data_file_references.md).
 
 **Table 1**  kernel\_details<a name="table1"></a>
 
@@ -1536,8 +1671,8 @@ The field information is shown in Table 1.
 
 **memory\_record.csv**
 
-**Figure 6**  memory\_record
-![](../figures/profiler/memory_record.png "../figures/profiler/memory_record.png")
+**Figure 5** memory\_record
+![memory_record.csv table, showing the device memory allocation, reservation, and active amounts of APP, PTA, and PTA+GE by timestamp](../figures/profiler/memory_record.png)
 
 The file contains the device memory occupation records of TorchNPU and GE, mainly recording the memory requested by components such as TorchNPU and GE and the occupation time. The field information is shown in [Table 2](#table2).
 
@@ -1555,8 +1690,8 @@ The file contains the device memory occupation records of TorchNPU and GE, mainl
 
 **operator\_memory.csv**
 
-**Figure 7**  operator\_memory
-![](../figures/profiler/operator_memory.png "../figures/profiler/operator_memory.png")
+**Figure 6** operator\_memory
+![operator_memory.csv table view, listing the device memory size occupied by each operator and the allocation and release time](../figures/profiler/operator_memory.png)
 
 The file contains the memory occupation details of operators, mainly recording the memory required for operators to execute on the NPU and the occupation time, where the memory is requested by TorchNPU and GE. The field information is shown in [Table 3](#table3).
 
@@ -1586,8 +1721,8 @@ The file contains the memory occupation details of operators, mainly recording t
 
 **npu\_module\_mem.csv**
 
-**Figure 8**  npu\_module\_mem
-![](../figures/profiler/npu_module_mem.png "../figures/profiler/npu_module_mem.png")
+**Figure 7** npu\_module\_mem
+![npu_module_mem.csv table view, recording the memory usage of each component on the NPU by timestamp](../figures/profiler/npu_module_mem.png)
 
 The npu\_module\_mem.csv data is automatically collected during the profiling process and contains component-level memory occupation. It mainly records the memory occupied by components at the current moment when they execute on the NPU. The field information is shown in [Table 4](#table4).
 
@@ -1603,8 +1738,8 @@ The npu\_module\_mem.csv data is automatically collected during the profiling pr
 
 **operator\_details.csv**
 
-**Figure 9**  operator\_details
-![](../figures/profiler/operator_details.png "../figures/profiler/operator_details.png")
+**Figure 8** operator\_details
+![operator_details.csv table view, listing operator Shape, call stack, and Host-side and Device-side durations](../figures/profiler/operator_details.png)
 
 The information contained in the operator\_details.csv file is shown in [Table 5](#table5).
 
@@ -1624,8 +1759,8 @@ The information contained in the operator\_details.csv file is shown in [Table 5
 
 **step\_trace\_time.csv**
 
-**Figure 10**  step\_trace\_time
-![](../figures/profiler/step_trace_time.png "../figures/profiler/step_trace_time.png")
+**Figure 9** step\_trace\_time
+![step_trace_time.csv table view, listing computation, communication, overlap, and idle time statistics by Step](../figures/profiler/step_trace_time.png)
 
 Time statistics of computation and communication in iterations, containing the information shown in [Table 6](#table6).
 
@@ -2043,7 +2178,7 @@ This file is a table structure file. It is recommended to view it with the MindS
 |with_stack|Optional|Records the operator call stack, of the Bool type. It includes the call information of the framework layer and the CPU operator layer. Values:<br/>&#8226; True: Enabled.<br/>&#8226; False: Disabled.<br/>Disabled by default.<br/>It takes effect when torch_npu.profiler.ProfilerActivity.CPU is enabled.<br/>Enabling this configuration introduces additional performance expansion.|
 |with_modules|Optional|Records the Python call stack at the modules level, that is, the framework-layer call information, of the Bool type. Values:<br/>&#8226; True: Enabled.<br/>&#8226; False: Disabled.<br/>Disabled by default.<br/>It takes effect when torch_npu.profiler.ProfilerActivity.CPU is enabled.<br/>Enabling this configuration introduces additional performance expansion.|
 |with_flops|Optional|Records the floating-point operations of operators (parsing performance data is not supported for this parameter yet). Values:<br/>&#8226; True: Enabled.<br/>&#8226; False: Disabled.<br/>Disabled by default.<br/>It takes effect when torch_npu.profiler.ProfilerActivity.CPU is enabled.|
-|experimental_config|Optional|Extension parameter, used to configure the common profiling items of the performance analysis tool. For the supported profiling items and detailed descriptions, see [experimental_config Parameter Description](#experimental_config-parameter-description).|
+|experimental_config|Optional|Extension parameter, used to configure the common profiling items of the performance analysis tool. For the supported profiling items and detailed descriptions, see [experimental_config Parameter Description](#experimental-parameters-description).|
 |execution_trace_observer|Optional|PyTorch execution trace observer object. The PyTorch execution trace represents AI/ML workloads in graph form and supports replay benchmarking, simulators, and emulators. When this parameter is included, the start() and stop() methods of the observer are called within the same time window as the PyTorch profiler.<br>For calling examples, see [torch_npu.profiler.profile](https://gitcode.com/Ascend/op-plugin/blob/master/docs/en/custom_APIs/torch_npu-profiler/torch_npu-profiler-profile.md).|
 |custom_trace_id_callback|Optional|Generates a trace_id to identify each Profiler data.<br>For calling examples, see [torch_npu.profiler.profile](https://gitcode.com/Ascend/op-plugin/blob/master/docs/en/custom_APIs/torch_npu-profiler/torch_npu-profiler-profile.md).<br>The trace_id is output to the profiler\_metadata.json file.|
 
@@ -2065,9 +2200,9 @@ This file is a table structure file. It is recommended to view it with the MindS
 | Class/Function Name | Description |
 |--|--|
 |torch_npu.profiler.schedule|Sets the behavior of different steps. This operation is not executed by default. To obtain more stable performance data, it is recommended to configure the specific parameters of this class. For the parameter values and detailed usage, see [torch_npu.profiler.schedule Class Parameter Description](#torch-npu-profiler-schedule-parameters-description).|
-|torch_npu.profiler.tensorboard_trace_handler|Exports performance data. Values:<br>&#8226; dir_name: Storage path of the collected performance data, of the string type. The path format only supports strings consisting of letters, digits, and underscores, and does not support symbolic links. If no specific path is specified after configuring the tensorboard_trace_handler function, the performance data is written to the current directory by default. If on_trace_ready=torch_npu.profiler.tensorboard_trace_handler is not used in the code, the written performance data is raw data and needs to be parsed using [Offline Parsing](#offline-parsing). Optional. This function has higher priority than ASCEND_WORK_PATH. For details, see *[Environment Variable Reference](https://www.hiascend.com/document/detail/en/CANNCommunityEdition/latest/maintenref/envvar/envref_07_0001.html)*.<br/>&#8226; worker_name: Used to distinguish a unique worker thread, of the string type. The default value is {hostname}\_{pid}. The path format only supports strings consisting of letters, digits, and underscores, and does not support symbolic links. Optional.<br/>&#8226; analyse_flag: Switch for automatic parsing of performance data, of the bool type. Values: True (enables automatic parsing, default value), False (disables automatic parsing; the collected performance data can be parsed using [Offline Parsing](#offline-parsing)). Optional.<br/>&#8226; async_mode: Controls whether asynchronous parsing is enabled (meaning the parsing process does not block the main process of the AI task), of the bool type. Values: True (enables asynchronous parsing), False (disables asynchronous parsing, that is, synchronous parsing, default value).<br/>The torch_npu.profiler.\_KinetoProfile does not support this function.<br/>The logs of the parsing process are stored in the {worker_name}\_{timestamp}_ascend_pt/logs directory.|
+|torch_npu.profiler.tensorboard_trace_handler|Exports performance data. Values:<br>&#8226; dir_name: Storage path of the collected performance data, of the string type. The path format only supports strings consisting of letters, digits, and underscores, and does not support symbolic links. If no specific path is specified after configuring the tensorboard_trace_handler function, the performance data is written to the current directory by default. If on_trace_ready=torch_npu.profiler.tensorboard_trace_handler is not used in the code, the written performance data is raw data and needs to be parsed using [Offline Parsing](#offline-parsing). Optional. This function has higher priority than ASCEND_WORK_PATH. For details, see *[Environment Variable Reference](https://www.hiascend.com/document/detail/en/CANNCommunityEdition/latest/maintenref/envvar/envref_07_0001.html)*.<br/>&#8226; worker_name: Used to distinguish a unique worker thread, of the string type. The default value is {hostname}\_{pid}. The path format only supports strings consisting of letters, digits, and underscores, and does not support symbolic links. Optional.<br/>&#8226; analyse_flag: Switch for automatic parsing of performance data, of the bool type. Values: True (enables automatic parsing, default value), False (disables automatic parsing; the collected performance data can be parsed using [Offline Parsing](#offline-parsing)). Optional.<br/>&#8226; async_mode: Controls whether asynchronous parsing is enabled (meaning the parsing process does not block the main process of the AI task), of the bool type. Values: True (enables asynchronous parsing), False (disables asynchronous parsing, that is, synchronous parsing, default value).<br/>&#8226; use_gzip: Whether to generate a .tar.gz compression package of the profiling directory, of the bool type. Values: True (generates the compression package), False (does not generate the compression package, default value). After being enabled, the generated compression package is saved in the directory specified by the dir_name parameter, with the same name as the profiling directory. The compression package is generated only after asynchronous parsing is complete; after compression, the profiling directory is deleted, and only the compression package is retained.<br/>The torch_npu.profiler.\_KinetoProfile does not support this function.<br/>The logs of the parsing process are stored in the {worker_name}\_{timestamp}_ascend_pt/logs directory.|
 |torch_npu.profiler.ProfilerAction|Profiler status, of the Enum type. Values:<br>&#8226; NONE: No behavior.<br>&#8226; WARMUP: Warmup of performance data profiling.<br>&#8226; RECORD: Performance data profiling.<br>&#8226; RECORD_AND_SAVE: Performance data profiling and saving.|
-|torch_npu.profiler._ExperimentalConfig|Extension of performance data profiling, of the Enum type. It is called through the experimental_config of torch_npu.profiler.profile. For detailed descriptions, see [experimental_config Parameter Description](#experimental_config-parameter-description).|
+|torch_npu.profiler._ExperimentalConfig|Extension of performance data profiling, of the Enum type. It is called through the experimental_config of torch_npu.profiler.profile. For detailed descriptions, see [experimental_config Parameter Description](#experimental-parameters-description).|
 |torch_npu.profiler.supported_activities|Queries the CPU and NPU events of the activities parameter currently supported for profiling.|
 |torch_npu.profiler.supported_profiler_level|Queries the profiler_level levels of the experimental_config parameter currently supported.|
 |torch_npu.profiler.supported_ai_core_metrics|Queries the AI Core performance metric profiling items of the experimental_config parameter currently supported.|
@@ -2133,7 +2268,7 @@ The content of the profiler\_config.json file is as follows, taking the default 
 |is_rank|Optional|Enables the profiling function for specified Ranks. Values:<br/>&#8226; true: Enabled.<br/>&#8226; false: Disabled.<br/>Disabled by default.<br/>After being enabled, dynamic_profile identifies the Rank IDs configured in the rank_list parameter and performs profiling on the corresponding Ranks existing in the environment based on the configured Rank IDs. If rank_list is configured as empty after being enabled, no performance data is collected.<br/>After being enabled, the automatic parsing of analyse does not take effect, and [Offline Parsing](#offline-parsing) is required.|
 |rank_list|Optional|Configures the Rank IDs to profile. The value is an integer, and the default value is empty, meaning no performance data is collected. It must be configured as valid Rank IDs in the environment. One or more Ranks can be specified at the same time. Configuration example: "rank_list": [1,2,3].|
 |async_mode|Optional|Controls whether asynchronous parsing is enabled (meaning the parsing process does not block the main process of the AI task). Values:<br/>&#8226; true: Enables asynchronous parsing.<br/>&#8226; false: Disables asynchronous parsing, that is, synchronous parsing.<br/>Disabled by default.|
-|experimental_config|Optional|Extension parameter, used to configure the common profiling items of the performance analysis tool. For detailed descriptions, see [experimental_config Parameter Description](#experimental_config-parameter-description).<br/>For dynamic profiling scenarios, the sub-parameter options of experimental_config configured in this configuration file can take the actual parameter values, for example, "aic_metrics": "PipeUtilization".|
+|experimental_config|Optional|Extension parameter, used to configure the common profiling items of the performance analysis tool. For detailed descriptions, see [experimental_config Parameter Description](#experimental-parameters-description).<br/>For dynamic profiling scenarios, the sub-parameter options of experimental_config configured in this configuration file can take the actual parameter values, for example, "aic_metrics": "PipeUtilization".|
 |metadata|Optional|Collects model hyperparameters (key) and configuration information (value).<br/>Saves the data to the META_DATA table in ascend_pytorch_profiler\_{Rank_ID}.db and to the profiler_metadata.json file in the {worker_name}\_{timestamp}_ascend_pt directory.<br/>Configuration example:<br/>`"metadata": {`<br/>`"distributed_args":{`<br/>`"tp":2,`<br/>`"pp":4,`<br/>`"dp":8`<br/>`}`<br/>`}`|
 
 ### experimental\_config Parameter Description (dynamic\_profile Dynamic Profiling Scenario) <a id="experimental-config-parameters-description-dynamic-profile"></a>
@@ -2155,7 +2290,7 @@ All experimental\_config parameters are optional. The supported extended profili
 |mstx or msprof_tx|Instrumentation control switch. The custom instrumentation function is enabled through this switch. Values:<br/>&#8226; true: Enabled.<br/>&#8226; false: Disabled.<br/>Disabled by default.<br/>For the usage of this parameter, see [Profile and Parse mstx Data](#profiling-and-parsing-mstx-data).<br/>The original parameter name msprof_tx has been changed to mstx. The new version is still compatible with the original parameter name msprof_tx.|
 |mstx_domain_include|Outputs the required domain data. When calling the torch_npu.npu.mstx series of instrumentation interfaces and using the default domain or a specified domain for instrumentation, you can choose to output only the domain data configured in this parameter.<br/>The domain name is the domain passed in when the user calls the torch_npu.npu.mstx series of interfaces, or the default domain ('default'). The domain name is input using the List type.<br/>It is mutually exclusive with the mstx_domain_exclude parameter. If both are configured, only mstx_domain_include takes effect.<br/>mstx=True must be configured.|
 |mstx_domain_exclude|Filters out unwanted domain data. When calling the torch_npu.npu.mstx series of instrumentation interfaces and using the default domain or a specified domain for instrumentation, you can choose not to output the domain data configured in this parameter.<br/>The domain name is the domain passed in when the user calls the torch_npu.npu.mstx series of interfaces, or the default domain ('default'). The domain name is input using the List type.<br/>It is mutually exclusive with the mstx_domain_include parameter. If both are configured, only mstx_domain_include takes effect.<br/>mstx=True must be configured.|
-|host_sys|Switch for Host-side system data profiling, of the List type. Not configured by default, meaning Host-side system data profiling is not enabled. Values:<br/>&#8226; cpu: Process-level CPU utilization.<br/>&#8226; mem: Process-level memory utilization.<br/>&#8226; disk: Process-level disk I/O utilization.<br/>&#8226; network: System-level network I/O utilization.<br/>&#8226; osrt: Process-level syscalls and pthreadcalls.<br/>&#8226; numa: Total read bandwidth, local node read bandwidth, cross-node (remote) read bandwidth, and internal (self) read bandwidth; the ratio of cross-node read traffic to total read traffic; the ratio of local node read traffic to total read traffic.<br/>Configuration example: host_sys: ["cpu", "disk"].<br/>&#8226; Profiling Host-side disk performance data requires installing the third-party open-source tool iotop, and profiling osrt performance data requires installing the third-party open-source tools perf and ltrace. For the installation methods, see [Install perf, iotop, and ltrace Tools](https://gitcode.com/cann/oam-tools/blob/master/docs/en/profiling/appendices/install_perf_iotop_ltrace.md). After the installation, user permissions must be configured according to [Configure User Permissions](https://gitcode.com/cann/oam-tools/blob/master/docs/en/profiling/appendices/config_user_permission.md), and the configuration needs to be performed again each time the CANN software package is reinstalled.<br/>&#8226; Using the open-source tool ltrace to profile osrt performance data causes high CPU usage, which is related to the pthread lock/unlock of the application project and affects the process running speed.<br/>&#8226; The osrt parameter is supported on KylinV10SP1 operating systems of the x86_64 architecture and not supported on KylinV10SP1 operating systems of the aarch64 architecture.<br/>&#8226; The network parameter is not supported on the Euler2.9 system in virtualization environments.|
+|host_sys|Switch for Host-side system data profiling, of the List type. Not configured by default, meaning Host-side system data profiling is not enabled. Values:<br/>&#8226; cpu: Process-level CPU utilization.<br/>&#8226; mem: Process-level memory utilization.<br/>&#8226; disk: Process-level disk I/O utilization.<br/>&#8226; network: System-level network I/O utilization.<br/>&#8226; osrt: Process-level syscalls and pthreadcalls.<br/>&#8226; numa: Total read bandwidth, local node read bandwidth, cross-node (remote) read bandwidth, and internal (self) read bandwidth; the ratio of cross-node read traffic to total read traffic; the ratio of local node read traffic to total read traffic.<br/>Configuration example: host_sys: ["cpu", "disk"].<br/>&#8226; Profiling Host-side disk performance data requires installing the third-party open-source tool iotop, and profiling osrt performance data requires installing the third-party open-source tools perf and ltrace. For the installation methods, see [Install perf, iotop, and ltrace Tools](https://gitcode.com/cann/oam-tools/blob/master/docs/en/user_guide/profiling/appendices/install_perf_iotop_ltrace.md). After the installation, user permissions must be configured according to [Configure User Permissions](https://gitcode.com/cann/oam-tools/blob/master/docs/en/user_guide/profiling/appendices/config_user_permission.md), and the configuration needs to be performed again each time the CANN software package is reinstalled.<br/>&#8226; Using the open-source tool ltrace to profile osrt performance data causes high CPU usage, which is related to the pthread lock/unlock of the application project and affects the process running speed.<br/>&#8226; The osrt parameter is supported on KylinV10SP1 operating systems of the x86_64 architecture and not supported on KylinV10SP1 operating systems of the aarch64 architecture.<br/>&#8226; The network parameter is not supported on the Euler2.9 system in virtualization environments.|
 |sys_io|Switch for NIC, ROCE, and MAC profiling. Values:<br/>&#8226; true: Enabled.<br/>&#8226; false: Disabled.<br/>Disabled by default.|
 |sys_interconnection|Switch for collective communication bandwidth data (HCCS) and PCIe data profiling, and switch for inter-chip transmission bandwidth information profiling. Values:<br/>&#8226; true: Enabled.<br/>&#8226; false: Disabled.<br/>Disabled by default.|
 |ftrace|Switch for Host-side ftrace event profiling, of the List type. The value is a `subsystem/event` string; pass multiple items as a List, for example `["sched/sched_switch", "irq/irq_handler_entry"]`.<br/>The Linux kernel must have tracefs mounted, and root or passwordless sudo (`sudo -n`) is required.<br/>Not configured by default, meaning Host-side ftrace data is not profiled.|
@@ -2181,7 +2316,7 @@ All experimental\_config parameters are optional. The supported extended profili
 |data_simplification|Data simplification mode. After being enabled, redundant data is deleted after performance data export, retaining only the profiler_*.json files, the ASCEND_PROFILER_OUTPUT directory, the raw performance data in the PROF_XXX directory, the FRAMEWORK directory, and the logs directory, to save storage space, of the bool type. Values:<br/>&#8226; True: Enabled.<br/>&#8226; False: Disabled.<br/>Enabled by default.|
 |record_op_args|Controls the switch of the operator information statistics function, of the bool type. Values:<br/>&#8226; True: Enabled.<br/>&#8226; False: Disabled.<br/>Disabled by default.<br/>After being enabled, the collected operator information files are output to the {worker_name}\_{timestamp}_ascend_pt_op_args directory.<br/>This parameter is used when the AOE tool performs tuning in PyTorch training scenarios, and it is not recommended to enable it together with other performance data profiling interfaces. For detailed descriptions, see *[AOE Tuning Tool User Guide](https://www.hiascend.com/document/detail/en/CANNCommunityEdition/latest/devaids/aoe/auxiliarydevtool_aoe_0001.html)*.|
 |gc_detect_threshold|GC detection threshold, of the float type. The value range is a number greater than or equal to 0, in ms. When the threshold set by the user is a number, GC detection is enabled, and only GC events exceeding the threshold are collected.<br/>When configured as 0, all GC events are collected (this may cause the collected data volume to be too large; configure with caution). It is recommended to set 1ms.<br/>The default value is None, meaning the GC detection function is not enabled.<br/>**GC** is the memory reclamation performed by the Python process for destroyed objects.<br/>The parsing result of this parameter is to generate a GC layer in trace_view.json or generate a GC_RECORD table in ascend_pytorch_profiler_{Rank_ID}.db.|
-|host_sys|Switch for Host-side system data profiling, of the List type. Not configured by default, meaning Host-side system data profiling is not enabled. Values:<br/>&#8226; torch_npu.profiler.HostSystem.CPU: Process-level CPU utilization.<br/>&#8226; torch_npu.profiler.HostSystem.MEM: Process-level memory utilization.<br/>&#8226; torch_npu.profiler.HostSystem.DISK: Process-level disk I/O utilization.<br/>&#8226; torch_npu.profiler.HostSystem.NETWORK: System-level network I/O utilization.<br/>&#8226; torch_npu.profiler.HostSystem.OSRT: Process-level syscalls and pthreadcalls.<br/>&#8226; torch_npu.profiler.HostSystem.NUMA: Total read bandwidth, local node read bandwidth, cross-node (remote) read bandwidth, and internal (self) read bandwidth; the ratio of cross-node read traffic to total read traffic; the ratio of local node read traffic to total read traffic.<br/>Configuration example: host_sys=[torch_npu.profiler.HostSystem.CPU, torch_npu.profiler.HostSystem.MEM]<br/>&#8226; Profiling Host-side disk performance data requires installing the third-party open-source tool iotop, and profiling osrt performance data requires installing the third-party open-source tools perf and ltrace. For the installation methods, see [Install perf, iotop, and ltrace Tools](https://gitcode.com/cann/oam-tools/blob/master/docs/en/profiling/appendices/install_perf_iotop_ltrace.md). After the installation, user permissions must be configured according to [Configure User Permissions](https://gitcode.com/cann/oam-tools/blob/master/docs/en/profiling/appendices/config_user_permission.md), and the configuration needs to be performed again each time the CANN software package is reinstalled.<br/>&#8226; Using the open-source tool ltrace to profile osrt performance data causes high CPU usage, which is related to the pthread lock/unlock of the application project and affects the process running speed.<br/>&#8226; The torch_npu.profiler.HostSystem.OSRT parameter is supported on KylinV10SP1 operating systems of the x86_64 architecture and not supported on KylinV10SP1 operating systems of the aarch64 architecture.<br/>&#8226; The torch_npu.profiler.HostSystem.NETWORK parameter is not supported on the Euler2.9 system in virtualization environments.|
+|host_sys|Switch for Host-side system data profiling, of the List type. Not configured by default, meaning Host-side system data profiling is not enabled. Values:<br/>&#8226; torch_npu.profiler.HostSystem.CPU: Process-level CPU utilization.<br/>&#8226; torch_npu.profiler.HostSystem.MEM: Process-level memory utilization.<br/>&#8226; torch_npu.profiler.HostSystem.DISK: Process-level disk I/O utilization.<br/>&#8226; torch_npu.profiler.HostSystem.NETWORK: System-level network I/O utilization.<br/>&#8226; torch_npu.profiler.HostSystem.OSRT: Process-level syscalls and pthreadcalls.<br/>&#8226; torch_npu.profiler.HostSystem.NUMA: Total read bandwidth, local node read bandwidth, cross-node (remote) read bandwidth, and internal (self) read bandwidth; the ratio of cross-node read traffic to total read traffic; the ratio of local node read traffic to total read traffic.<br/>Configuration example: host_sys=[torch_npu.profiler.HostSystem.CPU, torch_npu.profiler.HostSystem.MEM]<br/>&#8226; Profiling Host-side disk performance data requires installing the third-party open-source tool iotop, and profiling osrt performance data requires installing the third-party open-source tools perf and ltrace. For the installation methods, see [Install perf, iotop, and ltrace Tools](https://gitcode.com/cann/oam-tools/blob/master/docs/en/user_guide/profiling/appendices/install_perf_iotop_ltrace.md). After the installation, user permissions must be configured according to [Configure User Permissions](https://gitcode.com/cann/oam-tools/blob/master/docs/en/user_guide/profiling/appendices/config_user_permission.md), and the configuration needs to be performed again each time the CANN software package is reinstalled.<br/>&#8226; Using the open-source tool ltrace to profile osrt performance data causes high CPU usage, which is related to the pthread lock/unlock of the application project and affects the process running speed.<br/>&#8226; The torch_npu.profiler.HostSystem.OSRT parameter is supported on KylinV10SP1 operating systems of the x86_64 architecture and not supported on KylinV10SP1 operating systems of the aarch64 architecture.<br/>&#8226; The torch_npu.profiler.HostSystem.NETWORK parameter is not supported on the Euler2.9 system in virtualization environments.|
 |sys_io|Switch for NIC, ROCE, and MAC profiling, of the bool type. Values:<br/>&#8226; True: Enabled.<br/>&#8226; False: Disabled.<br/>Disabled by default.|
 |sys_interconnection|Switch for collective communication bandwidth data (HCCS) and PCIe data profiling, and switch for inter-chip transmission bandwidth information profiling, of the bool type. Values:<br/>&#8226; True: Enabled.<br/>&#8226; False: Disabled.<br/>Disabled by default.|
 |ftrace|Switch for Host-side ftrace event profiling, of the List type. The value is a `subsystem/event` string; pass multiple items as a List, for example `["sched/sched_switch", "irq/irq_handler_entry"]`.<br/>The Linux kernel must have tracefs mounted, and root or passwordless sudo (`sudo -n`) is required.<br/>Not configured by default, meaning Host-side ftrace data is not profiled.|
@@ -2205,16 +2340,16 @@ torch_npu.profiler.schedule(wait, active, warmup = 0, repeat = 0, skip_first = 0
 |warmup|Optional|Number of warmup step rounds, of the int type. The default value is 0. It is recommended to set 1 warmup round.|
 |repeat|Optional|Number of times wait + warmup + active is repeated, of the int type. The value range is an integer greater than or equal to 0, and the default value is 0.<br>When using a cluster analysis tool or MindStudio Insight for viewing, it is recommended to configure repeat = 1 (meaning it is executed once and only one performance data file is generated), because:<br>&#8226; If repeat > 1, multiple performance data files are generated in the same directory. In this case, you need to manually divide the collected performance data folders into repeat equal parts and place them in different folders for re-parsing, sorted by the timestamp order in the folder names.<br>&#8226; When repeat = 0, the specific number of repeated executions is determined by the total number of training steps. For example, if the total number of training steps is 100, wait + active + warmup = 10, and skip_first = 10, then repeat = ( 100 - 10 ) / 10 = 9, meaning it is executed 9 times and 9 performance data files are generated.|
 |skip_first|Optional|Number of step rounds skipped before profiling, of the int type. The default value is 0. For dynamic Shape scenarios, it is recommended to skip the first 10 rounds to ensure stable performance data. For other scenarios, you can configure it based on actual conditions.|
-|skip_first_wait|Optional|Skips the first wait during profiling, of the int type. The default value is 0, meaning this parameter function is disabled. When configured as a non-zero int value, this parameter function is enabled.<br>When this parameter function is enabled, the first wait of the wait parameter is canceled, that is, the next action is directly executed at the first step in the first repeat, while subsequent repeats are still executed normally. It can be used to save profiling time.|
+|skip_first_wait|Optional|Whether to skip the wait phase of the first profiling round, of the int type. The default value is 0. When set to a non-zero integer, the first wait is skipped. Starting from the second round, each round still waits for wait steps.|
 
 > [!NOTE]
 >
-> It is recommended to configure schedule according to this formula: total steps > = skip_first + ( wait + warmup + active ) * repeat
+> When `repeat > 0`, the number of steps required to complete the specified rounds is at least `skip_first + (wait + warmup + active) * repeat`. If `skip_first_wait` is non-zero, subtract `wait` from this value. When `repeat = 0`, profiling continues to loop until the current Profiling ends.
 
 The usage relationship diagram of the torch\_npu.profiler.schedule class, step, and on\_trace\_ready function is as follows:
 
-**Figure 1**  Usage relationship diagram of the torch\_npu.profiler.schedule class, step, and on\_trace\_ready function
-![](../figures/profiler/torch_npu-profiler-schedule.png "../figures/profiler/torch_npu-profiler-schedule.png")
+**Figure 1** Usage relationship diagram of the torch\_npu.profiler.schedule class, step, and on\_trace\_ready function
+![The Profiler first skips skip_first steps, then profiles in cycles of wait, warmup, and active, calling on_trace_ready at the end of each cycle](../figures/profiler/torch_npu-profiler-schedule.png)
 
 The sample code for the settings is as follows:
 
@@ -2271,97 +2406,6 @@ profiler_config_path/
 
 - monitor\_dp\_ubuntu\_xxxxxx.log.1: Log aging backup file. The storage limit of the monitor\_dp\_ubuntu\_xxxxxx.log file is 200KB. When the limit is reached, the oldest log records are transferred to monitor\_dp\_ubuntu\_xxxxxx.log.1. The storage limit of the monitor\_dp\_ubuntu\_xxxxxx.log.1 file is also 200KB. When the limit is reached, the oldest log records are aged and deleted.
 - shm directory: To adapt to Python 3.7, dynamic\_profile generates an shm directory in the py37 environment, in which a binary file (DynamicProfileNpuShm+time) is generated to map shared memory. The file is automatically cleaned up after the program ends normally. When the program is terminated with pkill, because it is an abnormal termination, the program cannot release resources, and you need to manually clean up this file. Otherwise, starting dynamic\_profile with the same configuration path within a short time (&lt;1h) causes dynamic\_profile to become abnormal. For Python 3.8 and later versions, the binary file (DynamicProfileNpuShm+time) is stored in the /dev/shm directory. When the program is terminated with pkill, this file also needs to be manually cleaned up.
-
-### Profiling Performance Data in the Ascend NPU Environment Using the Native torch.profiler Interface
-
-The Ascend NPU environment is compatible with using the native torch.profiler interface to profile performance data, as follows:
-
-1. Add the native torch.profiler interface to the training script.
-
-   For detailed descriptions of the native torch.profiler interface, see *[torch.profiler](https://docs.pytorch.org/docs/stable/profiler.html)*.
-
-2. Change the CUDA fields in the native torch.profiler interface to NPU accordingly.
-
-> [!NOTE]
->
-> Torch and torch_npu must be version 2.12.0 or later.
-
-The following is executable sample code, and the highlighted positions are the added native torch.profiler interfaces.
-
-```diff
-from pathlib import Path
-
-+import torch
-+from torch import nn
-
-
-class TinyModel(nn.Module):
-    def __init__(self) -> None:
-        super().__init__()
-        self.network = nn.Sequential(
-            nn.Linear(1024, 2048),
-            nn.ReLU(),
-            nn.Linear(2048, 1024),
-            nn.ReLU(),
-            nn.Linear(1024, 10),
-        )
-
-    def forward(self, inputs: torch.Tensor) -> torch.Tensor:
-        return self.network(inputs)
-
-def main() -> None:
-    steps = 8
-    batch_size = 32
-    output_dir = Path("profiler_output")
-    output_dir.mkdir(parents=True, exist_ok=True)
-    device = torch.device("npu:0")
-    model = TinyModel().to(device)
-    optimizer = torch.optim.AdamW(model.parameters(), lr=1e-3)
-    loss_function = nn.CrossEntropyLoss()
-    inputs = torch.randn(batch_size, 1024, device=device)
-    labels = torch.randint(0, 10, (batch_size,), device=device)
-
-+    with torch.profiler.profile(
-+        activities = [
-+            torch.profiler.ProfilerActivity.CPU,
-+            torch.profiler.ProfilerActivity.NPU,
-+        ],
-+        schedule=torch.profiler.schedule(wait=1, warmup=1, active=3, repeat=1),
-+        on_trace_ready=torch.profiler.tensorboard_trace_handler(str(output_dir)),
-+        record_shapes=True,
-+        profile_memory=True,
-+        with_stack=True,
-+        with_modules=True,
-+    ) as profiler:
-        for step in range(steps):
-            optimizer.zero_grad(set_to_none=True)
-            predictions = model(inputs)
-            loss = loss_function(predictions, labels)
-            loss.backward()
-            optimizer.step()
-            torch.npu.synchronize()
-+            profiler.step()
-
-+    events = profiler.events()
-+    for index, event in enumerate(events[:20]):
-+        print(
-+            f"[{index}] name={event.name}, "
-+            f"device_type={event.device_type}, "
-+            f"self_cpu_time_total={event.self_cpu_time_total:.3f} us, "
-+            f"self_device_time_total={event.self_device_time_total:.3f} us, "
-+            f"input_shapes={event.input_shapes}"
-+        )
-
-+    summary = profiler.key_averages(group_by_input_shape=True).table(
-+        sort_by="self_device_time_total", row_limit=30
-+    )
-+    (output_dir / "operator_summary.txt").write_text(summary, encoding="utf-8")
-+    print(summary)
-
-
-if __name__ == "__main__":
-    main()
-```
 
 ## FAQs<a id="FAQ"></a>
 

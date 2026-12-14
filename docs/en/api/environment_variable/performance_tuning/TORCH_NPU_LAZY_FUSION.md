@@ -2,7 +2,7 @@
 
 ## Function Description
 
-This environment variable enables DVM operator fusion in TorchNPU Eager mode. DVM merges multiple adjacent small operators into a single fused kernel, reducing the number of kernel launches and intermediate tensor data movement, thereby accelerating training and inference.
+This environment variable enables DVM operator fusion in TorchNPU Eager mode. DVM merges multiple adjacent small operators into a single fused operator, reducing the number of operator launches and intermediate tensor data movement, thereby accelerating training and inference.
 
 - When set to "True": DVM operator fusion is enabled.
 - When not configured or set to "False": DVM operator fusion is disabled.

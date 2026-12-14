@@ -4,8 +4,8 @@
 
 After obtaining the error information, you can perform self-service problem analysis by referring to the following process, so that developers can quickly locate and resolve faults.
 
-**Figure 1**  Error information analysis process  
-![](../../../../figures/error_information_analysis_process.png "Error information analysis process")
+**Figure 1** Error information analysis process  
+![Error information analysis process: first view the first reported error, then troubleshoot by category based on the error information, and finally view plog logs to assist in locating the fault](../../../../figures/error_information_analysis_process.png "Error information analysis process")
 
 1. View the error information printed on the screen. Check the first error first, then view the information by category based on the specific information, and finally analyze the fault cause.
 2. If the command output cannot finally determine the cause of the fault, you can continue to view the plog logs for analysis.
@@ -14,8 +14,8 @@ After obtaining the error information, you can perform self-service problem anal
 
 This section uses the command output shown in the following figure as an example to describe how to analyze error information.
 
-**Figure 2**  Example of command output  
-![](../../../../figures/example.png "Example of command output")
+**Figure 2** Example of command output  
+![Example of command output: the CANN software error code EZ3002 error content printed on the screen, indicating that the operator kernel is unsupported and the cause](../../../../figures/example.png "Example of command output")
 
 1. View the first error in the command output.
 
@@ -27,8 +27,8 @@ This section uses the command output shown in the following figure as an example
 
 2. View the Python call stack and exception information.
 
-    **Figure 3**  Python call stack  
-    ![](../../../../figures/python_call_stack.png "Python call stack")
+    **Figure 3** Python call stack  
+    ![Screenshot of the Python call stack: after calling npu.synchronize(), the call to _npu_synchronize() fails, and the operator reporting the error is ReduceAny](../../../../figures/python_call_stack.png "Python call stack")
 
     The screen shows that `torch_npu.npu.synchronize()` is called first, and then the call to `torch_npu._C._npu_synchronize()` fails. The exception information shows that the operator running when the error occurred is ReduceAny. Based on this, you can find the corresponding exception component. If there is no clear error indication, you need to continue checking the subsequent calls.
 
@@ -42,10 +42,10 @@ This section uses the command output shown in the following figure as an example
 
 4. In addition, this indicates that TorchNPU reports an error when calling the underlying interface. You can also view the plog logs and analyze the fault cause based on the first error in the logs.
 
-    **Figure 4**  Finding the error component in plog logs  
-    ![](../../../../figures/locate_component_reports_error_plog.png "Finding the error component in plog logs")
+    **Figure 4** Finding the error component in plog logs  
+    ![Screenshot of plog logs: the error component is ASCENDCL, and the error operator is DynamicGRUV2, used to locate the exception component](../../../../figures/locate_component_reports_error_plog.png "Finding the error component in plog logs")
 
-    The error component in the printed information above is ASCENDCL, and the error information is the operator DynamicGRUV2. Based on this, you can find the corresponding exception component. If you still cannot determine the fault component based on the error information, submit [GitCode Issues](https://gitcode.com/Ascend/pytorch/issues) for help.
+    The error component in the printed information above is AscendCL, and the error information is the operator DynamicGRUV2. Based on this, you can find the corresponding exception component. If you still cannot determine the fault component based on the error information, submit [GitCode Issues](https://gitcode.com/Ascend/pytorch/issues) for help.
 
-> [!NOTE]  
+> [!NOTE]
 > If the command output shows a native framework error, resolve it according to the direction indicated by the error information. If it involves Ascend-related issues, you can view the first Ascend error information other than this.

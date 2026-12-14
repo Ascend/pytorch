@@ -94,15 +94,14 @@ Choose one of the following methods based on your actual situation:
 
     The execution result is as follows:
 
-    ```text
+```output
     Sender sent tensor = tensor([3.1400, 3.1400, 3.1400, 3.1400, 3.1400], device='npu:0')
     Receiver received tensor = tensor([3.1400, 3.1400, 3.1400, 3.1400, 3.1400], device='npu:1')
     ```
 
 ## Constraints
 
-This feature is only supported on Ascend HDK 25.3.RC1 or later and CANN 8.3.RC1 or later.
-
+- This feature is only supported on Ascend HDK 25.3.RC1 or later and CANN 8.3.RC1 or later.
 <!-- npu="950" id1 -->
-<term>Ascend 950DT products</term> do not yet support memory sharing (IPC).
+- <term>Ascend 950DT products</term> do not yet support memory sharing (IPC).
 <!-- end id1 -->

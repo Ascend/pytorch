@@ -12,7 +12,7 @@ PyTorch Dynamo (PyTorch's graph capture frontend, responsible for converting Pyt
 |---|---|---|
 | inductor | NPU/CPU inference and training | Supported |
 | npugraph_ex | NPU inference and training | Supported |
-| npugraph | NPU inference and training | Supported |
+| npugraphs | NPU inference and training | Supported |
 | aot_eager | Debugging purposes | Supported |
 | TorchAir-GE | NPU inference and training | Supported |
 
@@ -153,25 +153,21 @@ model = MyModel().npu()  # Note: MyModel here is only a sample placeholder class
 compiled = torch.compile(model, options={"guard_filter_fn": npu_guard_filter})
 ```
 
-Example 4: Filter by variable name or attribute
+Example 4: Keep guards participating in control flow decisions
 
-This corresponds to the `TYPE_MATCH`/`OPTIONAL_TENSOR` guards in Table 2. When the type of a specific variable alternates between the prefill and decode stages, you can filter precisely by variable name:
+When `y` alternates between `None` and a tensor, the model executes different branches. Keep the guard for this variable so that the compiler can generate applicable graphs for different branches.
 
 ```python
 import torch
 import torch_npu
 
-def filter_by_name(entries):
-    return [
-        not (entry.name == "y" and entry.value is None)
-        for entry in entries
-    ]
-
-@torch.compile(fullgraph=True, options={"guard_filter_fn": filter_by_name})
+@torch.compile(backend="aot_eager", fullgraph=True)
 def fn(x, y):
-    if y is not None:
-        x += y
-    return x
+    return x if y is None else x + y
+
+x = torch.ones(2, device="npu")
+torch.testing.assert_close(fn(x, None), x)
+torch.testing.assert_close(fn(x, x), 2 * x)
 ```
 
 Example 5: Filter global variable guards

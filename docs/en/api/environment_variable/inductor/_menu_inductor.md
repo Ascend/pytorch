@@ -5,6 +5,7 @@ Find configurations for backend selection, caching, fusion tuning, and debugging
 ## Compilation Modes and Fallback
 
 - [TORCHINDUCTOR_NPU_BACKEND](TORCHINDUCTOR_NPU_BACKEND.md)
+- [TORCH_NPU_FXRT_EXECUTOR](TORCH_NPU_FXRT_EXECUTOR.md)
 
 ## Caching and Compilation Concurrency
 

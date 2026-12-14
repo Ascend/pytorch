@@ -34,10 +34,10 @@ The following is an example of an actual error reported on the user interface. T
 |Error Code Meaning|Example: PTA invalid type.|
 
 **Figure 1**  Meanings of the fields <a id="field-descriptions"></a>  
-![](../../../figures/description_each_field.png)
+![Schematic diagram of the 8-character error code structure, marking the character positions of the three fields in sequence: the ERR error class, the two-digit error module, and the three-digit error type](../../../figures/description_each_field.png)
 
 **Figure 2**  Meaning of Field 2 <a id="field-2-meaning"></a>  
 ![](../../../figures/meaning_field_2.png)
 
 **Figure 3**  Meaning of Field 3 <a id="field-3-meaning"></a>  
-![](../../../figures/meaning_field_3.png)
+![Comparison diagram of the three-digit values of the error type field, listing the mapping between the three digits and the corresponding error type names](../../../figures/meaning_field_3.png)

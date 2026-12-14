@@ -2,7 +2,7 @@
 
 ## Introduction
 
-`aot_eager` is one of the native `torch.compile()` backends of PyTorch. AOT_Eager compiles the FX Graph captured by `torch.compile` through the Ahead-of-Time (AOT) automatic differentiation mechanism, but ultimately falls back to Eager mode execution without performing additional operator fusion or code generation optimization.
+`aot_eager` is one of the native `torch.compile()` backends of PyTorch. AOT_Eager compiles the FX Graph captured by `torch.compile` (operators represented by `torch.fx` and their dependencies) through the Ahead-of-Time (AOT) automatic differentiation mechanism, but ultimately falls back to Eager mode execution without performing additional operator fusion or code generation optimization.
 
 The features of AOT_Eager are as follows:
 
@@ -18,17 +18,18 @@ For more details, see [AOTAutograd](https://docs.pytorch.org/docs/2.12/user_guid
 - **Compatibility testing**: Verifies whether graph capture and graph break behavior is normal.
 - **Baseline comparison**: Compares performance with optimization backends such as Inductor and NPUGraphs.
 
-## How to Enable
+## Calling Example
 
 ```python
 compiled_model = torch.compile(model, backend="aot_eager")
 ```
 
-## Calling Example
+## Example
 
 ```python
 import torch
 import torch.nn as nn
+import torch_npu
 
 class SimpleMLP(nn.Module):
     def __init__(self):

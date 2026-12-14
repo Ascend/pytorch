@@ -2,7 +2,7 @@
 
 ## Function Description
 
-This environment variable configures the list of matrix multiplication operators supported by the Catlass template library. After it is set, Inductor attempts template tuning for matmul operators of the specified types using the Catlass template library.
+This environment variable configures the list of matrix multiplication operators supported by the Catlass template library. After it is set, Inductor attempts template tuning for matrix multiplication operators of the specified types using the Catlass template library.
 
 - Default value `"mm,addmm,bmm"`: enables Catlass for the `mm`, `addmm`, and `bmm` operators.
 - Set to `"ALL"`: enables Catlass for all supported matrix multiplication operators.

@@ -5,7 +5,7 @@ This topic uses various exception and fault phenomena that developers may encoun
 **The overall troubleshooting process mainly includes the following phases: collecting fault information, analyzing fault causes, troubleshooting, and recording the troubleshooting process.** For the detailed process, see [Figure 1](#troubleshooting-process-flowchart).
 
 **Figure 1**  Troubleshooting Process <a id="troubleshooting-process-flowchart"></a>  
-![](../../figures/troubleshooting_process.png "Troubleshooting Process")
+![Overall troubleshooting process flowchart: the four phases are collecting fault information, analyzing fault causes, troubleshooting, and recording the troubleshooting process](../../figures/troubleshooting_process.png "Troubleshooting Process")
 
 - Handle the fault by referring to the "Error Codes" section
 
@@ -17,7 +17,7 @@ This topic uses various exception and fault phenomena that developers may encoun
 
     Fault information is an important basis for fault handling. The troubleshooting personnel should collect as much fault information as possible, including but not limited to logs, environment information, and so on.
 
-    For log information, a top-down log analysis method is generally used to gradually narrow down to the underlying fault phenomenon based on the service process.
+    For log information, a top-down log analysis method is generally used to gradually narrow down the scope to the underlying fault phenomenon based on the service process.
 
     For details about log levels, see the "[Setting Log Levels](https://www.hiascend.com/document/detail/en/CANNCommunityEdition/910/maintenref/logreference/logreference_0008.html)" section in *CANN Log Reference*.
 
@@ -33,12 +33,12 @@ This topic uses various exception and fault phenomena that developers may encoun
 
 - Troubleshoot the fault
 
-    Troubleshooting refers to the process of clearing faults based on different fault causes.
+    Troubleshooting refers to the process of eliminating faults based on different fault causes.
 
 - Record the troubleshooting process
 
     After troubleshooting, record the key points of the troubleshooting process, and provide prevention and improvement measures for such faults to avoid recurrence of similar faults.
 
-> [!NOTE]  
+> [!NOTE]
 > You can also share your troubleshooting cases on the [Developer Community Forum](https://www.hiascend.com/forum/) to share your experience for other developers' reference, forming a virtuous cycle, enriching community content, and achieving mutual benefit.
 > The third-party tools (such as eseye u and Netron) involved in the troubleshooting steps provided in this topic are examples only and are not mandatory. Use them for reference based on your actual situation, or replace them with other similar tools.

@@ -35,7 +35,7 @@ Source-code installation applies to secondary development scenarios. For example
 
 > [!NOTICE]
 >
-> You are advised to use a non-root user to install and run programs, and to properly manage the permissions of the directories and files where the installer is located: set folder permissions to 750 and file permissions to 640. You can control the permissions of installed files by setting umask, for example, setting umask to 0027. For more security-related content, see the "File Permission Control" description for each component in *[Security Statement](../reference/security_statement.md)*.
+> You are advised to use a non-root user to install and run programs, and to properly manage the permissions of the directories and files where the installer is located: set folder permissions to 750 and file permissions to 640. You can control the permissions of installed files by setting umask, for example, setting umask to 0027. For more security-related content, see the "File Permission Control" description for each component in *[Security Statement](../../reference/security_statement.md)*.
 
 - Install the matching versions of the NPU driver and firmware and CANN software (Toolkit, ops, and NNAL), and configure CANN environment variables. For details, refer to *[CANN Software Installation](https://www.hiascend.com/document/detail/en/CANNCommunityEdition/920/softwareinst/instg/instg_0000.html?OS=openEuler&InstallType=netyum)*.
 
@@ -62,7 +62,7 @@ For the specific steps, see the [PyTorch official website](https://github.com/py
 
 ## Installing the TorchNPU Plugin
 
-To shorten the source build time, you can configure Ninja, Mold, and CCache by referring to [Build Acceleration](references/build_acceleration.md), or compile only the required targets.
+To shorten the source build time, you can configure Ninja, Mold, and CCache by referring to [Build Acceleration](build_acceleration.md), or compile only the required targets.
 
 The following steps use the installation of PyTorch 2.14.0 and Python 3.10.0 as an example.
 
@@ -71,58 +71,38 @@ The following steps use the installation of PyTorch 2.14.0 and Python 3.10.0 as 
     1. Download the TorchNPU source code.
 
         ```bash
-        git clone https://gitcode.com/Ascend/pytorch.git -b master --depth 1
+        git clone https://gitcode.com/Ascend/pytorch.git -b v2.14.0-26.3.0 --depth 1
         ```
 
     2. Build and start the container.
 
-        There are two ways to obtain the development image: pull the pre-built image directly from the Ascend image repository, or build it yourself using the Dockerfile.
+        We also provide a usable Dockerfile that can automatically detect the architecture and pull the corresponding image. You can read the README file in the directory (pytorch/docker/devel) for more information and build your own development environment according to its guidance. Alternatively, you can directly use the devcontainer tool to build the development environment.
 
-        - Pull the image directly
+        ```bash
+        cd pytorch/docker/devel
+        export DOCKER_BUILDKIT=1
+        docker build -t manylinux-builder:v1 .
+        ```
 
-            TorchNPU provides the latest development image pairing PyTorch 2.14.0 with CANN 9.2.0. For specific image details and pull instructions, please refer to [torch-npu-devel](https://www.hiascend.com/developer/ascendhub/detail/3b0ca76864884546acd07845f6153ee6).
+        Or directly use the one-click container creation script builder.sh.
 
-            Taking Atlas A2 training products as an example, the command to pull the image is as follows:
+        ```bash
+        cd pytorch/docker/devel
+        export DOCKER_BUILDKIT=1
+        bash builder.sh --cann
+        ```
 
-            ```bash
-            docker pull swr.cn-south-1.myhuaweicloud.com/ascendhub/torch-npu-devel:2.14.0-cann9.2.0-910b-manylinux_2_28
-            ```
+        > [!NOTE]
+        >
+        > - The Dockerfile automatically pulls the corresponding image based on the current architecture (ARM/X86).
+        > - If you need to specify more specific build parameters, refer to the README in the directory (pytorch/docker/devel).
+        > - Be careful not to omit the "." at the end of the command.
 
-            After the image is pulled, use the following command to start and enter the Docker container, and mount the TorchNPU source code into the container:
+        After the image is built, use the following command to start and enter the Docker container, and mount the TorchNPU source code into the container:
 
-            ```bash
-            docker run -it -v /{code_path}/pytorch:/home/pytorch swr.cn-south-1.myhuaweicloud.com/ascendhub/torch-npu-devel:2.14.0-cann9.2.0-910b-manylinux_2_28 bash
-            ```
-
-        - Build the image yourself
-
-            We also provide a usable Dockerfile that can automatically detect the architecture and pull the corresponding image. You can read the README file in the directory (pytorch/docker/devel) for more information and build your own development environment according to its guidance. Alternatively, you can directly use the devcontainer tool to build the development environment.
-
-            ```bash
-            cd pytorch/docker/devel
-            export DOCKER_BUILDKIT=1
-            docker build -t manylinux-builder:v1 .
-            ```
-
-            Or directly use the one-click container creation script builder.sh.
-
-            ```bash
-            cd pytorch/docker/devel
-            export DOCKER_BUILDKIT=1
-            bash builder.sh --cann
-            ```
-
-            > [!NOTE]
-            >
-            > - The Dockerfile automatically pulls the corresponding image based on the current architecture (ARM/X86).
-            > - If you need to specify more specific build parameters, refer to the README in the directory (pytorch/docker/devel).
-            > - Be careful not to omit the "." at the end of the command.
-
-            After the image is built, use the following command to start and enter the Docker container, and mount the TorchNPU source code into the container:
-
-            ```bash
-            docker run -it -v /{code_path}/pytorch:/home/pytorch manylinux-builder:v1 bash
-            ```
+        ```bash
+        docker run -it -v /{code_path}/pytorch:/home/pytorch manylinux-builder:v1 bash
+        ```
 
         _{code_path}_ indicates the path to the TorchNPU source code. Replace it based on the actual situation.
 
@@ -146,7 +126,7 @@ The following steps use the installation of PyTorch 2.14.0 and Python 3.10.0 as 
         bash ci/build.sh --python=3.10
         ```
 
-        To specify another Python version, use --python=3.10, --python=3.11, --python=3.12, --python=3.13, --python=3.14, or --python=3.14t.
+        To specify another Python version, use --python=3.10, --python=3.11, --python=3.12, --python=3.13, or --python=3.14.
         > [!NOTE]
         > 
         > The Release version is compiled by default. To compile the Debug version, set the environment variable `DEBUG=1` when executing the build command.
@@ -199,14 +179,28 @@ The following steps use the installation of PyTorch 2.14.0 and Python 3.10.0 as 
 
                     |PyTorch Version|System Architecture|gcc Version|cmake Version|
                     |--|--|--|--|
+                    |2.7.1|X86_64|11.2.0|3.18.4|
+                    |2.7.1|AArch64|11.2.0|3.31.1|
+                    |2.9.0|X86_64|13.3.0|3.18.4|
+                    |2.9.0|AArch64|13.3.0|4.0.3|
+                    |2.10.0|X86_64|13.3.0|3.18.4|
+                    |2.10.0|AArch64|13.3.0|4.0.3|
+                    |2.11.0|X86_64|13.3.0|3.18.4|
+                    |2.11.0|AArch64|13.3.0|4.3.2|
+                    |2.12.0|X86_64|13.3.0|3.18.4|
+                    |2.12.0|AArch64|13.3.0|4.3.2|
                     |2.13.0|X86_64|13.3.0|3.18.4|
                     |2.13.0|AArch64|13.3.0|4.3.2|
                     |2.14.0|X86_64|13.3.0|3.18.4|
                     |2.14.0|AArch64|13.3.0|4.4.3|
+                    |2.15.0|X86_64|13.3.1|3.18.4.post1|
+                    |2.15.0|AArch64|13.3.1|4.4.5|
 
                     > [!NOTE]
                     >
-                    > For installation guidance, see [Installing gcc](https://ubuntu.com/developers/docs/howto/gcc-setup/) and [Installing cmake](https://cmake.org/download/).
+                    > Select the GCC and CMake versions according to the corresponding PyTorch version and system architecture in Table 1. For the GCC installation method, see the [GCC official installation guide](https://gcc.gnu.org/install/) and use the installation instructions accompanying the source code package of the selected version. CMake of a specific version can be obtained from the [official historical version directory](https://cmake.org/files/).
+                    >
+                    > After the installation is complete, run `gcc --version`, `g++ --version`, and `cmake --version` to verify the versions actually used in the current environment before compilation.
 
         2. Install the environment dependencies.
     
@@ -220,10 +214,10 @@ The following steps use the installation of PyTorch 2.14.0 and Python 3.10.0 as 
             If you install as a non-root user, append `--user` to the command, for example: **pip3 install pyyaml --user**.
 
     2. Compile and generate the Whl installation package of the TorchNPU plugin.
-        1. Download the master branch code and enter the root directory of the TorchNPU plugin.
+        1. Download the v2.14.0-26.3.0 branch code and enter the root directory of the TorchNPU plugin.
 
             ```bash
-            git clone -b master https://gitcode.com/Ascend/pytorch.git
+            git clone -b v2.14.0-26.3.0 https://gitcode.com/Ascend/pytorch.git
             cd pytorch
             ```
 
@@ -241,7 +235,7 @@ The following steps use the installation of PyTorch 2.14.0 and Python 3.10.0 as 
             bash ci/build.sh --python=3.10
             ```
 
-            To specify another Python version, use --python=3.10, --python=3.11, --python=3.12, --python=3.13, --python=3.14, or --python=3.14t.
+            To specify another Python version, use --python=3.10, --python=3.11, --python=3.12, --python=3.13, or --python=3.14.
             > [!NOTE]
             > 
             > The Release version is compiled by default. To compile the Debug version, set the environment variable `DEBUG=1` when executing the build command.
@@ -276,7 +270,7 @@ tensor([[-0.6066,  6.3385,  0.0379,  3.3356],
         [-2.1807,  0.2008, -1.1431,  2.1523]], device='npu:0')
 ```
 
-To view the versions of the installed Python, PyTorch, and TorchNPU installation packages in the current environment, see [Querying Versions](./references/check_installed_versions.md).
+To view the versions of the installed Python, PyTorch, and TorchNPU installation packages in the current environment, see [Querying Versions](check_installed_versions.md).
 
 ## UT Verification
 

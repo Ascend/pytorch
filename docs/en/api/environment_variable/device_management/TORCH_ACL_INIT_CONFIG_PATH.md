@@ -2,7 +2,7 @@
 
 ## Function Description
 
-This environment variable specifies the path of the aclInit initialization configuration file, which is used to pass a custom ACL JSON configuration during the NPU initialization phase, replacing the default `acl_default.json` or `acl.json`.
+This environment variable specifies the path of the `aclInit` initialization configuration file, which is used to pass a custom ACL JSON configuration during the NPU initialization phase, replacing the default `acl_default.json` or `acl.json`.
 
 - When configured with a valid file path: the user-specified configuration file is used for ACL initialization.
 - When not configured or the path is invalid: the default configuration file is used (`acl_default.json` for CANN >= 8.3.RC1; otherwise, `acl.json`).
@@ -15,7 +15,7 @@ This environment variable is not configured by default.
 export TORCH_ACL_INIT_CONFIG_PATH=/path/to/custom_acl.json
 ```
 
-`acl_default.json` Special Notes
+### `acl_default.json` Special Notes
 
 With CANN >= 8.3.RC1, the default configuration file `acl_default.json` contains the `defaultDevice` configuration:
 
@@ -26,14 +26,14 @@ With CANN >= 8.3.RC1, the default configuration file `acl_default.json` contains
 }
 ```
 
-The `defaultDevice` configuration is used for the default Device configuration (used to configure the default compute device). The set_device operation is not executed immediately during the initialization phase, so that the set_device operation is executed lazily on demand.
+The `defaultDevice` configuration is used to set the default compute device. The `set_device` operation is not executed immediately during the initialization phase, so that the `set_device` operation is executed lazily on demand.
 
 When a user customizes the configuration file:
 
 - **CANN >= 8.3.RC1**: The user configuration file must contain `"defaultDevice": {"default_device": "0"}`; otherwise, an error is reported.
 - **CANN < 8.3.RC1**: The user configuration file should not contain `defaultDevice`; otherwise, an error is reported.
 
-For the supported detailed configurations, see the "[aclInit](https://gitcode.com/cann/runtime/blob/9.2.0/docs/en/api_ref/02_initialization_and_deinitialization.md#aclinit)" section in the *CANN Runtime API*.
+For the supported detailed configurations, see the "[aclInit](https://gitcode.com/cann/runtime/blob/9.3.0/docs/en/api_ref/02_initialization_and_deinitialization.md#aclinit)" section in the *CANN Runtime API*.
 
 ## Usage Constraints
 

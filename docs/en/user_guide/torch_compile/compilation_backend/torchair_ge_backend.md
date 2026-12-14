@@ -21,11 +21,13 @@ npu_backend = torchair.get_npu_backend(compiler_config=config)
 compiled_model = torch.compile(model, backend=npu_backend)
 ```
 
-For the compilation options supported by the TorchAir-GE backend (the `compiler_config` parameter) and detailed usage guidance, refer to [GE Graph Mode](https://gitcode.com/Ascend/torchair/blob/master/docs/en/ascend_ir/quick_start.md) in *TorchAir*.
+For the compilation options supported by the TorchAir-GE backend (the `compiler_config` parameter) and detailed usage guidance, refer to [GE Graph Mode](https://gitcode.com/Ascend/torchair/blob/26.3.0/docs/en/ascend_ir/quick_start.md) in *TorchAir*.
 
 ## Calling Example
 
-```Python
+The example uses an MLP with input dimension 128, hidden layer dimension 256, and output dimension 10. Each batch contains 32 samples, and forward computation is repeated to demonstrate compilation reuse for inputs of the same shape. The output shape is `(32, 10)`.
+
+```python
 import torch
 import torch_npu
 import torchair
@@ -57,7 +59,16 @@ for _ in range(1000):
     output = compiled_model(input_data)
 ```
 
-## Constraints
+## Constraint Description
 
 1. Before using the TorchAir-GE backend, ensure that the model executes correctly in Ascend NPU single-operator mode (Eager).
 2. In the script, `import torch_npu` must be executed before `import torchair` for normal use.
+
+## Reference Documentation
+
+This page only provides the minimal example and introductory constraints of the TorchAir-GE backend from the torch.compile perspective. The complete set of functions supported by `compiler_config`, the specific constraints and configuration methods of each function, and the Ascend IR-related APIs are maintained in the "[GE Graph Mode](https://gitcode.com/Ascend/torchair/blob/26.3.0/docs/en/ascend_ir/quick_start.md)" chapter in *TorchAir*. See the following content.
+
+- [GE Graph Mode Quick Start](https://gitcode.com/Ascend/torchair/blob/26.3.0/docs/en/ascend_ir/quick_start.md): Usage methods, description of torch.compile parameters in Ascend IR mode, and the CompilerConfig categories and function item list.
+- [GE Graph Mode Functions](https://gitcode.com/Ascend/torchair/blob/26.3.0/docs/en/ascend_ir/features/features.md): Basic and advanced functions (graph structure dump, operator data dump, multi-stream expression, model compilation cache, computation-communication parallelism, core limiting, determinism, etc.) and their respective constraints.
+- [GE Graph Mode API Reference](https://gitcode.com/Ascend/torchair/blob/26.3.0/docs/en/ascend_ir/api/api.md): The torchair, torchair.ge, torchair.scope, torchair.ops, torchair.inference, and torchair.llm_datadist interfaces.
+- [Common Cases and Troubleshooting](https://gitcode.com/Ascend/torchair/blob/26.3.0/docs/en/appendix/cases/cases.md): Graph capture failure localization and troubleshooting, graph mode accuracy comparison, graph mode performance analysis, and FAQ.

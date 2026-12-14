@@ -10,9 +10,9 @@ The unit is seconds (s), the value range is \[0, 2147483647\], and the default v
 
 > [!NOTE]
 >
-> - For details about the `acl.init` API, see the "[Function: init](https://gitcode.com/cann/runtime/blob/9.2.0/python/docs/en/api_ref/runtime/init/function-init.md)" section in *CANN Runtime API*.
-> - For details about the `acl.rt.set_op_wait_timeout` API, see the "[Function: set\_op\_wait\_timeout](https://gitcode.com/cann/runtime/blob/9.2.0/python/docs/en/api_ref/runtime/event/function-set_op_wait_timeout.md)" section in *CANN Runtime API*.
-> - For details about the `acl.rt.stream_wait_event` API, see the "[Function: stream\_wait\_event](https://gitcode.com/cann/runtime/blob/9.2.0/python/docs/en/api_ref/runtime/event/function-stream_wait_event.md)" section in *CANN Runtime API*.
+> - For details about the `acl.init` API, see the "[Function: init](https://gitcode.com/cann/runtime/blob/9.3.0/python/docs/en/api_ref/runtime/init/function-init.md)" section in *CANN Runtime API*.
+> - For details about the `acl.rt.set_op_wait_timeout` API, see the "[Function: set\_op\_wait\_timeout](https://gitcode.com/cann/runtime/blob/9.3.0/python/docs/en/api_ref/runtime/event/function-set_op_wait_timeout.md)" section in *CANN Runtime API*.
+> - For details about the `acl.rt.stream_wait_event` API, see the "[Function: stream\_wait\_event](https://gitcode.com/cann/runtime/blob/9.3.0/python/docs/en/api_ref/runtime/event/function-stream_wait_event.md)" section in *CANN Runtime API*.
 
 ## Configuration Example
 
@@ -22,7 +22,7 @@ export HCCL_EVENT_TIMEOUT=1800
 
 ## Usage Constraints
 
-When this environment variable is configured, its value must be greater than the value of `HCCL_EXEC_TIMEOUT`. For details about `HCCL_EXEC_TIMEOUT`, see the "[HCCL\_EXEC\_TIMEOUT](https://gitcode.com/cann/hccl/blob/9.2.0/docs/en/user_guide/hccl_env/HCCL_EXEC_TIMEOUT.md)" section in the *CANN HCCL Collective Communication Library*.
+When this environment variable is configured, its value must be greater than the value of `HCCL_EXEC_TIMEOUT`. For details about `HCCL_EXEC_TIMEOUT`, see the "[HCCL\_EXEC\_TIMEOUT](https://gitcode.com/cann/hccl/blob/9.3.0/docs/en/user_guide/hccl_env/HCCL_EXEC_TIMEOUT.md)" section in the *CANN HCCL Collective Communication Library*.
 
 ## Supported Products
 

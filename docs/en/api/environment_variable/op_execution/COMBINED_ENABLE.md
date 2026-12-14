@@ -21,7 +21,7 @@ export COMBINED_ENABLE=1
 
 - This environment variable must be configured before the Python process starts. Changes made while the process is running do not take effect.
 - Only "0" or "1" is supported.
-- This environment variable takes effect only in the contiguity optimization on the aclop path. Operators using the aclnn path do not go through this optimization and are not affected by this environment variable.
+- This environment variable takes effect only in the combined contiguity optimization on the aclop path. Operators using the aclnn path do not go through this optimization and are not affected by this environment variable.
 
 ## Supported Products
 

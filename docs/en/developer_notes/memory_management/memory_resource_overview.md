@@ -110,7 +110,7 @@ Because TorchNPU inherits PyTorch's programming model and API system, PyTorch's 
     <td rowspan="7">Memory optimization</td>
     <td>View operations</td>
     <td><code>tensor.view()</code>, <code>tensor.reshape()</code>, <code>tensor.permute()</code>, <code>tensor.transpose()</code>, etc.</td>
-    <td>View operations do not allocate new memory and share storage with the original tensor. They can be used directly on the NPU.</td>
+    <td>View operations (such as view, permute, and transpose) do not allocate new memory and share storage with the original tensor, and can be used directly on the NPU; reshape may copy data and allocate new memory when a view is not possible.</td>
     <td><a href="https://docs.pytorch.org/docs/stable/generated/torch.Tensor.view.html">torch.Tensor.view</a><br><a href="https://docs.pytorch.org/docs/stable/generated/torch.Tensor.reshape.html">torch.Tensor.reshape</a><br><a href="https://docs.pytorch.org/docs/stable/generated/torch.Tensor.permute.html">torch.Tensor.permute</a><br><a href="https://docs.pytorch.org/docs/stable/generated/torch.Tensor.transpose.html">torch.Tensor.transpose</a></td>
   </tr>
   <tr>

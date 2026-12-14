@@ -12,7 +12,7 @@ The Docker image comes with the PyTorch framework, the TorchNPU plugin, and the 
         --name torch-npu \
         --privileged \
         -v /dev:/dev \
-        -v $(pwd):/home/pytorch \
+        -v "$(pwd):/home/pytorch" \
         -v /usr/local/Ascend/driver:/usr/local/Ascend/driver \
         -v /usr/local/Ascend/add-ons:/usr/local/Ascend/add-ons \
         -v /usr/local/sbin/npu-smi:/usr/local/bin/npu-smi \
@@ -32,6 +32,7 @@ The Docker image comes with the PyTorch framework, the TorchNPU plugin, and the 
     |`--name torch-npu`|Specifies the container name as `torch-npu`|
     |`--privileged`|Privileged mode, giving the container access to host devices|
     |`-v /dev:/dev`|Mounts the host device directory so that the container can access NPU devices|
+    |`-v "$(pwd):/home/pytorch"`|Mounts the directory where the host runs commands to `/home/pytorch` in the container.|
     |`-v /usr/local/Ascend/driver:/usr/local/Ascend/driver`|Mounts the Ascend driver directory|
     |`-v /usr/local/Ascend/add-ons:/usr/local/Ascend/add-ons`|Mounts the Ascend add-on components directory|
     |`-v /usr/local/sbin/npu-smi:/usr/local/bin/npu-smi`|Mounts the NPU management tool `npu-smi`|
@@ -57,7 +58,7 @@ The Docker image comes with the PyTorch framework, the TorchNPU plugin, and the 
 
 Run the following commands to check whether the PyTorch framework and the TorchNPU plugin are installed successfully.
 
-```Python
+```bash
 python3 -c "import torch;import torch_npu; a = torch.randn(3, 4).npu(); print(a + a);"
 ```
 

@@ -10,7 +10,7 @@ This environment variable is used to set whether to enable dynamic\_profile coll
 export KINETO_USE_DAEMON=1
 ```
 
-For detailed usage, see "[dynamic\_profile dynamic profiling](https://gitcode.com/Ascend/pytorch/blob/master/docs/en/developer_notes/ascend_pytorch_profiler_user_guide.md#profiling-and-parsing-performance-data-dynamic-profile)".
+For detailed usage, see "[dynamic\_profile dynamic profiling](../../../developer_notes/ascend_pytorch_profiler_user_guide.md#profiling-and-parsing-performance-data-dynamic-profile)".
 
 ## Usage Constraints
 
@@ -22,7 +22,7 @@ For detailed usage, see "[dynamic\_profile dynamic profiling](https://gitcode.co
     from torch_npu.profiler import dynamic_profile as dp
     # Set the path of the Profiling configuration file
     dp.init("profiler_config_path")
-    …
+    #...
     for step in steps:
         train_one_step()
         # Split into steps

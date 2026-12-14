@@ -92,7 +92,8 @@ Run the following command to install TorchNPU:
 pip install torch-npu==2.15.0
 ```
 
-For instructions on building from source, please refer to [Building from Source](https://gitcode.com/Ascend/pytorch/blob/v2.15.0-26.3.0/docs/en/installation_guide/building_from_source.md). When building this branch, please update the branch name in the `git clone` command provided in the guide to `v2.15.0-26.3.0`.
+For instructions on building from source, please refer to Building from Source. When building this branch, please update the branch name in the `git clone` command provided in the guide to `v2.15.0-26.3.0`.
+<!-- [Building from Source](../pytorch_install/docs/en/installation_guide/references/building_from_source.md) -->
 
 ## Quick Start
 

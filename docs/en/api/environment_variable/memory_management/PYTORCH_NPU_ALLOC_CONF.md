@@ -18,11 +18,11 @@ Optional parameters:
 
 - `garbage_collection_threshold:<value\>`, the garbage collection threshold.
 
-    Actively reclaims unused NPU memory blocks. After the value threshold is set (for example, 0.8), if NPU memory capacity usage exceeds the threshold (that is, 80% of the total memory allocated to the NPU application), the caching allocator starts reclaiming NPU memory blocks, preferentially releasing the blocks that were allocated first and have not been reused for a long time, while avoiding releasing blocks that are actively reused. The <value\> value range is \(0.0,1.0\). This feature is disabled by default. The garbage collection threshold must be used together with the memory factor. For the memory factor, see "torch\_npu.npu.set\_per\_process\_memory\_fraction" in [Custom APIs](https://gitcode.com/Ascend/op-plugin/blob/master/docs/en/custom_APIs/overview.md).
+    Actively reclaims unused NPU memory blocks. After the value threshold is set (for example, 0.8), if NPU memory capacity usage exceeds the threshold (that is, 80% of the total memory allocated to the NPU application), the caching allocator starts reclaiming NPU memory blocks, preferentially releasing the blocks that were allocated first and have not been reused for a long time, while avoiding releasing blocks that are actively reused. The <value\> value range is \(0.0,1.0\). This feature is disabled by default. The garbage collection threshold must be used together with the memory factor. The memory ratio can be set through [torch.npu.set_per_process_memory_fraction](../../../developer_notes/memory_management/memory_resource_overview.md#reusing-native-pytorch-memory-features).
 
 - `expandable_segments:<value\>`, enables the memory pool segment expansion feature, that is, the virtual memory feature.
 
-    The default value is False. If set to True, this setting instructs the cache allocator to create specific memory block allocations that can be expanded later to better handle scenarios where memory usage size changes frequently. If set to False, the memory pool expandable segment feature is disabled and the original memory allocation method is used.
+    The default value is False. If set to True, this setting instructs the cache allocator to create specific memory block allocations that can be expanded later to better handle scenarios where memory size changes frequently. If set to False, the memory pool expandable segment feature is disabled and the original memory allocation method is used.
 
 - `base_addr_aligned_kb:<value\>`, the alignment granularity of the memory base address.
 
@@ -31,14 +31,39 @@ Optional parameters:
 <!-- npu="950,A3,910b" id9 -->
 - `page_size:<value\>`, sets the size for requesting large page memory.
 
-    The value supports only 1 GB. Refer to [Configuration Example](#configuration-example). The memory allocation granularity is 1 GB. Amounts less than 1 GB are rounded up to 1 GB, and the allocated amount is always an integer multiple of 1 GB. With the virtual memory feature, this configuration item applies only to the large block memory pool of the cache allocator.
+    The value supports only 1 GB. Refer to [Configuration Example](#configuration-example). The memory allocation granularity is 1 GB. Amounts less than 1 GB are rounded up to 1 GB, and the allocated amount is always an integer multiple of 1 GB. This configuration item applies only to the large block memory pool of the cache allocator.
 
     When this option is not configured, the memory allocation granularity is 2 MB. To request 1 GB of large page memory, 1024/2 = 512 page table entries are occupied. After this option is set, the memory allocation granularity is 1 GB, and 1 GB of large page memory occupies only 1 page table entry. This effectively reduces the number of page table entries and expands the address range covered by the TLB (Translation Lookaside Buffer) cache, improving the performance of scattered access.
 
     The TLB is a hardware module for high-speed caching in Ascend AI processors, storing the mapping from recently used virtual addresses to physical addresses.
+
+    > [!NOTE]
+    >
+    > This configuration item takes effect independently in virtual memory scenarios. In non-virtual-memory scenarios, an explicitly configured `mem_malloc_policy` takes precedence; when `mem_malloc_policy` is not configured, the behavior of this configuration item is retained, and `mem_malloc_policy` does not participate in page size selection.
 <!-- end id9 -->
 
-- `segment_size_mb:<value\>`, sets the allocation granularity of physical memory under the virtual memory feature.
+- `mem_malloc_policy:<value>`, an experimental interface that configures the memory allocation policy used by the cache allocator when requesting device memory from CANN.
+
+    This configuration item controls only device memory requests in non-virtual-memory scenarios and passes the selected `aclrtMemMallocPolicy` to the underlying ACL interface. For details about each memory allocation policy, see "[Memory Management](https://gitcode.com/cann/runtime/blob/9.3.0/docs/en/dev_guide/02_memory_management.md)" in the *CANN Development Guide*. The actual behavior of each policy (memory usage, memory fragmentation, performance impact, and whether the current hardware supports it) is determined by CANN and the driver.
+
+    The following values are supported. You can configure a single value or combine a "page size policy" with a "bandwidth policy" using `|`:
+
+    - `huge_first`: Default value. Requests large page memory with a memory allocation granularity of 2 MB. When large page memory is insufficient, it falls back to normal page memory.
+    - `huge_only`: Requests only large page memory with a memory allocation granularity of 2 MB. The request fails when large page memory is insufficient.
+    - `normal_only`: Requests only normal page memory. The request fails when normal page memory is insufficient.
+    - `huge1g_only`: Requests 1 GB large page memory. In the cache allocator, requests larger than 1 MB (large block memory pool) are aligned to the 1 GB granularity; the small block memory pool or environments that do not support 1 GB large pages use the default policy `huge_first`. This value does not control virtual memory allocation.
+    - `high_band_width` / `low_band_width`: Requests memory from high-bandwidth/low-bandwidth physical memory. It can be combined with the preceding page size policies (except `huge1g_only`), for example, `huge_first|high_band_width`. This option does not take effect on some hardware, and the actual selection is made by the driver based on hardware capabilities.
+
+    > [!NOTE]
+    >
+    > - When multiple values are combined with `|`, enclose the environment variable value in quotation marks; otherwise, the shell parses it as a pipe character.
+    > - `mem_malloc_policy` can be configured only once in the same configuration string. Repeated configuration reports an error even if the values are the same.
+    > - When the cache allocator enables the virtual memory feature (`expandable_segments:True`), none of the values of this configuration item participate in virtual memory allocation, and the framework prints one warning log. To configure 1 GB large pages for virtual memory, use `page_size:1g`.
+    > - When the cache allocator is disabled, the request path passes the configured policy as-is, without applying the cache allocator's size pool limits, 1 GB granularity alignment, or capability probing fallback logic. Whether it is actually supported is determined by the underlying ACL interface.
+    > - This configuration item can be set only through the environment variable and cannot be modified at runtime through the `torch_npu.npu.memory._set_allocator_settings` interface.
+    > - When coexisting with `page_size:1g`, the two are related only in non-virtual-memory scenarios, where this configuration item takes precedence. In virtual memory scenarios, `page_size:1g` takes effect independently.
+
+- `segment_size_mb:<value>`, sets the allocation granularity of physical memory under the virtual memory feature.
 
     The value range is 20\~512. The configured value must be an integer, in MB, and defaults to 20 when not configured. It takes effect only when expandable\_segments is set to True. This configuration item applies only to the large-block memory pool of the caching allocator. When configured together with page\_size, only page\_size takes effect. When configured together with large\_segment\_size\_mb, only large\_segment\_size\_mb takes effect.
     Increasing `segment_size_mb` can reduce the number of calls to memory allocation and memory mapping interfaces, thereby improving memory allocation efficiency, but it may also bring more memory fragmentation. Therefore, in scenarios where memory usage is at its limit, you are advised to increase this value with caution.
@@ -80,11 +105,11 @@ Optional parameters:
 
     When configured together with segment\_size\_mb, only large\_segment\_size\_mb takes effect. When configured together with page\_size, only page\_size takes effect. When configured together with max\_split\_size\_mb, max\_split\_size\_mb >= large\_segment\_size\_mb is required.
 
-- per\_process\_memory\_fraction:<value\>: Limits the proportion of NPU device memory available to the current process.
+- per\_process\_memory\_fraction:<value\>: Limits the proportion of NPU memory available to the current process.
 
-    The value range is \[0.0,1.0\], indicating the proportion of available device memory. The default value is 1.0, which means process device memory usage is not limited. After configuration, during initialization, the framework calculates the maximum device memory available to the current process based on the total device memory and the configured proportion. Memory requests exceeding the limit trigger an OOM (Out of Memory) error.
+    The value range is \[0.0,1.0\], indicating the proportion of available device memory. The default value is 1.0, which means process memory usage is not limited. After configuration, during initialization, the framework calculates the maximum memory available to the current process based on the total device memory and the configured proportion. Memory requests exceeding the limit trigger an OOM (Out of Memory) error.
 
-    This configuration item applies to scenarios where multiple processes share the same NPU device. By limiting the proportion of available device memory of each process, it prevents a single process from occupying too much device memory and causing OOM in other processes.
+    This configuration item applies to scenarios where multiple processes share the same NPU device. By limiting the proportion of memory available to each process, it prevents a single process from occupying too much memory and causing OOM in other processes.
 
 - throw\_on\_npumalloc\_oom:<value\>: Rejects memory requests preventively before an OOM occurs, skipping the memory allocation retry process.
 
@@ -106,19 +131,19 @@ Optional parameters:
 
     The value is a positive integer, in MB. It is disabled by default, meaning all released pinned memory blocks enter the free list cache for reuse. After configuration, if the block size is greater than this threshold, the block is immediately returned to the OS upon release and no longer enters the free list cache (and is no longer rounded up), thereby reducing peak memory usage in scenarios where large pinned memory blocks are used infrequently.
 
-- max\_non\_split\_rounding\_mb:<value\>: A device memory reuse control item that works with max\_split\_size\_mb to control the device memory block size and reuse.
+- max\_non\_split\_rounding\_mb:<value\>: A memory reuse control item that works with max\_split\_size\_mb to control the memory block size and reuse.
 
-    The value is a positive integer, in MB, with a default of 20M. After a device memory block is freed, it is not necessarily physically released and is assumed to be retained for the next allocation. Assume the retained device memory size of this block is A, max\_non\_split\_rounding\_mb is B, and max\_split\_size\_mb is C, and a new memory allocation D is required.
+    The value is a positive integer, in MB, with a default of 20 MB. After a memory block is freed, it is not necessarily physically released and is assumed to be retained for the next allocation. Assume the retained memory size of this block is A, max\_non\_split\_rounding\_mb is B, and max\_split\_size\_mb is C, and a new memory allocation D is required.
 
     When D is greater than C, calculate A-D:
     - If A-D is less than or equal to B, no new allocation is required; reuse A.
-    - If A-D is greater than B, new device memory needs to be allocated.
+    - If A-D is greater than B, new memory needs to be allocated.
 
     When D is less than or equal to C, this variable does not take effect.
 
-- release\_lock\_on\_npumalloc:<value\>: A device memory allocation lock control item that decides whether to release some locks when allocating device memory. The controlled items remain consistent with the native community.
+- release\_lock\_on\_npumalloc:<value\>: A memory allocation lock control item that decides whether to release some locks when allocating memory. The controlled items remain consistent with the native community.
 
-    The value is of bool type: True or False, and defaults to False. After configuration, device memory allocation releases some locks, which can alleviate host computing overhead pressure but may cause more resource occupation. Custom-developed device memory management may have compatibility issues; use it with caution.
+    The value is of bool type: True or False, and defaults to False. After configuration, memory allocation releases some locks, which can alleviate Host computing overhead pressure but may cause more resource occupation. Custom-developed memory management may have compatibility issues; use it with caution.
 
 > [!NOTE]  
 >
@@ -231,6 +256,18 @@ Example 16:
 export PYTORCH_NPU_ALLOC_CONF=release_lock_on_npumalloc:True
 ```
 
+Example 17:
+
+```bash
+export PYTORCH_NPU_ALLOC_CONF=expandable_segments:False,mem_malloc_policy:normal_only
+```
+
+Example 18 (values combined with `|` must be enclosed in quotation marks):
+
+```bash
+export PYTORCH_NPU_ALLOC_CONF="expandable_segments:False,mem_malloc_policy:huge_first|high_band_width"
+```
+
 ## Usage Constraints
 
 - The `expandable_segments` feature must be used on Ascend HDK 23.0.0 or later.
@@ -247,7 +284,7 @@ export PYTORCH_NPU_ALLOC_CONF=release_lock_on_npumalloc:True
     <!-- npu="950" id22 -->
     - <term>Ascend 950DT products</term>
     <!-- end id22 -->
-- When the `page_size` feature is configured together with other features, only the `page_size` configuration takes effect. Notes on requesting memory are as follows:
+- When `page_size` is set together with other configurations that control the memory allocation granularity, the effective 1 GB page configuration takes precedence. When `page_size` and `mem_malloc_policy` coexist, the explicitly configured `mem_malloc_policy` takes precedence only in non-virtual-memory scenarios, while in virtual memory scenarios the page size is still independently controlled by `page_size`. The following granularity notes apply when `page_size:1g` takes effect:
     - When the requested memory is greater than 1 MB:
         - If `page_size` is configured, the memory allocation granularity is 1 GB.
         - If `page_size` is not configured, the memory allocation granularity is 2 MB.
@@ -266,6 +303,7 @@ export PYTORCH_NPU_ALLOC_CONF=release_lock_on_npumalloc:True
 - The throw\_on\_npumalloc\_oom feature requires TorchNPU 26.2.0 and later versions and PyTorch 2.13.0 and later versions.
 - The pinned\_max\_round\_threshold\_mb and pinned\_max\_cached\_size\_mb features require TorchNPU 26.2.0 and later versions and PyTorch 2.13.0 and later versions. They apply only to the default (non-expandable) pinned memory allocator path. When configured together with pin\_memory\_expandable\_segments, these two thresholds do not take effect, and the framework outputs one warning message, but the process can still start normally. To enable these two thresholds, set pin\_memory\_expandable\_segments to False.
 - Configuring caching allocator parameters through the [PYTORCH_ALLOC_CONF](PYTORCH_ALLOC_CONF.md) environment variable requires TorchNPU 26.2.0 and PyTorch 2.10.0 and later versions.
+- The `mem_malloc_policy` is an experimental interface and requires TorchNPU 26.3.0 or later. This configuration item passes the memory allocation policy to the underlying ACL interface as-is. The actual effects and hardware compatibility of each policy are determined by CANN and the driver. Among them, `huge_only` and `normal_only` change the degradation behavior when large page memory is insufficient (from falling back to normal pages to failing the request). The `huge1g_only` value requires Ascend HDK 25.0.RC1 or later and CANN Commercial Use 8.1.RC1 or later, and supports the same products as the `page_size` feature. When the conditions are not met, the framework prints one warning log and requests memory at the 2 MB page granularity.
 
 ## Supported Products
 

@@ -2,36 +2,45 @@
 
 ## Function Description
 
-When using HCCL as the communication backend, this environment variable controls whether to enable asynchronous error handling.
+When HCCL is used as the communication backend, this environment variable controls Watchdog's communicator cleanup and exception throwing policy in the Work exception branch. In TorchNPU 2.15.0, the default value is 3.
 
-- 0: Disables asynchronous error handling.
-- 1: Enables asynchronous error handling.
+| Value | Mode | Handling Method |
+| --- | --- | --- |
+| 0 | `NoHandling` | Does not proactively clean up communicators or throw exceptions in this branch; still tracks qualified Work and records errors and results |
+| 1 | `TearDown` | Attempts to clean up related communicators and throws the Work exception |
+| 2 | `CleanUpOnly` | Attempts to clean up related communicators but does not throw the Work exception in this branch |
+| 3 | `SkipCleanUp` | Skips the communicator cleanup of this branch and throws the Work exception |
 
-The default value is 0 when the PyTorch version is 1.11.0, and 1 when the PyTorch version is 2.1.0 or later.
+The final result of exceptions under each value is determined only after being processed by Watchdog's outer re-throw policy: exceptions are re-thrown by default, and values 1 and 3 cause abnormal process termination; however, values 0 and 2 also cannot ensure that the process does not exit under all failures. Exception paths such as heartbeat monitoring and communicator pre-check have independent handling rules.
+
+In non-blocking wait mode, when Desync diagnosis is enabled (TORCH_DISTRIBUTED_DEBUG=DETAIL can also enable it) and the value is 0, the process group changes its own asynchronous error handling policy to mode 3 (`SkipCleanUp`) during initialization.
+
+Values 1 and 3 may adjust the internal default Watchdog timeout. In this case, you are advised to set the timeout of `new_group` and `init_process_group` to a value greater than the values of `HCCL_CONNECT_TIMEOUT` and `HCCL_EXEC_TIMEOUT` so that the cause of HCCL timeouts can be located. For details, see the "[HCCL_CONNECT_TIMEOUT](https://gitcode.com/cann/hccl/blob/9.3.0/docs/en/user_guide/hccl_env/HCCL_CONNECT_TIMEOUT.md)" and "[HCCL_EXEC_TIMEOUT](https://gitcode.com/cann/hccl/blob/9.3.0/docs/en/user_guide/hccl_env/HCCL_EXEC_TIMEOUT.md)" sections in the *CANN HCCL Collective Communication Library*.
 
 > [!NOTE]  
 >
 > - The current version is also compatible with the old name `HCCL_ASYNC_ERROR_HANDLING`.
 > - When both `TORCH_HCCL_ASYNC_ERROR_HANDLING` and `HCCL_ASYNC_ERROR_HANDLING` are configured, `TORCH_HCCL_ASYNC_ERROR_HANDLING` takes precedence.
-> - In the current version, when asynchronous processing is enabled, if an ERROR CQE error occurs, the process terminates. For other error information, only an on-screen message is displayed, and the process is not terminated.
+> - This configuration must be set before first use. You are advised to complete it uniformly before starting each Rank training process. Because the configuration is cached, modifying the environment variable during training cannot switch the policy of an existing process group.
+> - A value of 2 is not a training auto-recovery feature. Continuing to use the original process group after cleaning up communicators may pose risks.
 
 ## Configuration Example
 
-The recommended configuration method is as follows:
+When the default value 3 is used, the configuration for skipping communicator cleanup is as follows:
+
+```bash
+export TORCH_HCCL_ASYNC_ERROR_HANDLING=3
+```
+
+To attempt to clean up communicators in the Work exception branch before throwing the exception:
 
 ```bash
 export TORCH_HCCL_ASYNC_ERROR_HANDLING=1
 ```
 
-The configuration method compatible with the old name is as follows:
-
-```bash
-export HCCL_ASYNC_ERROR_HANDLING=1
-```
-
 ## Usage Constraints
 
-When enabling asynchronous error handling through this environment variable, to better identify the cause of HCCL timeouts, you are advised to set the timeout of the `new_group` and `init_process_group` parameters to a value greater than the time configured by the `HCCL_CONNECT_TIMEOUT` and `HCCL_EXEC_TIMEOUT` environment variables. For details about `HCCL_CONNECT_TIMEOUT`, see the "[HCCL\_CONNECT\_TIMEOUT](https://gitcode.com/cann/hccl/blob/9.2.0/docs/en/user_guide/hccl_env/HCCL_CONNECT_TIMEOUT.md)" section in the *CANN HCCL Collective Communication Library*. For details about `HCCL_EXEC_TIMEOUT`, see the "[HCCL\_EXEC\_TIMEOUT](https://gitcode.com/cann/hccl/blob/9.2.0/docs/en/user_guide/hccl_env/HCCL_EXEC_TIMEOUT.md)" section in the *CANN HCCL Collective Communication Library*.
+The default value of this environment variable was 1 in versions before TorchNPU 2.15.0.
 
 ## Supported Products
 

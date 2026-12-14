@@ -11,13 +11,21 @@ NPUGraph is a static graph capture technique used in Eager Mode (single-operator
 
     Memory management during replay is the key point: the memory addresses of tensors allocated during the capture phase remain unchanged during replay. If you need to use new data between steps, you must write the new data to the memory addresses occupied during capture through `copy_()`. Do not directly reassign the tensor (such as `tensor = new_data`), because the variable would then point to new memory addresses and replay would still operate on the old addresses, causing data invalidation. This mechanism is automatically handled in the internal implementation of `make_graphed_callables`. For forward and backward propagation, when the `data_ptr()` of an input tensor is detected to differ from that during capture, `copy_()` is automatically executed to update it.
 
-3. **Update**: For operators that require dynamic parameters (such as sequence length), for example FlashAttention, NPUGraph refreshes the parameter values before replay through a dedicated update mechanism, without recapturing the entire graph. This mechanism is automatically managed by the operator Handler in `_npugraph_handlers`, and you enable it through `auto_dispatch_capture=True`.
+3. **Update**: For operators that require dynamic parameters (such as sequence length), for example FlashAttention, NPUGraph refreshes the parameter values before replay through a dedicated update mechanism, without recapturing the entire graph. This mechanism is automatically managed by the operator Handler in [_npugraph_handlers](https://gitcode.com/Ascend/op-plugin/blob/master/docs/en/custom_APIs/torch_npu-npu/torch_npu-npu_npugraph_handlers.md), and you enable it through `auto_dispatch_capture=True`.
+
+    <!-- npu="950" id1 -->
+    On <term>Ascend 950PR & 950DT products</term>, operators that support **tiling sinking** can also handle sequence length changes in another way. Tiling determines how to allocate the computation tasks of an operator to the compute cores on the device. With tiling sinking, the task splitting computation that depends on the sequence length is executed on the device side and becomes part of the captured graph. During each replay, the device reads the current actual length from the NPU tensor and recalculates the task allocation, so such operators do not need to refresh parameters through the graph update mechanism.
+
+    For example, the `cann_ops_transformer` extension of CANN provides the `flash_attn_metadata` and `flash_attn` interfaces. Capture the two calls into the same graph: `flash_attn_metadata` generates task splitting information (metadata) on the device-side AI CPU, and `flash_attn` uses this information to perform attention computation. Before replay, simply write the new actual length into the existing NPU tensor, without setting `auto_dispatch_capture=True` or calling the graph update interface. For specific usage, see [Using FlashAttention Through Tiling Sinking](#example-using-flashattention-through-tiling-sinking) below. For parameters and constraints, see the [FlashAttention interface documentation](https://gitcode.com/cann/ops-transformer/blob/9.3.0/attention/flash_attn/docs/torchapi_flash_attn.md) of CANN.
+
+    This method applies only to operators and configurations that support tiling sinking. During replay, the tensor shapes, data types, memory addresses, and static attributes must remain unchanged; what can change is the content of the input tensors supported by the operator, such as the actual sequence length.
+    <!-- end id1 -->
 
 ### Key Advantages
 
 The graph replay mechanism trades the flexibility of dynamic graph execution for significantly reduced CPU overhead:
 
-1. **Fixed computation graph structure**: Parameters and kernels are determined during the capture phase and no longer change. During replay, repeated parameter validation, kernel selection, and other operations are not required.
+1. **Fixed computation graph structure**: The kernel sequence and dependencies are determined during the capture phase. For input values that support variation, updates can be performed through tensor copy or the preceding update mechanism, while the graph structure remains unchanged. During replay, repeated parameter validation, kernel selection, and other operations are not required on the Host side.
 2. **Efficient execution process**: During replay, the underlying launch interface is directly invoked to submit the entire graph task to the NPU in batch, skipping the multi-layer scheduling overhead on the CPU side.
 
 The following figure shows the advantages of NPUGraph:
@@ -115,7 +123,7 @@ def graph_simple():
 graph_simple()
 ```
 
-**Mode 3: make_graphed_callables: Safe subgraph capture**
+**Mode 3: Using make_graphed_callables (safe subgraph capture)**
 
 This API encapsulates the safe parts into graphed callable objects, while the remaining parts remain in eager execution.
 
@@ -198,3 +206,105 @@ def main():
 if __name__ == "__main__":
     main()
 ```
+
+<!-- npu="950" id2 -->
+**Additional example: Using FlashAttention through tiling sinking**<a id="example-using-flashattention-through-tiling-sinking"></a>
+
+This example captures `flash_attn_metadata` and `flash_attn` together and replays the same graph with different actual KV sequence lengths. The K/V tensors always reserve a capacity of 128 tokens, and the NPU tensor `seqused_kv` specifies the number of tokens actually used by each batch sample during the current replay.
+
+Run the example on the <term>Ascend 950PR & 950DT products</term> supported by this operator, using version-matched PyTorch, torch_npu, and a CANN environment that provides the `FlashAttnMetadata` and `FlashAttn` operators, and install the `cann_ops_transformer` extension according to the [installation instructions](https://gitcode.com/cann/ops-transformer/blob/master/torch_extension/README.md).
+
+```python
+import torch
+import torch_npu
+import cann_ops_transformer
+
+
+@torch.no_grad()
+def main():
+    torch_npu.npu.set_device(0)
+    batch_size, q_len, kv_capacity = 2, 1, 128
+    num_heads_q, num_heads_kv, head_dim = 8, 2, 128
+
+    # Retain these tensors and reuse the same memory for each replay.
+    q = torch.randn(
+        batch_size, q_len, num_heads_q, head_dim,
+        dtype=torch.bfloat16, device="npu",
+    )
+    k = torch.randn(
+        batch_size, kv_capacity, num_heads_kv, head_dim,
+        dtype=torch.bfloat16, device="npu",
+    )
+    v = torch.randn_like(k)
+    seqused_q = torch.full(
+        (batch_size,), q_len, dtype=torch.int32, device="npu",
+    )
+    seqused_kv = torch.full(
+        (batch_size,), kv_capacity, dtype=torch.int32, device="npu",
+    )
+
+    # The two operators must use consistent sequence length, layout, and mask configurations.
+    params = dict(
+        seqused_q=seqused_q,
+        seqused_kv=seqused_kv,
+        max_seqlen_q=q_len,
+        max_seqlen_kv=kv_capacity,
+        mask_mode=0,
+        win_left=-1,
+        win_right=-1,
+        layout_q="BSND",
+        layout_kv="BSND",
+        layout_out="BSND",
+    )
+
+    def attention():
+        metadata = cann_ops_transformer.ops.flash_attn_metadata(
+            num_heads_q, num_heads_kv, head_dim,
+            batch_size=batch_size,
+            **params,
+        )
+        out, _ = cann_ops_transformer.ops.flash_attn(
+            q, k, v,
+            metadata=metadata,
+            softmax_scale=head_dim ** -0.5,
+            return_softmax_lse=False,
+            **params,
+        )
+        return out
+
+    # Warm up before capture to complete the compilation and initialization of the first extension call.
+    stream = torch_npu.npu.Stream()
+    stream.wait_stream(torch_npu.npu.current_stream())
+    with torch_npu.npu.stream(stream):
+        for _ in range(3):
+            attention()
+    torch_npu.npu.synchronize()
+
+    graph = torch_npu.npu.NPUGraph()
+    with torch_npu.npu.graph(graph, stream=stream):
+        graph_out = attention()
+
+    for lengths in ([32, 64], [96, 128]):
+        # Modify the tensor content and keep the memory addresses from capture unchanged.
+        new_lengths = torch.tensor(lengths, dtype=torch.int32, device="npu")
+        seqused_kv.copy_(new_lengths)
+
+        # During replay, the device first generates metadata, then performs attention computation.
+        graph.replay()
+
+        # Compare with the eager execution result using the same inputs and actual lengths.
+        eager_out = attention()
+        torch_npu.npu.synchronize()
+        torch.testing.assert_close(graph_out, eager_out, rtol=1e-2, atol=1e-2)
+        print(f"KV actual length is {lengths}: the graph replay result is consistent with the eager execution result")
+
+
+if __name__ == "__main__":
+    main()
+```
+
+The key is to **capture metadata generation and attention computation together**. If metadata is generated only once before capture, the task splitting information in the graph remains at the original values after the actual length changes. In this example, metadata is regenerated on the device side during each replay and passed to the attention operator, without re-executing the Python `attention()` function.
+
+The actual length must be within the allocated sequence capacity. When new Q/K/V data is needed, copy the data into the existing tensors before replay, just like `seqused_kv`. If you modify the tensor shapes, or change static configurations such as the layout and mask mode, you need to recapture. The eager calls and result comparison in the example are only for verification and do not need to be retained in a normal replay loop.
+
+<!-- end id2 -->

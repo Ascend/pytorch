@@ -1,8 +1,10 @@
 # Common Reference
 
+This document describes the schema rules, common APIs, and common macro definitions in PyTorch operator adaptation, explains how to handle compilation errors caused by operators that do not meet the schema specification, and describes the functions and examples of common interfaces and macro definitions used in operator adaptation. It applies to developers who perform operator adaptation based on TorchNPU.
+
 ## PyTorch Schema Rules<a id="section001"></a>
 
-For the official schema (operator description specification) guide, see the [README](https://github.com/pytorch/pytorch/blob/main/aten/src/ATen/native/README.md).
+For the official schema (operator description specification) guide, see the [Official ATen Native README of PyTorch](https://github.com/pytorch/pytorch/blob/main/aten/src/ATen/native/README.md).
 
 Since PyTorch 2.1 uses the official torchgen for code generation, certain official generation specifications must be followed. Operators that do not meet the schema specification will cause compilation errors. The currently involved cases are:
 
@@ -23,10 +25,11 @@ Since PyTorch 2.1 uses the official torchgen for code generation, certain offici
 
 ## Common APIs for Operator Adaptation<a id="section002"></a>
 
-For the basic operator operation interfaces of TorchNPU, see [LINK](https://gitcode.com/Ascend/pytorch/blob/master/torch_npu/csrc/framework/utils/OpPreparation.h). Common interfaces are as follows:
+For the basic operator operation interfaces of TorchNPU, see the [OpPreparation.h interface header file](https://gitcode.com/Ascend/pytorch/blob/v2.15.0-26.3.0/torch_npu/csrc/framework/utils/OpPreparation.h). Common interfaces are as follows:
 
 - **`at_npu::native::OpPreparation::apply_tensor`**  
-   - Function: Creates an output tensor with the same attributes (device, data type, format) as the input tensor, suitable for output initialization of most operators.  
+   - Function: Creates an output tensor with the same attributes (device, data type, format) as the input tensor, suitable for output initialization of most operators.
+   - Parameters: `rois` is the input tensor that provides the device, data type, and format, and `output_size` is the required output shape, with each dimension size being a non-negative integer.
    - Example:  
 
      ```cpp
@@ -55,7 +58,7 @@ For the basic operator operation interfaces of TorchNPU, see [LINK](https://gitc
 
      ```cpp
      at::Scalar scalar = 2.0f;
-     at::Tensor device_scalar = copy_scalar_to_device(scalar, input.device());
+     at::Tensor device_scalar = at_npu::native::OpPreparation::copy_scalar_to_device(scalar, input.scalar_type(), input.device());
      ```
 
 - **`binary_op_check`**  
@@ -63,13 +66,13 @@ For the basic operator operation interfaces of TorchNPU, see [LINK](https://gitc
    - Example (reference logic):  
 
      ```cpp
-     binary_op_check(input1, input2, "add");
+     at_npu::native::OpPreparation::binary_op_check(output, input1, input2, true);
      // Ensure that input1 and input2 meet the requirements of the add operator in terms of device, data type, and so on
      ```
 
 ## Common Macro Definitions for Operator Adaptation<a id="section003"></a>
 
-For operator adaptation macro definition interfaces, see [LINK](https://gitcode.com/Ascend/op-plugin/blob/master/op_plugin/utils/op_api_common.h). Common macro definitions are as follows:
+For operator adaptation macro definition interfaces, see the [op_api_common.h macro definition header file](https://gitcode.com/Ascend/op-plugin/blob/26.3.0/op_plugin/utils/op_api_common.h). Common macro definitions are as follows:
 
 - **`DO_COMPATIBILITY`**  
    - Function: Used for operator compatibility handling. When the native NPU operator is unavailable, it automatically degrades to an alternative implementation (such as the CPU version), ensuring functional compatibility across different environments.  
@@ -92,7 +95,7 @@ For operator adaptation macro definition interfaces, see [LINK](https://gitcode.
    - Example:  
 
      ```cpp
-     TORCH_CHECK(src.is_sparse(), "add(sparse, dense) is not supported. Use add(dense, sparse) instead.", OPS_ERROR(ErrCode::VALUE));
+     TORCH_CHECK(!src.is_sparse(), "add(sparse, dense) is not supported. Use add(dense, sparse) instead.", OPS_ERROR(ErrCode::VALUE));
      ```
 
 - **`VERSION_BETWEEN`**  
@@ -105,10 +108,10 @@ For operator adaptation macro definition interfaces, see [LINK](https://gitcode.
      #endif
      ```
 
-- **`FLOP_COUNT`**  
-   - Function: Counts the floating-point operations (FLOPs) of an operator, used for performance analysis and optimization.  
-   - Example (logic reference):  
+- **`TORCH_NPU_FLOP_COUNT`**
+   - Function: Counts the floating-point operations (FLOPs) of an operator, used for performance analysis and optimization.
+   - Example (reference logic):
 
      ```cpp
-     FLOP_COUNT(FlopCounter::mm_flop, input, weight_t);
+     TORCH_NPU_FLOP_COUNT(FlopCounter::mm_flop, input, weight_t);
      ```

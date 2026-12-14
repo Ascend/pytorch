@@ -2,19 +2,24 @@
 
 ## Function Description
 
-When using HCCL as the communication backend, this environment variable controls whether to perform communication timeout analysis.
+When using HCCL as the communication backend, this environment variable controls whether to perform communication timeout analysis. The default value is 0.
 
-- 0: Disable communication timeout analysis.
-- 1: Enable communication timeout analysis.
+- When set to "0": Communication timeout analysis is disabled.
 
-Default value: 0.
+- When set to "1": Communication timeout analysis is enabled.
+
+This variable records the progress of the start and end of communication on each rank, allowing Watchdog to attempt to generate a Desync report when a Work timeout is detected. However, it does not by itself determine whether the process is terminated after an error occurs.
+
+In non-blocking wait mode, if Desync diagnosis is enabled and the asynchronous error handling mode is 0, the process group promotes its own policy from NoHandling mode to SkipCleanUp mode during initialization. That is, when Watchdog handles a Work exception, it skips the communicator cleanup of this branch and throws the exception. With the default re-throw configuration, related Work exceptions may still terminate the process.
+
+In addition, TORCH_DISTRIBUTED_DEBUG=DETAIL also enables related Desync diagnosis. Therefore, a value of 0 for this variable does not mean that diagnosis is disabled in all combinations.
 
 > [!NOTE]
 >
 > - The current version is also compatible with the old name `HCCL_DESYNC_DEBUG`.
 > - When both `TORCH_HCCL_DESYNC_DEBUG` and `HCCL_DESYNC_DEBUG` are configured, `TORCH_HCCL_DESYNC_DEBUG` takes precedence.
-> - In the current version, only the timeout analysis result is printed, and the process is not terminated.
-> - When the cluster networking scale is large, if this environment variable is enabled, the training process may hang abnormally.
+> - It should be configured before process group creation. You are advised to set it uniformly before each rank starts.
+> - Desync report generation relies on the progress records in the Store. If the Store is unavailable or some ranks exit early, a complete report may not be generated. The report cannot replace the analysis of the original logs of each rank.
 
 ## Configuration Example
 
@@ -32,7 +37,7 @@ export HCCL_DESYNC_DEBUG=1
 
 ## Usage Constraints
 
-When the PyTorch version is 1.11.0, this environment variable must be used together with [TORCH\_HCCL\_ASYNC\_ERROR\_HANDLING](TORCH_HCCL_ASYNC_ERROR_HANDLING.md). That is, if TORCH\_HCCL\_DESYNC\_DEBUG is set to 1, TORCH\_HCCL\_ASYNC\_ERROR\_HANDLING must also be set to 1.
+None
 
 ## Supported Products
 

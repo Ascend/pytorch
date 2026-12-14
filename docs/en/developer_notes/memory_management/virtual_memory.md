@@ -7,7 +7,7 @@ The virtual memory management mechanism primarily separates the concepts of addr
 As shown in [Figure 1](#figure1), through the interfaces provided by the underlying layer, a large block of virtual address space can be reserved in advance as a memory block. As users continuously request memory, they can obtain memory blocks at contiguous addresses, each mapped to physical memory at different addresses. When memory is released, memory blocks at contiguous addresses can be merged into a single memory block.
 
 **Figure 1**  Virtual address and physical memory mapping  <a id="figure1"></a>  
-![](../../figures/mapping_between_virtual_addresses_and_physical_memory.png)
+![Schematic diagram of virtual address and physical memory mapping: a reserved large contiguous virtual address block is mapped to different physical memory blocks and can be merged after release](../../figures/mapping_between_virtual_addresses_and_physical_memory.png)
 
 ## Application Scenarios
 
@@ -58,8 +58,6 @@ Choose one of the following methods:
 
 ## Constraints
 
-The `expandable_segments` feature requires Ascend HDK 23.0.0 or later.
-
-`torch.npu.memory._set_allocator_settings` is supported only on PyTorch 2.6.0 or later.
-
-`torch.npu.memory._set_allocator_settings` currently supports modifying only the `expandable_segments` attribute.
+- The `expandable_segments` feature requires Ascend HDK 23.0.0 or later.
+- `torch.npu.memory._set_allocator_settings` is supported only on PyTorch 2.6.0 or later.
+- This section uses `expandable_segments` to configure virtual memory. At runtime, `max_split_size_mb`, `max_non_split_rounding_mb`, `release_lock_on_npumalloc`, `throw_on_npumalloc_oom`, `per_process_memory_fraction`, `pinned_max_round_threshold_mb`, and `pinned_max_cached_size_mb` can also be configured.

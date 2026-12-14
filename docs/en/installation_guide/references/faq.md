@@ -10,7 +10,7 @@ When performing libtorch inference tests in an aarch64 environment, the build de
 
 - Error screenshot
 
-    ![](../figures/libtorch_error.png)
+    ![The linker cannot find libgfortran when building libtorch_resnet](../../figures/libtorch_error.png)
 
 - Error message
 
@@ -93,7 +93,7 @@ Error message
 
 ```text
 ci/build.sh: line 2: $'\r': command not found
-: invalid optione 3: set: -
+ci/build.sh: line 3: set: -: invalid option
 set: usage: set [-abefhkmnptuvxBCHP] [-o option-name] [--] [arg ...]
 ci/build.sh: line 4: $'\r': command not found
 ci/build.sh: line 9: $'\r': command not found
@@ -112,6 +112,8 @@ You can try using the dos2unix tool to resolve this.
 ```bash
 # Install the dos2unix tool
 yum install -y dos2unix
+# Or
+apt-get install -y dos2unix
 
 # Convert text files in batches (select the files to convert based on your requirements and the error messages)
 find /home/pytorch -type f \
@@ -143,17 +145,17 @@ CMake Error at third_party/Tensorpipe/third_party/libuv/CMakeLists.txt:1 (cmake_
 
 **Possible Cause**
 
-This means the CMake version in your container is relatively new (≥ 3.27). Starting from CMake 3.27, projects with a cmake_minimum_required lower than 3.5 are no longer compatible, and CMake exits directly with an error.
+This means the CMake version in your container is relatively new (≥ 3.27). Starting from CMake 3.27, a Deprecation Warning is displayed (configuration can still proceed normally). Starting from CMake 4.0, CMake exits directly with an error.
 
 **Solution**
 
 You can try to resolve this by adding `cmake_args.append('-DCMAKE_POLICY_VERSION_MINIMUM=3.5')` in the `run` function of `class CPPLibBuild` in the setup.py file, so that CMake processes the old cmake_minimum_required declaration in compatibility mode.
 
-### Issue 5: Build Error: Linker Issue
+### Issue 5: Build Error: Symbolic Link Issue
 
 **Symptom**
 
-Build error: unable to correctly recognize the link symbol.
+Build error: unable to correctly recognize the symbolic link.
 
 Error message
 
@@ -177,7 +179,7 @@ done
 
 Or try replacing with actual content:
 
-For example, replace the content in `third_party\torchair\torchair\third_party\ascend\include\ascend/include/ascendcl/external/acl/error_codes/rt_error_codes.h` with the content from `third_party\torchair\torchair\third_party\ascend\include\air\external\ge\ge_error_codes.h`.
+For example, replace the content in `third_party/torchair/torchair/third_party/ascend/include/ascendcl/external/acl/error_codes/rt_error_codes.h` with the content from `third_party/torchair/torchair/third_party/ascend/include/air/external/ge/ge_error_codes.h`.
 
 ### Issue 6: Fatal Error: 'filesystem' file not found
 
@@ -201,7 +203,7 @@ gcc --version
 
 **Solution**
 
-If the GCC version is lower than 8, see the [Installing GCC](https://ubuntu.com/developers/docs/howto/gcc-setup/) documentation to install GCC 8 or later.
+Select the GCC version corresponding to the installed PyTorch version according to [GCC and CMake Version Requirements](building_from_source.md#gcc_cmake). For installation methods, see the [GCC official installation guide](https://gcc.gnu.org/install/) and the installation instructions accompanying the source code package of the selected version.
 
 ## Installation Issues
 
@@ -247,7 +249,7 @@ The current environment does not meet the requirements for running TorchNPU. Dur
 
 **Solution**
 
-Check whether the matching versions of the NPU driver and firmware and the CANN software (Toolkit, ops, and NNAL) have been installed, and configure the CANN environment variables correctly. For details, see [CANN Software Installation](https://www.hiascend.com/document/detail/en/CANNCommunityEdition/910/softwareinst/instg/instg_0000.html?OS=openEuler&InstallType=netyum).
+Check whether the matching versions of the NPU driver and firmware and the CANN software (Toolkit, ops, and NNAL) have been installed, and configure the CANN environment variables correctly. For details, see [CANN Software Installation](https://www.hiascend.com/document/detail/en/CANNCommunityEdition/920/softwareinst/instg/instg_0000.html?OS=openEuler&InstallType=netyum).
 
 ### Issue 3: Core Dump Error When Importing torch_npu
 
@@ -316,7 +318,7 @@ Query the installed TorchNPU version.
 
     The output shows the TorchNPU installation package version number as follows.
 
-    ```text
+    ```bash
     torch_npu     2.12.0
     ```
 

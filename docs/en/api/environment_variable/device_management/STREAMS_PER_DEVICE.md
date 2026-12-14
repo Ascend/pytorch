@@ -4,7 +4,7 @@
 
 This environment variable configures the maximum number of streams in the stream pool.
 
-The stream pool uses a Round Robin strategy.
+Inside the stream pool, a Round Robin (polling) strategy is used to allocate streams, and this environment variable controls the maximum number of streams that the pool can create.
 
 - When configured as "32": The stream pool has 32 streams.
 - When configured as "8": The stream pool has 8 streams.

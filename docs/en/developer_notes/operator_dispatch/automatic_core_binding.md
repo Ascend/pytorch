@@ -12,8 +12,8 @@ The following binding schemes are available:
     > [!NOTE]  
     > NPU service core binding range: When the core binding feature is enabled, the default core binding range for the service of each NPU card is the corresponding range obtained by evenly dividing the total number of CPU cores by the total number of NPU cards. For example, if the environment has 160 CPU cores and 8 NPU cards, the core binding range for the service of NPU card 0 is [0,19], that is, the first range after dividing into eight equal parts. The core binding range for the service of NPU card 1 is [20,39], and so on. In addition, you can specify the core binding range for the service of a particular card by adding parameters in the environment variable. For details, see [Usage Guide](#usage-guide).
 
-**Figure 1**  Schematic diagram of thread core binding timing and policy design  
-![](../../figures/thread_core_binding_principle.png)
+**Figure 1** Schematic diagram of thread core binding timing and policy design  
+![Schematic diagram of thread core binding timing and strategy design: coarse-grained binding covers the NPU business binding range, and fine-grained binding anchors the main thread and pipeline threads to fixed CPU cores](../../figures/thread_core_binding_principle.png)
 
 ## Application Scenarios
 

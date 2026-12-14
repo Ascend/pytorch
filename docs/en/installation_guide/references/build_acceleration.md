@@ -1,6 +1,6 @@
 # Build Acceleration
 
-This document describes the build acceleration methods for building TorchNPU from source code, covering the use of Ninja, Mold, and CCache, and the method of compiling only required targets. Before using these methods, complete environment preparation by referring to [Building from Source](../building_from_source.md).
+This document describes the build acceleration methods for building TorchNPU from source code, covering the use of Ninja, Mold, and CCache, and the method of compiling only required targets. Before using these methods, complete environment preparation by referring to [Building from Source](building_from_source.md).
 
 > [!NOTE]
 >
@@ -10,7 +10,11 @@ This document describes the build acceleration methods for building TorchNPU fro
 
 CMake uses the Makefile generator by default. Installing the Ninja build system can significantly speed up compilation.
 
-The `setup.py` of this project automatically detects the Ninja environment. If the `ninja` command is included in the system PATH, or the environment variable `CMAKE_GENERATOR` is set to ninja, Ninja build is automatically enabled.
+The `setup.py` of this project automatically detects the Ninja environment. The configuration rules are as follows:
+
+- If `CMAKE_GENERATOR` is set, this setting is strictly followed. For example, if the generator is set to ninja, Ninja build is enabled; if it is set to another generator, Ninja is not automatically enabled even if ninja exists in PATH.
+
+- If `CMAKE_GENERATOR` is not set, the system automatically detects whether ninja exists in PATH. If it exists, Ninja build is enabled by default; otherwise, the default generator is used.
 
 The installation command is as follows:
 
@@ -58,7 +62,7 @@ sudo yum install ccache
 Verify whether CCache takes effect:
 
 1. Perform a complete compilation.
-2. Run the same complete compilation command again. The second compilation should be noticeably faster than the first, because most files will be read directly from the cache.
+2. Run the same complete compilation command again. Before the second full compilation, clear the build directory, or use `ccache -s` / `ccache --show-stats` to check whether the cache hit and cache miss counts increase. If the counts increase significantly, CCache has taken effect.
 
 If the compilation speed has not improved, check whether the `CMAKE_C_COMPILER_LAUNCHER` and `CMAKE_CXX_COMPILER_LAUNCHER` variables in the build cache file (`build/CMakeCache.txt`) contain CCache:
 
@@ -72,7 +76,7 @@ CMAKE_CXX_COMPILER_LAUNCHER:PATH=/usr/bin/ccache
 
 ## Compiling Only Required Targets
 
-If you only need to rebuild `torch_npu.so`, you can compile only the target file to avoid time-consuming full compilation.
+If you only need to rebuild `libtorch_npu.so`, you can compile only the target file to avoid time-consuming full compilation.
 
 The command to enter the build directory and compile is as follows:
 

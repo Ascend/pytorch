@@ -90,6 +90,6 @@ For latency-sensitive critical paths, avoid frequently calling interfaces that t
 | `torch.npu._C._npu_getCurrentRawStreamNoWait` | Obtains the current aclrt stream (without waiting for queue flushing) |
 | `torch.npu.default_stream` | Obtains the default stream; returns an NPUStream object |
 | `torch.npu.Event.record` | Event recording |
-| `torch.npu.Event.query` | Does not flush the queue; if the event record has not completed dispatch, returns false immediately; otherwise, blocks and queries the runtime event status |
+| `torch.npu.Event.query` | Does not flush the queue; if the event record has not completed dispatch, returns false immediately; otherwise, blocks and queries the Runtime event status |
 | `torch.npu.Event.synchronize` | Event synchronization; does not flush the queue but blocks until the corresponding event record completes dispatch |
 | `torch.npu.graphs.graph.__exit__` | Ends aclgraph graph capture |

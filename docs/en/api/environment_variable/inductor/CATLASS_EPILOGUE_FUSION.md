@@ -19,6 +19,9 @@ This variable corresponds to PyTorch's [CUTLASS_EPILOGUE_FUSION](https://github.
 Enabling Catlass epilogue fusion:
 
 ```bash
+export TORCHINDUCTOR_MAX_AUTOTUNE=1
+export TORCHINDUCTOR_NPU_CATLASS_DIR=/path/to/catlass
+export TORCHINDUCTOR_MAX_AUTOTUNE_GEMM_BACKENDS="CATLASS,ATEN"
 export CATLASS_EPILOGUE_FUSION=1
 ```
 

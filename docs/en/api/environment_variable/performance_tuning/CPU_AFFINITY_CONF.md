@@ -88,6 +88,7 @@ Example 5: NPU affinity binding
 ```bash
 export CPU_AFFINITY_CONF=1,npu_affine:1
 ```
+
 <!-- end id5 -->
 
 <!-- npu="910b" id8 -->

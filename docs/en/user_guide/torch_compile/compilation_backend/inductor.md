@@ -4,7 +4,7 @@
 
 Inductor is the default backend compiler of `torch.compile()`. Through the collaboration of "Dynamo frontend graph capture + Inductor backend optimization + high-performance operator generation", it automatically performs operator fusion and code generation without changing the model logic, significantly improving training or inference throughput.
 
-The Inductor backend supports four operator compilers, which can be selected based on the scenario:
+The Inductor backend supports three operator compilers, which can be selected based on the scenario:
 
 | Compiler | Mode | How to Enable | Description |
 | - | - | - | - |
@@ -14,10 +14,7 @@ The Inductor backend supports four operator compilers, which can be selected bas
 
 > [!NOTICE]
 >
-> - Before using the Inductor backend, install the latest Triton-Ascend version first. This version supports only PyTorch 2.7.1 and 2.9.0. The installation instructions for Triton-Ascend are as follows:
->   - For source code compilation or online installation (Pip), the system installs the matching version of Triton-Ascend by default.
->   - For offline installation (Whl), refer to the [Quick Installation](https://www.hiascend.com/developer/software/ai-frameworks/pytorch/download?versionId=180&ids=89dda9ba9de741349efa03687a487678%2C204%2C200%2C1%2C6%2C177%2C) document and run the commands in it for installation.
-> - For more information about Triton-Ascend, refer to [Triton-Ascend](https://triton-ascend.readthedocs.io/en/latest/).<br>
+> - When compiling TorchNPU from source, the system installs the matching version of Triton-Ascend by default. For more information about Triton-Ascend, refer to [Triton-Ascend](https://triton-ascend.readthedocs.io/en/latest/).<br>
 > - Before importing torch, you can also select the compiler mode through the TORCHINDUCTOR_NPU_BACKEND environment variable. For details, see [TORCHINDUCTOR_NPU_BACKEND](../../../api/environment_variable/inductor/TORCHINDUCTOR_NPU_BACKEND.md).
 
 ## Compiler
@@ -146,6 +143,16 @@ def dvm_fused_add_mul_sum_0_build(k):
 buf2 = empty_strided((1, s0, 1), (s0, 1, s0), device='npu', dtype=torch.float32)
 stream0 = get_raw_stream(0)
 dvm_fused_add_mul_sum_0.run(arg4_1, s1, s0, s2, buf1, arg5_1, buf2, stream=stream0)
+```
+
+The source code provides the `DvmGraphFusionPatch` context for graph fusion debugging. For the `op_calc` and inputs `x` and `y` in the preceding example, you can perform compilation and the first call within the context:
+
+```python
+from torch_npu._inductor.dvm.graph_fusion import DvmGraphFusionPatch
+
+with DvmGraphFusionPatch():
+    compiled = torch.compile(op_calc, backend="inductor", dynamic=False)
+    output = compiled(x, y)
 ```
 
 **graph_fusion mode output:**

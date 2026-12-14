@@ -17,38 +17,34 @@ When using this backend, Dynamo hands the FX Graph to NPUGraph, which automatica
 compiled_model = torch.compile(model, backend="npugraphs")
 ```
 
-The NPUGraphs backend entry point ignores the backend options in `options`. Dynamo handles frontend options such as `guard_filter_fn`.
+The NPUGraphs backend has no dedicated `options` configuration items; passed-in backend options are ignored. Frontend options such as `guard_filter_fn` are handled by Dynamo.
 
 ## Calling Example
+
+Take the inference of a two-layer MLP as an example. The input is 32 samples with 128 dimensions, and the output shape is `(32, 10)`.
 
 ```python
 import torch
 import torch.nn as nn
+import torch_npu
 
-class SimpleMLP(nn.Module):
-    def __init__(self):
-        super().__init__()
-        self.fc1 = nn.Linear(128, 256)
-        self.fc2 = nn.Linear(256, 10)
+model = nn.Sequential(nn.Linear(128, 256), nn.ReLU(), nn.Linear(256, 10))
+model = model.eval().to("npu")
+compiled_model = torch.compile(model, backend="npugraphs")
+fixed_input = torch.randn(32, 128, device="npu")
 
-    def forward(self, x):
-        return self.fc2(torch.relu(self.fc1(x)))
-
-model = SimpleMLP().npu()
-compiled_model = torch.compile(
-    model,
-    backend="npugraphs"
-)
-
-fixed_input = torch.randn(32, 128).npu()
-fixed_target = torch.randint(0, 10, (32,)).npu()
-
-for _ in range(1000):
-    output = compiled_model(fixed_input)
+with torch.no_grad():
+    expected = model(fixed_input)
+    for _ in range(4):
+        # Each forward pass starts a new round of inference, allowing the graph tree to reuse the memory occupied by the previous round's output.
+        torch.compiler.cudagraph_mark_step_begin()
+        output = compiled_model(fixed_input)
+        torch.testing.assert_close(output, expected)
+        del output
 ```
 
 ## Constraint Description
 
-- **The input shape must be fixed**: After capture, batch_size, sequence length, and other attributes cannot be modified.
-- **Only NN operators are supported**: All operators must be aclnn operators to be included in the graph.
-- For dynamic shape support, consider using the `reduce-overhead` mode (NPUGraph Tree) of the Inductor backend.
+- Captured graphs are replayed according to the input shapes at capture time. When the input shape changes, the backend may compile or capture a new graph for the new shape, or may fall back to execution. Minimize the number of recurring shape types.
+- Only NPU operators that support graph capture can be included in the graph. Use `TORCH_LOGS=cudagraphs` to check warmup, capture, and replay status.
+- Before using Inductor's `mode="reduce-overhead"`, prepare the dependencies according to the corresponding compiler mode in [Inductor Backend](inductor.md). This mode also requires managing captured graphs for different input shapes.
