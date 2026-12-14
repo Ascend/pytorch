@@ -2716,7 +2716,7 @@
 <!-- end id306 -->
 
 <!-- npu="910b,A3" id328 -->
-**限制与说明**： `input`仅支持fp8模式下ScalingType为tensorwise，rowwise和BlockWise1x128，mxfp8模式下ScalingType为BlockWise1x32的排布，mxfp8遵循[aclnnQuantMatmulV5](https://gitcode.com/cann/ops-nn/blob/master/matmul/quant_batch_matmul_v4/docs/aclnnQuantMatmulV5.md)要求（`scale_a`和`scale_b`详见约束说明）
+**限制与说明**： `input`支持fp8模式下ScalingType为tensorwise，rowwise和BlockWise1x128，mxfp8模式下ScalingType为BlockWise1x32的排布，mxfp8遵循[aclnnQuantMatmulV5](https://gitcode.com/cann/ops-nn/blob/master/matmul/quant_batch_matmul_v4/docs/aclnnQuantMatmulV5.md)要求（`scale_a`和`scale_b`详见约束说明）；mxfp4模式下`mat_a`和`mat_b`需同时为Float4_e2m1fn_x2（不支持fp8与fp4混用），ScalingType为BlockWise1x32，`scale_a`和`scale_b`需为float8_e8m0fnu，`bias`仅支持None或float32且长度按逻辑N校验
 
 </div>
 <!-- end id328 -->

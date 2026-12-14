@@ -332,6 +332,7 @@
 **限制与说明**：
 
 - 支持fp8模式下ScalingType为tensorwise，rowwise和BlockWise1x128，mxfp8模式下ScalingType为BlockWise1x32的排布，mxfp8遵循[aclnnQuantMatmulV5](https://gitcode.com/cann/ops-nn/blob/master/matmul/quant_batch_matmul_v4/docs/aclnnQuantMatmulV5.md)要求（scale_a和scale_b详见约束说明）
+- 支持mxfp4模式：mat_a和mat_b需同时为Float4_e2m1fn_x2（不支持fp8与fp4混用），ScalingType为BlockWise1x32，scale_a和scale_b需为float8_e8m0fnu，遵循[aclnnQuantMatmulV5](https://gitcode.com/cann/ops-nn/blob/master/matmul/quant_batch_matmul_v4/docs/aclnnQuantMatmulV5.md)要求；该模式下bias仅支持None或float32，且bias长度按逻辑N校验
 - 仅支持PyTorch 2.7.1以上版本
 
 </div>
@@ -355,6 +356,7 @@
 **限制与说明**：
 
 - 支持fp8模式下ScalingType为tensorwise，rowwise和BlockWise1x128，mxfp8模式下ScalingType为BlockWise1x32的排布，mxfp8遵循[aclnnQuantMatmulV5](https://gitcode.com/cann/ops-nn/blob/master/matmul/quant_batch_matmul_v4/docs/aclnnQuantMatmulV5.md)要求（swizzle_a和swizzle_b必须为None，scale_a和scale_b详见约束说明）
+- 支持mxfp4模式：mat_a和mat_b需同时为Float4_e2m1fn_x2（不支持fp8与fp4混用），ScalingType为BlockWise1x32，scale_a和scale_b需为float8_e8m0fnu，遵循[aclnnQuantMatmulV5](https://gitcode.com/cann/ops-nn/blob/master/matmul/quant_batch_matmul_v4/docs/aclnnQuantMatmulV5.md)要求；该模式下bias仅支持None或float32，且bias长度按逻辑N校验
 - 仅支持PyTorch 2.10.0以上版本
 
 </div>
