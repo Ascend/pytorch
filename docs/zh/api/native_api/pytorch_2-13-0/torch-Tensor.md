@@ -12427,6 +12427,30 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_xpu"></a>
+
+> <font size="3">xpu()</font>
+
+<div style="margin-left: 2em">
+
+**原生文档**：[Tensor.xpu](https://pytorch.org/docs/2.13/generated/torch.Tensor.xpu.html)
+
+**产品支持情况**：
+
+<!-- npu="910b" id1628 -->
+- <term>Atlas A2训练系列产品</term>：不支持
+<!-- end id1628 -->
+<!-- npu="A3" id1629 -->
+- <term>Atlas A3训练系列产品</term>：不支持
+<!-- end id1629 -->
+<!-- npu="950" id1630 -->
+- <term>Ascend 950DT系列产品</term>：不支持
+<!-- end id1630 -->
+
+**限制与说明**：该接口的目标设备为XPU，昇腾NPU设备搬运请使用`Tensor.npu`。
+
+</div>
+
 <a class="method_anchor" id="torch_Tensor_zero_"></a>
 
 > <font size="3">zero_()</font>
