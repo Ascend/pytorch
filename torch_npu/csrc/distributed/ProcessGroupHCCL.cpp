@@ -837,13 +837,17 @@ c10_npu::NPUEvent* ProcessGroupHCCL::WorkHCCL::getEndEventForTracing() const {
 }
 
 bool ProcessGroupHCCL::WorkHCCL::isCompleted() {
-  checkAndSetException();
-  return exception() || finishedNPUExecutionInternal();
+  return isCompleted(SkipCleanUp);
 }
 
-bool ProcessGroupHCCL::WorkHCCL::isStarted() {
+bool ProcessGroupHCCL::WorkHCCL::isCompleted(ErrorHandlingMode errorHandling) {
   checkAndSetException();
-  return exception() || startedNPUExecutionInternal();
+  return exception() || finishedNPUExecutionInternal(errorHandling);
+}
+
+bool ProcessGroupHCCL::WorkHCCL::isStarted(ErrorHandlingMode errorHandling) {
+  checkAndSetException();
+  return exception() || startedNPUExecutionInternal(errorHandling);
 }
 
 bool ProcessGroupHCCL::WorkHCCL::isSuccess() const {
@@ -888,7 +892,7 @@ bool ProcessGroupHCCL::WorkHCCL::finishedNPUExecution() {
   return finishedNPUExecutionInternal();
 }
 
-bool ProcessGroupHCCL::WorkHCCL::startedNPUExecutionInternal() const {
+bool ProcessGroupHCCL::WorkHCCL::startedNPUExecutionInternal(ErrorHandlingMode errorHandling) const {
   // Like NCCL's timing-disabled path, no start events means no start observation.
   if (!hcclStartEvents_) {
     return false;
@@ -920,16 +924,21 @@ bool ProcessGroupHCCL::WorkHCCL::startedNPUExecutionInternal() const {
       return false;
     }
 
-    // Match upstream: preserve the original query error. Driver-exit handling
-    // belongs to the watchdog thread entry, not to a helper also used by callers.
-    throw;
+    if (SHOULD_TEAR_DOWN(errorHandling)) {
+      // Wait briefly to allow device logs to reach the host before rethrowing.
+      std::this_thread::sleep_for(std::chrono::seconds(60));
+
+      // Match upstream: preserve the original query error.
+      throw;
+    }
+    return false;
   }
 
   return true;
 }
 
 // check if HCCL task is finished
-bool ProcessGroupHCCL::WorkHCCL::finishedNPUExecutionInternal() const {
+bool ProcessGroupHCCL::WorkHCCL::finishedNPUExecutionInternal(ErrorHandlingMode errorHandling) const {
   // If in the Finalize, should not query event
   if (!c10_npu::NpuSysCtrl::GetInstance().GetInitFlag()) {
     return false;
@@ -956,11 +965,14 @@ bool ProcessGroupHCCL::WorkHCCL::finishedNPUExecutionInternal() const {
       return false;
     }
 
-    // Wait briefly to allow device logs to reach the host before rethrowing.
-    std::this_thread::sleep_for(std::chrono::seconds(60));
+    if (SHOULD_TEAR_DOWN(errorHandling)) {
+      // Wait briefly to allow device logs to reach the host before rethrowing.
+      std::this_thread::sleep_for(std::chrono::seconds(60));
 
-    // Keep HCCL recovery signals above; propagate all other errors unchanged.
-    throw;
+      // Keep HCCL recovery signals above; propagate all other errors unchanged.
+      throw;
+    }
+    return false;
   }
 
   return true;
@@ -2539,7 +2551,8 @@ void ProcessGroupHCCL::Watchdog::runLoop() {
         // a work could be started but not completed, so we should not update
         // lastStartedSeq and lastStartedOpName if the work state is checked
         // multiple times after the start
-        if (pg_->pgStatus_->lastStartedSeq < static_cast<int64_t>(work.seq_) && work.isStarted()) {
+        if (pg_->pgStatus_->lastStartedSeq < static_cast<int64_t>(work.seq_) &&
+            work.isStarted(pg_->asyncErrorHandling_)) {
           pg_->pgStatus_->lastStartedSeq = static_cast<int64_t>(work.seq_);
           pg_->pgStatus_->lastStartedWorkName = opTypeToString(work.opType_);
           pg_->pgStatus_->lastStartedNumelIn = work.numelIn_;
@@ -2547,7 +2560,7 @@ void ProcessGroupHCCL::Watchdog::runLoop() {
         }
 
         // Clean up completed work
-        if (work.isCompleted()) {
+        if (work.isCompleted(pg_->asyncErrorHandling_)) {
           if (*(work.is_dispatched) && work.is_reported) {
             TORCH_NPU_HCCL_LOGW(
                 "Process group work %s, seq_num %u dispatch success. This warning log can be ignored.",
@@ -2564,7 +2577,8 @@ void ProcessGroupHCCL::Watchdog::runLoop() {
           // Work status logging for desync debug
           desyncDebugger_.logWorkEnd(work);
 
-          if (work.futureWorkResult_ && work.finishedNPUExecutionInternal() && !work.futureWorkResult_->completed()) {
+          if (work.futureWorkResult_ && work.finishedNPUExecutionInternal(pg_->asyncErrorHandling_) &&
+              !work.futureWorkResult_->completed()) {
             work.futureWorkResult_->markCompleted(at::IValue(static_cast<uint8_t>(c10d::WorkResult::SUCCESS)));
           }
 
@@ -2588,7 +2602,7 @@ void ProcessGroupHCCL::Watchdog::runLoop() {
           it = pg_->workMetaList_.erase(it);
           pg_->heartbeatMonitor_->setLastWorkListUpdateTime(std::chrono::steady_clock::now());
         } else {
-          if (c10_npu::option::OptionsManager::CheckStatusSaveEnable() && work.isStarted()) {
+          if (c10_npu::option::OptionsManager::CheckStatusSaveEnable() && work.isStarted(pg_->asyncErrorHandling_)) {
             pg_->is_refreshed = pg_->refreshStatusInfo(work, "start"); // Update Statusinfo，but not write into the map
           }
           // Increment the iterator if the current WorkHCCL object is not
