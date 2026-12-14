@@ -28,8 +28,6 @@ libtorch\_npu是TorchNPU插件的C++版本，包含运行TorchNPU插件所需的
     - lib：生成的C++库文件。
     - share：包含Torch\_npuConfig.cmake，用于用户编译构建时获取必要的头文件、库文件等配置文件。
 
-    在源码版本、ABI和相关构建选项一致时，该方式构建生成的libtorch_npu.so与TorchNPU安装包内的`libtorch_npu.so`导出相同的C++接口符号，具体说明请参考[TorchNPU安装包共享库](torchnpu_shared_libraries.md)。
-
 ## libtorch推理测试
 
 以TorchNPU源码仓master分支下“pytorch/examples/libtorch\_resnet”模型为例，介绍libtorch推理的快速使用。
