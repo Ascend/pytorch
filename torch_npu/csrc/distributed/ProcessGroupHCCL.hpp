@@ -278,7 +278,7 @@ class C10_NPU_API ProcessGroupHCCL : public c10d::Backend {
     ~WorkHCCL() override;
 
     // Checks if the HCCL kernel has started to execute.
-    bool isStarted();
+    bool isStarted(ErrorHandlingMode errorHandling = SkipCleanUp);
 
     std::shared_ptr<bool> is_dispatched = std::make_shared<bool>(false);
     bool is_reported = false;
@@ -289,6 +289,7 @@ class C10_NPU_API ProcessGroupHCCL : public c10d::Backend {
     // if the HCCL operation has completed on the NPU in its own HCCL stream.
     // Non-blocking operation.
     bool isCompleted() override;
+    bool isCompleted(ErrorHandlingMode errorHandling);
 
     bool isSuccess() const override;
 
@@ -425,11 +426,11 @@ class C10_NPU_API ProcessGroupHCCL : public c10d::Backend {
 
     // Just checks whether NPU execution has started, without modifying
     // exception_ptr.
-    bool startedNPUExecutionInternal() const;
+    bool startedNPUExecutionInternal(ErrorHandlingMode errorHandling = SkipCleanUp) const;
 
     // Just checks whether NPU execution has completed, without modifying
     // exception_ptr.
-    bool finishedNPUExecutionInternal() const;
+    bool finishedNPUExecutionInternal(ErrorHandlingMode errorHandling = SkipCleanUp) const;
 
     // Get a Future object that will be marked as completed internally.
     c10::intrusive_ptr<c10::ivalue::Future> getFuture() override;
