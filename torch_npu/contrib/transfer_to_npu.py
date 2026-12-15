@@ -387,6 +387,23 @@ def _patch_jit_script():
     torch.jit.script_method = _jit_script_method
 
 
+def _patch_forward_ad():
+    # decompositions_for_jvp is JIT-only and its import calls
+    # torch.jit.script(...).graph, which the disabled-jit stub breaks; skip it.
+    forward_ad = importlib.import_module('torch.autograd.forward_ad')
+    original = getattr(forward_ad, '_maybe_load_decompositions', None)
+    if original is None:
+        return
+
+    @wraps(original)
+    def _maybe_load_decompositions():
+        if not _dynamo.use_jit_script:
+            return
+        return original()
+
+    forward_ad._maybe_load_decompositions = _maybe_load_decompositions
+
+
 def _patch_has_triton():
     return False
 
@@ -595,6 +612,9 @@ def _init():
     torch.cuda.memory._dump_snapshot = torch.npu.memory._dump_snapshot
     torch.cuda.memory.CUDAPluggableAllocator = torch_npu.npu.memory.NPUPluggableAllocator
     torch.cuda.memory.is_initialized = torch_npu.npu.memory.is_initialized
+    # mem_get_info is not in torch_npu.npu.memory.__all__, so the submodule
+    # alias would still call torch.cuda.cudart(); redirect it as well.
+    torch.cuda.memory.mem_get_info = _wrapper_cuda(torch_npu.npu.mem_get_info)
     # torch.cuda.caching_allocator_enable is a separate alias of the function in
     # torch.cuda.memory, so both bindings have to be redirected. Use a native
     # NPU implementation if torch_npu provides one in the future.
@@ -689,6 +709,7 @@ def _init():
     torch.utils._device.DeviceContext.__init__ = _wrapper_cuda(torch.utils._device.DeviceContext.__init__)
 
     _patch_jit_script()
+    _patch_forward_ad()
 
     # transfer_to_npu patches these modules during its own import. Import them
     # explicitly instead of relying on torch_npu import side effects.
