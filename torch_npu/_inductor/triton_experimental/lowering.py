@@ -326,7 +326,95 @@ def npu_round(x):
 overwrite_lowering(aten.round.default, npu_round, type_promotion_kind=None)
 
 
+_NPU_CAT_RECOMBINE_MAX_HOPS = 8
+_NPU_CAT_RECOMBINE_MAX_INPUTS = 16
+
+
+def _npu_cat_reduction_ancestors(node, hops=0, visited=None):
+    """Reduction IR nodes a pointwise chain transitively reads.
+
+    Returns a set of ``(id(reduction_ir_node))`` identities.  Identity is
+    stable because the buffers live in ``V.graph`` for the duration of the
+    lowering call.  ``visited`` bounds diamond DAGs to one visit per node, so
+    the walk is linear in the number of buffers instead of ``O(k ** hops)``.
+    """
+    if node is None:
+        return set()
+    if visited is None:
+        visited = set()
+    for _ in range(32):  # unwrap containers/views without spending the hop budget
+        if isinstance(node, (ir.TensorBox, ir.StorageBox)):
+            node = node.data
+        elif isinstance(node, ir.BaseView):
+            node = node.unwrap_view()
+        elif isinstance(node, ir.ComputedBuffer):
+            node = node.data
+        else:
+            break
+    if isinstance(node, ir.Reduction):
+        return {("reduction", id(node))}
+    key = id(node)
+    if key in visited or hops > _NPU_CAT_RECOMBINE_MAX_HOPS:
+        return set()
+    visited.add(key)
+    if isinstance(node, ir.Pointwise):
+        ancestors = set()
+        for name in node.get_read_names():
+            ancestors |= _npu_cat_reduction_ancestors(
+                V.graph.get_buffer(name), hops + 1, visited
+            )
+        return ancestors
+    return set()
+
+
+def _npu_cat_should_recombine(inputs):
+    """True when every cat input descends from one shared reduction.
+
+    Routing *any* reduction-descended input to the upstream lowering is too
+    wide: unrelated branches would also take it and upstream can then pick a
+    multi-input ``ConcatKernel`` copy.  The epilogue recombination this exists
+    for is the stack/pack of branches that all read the same reduction
+    output, so require a non-empty common ancestor (and a sane input count).
+    """
+    if not inputs or len(inputs) > _NPU_CAT_RECOMBINE_MAX_INPUTS:
+        return False
+    common = None
+    for tensor in inputs:
+        ancestors = _npu_cat_reduction_ancestors(tensor)
+        if not ancestors:
+            return False
+        common = ancestors if common is None else common & ancestors
+        if not common:
+            return False
+    return bool(common)
+
+
 def npu_cat(inputs, dim=0):
+    # A cat that reassembles reduction-epilogue branches (stack/pack of epilogue
+    # outputs) must stay a pointwise kernel. As an eager extern it breaks the
+    # epilogue fallback contract: every branch is materialized before the
+    # recombination and the reader turns into wrapper-level aclnn work, so the
+    # nested epilogue can no longer be scheduled as producer + separate reader
+    # (test_*_rejects_*_output_fullres_reader, mxfp6 pack). General cats keep
+    # the aclnn fallback, which is this backend's profiled-fast path.
+    try:
+        recombine = _npu_cat_should_recombine(inputs)
+    except Exception:  # noqa: BLE001
+        # Deliberate defence, not a swallowed bug: the ancestor walk touches
+        # arbitrary IR shapes, and a node we cannot introspect only means
+        # "cannot prove recombination".  Failing the whole compile over a missed
+        # optimization is worse than the aclnn fallback, so any exception falls
+        # back; log it (with the traceback) so a probe regression stays visible.
+        log.debug(
+            "npu_cat: recombine probe failed, keeping the aclnn fallback",
+            exc_info=True,
+        )
+        recombine = False
+    if recombine:
+        # Bind the upstream implementation directly (like ``_upstream_slice_`` /
+        # ``_upstream_permute`` below) instead of caching whatever
+        # ``lowerings.get`` held at import time.
+        return torch._inductor.lowering.cat(inputs, dim)
     return fallback_handler(aten.cat.default)(inputs, dim)
 
 
