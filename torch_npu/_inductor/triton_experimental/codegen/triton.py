@@ -1889,6 +1889,38 @@ _PAD_FINITE_TOTAL = frozenset(
 )
 
 
+# int64 bitwise/shift packets whose presence exempts a kernel from the
+# boundary i64 -> i32 demotion (issue #6295). Only the ops that actually
+# lower to a Triton kernel exercise the exemption today: bitwise_and/or/not
+# (pointwise) and any int64 arithmetic fused into the same kernel. The rest
+# (xor, dunder shift, in-place variants, prims.bitwise_*) sit in the TE
+# fallback lists and always compile to an extern eager call, which never hits
+# the demotion; they are kept so the exemption is already armed if a future
+# fallback-list change lets them reach Triton. (prims.shift_left /
+# shift_right_arithmetic have no lowering at all and are out of scope.)
+# This set is built at module scope (never per-kernel): the packets are core
+# aten/prims ops available as soon as ``torch`` imports, unlike
+# rng_i64_exempt_ops which resolves at scheduling time.
+_I64_BITWISE_PACKETS = frozenset(
+    {
+        torch.ops.aten.bitwise_and, torch.ops.aten.bitwise_or,
+        torch.ops.aten.bitwise_xor, torch.ops.aten.bitwise_not,
+        torch.ops.aten.bitwise_and_, torch.ops.aten.bitwise_or_,
+        torch.ops.aten.bitwise_xor_, torch.ops.aten.bitwise_not_,
+        torch.ops.aten.bitwise_left_shift_, torch.ops.aten.bitwise_right_shift_,
+        torch.ops.aten.__and__, torch.ops.aten.__or__, torch.ops.aten.__xor__,
+        torch.ops.aten.__iand__, torch.ops.aten.__ior__, torch.ops.aten.__ixor__,
+        torch.ops.aten.__lshift__, torch.ops.aten.__rshift__,
+        torch.ops.aten.__ilshift__, torch.ops.aten.__irshift__,
+        torch.ops.aten.bitwise_left_shift, torch.ops.aten.bitwise_right_shift,
+        torch.ops.prims.bitwise_and, torch.ops.prims.bitwise_or,
+        torch.ops.prims.bitwise_xor, torch.ops.prims.bitwise_not,
+        torch.ops.prims.shift_left, torch.ops.prims.shift_right_arithmetic,
+        torch.ops.prims.xor_sum,
+    }
+)
+
+
 def _pad_transform(name, arg_facts):
     if name == "constant":
         # constant(value, dtype): the exact literal is the pad value (it is
@@ -11125,6 +11157,9 @@ def {combine_name}(in_ptr0, out_ptr0, xnumel, r0_numel, XBLOCK : tl.constexpr, R
         # with torch._inductor, which is not guaranteed to be loaded when
         # this module imports. Identity match is stable under alias/rename.
         rng_i64_exempt_ops = (torch.ops.prims.inductor_randint.default,)
+        # int64 bitwise/shift ops (issue #6295): see _I64_BITWISE_PACKETS at
+        # module scope (built once, not per kernel).
+        i64_bitwise_packets = _I64_BITWISE_PACKETS
         for node in node_schedule:
             if node is DisableReduction or node is EnableReduction:
                 continue
@@ -11136,6 +11171,11 @@ def {combine_name}(in_ptr0, out_ptr0, xnumel, r0_numel, XBLOCK : tl.constexpr, R
                         torch.ops.aten.div.Scalar_mode,
                     )
                     and fx_node.meta["val"].dtype == torch.int64
+                )
+                or (
+                    isinstance(fx_node.target, torch._ops.OpOverload)
+                    and fx_node.target.overloadpacket in i64_bitwise_packets
+                    and getattr(fx_node.meta.get("val"), "dtype", None) == torch.int64
                 )
                 for fx_node in node.node.get_origins()
             ):
