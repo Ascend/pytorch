@@ -11317,6 +11317,103 @@ def _npu_check_config(
         # non-power-of-2 YBLOCK (e.g. 48) and XBLOCK > 4096 (e.g. 8192/16384/960).
 
 
+def _npu_nested_reduction_hint(node):
+    """Recover the ``INNER`` hint that torch_npu's ``num_splits`` drops.
+
+    torch_npu replaces ``Reduction.num_splits`` (torch_npu/_inductor/ir.py) and
+    returns ``ReductionHint.DEFAULT`` for every reduction with more than one
+    output element.  ``NestedReduction._max_min_block_group_size`` only raises
+    the block-local group cap when every parent reduction looks like an inner
+    reduction, so on NPU a wide group (for example 512) is rejected even when
+    the reduction walks the innermost axis contiguously.  Re-derive the hint
+    from the reads' strides, which is the decision upstream ``num_splits``
+    would have made.
+
+    Only reads are inspected: a reduction's write runs over the output axes, so
+    its contiguity says nothing about the reduction axis.  Every read must be
+    provable; an opaque dependency (``StarDep``/``WeakDep``/an indirect read)
+    or a node with no read at all keeps the conservative upstream hint instead
+    of guessing ``INNER``.
+    """
+    from torch._inductor.codegen.simd_kernel_features import SIMDKernelFeatures
+    from torch._inductor.dependencies import MemoryDep
+
+    hint = SIMDKernelFeatures.reduction_hint(node)
+    if hint is not ReductionHint.DEFAULT:
+        return hint
+    reads = list(node.read_writes.reads)
+    if not reads:
+        return hint
+    for dep in reads:
+        if not isinstance(dep, MemoryDep) or dep.is_indirect():
+            return hint
+        if dep.is_contiguous() or isinstance(dep.index, (sympy.Integer, int)):
+            continue
+        # ``result_for_complex_expression=False``: only a literal unit stride
+        # on the innermost loop variable proves an inner reduction.  The
+        # default ``True`` would accept a dynamic/complex index such as
+        # ``c0 + s0 * c1`` (and a broadcast read with no last-axis term).
+        if dep.stride1_for_last_dim(result_for_complex_expression=False):
+            continue
+        return hint
+    return ReductionHint.INNER
+
+
+def _patch_npu_nested_reduction_min_block_group():
+    """Let the staged-reduction planner use its full block-local group size."""
+    from torch._inductor.ir import ComputedBuffer
+    from torch._inductor.scheduler import NestedReduction, SchedulerNode
+
+    # Cross-version defence: the planner hook may not exist in an older tree.
+    orig = getattr(NestedReduction, "_max_min_block_group_size", None)
+    if orig is None:
+        return
+    orig_func = getattr(orig, "__func__", orig)
+    # Idempotent: ``apply_npu_codegen_patches`` may be re-entered (backend
+    # switch); wrapping again would nest the wrappers.
+    if getattr(orig_func, "_npu_nested_group_patch", False):
+        return
+
+    def _npu_backend_is_triton():
+        try:
+            from torch_npu._inductor import _get_backend
+
+            return _get_backend() in ("default", "triton_experimental")
+        except Exception:
+            return False
+
+    def _npu_max_min_block_group_size(cls, node_schedule, grouped_axis):
+        if grouped_axis is not cls.GroupedAxis.R:
+            return orig_func(cls, node_schedule, grouped_axis)
+        # ``restore_inductor_baseline`` cannot undo a module-global patch, so
+        # gate on the live backend and the nodes' devices: a later mlir/dvm
+        # switch or a non-NPU node in the same process must see the stock cap.
+        if not _npu_backend_is_triton():
+            return orig_func(cls, node_schedule, grouped_axis)
+        nodes = [
+            node
+            for node in node_schedule
+            if isinstance(node, SchedulerNode)
+            and node.is_reduction()
+            and isinstance(node.node, ComputedBuffer)
+        ]
+        if not nodes:
+            return orig_func(cls, node_schedule, grouped_axis)
+        for node in nodes:
+            device = node.get_device()
+            if device is None or device.type != "npu":
+                return orig_func(cls, node_schedule, grouped_axis)
+        hints = [_npu_nested_reduction_hint(node) for node in nodes]
+        if all(hint is ReductionHint.INNER for hint in hints):
+            return cls.MAX_INNER_R_GROUP_SIZE
+        return orig_func(cls, node_schedule, grouped_axis)
+
+    _npu_max_min_block_group_size._npu_nested_group_patch = True
+    NestedReduction._max_min_block_group_size = classmethod(
+        _npu_max_min_block_group_size
+    )
+
+
 def apply_npu_codegen_patches():
     """Install the NPU codegen/scheduler monkeypatches (called from overrides.py)."""
     _patch_npu_shape_assert()
@@ -11326,6 +11423,10 @@ def apply_npu_codegen_patches():
     IterationRangesRoot.get_block_hint = _npu_get_block_hint
 
     _patch_zero_dim_cpu_tensor_for_npu()
+
+    # The nested-reduction planner re-derives the INNER hint itself, see
+    # _npu_nested_reduction_hint.
+    _patch_npu_nested_reduction_min_block_group()
 
     # NPU AI Vector Core does not natively support int64 arithmetic — demote to int32.
     # Mapping ownership (R7 audit): this entry is process-global and shared
