@@ -29,6 +29,14 @@ on:
         required: false
         type: string
         default: "npu=1"
+      UNIFIED:
+        required: false
+        type: string
+        default: "no"
+      FORCE_INDUCTOR:
+        required: false
+        type: string
+        default: "no"
 
 jobs:
   JOB_UT:
@@ -71,6 +79,14 @@ jobs:
         with:
           name: modify_files.txt
           path: ./
+
+      - name: download precise-selection artifact
+        if: ${{ atomgit.event.pull_request.base.ref == 'master' }}
+        continue-on-error: true
+        uses: download-artifact
+        with:
+          name: precise-selection
+          path: precise
 
       - name: install torch
         if: ${{ inputs.torch_branch == 'master' }}
@@ -191,7 +207,20 @@ jobs:
           echo ${PATH}
           echo "------------------------------------------------------------------------------------"
           cd ci
-          if [[ ${{ atomgit.event.pull_request.base.ref }} == 'master' && ${{ inputs.torch_branch }} != 'master' ]]; then
+          if [[ "${{ inputs.UNIFIED }}" == "yes" ]]; then
+              # 统一分片：core/select/inductor 合并为同一清单，按统一 rank/world_size 切分
+              # 与 inductor 专用任务保持一致：inductor 用例在 CI 环境下行为不同，统一清单包含
+              # inductor 用例，因此关闭 CI 标记并放宽 HCCL 建链超时
+              unset CI
+              export HCCL_CONNECT_TIMEOUT=480
+              # 历史耗时数据用于按时间切分；下载失败时自动回退到轮询切分
+              wget -c -q --no-check-certificate https://pta-pr.obs.cn-north-4.myhuaweicloud.com/pta/timing/${{ atomgit.event.pull_request.base.ref }}_time_data.json -O ../time_data.json || echo "time data download failed, fall back to round-robin split"
+              unified_args="--unified --rank=${{ env.TEST_RANK }} --world_size=${{ env.TEST_WORLD_SIZE }}"
+              if [[ "${{ inputs.FORCE_INDUCTOR }}" == "yes" ]]; then
+                  unified_args="${unified_args} --force_inductor"
+              fi
+              python"${{ steps.resolve_pyver.outputs.py_version }}" access_control_test.py ${unified_args} 2>&1
+          elif [[ ${{ atomgit.event.pull_request.base.ref }} == 'master' && ${{ inputs.torch_branch }} != 'master' ]]; then
               onetrack_branch=${{ inputs.torch_branch }}
               onetrack_branch=${onetrack_branch%.0}
               echo "onetrack_branch=${onetrack_branch}"

@@ -68,6 +68,14 @@ jobs:
           name: modify_files.txt
           path: ./
 
+      - name: download precise-selection artifact
+        if: ${{ atomgit.event.pull_request.base.ref == 'master' }}
+        continue-on-error: true
+        uses: download-artifact
+        with:
+          name: precise-selection
+          path: precise
+
       - name: install torch
         if: ${{ inputs.torch_branch == 'master' }}
         run: |

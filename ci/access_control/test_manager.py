@@ -10,7 +10,7 @@ from .strategy import (
     CoreTestStrategy
 )
 from .constants import (
-    BASE_DIR, TEST_DIR, SLOW_TEST_BLOCKLIST, INCLUDE_FILES
+    BASE_DIR, TEST_DIR, NETWORK_OPS_DIR, SLOW_TEST_BLOCKLIST, INCLUDE_FILES
 )
 from .version_filter import filter_test_files
 
@@ -38,8 +38,11 @@ class TestMgr:
             'ut_files': {},
             'op_ut_files': {}
         }
+        self.precise_files = []
+        self.world_size = 0
 
     def load(self, modify_files, world_size):
+        self.world_size = world_size
         with open(modify_files) as f:
             for line in f:
                 if world_size != 0 and ("test/_inductor/" in line):
@@ -47,15 +50,84 @@ class TestMgr:
                 line = line.strip()
                 self.modify_files.append(line)
 
+    def load_precise_files(self):
+        precise_dir = BASE_DIR / 'precise'
+        status_file = precise_dir / 'status'
+        list_file = precise_dir / 'test_files.txt'
+        if not status_file.is_file() or not list_file.is_file():
+            return False
+        try:
+            status = status_file.read_text(encoding='utf-8').strip()
+        except OSError:
+            return False
+        if status != 'success':
+            return False
+        files = []
+        try:
+            for line in list_file.read_text(encoding='utf-8').splitlines():
+                line = line.strip()
+                if line:
+                    files.append(line)
+        except OSError:
+            return False
+        self.precise_files = files
+        return True
+
+    @staticmethod
+    def _normalize_precise_file(path):
+        p = path.strip()
+        if '::' in p:
+            p = p.split('::', 1)[0]
+        if not p:
+            return None
+        p = Path(p)
+        if p.is_absolute():
+            return str(p)
+        if p.parts and p.parts[0] == 'test':
+            return str(BASE_DIR / p)
+        return str(TEST_DIR / p)
+
+    def _valid_precise_files(self):
+        valid_files = []
+        roots = (TEST_DIR, NETWORK_OPS_DIR)
+        for precise_file in self.precise_files:
+            normalized = self._normalize_precise_file(precise_file)
+            if not normalized:
+                continue
+            path = Path(normalized)
+            if not path.is_file():
+                continue
+            if not any(root in path.parents for root in roots):
+                continue
+            valid_files.append(normalized)
+        return valid_files
+
     def analyze(self):
+        precise_ready = self.load_precise_files()
+        if precise_ready:
+            raw_count = len(self.precise_files)
+            self.precise_files = self._valid_precise_files()
+            if raw_count and not self.precise_files:
+                print(f'Warning: none of the {raw_count} precise selected file(s) is usable, '
+                      f'fall back to DirectoryMappingStrategy')
+                precise_ready = False
+            else:
+                print(f'precise selection loaded: {len(self.precise_files)} file(s)')
         for modify_file in self.modify_files:
             self.test_files['ut_files'] += TestFileStrategy().identify(modify_file)
             self.test_files['ut_files'] += CopyOptStrategy().identify(modify_file)
             self.test_files['ut_files'] += OpStrategy().identify(modify_file)
-            self.test_files['ut_files'] += DirectoryMappingStrategy().identify(modify_file)
+            if not precise_ready or not modify_file.endswith('.py'):
+                self.test_files['ut_files'] += DirectoryMappingStrategy().identify(modify_file)
             self.test_files['ut_files'] += FxrtStrategy().identify(modify_file)
             self.test_files['op_ut_files'] += OpStrategy().identify(modify_file)
             self.test_files['ut_files'] += CoreTestStrategy().identify(modify_file)
+        if precise_ready:
+            for precise_file in self.precise_files:
+                # inductor 用例由独立 inductor 任务全量执行，与 load() 保持同一排除口径
+                if self.world_size != 0 and 'test/_inductor/' in precise_file:
+                    continue
+                self.test_files['ut_files'].append(precise_file)
         unique_files = sorted(set(self.test_files['ut_files']))
 
         exist_ut_file = [
@@ -73,7 +145,60 @@ class TestMgr:
         self.test_files['ut_files'] += [str(i) for i in (BASE_DIR / 'test/distributed').rglob('test_*.py')]
 
     def load_inductor_ut(self):
-        self.test_files['ut_files'] += [str(i) for i in (BASE_DIR / 'test/_inductor').rglob('test_*.py')]
+        full_files = [str(i) for i in (BASE_DIR / 'test/_inductor').rglob('test_*.py')]
+        if self.load_precise_files():
+            raw_count = len(self.precise_files)
+            self.precise_files = self._valid_precise_files()
+            if raw_count and not self.precise_files:
+                print(f'Warning: none of the {raw_count} precise selected file(s) is usable, '
+                      f'fall back to the full inductor suite')
+            else:
+                full_set = {os.path.realpath(f) for f in full_files}
+                inductor_files = [f for f in self.precise_files
+                                  if os.path.realpath(f) in full_set]
+                print(f'inductor precise selection loaded: {len(inductor_files)} file(s)')
+                self.test_files['ut_files'] += inductor_files
+                return
+        self.test_files['ut_files'] += full_files
+
+    def load_unified_ut(self, modify_files, world_size, force_inductor=False):
+        """统一分片：把 core/select 与 inductor 用例合并成同一份清单。
+
+        先走常规流程（改动文件映射 + 精准选测），再按 inductor 门禁把 inductor
+        用例并入同一份清单，后续由调用方按统一的 rank/world_size 切分，避免
+        core/select/inductor 三组任务各自切分导致机器数量与负载无法统一。
+
+        Args:
+            modify_files: 改动文件清单路径
+            world_size: 分片总数，用于沿用与 load() 一致的 inductor 排除口径
+            force_inductor: 为 True 时无视改动路径，强制并入 inductor 用例
+                （对应人工 compile_inductor 触发）
+        """
+        self.load(modify_files, world_size)
+
+        inductor_hit = force_inductor
+        if not inductor_hit:
+            # load() 会过滤掉 test/_inductor 的改动行，这里重新读原始文件判断路径门禁
+            with open(modify_files) as f:
+                inductor_hit = any(re.search(r'_inductor|/interface', line) for line in f)
+
+        self.analyze()
+        if inductor_hit:
+            print("unified schedule: inductor cases merged (path or manual trigger hit)")
+            self.load_inductor_ut()
+        else:
+            # 改动路径未命中 inductor 时，仅并入精准选中的 inductor 用例，
+            # 与原先 "check_inductor 不触发则不跑 inductor" 的行为保持一致
+            if self.load_precise_files():
+                self.precise_files = self._valid_precise_files()
+                full_files = [str(i) for i in (BASE_DIR / 'test/_inductor').rglob('test_*.py')]
+                full_set = {os.path.realpath(f) for f in full_files}
+                inductor_files = [f for f in self.precise_files if os.path.realpath(f) in full_set]
+                if inductor_files:
+                    print(f"unified schedule: {len(inductor_files)} precise inductor file(s) merged")
+                    self.test_files['ut_files'] += inductor_files
+        # load_inductor_ut 会重新读取精准清单，可能与 analyze() 结果重复，统一去重
+        self.test_files['ut_files'] = sorted(set(self.test_files['ut_files']))
 
     def load_op_plugin_ut(self):
         if not os.path.exists(BASE_DIR / 'third_party/op-plugin/test'):

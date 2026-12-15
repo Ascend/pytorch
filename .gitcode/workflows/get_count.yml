@@ -9,6 +9,12 @@ on:
       select:
         description: "执行精准测试用例的数量"
         value: ${{ jobs.count.outputs.select }}
+      total:
+        description: "master 统一分片（core/select/inductor 合并）需要的机器总数，上限 6"
+        value: ${{ jobs.count.outputs.total }}
+      inductor213:
+        description: "master 上 2.13 inductor 组需要的机器数，上限 4"
+        value: ${{ jobs.count.outputs.inductor213 }}
 
 jobs:
   count:
@@ -20,6 +26,8 @@ jobs:
     outputs:
       core: ${{ steps.get_count.outputs.core }}
       select: ${{ steps.get_count.outputs.select }}
+      total: ${{ steps.get_count.outputs.total }}
+      inductor213: ${{ steps.get_count.outputs.inductor213 }}
     steps:
       - name: checkout torch_npu
         uses: checkout
@@ -33,6 +41,14 @@ jobs:
           name: modify_files.txt
           path: ./
 
+      - name: download precise-selection artifact
+        if: ${{ atomgit.event.pull_request.base.ref == 'master' }}
+        continue-on-error: true
+        uses: download-artifact
+        with:
+          name: precise-selection
+          path: CODE/precise
+
       - name: install time_data
         id: get_time_data
         run: |
@@ -41,6 +57,10 @@ jobs:
           cd CODE
           echo "${{ atomgit.event.pull_request.base.ref }}"
           wget -c -q --no-check-certificate https://pta-pr.obs.cn-north-4.myhuaweicloud.com/pta/timing/${{ atomgit.event.pull_request.base.ref }}_time_data.json -O time_data.json
+          # 2.13 inductor 组按自身历史耗时估算，需要单独的 v2.13.0 时间数据；缺失时该组兜底 4 台
+          if [ "${{ atomgit.event.pull_request.base.ref }}" = "master" ]; then
+            wget -c -q --no-check-certificate https://pta-pr.obs.cn-north-4.myhuaweicloud.com/pta/timing/v2.13.0_time_data.json -O v2.13.0_time_data.json || rm -f v2.13.0_time_data.json
+          fi
           ls -l
           ls -l time_data.json
           cat time_data.json
@@ -48,8 +68,16 @@ jobs:
       - name: get count
         id: get_count
         run: |
+          # 不再预先写兜底值：同一 key 重复写依赖 runner 的"后者覆盖"行为，
+          # 这里改为在解析阶段一次性写出（解析失败时用上限值），避免歧义。
           case "${{ atomgit.event.pull_request.base.ref }}" in
-            master|v2.7.1|v2.9.0|v2.10.0|v2.11.0|v2.12.0|*-26.2.0) ;;
+            master)
+              # master 走统一分片：core/select/inductor 使用同一机型，合并成一份清单估算总数
+              MODE=unified
+              ;;
+            v2.7.1|v2.9.0|v2.10.0|v2.11.0|v2.12.0|*-26.2.0)
+              MODE=legacy
+              ;;
             *)
               echo "core=3" >> "$ATOMGIT_OUTPUT"
               echo "select=2" >> "$ATOMGIT_OUTPUT"
@@ -58,34 +86,73 @@ jobs:
               exit 0
               ;;
           esac
-          pip3.10 install psutil
+          # psutil 装不上时估算会失败，但仍要继续走到解析阶段输出兜底值，避免 job 全部被跳过
+          pip3.10 install psutil || echo "install psutil failed, estimation may fail"
           cd CODE || exit 1
-          # --world_size 2: 仅用于让估算走与 UT 任务相同的过滤口径（world_size!=0 时 load() 会排除
-          # test/_inductor 下由独立 inductor 任务执行的用例），避免 count 与 select 口径不一致。
-          # estimate 阶段在分片前就退出，该值不参与实际拆分，传任意非 0 值效果相同。
-          python3.10 ci/access_control_test.py --estimate_tasks --world_size 2 || echo "estimate_tasks failed, fall back to default"
+          # --world_size 2：估算阶段在分片前就退出，该值不参与实际拆分，只用于让 load() 走
+          # world_size != 0 的过滤口径（排除 test/_inductor），保证估算与 UT 任务的执行清单一致：
+          #   legacy（v2.7.1 等）：inductor 用例由独立 inductor 任务执行，core/select 不重复包含；
+          #   unified（master）：执行端一定带 rank/world_size，估算必须用同一口径才等价。
+          if [ "$MODE" = "unified" ]; then
+            # 2.13 inductor 组先算：它会覆盖 task_plan.json，所以先算完立刻另存，
+            # 再算统一分片，避免两份估算互相覆盖。
+            if [ -f v2.13.0_time_data.json ]; then
+              python3.10 ci/access_control_test.py --estimate_tasks --inductor \
+                --between_version min=2.13 --time_data v2.13.0_time_data.json \
+                && cp -f task_plan.json inductor_plan.json \
+                || echo "inductor estimate_tasks failed, keep default 4"
+            else
+              echo "v2.13.0 time data not found, keep default 4"
+            fi
+            python3.10 ci/access_control_test.py --estimate_tasks --unified --world_size 2 || echo "estimate_tasks failed, fall back to default"
+          else
+            python3.10 ci/access_control_test.py --estimate_tasks --world_size 2 || echo "estimate_tasks failed, fall back to default"
+          fi
           cd ..
           ls -l
-          python3.10 -c "
+          MODE="$MODE" python3.10 -c "
           import json, os, logging
 
           output_file = os.environ['ATOMGIT_OUTPUT']
-          try:
-              with open('CODE/task_plan.json', encoding='utf-8') as f:
-                  plan = json.load(f)
-              core_tasks = plan['core']
-              select_tasks = plan['select']
-              # 流水线静态 job 上限：core 3 个、select 2 个。
-              # 超出上限时合并到已有任务，保证 world_size 与实际启动的 job 数一致，避免分片无job执行。
-              core_tasks = min(core_tasks, 3)
-              select_tasks = min(select_tasks, 2)
-          except Exception as e:
-              logging.error(f'parse task_plan.json failed: {e}, use default')
-              core_tasks = 3
-              select_tasks = 2
-          print(core_tasks)
-          print(select_tasks)
-          with open(output_file, 'a') as f:
-              f.write(f'core={core_tasks}\n')
-              f.write(f'select={select_tasks}\n')
+          mode = os.environ.get('MODE', 'legacy')
+          if mode == 'unified':
+              # 统一分片：静态 job 上限 6 个，超出部分由分片内部继续承载，
+              # 保证 world_size 与实际启动的 job 数一致，避免分片无 job 执行。
+              # 2.13 inductor 组同理，上限 4 个，0 表示无用例、全部跳过。
+              # 估算失败时按上限输出：宁可多开机器，也不能因估算异常导致用例全部不跑。
+              try:
+                  with open('CODE/task_plan.json', encoding='utf-8') as f:
+                      total_tasks = min(json.load(f)['total'], 6)
+              except Exception as e:
+                  logging.error(f'parse task_plan.json failed: {e}, use default 6')
+                  total_tasks = 6
+              try:
+                  with open('CODE/inductor_plan.json', encoding='utf-8') as f:
+                      inductor_tasks = min(max(json.load(f)['inductor'], 0), 4)
+              except Exception as e:
+                  logging.error(f'parse inductor_plan.json failed: {e}, use default 4')
+                  inductor_tasks = 4
+              print(f'total={total_tasks}')
+              print(f'inductor213={inductor_tasks}')
+              with open(output_file, 'a') as f:
+                  f.write(f'total={total_tasks}\n')
+                  f.write(f'inductor213={inductor_tasks}\n')
+          else:
+              try:
+                  with open('CODE/task_plan.json', encoding='utf-8') as f:
+                      plan = json.load(f)
+                  core_tasks = plan['core']
+                  select_tasks = plan['select']
+                  # 流水线静态 job 上限：core 3 个、select 2 个。
+                  core_tasks = min(core_tasks, 3)
+                  select_tasks = min(select_tasks, 2)
+              except Exception as e:
+                  logging.error(f'parse task_plan.json failed: {e}, use default')
+                  core_tasks = 3
+                  select_tasks = 2
+              print(core_tasks)
+              print(select_tasks)
+              with open(output_file, 'a') as f:
+                  f.write(f'core={core_tasks}\n')
+                  f.write(f'select={select_tasks}\n')
           "

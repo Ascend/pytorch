@@ -332,3 +332,65 @@ def estimate_core_select_tasks(test_files, time_data_file, task_time_slot=TASK_T
             'task_count': select_count,
         },
     }
+
+
+def estimate_total_tasks(test_files, time_data_file, task_time_slot=TASK_TIME_SLOT,
+                         max_tasks=6, label="unified"):
+    """按整份清单的总耗时估算需要多少个任务。
+
+    统一分片（core/select/inductor 共用同一机型后不再分类）和版本化 inductor
+    组共用这个估算：累计清单的预估总耗时，向上取整到时间槽，并限制在 max_tasks
+    以内；超出上限的部分由各任务内部继续承载，保证 world_size 与实际启动的
+    任务数一致。
+
+    Args:
+        test_files: {'ut_files': [...], 'op_ut_files': [...]}
+        time_data_file: 历史耗时数据 json 路径
+        task_time_slot: 单个任务时间槽（秒），默认 1800（30 分钟）
+        max_tasks: 任务数上限（统一分片 6，2.13 inductor 组 4）
+        label: 日志前缀
+
+    Returns:
+        {'files': [...], 'total_time': float, 'task_count': int}
+        清单为空时任务数为 0，避免空跑。
+    """
+    entries = [(ut_type, ut_file)
+               for ut_type, files in test_files.items()
+               for ut_file in files]
+
+    timedata = load_and_validate_time_data(time_data_file)
+    if timedata is None:
+        print(f"***** WARNING: time data not loaded from {time_data_file}, "
+              f"all files fall back to default {DEFAULT_FILE_TIME}s")
+        timedata = {}
+    else:
+        print(f"***** time data loaded: {len(timedata)} entries from {time_data_file}")
+
+    total_time = 0.0
+    missing_keys = []
+    for ut_type, ut_file in entries:
+        key = get_test_key(ut_file, ut_type)
+        time_data = timedata.get(key)
+        if time_data and isinstance(time_data.get('total_time'), (int, float)):
+            total_time += time_data['total_time']
+        else:
+            total_time += DEFAULT_FILE_TIME
+            missing_keys.append(key)
+    if missing_keys:
+        print(f"***** {label}: {len(missing_keys)}/{len(entries)} files "
+              f"without time data, fall back to default {DEFAULT_FILE_TIME}s:")
+        for key in missing_keys[:20]:
+            print(f"      {key}")
+        if len(missing_keys) > 20:
+            print(f"      ... and {len(missing_keys) - 20} more")
+
+    if not entries:
+        task_count = 0
+    else:
+        task_count = min(max_tasks, max(1, math.ceil(total_time / task_time_slot)))
+
+    return {
+        'files': [f for _, f in entries],
+        'total_time': round(total_time, 1),
+        'task_count': task_count,
+    }

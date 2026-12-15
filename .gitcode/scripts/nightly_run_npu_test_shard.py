@@ -618,14 +618,13 @@ def run_tests_with_tasks_concurrent(
         })
 
     # Execute batches via ThreadPoolExecutor.
-    # 按设备组分并发队列：同一组卡(相同取模余数)的 batch 用同一把信号量限流，
-    # 容量 = max_workers，即同一组卡上最多 max_workers 个 batch 并发。
-    # 多卡时各组卡可并行；单卡时 dev_groups=1，等价于全局 max_workers 并发，
-    # 并发上限由 --max-workers 控制。
     dev_groups = 0
     if num_npu_devices is not None:
         dev_groups = max(1, num_npu_devices // cards_per_test) if cards_per_test > 0 else num_npu_devices
-    group_semaphores = [threading.Semaphore(max_workers) for _ in range(dev_groups)]
+    if cards_per_test > 0:
+        group_limits = [threading.Lock() for _ in range(dev_groups)]
+    else:
+        group_limits = [threading.Semaphore(max_workers) for _ in range(dev_groups)]
 
     def _execute_one(batch, batch_id):
         # Calculate device ID:
@@ -646,7 +645,7 @@ def run_tests_with_tasks_concurrent(
             shard, shard_type, device_id, result_aggregator, progress_tracker, log_queue,
         )
         if dev_groups:
-            with group_semaphores[batch_id % dev_groups]:
+            with group_limits[batch_id % dev_groups]:
                 _execute_worker_batch(*worker_args)
         else:
             _execute_worker_batch(*worker_args)
@@ -1317,6 +1316,8 @@ def _worker_main(worker_input_file: str) -> None:
         stderr_buf = io.StringIO()
 
         start_time = time_mod.monotonic()
+
+        os.environ["COVERAGE_CASE_NODEID"] = original_nodeid
 
         try:
             with contextlib.redirect_stdout(stdout_buf), contextlib.redirect_stderr(stderr_buf):

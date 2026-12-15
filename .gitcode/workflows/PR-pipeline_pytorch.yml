@@ -267,11 +267,6 @@ stages:
         if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' }}
         uses: .gitcode/workflows/check_patch.yml
 
-      get_count:
-        name: get_count
-        if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' }}
-        uses: .gitcode/workflows/get_count.yml
-
       precise_select:
         permissions:
           repository: read
@@ -373,11 +368,10 @@ stages:
           CP_DOCKER_IMG: ${{ jobs.img_select.outputs.img_x86_build }}
           runs_on_arch: "x86"
 
-      selection_compare:
-        name: selection_compare
-        select: selected_by_default
-        if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && env.target_branch == 'master' }}
-        uses: .gitcode/workflows/selection_compare.yml
+      get_count:
+        name: get_count
+        if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' }}
+        uses: .gitcode/workflows/get_count.yml
 
   stage_4:
     name: UT
@@ -427,7 +421,7 @@ stages:
           repository: read
           id-token: write
         name: UT_core_part_1
-        if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && jobs.get_count.outputs.core > '0' }}
+        if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && env.target_branch != 'master' && jobs.get_count.outputs.core > '0' }}
         uses: .gitcode/workflows/ut_job.yml
         with:
           torch_branch: ${{ atomgit.event.pull_request.base.ref }}
@@ -441,7 +435,7 @@ stages:
           repository: read
           id-token: write
         name: UT_core_part_2
-        if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && jobs.get_count.outputs.core > '1' }}
+        if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && env.target_branch != 'master' && jobs.get_count.outputs.core > '1' }}
         uses: .gitcode/workflows/ut_job.yml
         with:
           torch_branch: ${{ atomgit.event.pull_request.base.ref }}
@@ -455,7 +449,7 @@ stages:
           repository: read
           id-token: write
         name: UT_core_part_3
-        if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && jobs.get_count.outputs.core > '2' }}
+        if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && env.target_branch != 'master' && jobs.get_count.outputs.core > '2' }}
         uses: .gitcode/workflows/ut_job.yml
         with:
           torch_branch: ${{ atomgit.event.pull_request.base.ref }}
@@ -469,7 +463,7 @@ stages:
           repository: read
           id-token: write
         name: UT_select_01
-        if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && jobs.get_count.outputs.select > '0' }}
+        if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && env.target_branch != 'master' && jobs.get_count.outputs.select > '0' }}
         uses: .gitcode/workflows/ut_job.yml
         with:
           torch_branch: ${{ atomgit.event.pull_request.base.ref }}
@@ -483,7 +477,7 @@ stages:
           repository: read
           id-token: write
         name: UT_select_02
-        if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && jobs.get_count.outputs.select == '2' }}
+        if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && env.target_branch != 'master' && jobs.get_count.outputs.select == '2' }}
         uses: .gitcode/workflows/ut_job.yml
         with:
           torch_branch: ${{ atomgit.event.pull_request.base.ref }}
@@ -497,7 +491,7 @@ stages:
           repository: read
           id-token: write
         name: UT_inductor_01
-        if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && jobs.check_inductor.outputs.need_inductor == 'yes' }}
+        if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && env.target_branch != 'master' && jobs.check_inductor.outputs.need_inductor == 'yes' }}
         uses: .gitcode/workflows/ut_job_inductor.yml
         with:
           torch_branch: ${{ atomgit.event.pull_request.base.ref }}
@@ -510,7 +504,7 @@ stages:
           repository: read
           id-token: write
         name: UT_inductor_02
-        if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && jobs.check_inductor.outputs.need_inductor == 'yes' }}
+        if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && env.target_branch != 'master' && jobs.check_inductor.outputs.need_inductor == 'yes' }}
         uses: .gitcode/workflows/ut_job_inductor.yml
         with:
           torch_branch: ${{ atomgit.event.pull_request.base.ref }}
@@ -523,7 +517,7 @@ stages:
           repository: read
           id-token: write
         name: UT_inductor_03
-        if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && jobs.check_inductor.outputs.need_inductor == 'yes' }}
+        if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && env.target_branch != 'master' && jobs.check_inductor.outputs.need_inductor == 'yes' }}
         uses: .gitcode/workflows/ut_job_inductor.yml
         with:
           torch_branch: ${{ atomgit.event.pull_request.base.ref }}
@@ -536,7 +530,7 @@ stages:
           repository: read
           id-token: write
         name: UT_inductor_04
-        if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && jobs.check_inductor.outputs.need_inductor == 'yes' }}
+        if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && env.target_branch != 'master' && jobs.check_inductor.outputs.need_inductor == 'yes' }}
         uses: .gitcode/workflows/ut_job_inductor.yml
         with:
           torch_branch: ${{ atomgit.event.pull_request.base.ref }}
@@ -544,57 +538,148 @@ stages:
           TEST_RANK: "4"
           TEST_WORLD_SIZE: "4"
 
+      # master 统一分片：core/select/inductor 合并成一份清单，由 get_count 估算总数 total，
+      UT_unified_1:
+        permissions:
+          repository: read
+          id-token: write
+        name: UT_unified_1
+        if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && env.target_branch == 'master' && jobs.get_count.outputs.total >= '1' }}
+        uses: .gitcode/workflows/ut_job.yml
+        with:
+          torch_branch: ${{ atomgit.event.pull_request.base.ref }}
+          CP_DOCKER_IMG: ${{ jobs.img_select.outputs.img_arm_test }}
+          TEST_RANK: "1"
+          TEST_WORLD_SIZE: ${{ jobs.get_count.outputs.total }}
+          UNIFIED: "yes"
+          FORCE_INDUCTOR: ${{ jobs.check_inductor.outputs.need_inductor }}
+
+      UT_unified_2:
+        permissions:
+          repository: read
+          id-token: write
+        name: UT_unified_2
+        if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && env.target_branch == 'master' && jobs.get_count.outputs.total >= '2' }}
+        uses: .gitcode/workflows/ut_job.yml
+        with:
+          torch_branch: ${{ atomgit.event.pull_request.base.ref }}
+          CP_DOCKER_IMG: ${{ jobs.img_select.outputs.img_arm_test }}
+          TEST_RANK: "2"
+          TEST_WORLD_SIZE: ${{ jobs.get_count.outputs.total }}
+          UNIFIED: "yes"
+          FORCE_INDUCTOR: ${{ jobs.check_inductor.outputs.need_inductor }}
+
+      UT_unified_3:
+        permissions:
+          repository: read
+          id-token: write
+        name: UT_unified_3
+        if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && env.target_branch == 'master' && jobs.get_count.outputs.total >= '3' }}
+        uses: .gitcode/workflows/ut_job.yml
+        with:
+          torch_branch: ${{ atomgit.event.pull_request.base.ref }}
+          CP_DOCKER_IMG: ${{ jobs.img_select.outputs.img_arm_test }}
+          TEST_RANK: "3"
+          TEST_WORLD_SIZE: ${{ jobs.get_count.outputs.total }}
+          UNIFIED: "yes"
+          FORCE_INDUCTOR: ${{ jobs.check_inductor.outputs.need_inductor }}
+
+      UT_unified_4:
+        permissions:
+          repository: read
+          id-token: write
+        name: UT_unified_4
+        if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && env.target_branch == 'master' && jobs.get_count.outputs.total >= '4' }}
+        uses: .gitcode/workflows/ut_job.yml
+        with:
+          torch_branch: ${{ atomgit.event.pull_request.base.ref }}
+          CP_DOCKER_IMG: ${{ jobs.img_select.outputs.img_arm_test }}
+          TEST_RANK: "4"
+          TEST_WORLD_SIZE: ${{ jobs.get_count.outputs.total }}
+          UNIFIED: "yes"
+          FORCE_INDUCTOR: ${{ jobs.check_inductor.outputs.need_inductor }}
+
+      UT_unified_5:
+        permissions:
+          repository: read
+          id-token: write
+        name: UT_unified_5
+        if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && env.target_branch == 'master' && jobs.get_count.outputs.total >= '5' }}
+        uses: .gitcode/workflows/ut_job.yml
+        with:
+          torch_branch: ${{ atomgit.event.pull_request.base.ref }}
+          CP_DOCKER_IMG: ${{ jobs.img_select.outputs.img_arm_test }}
+          TEST_RANK: "5"
+          TEST_WORLD_SIZE: ${{ jobs.get_count.outputs.total }}
+          UNIFIED: "yes"
+          FORCE_INDUCTOR: ${{ jobs.check_inductor.outputs.need_inductor }}
+
+      UT_unified_6:
+        permissions:
+          repository: read
+          id-token: write
+        name: UT_unified_6
+        if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && env.target_branch == 'master' && jobs.get_count.outputs.total >= '6' }}
+        uses: .gitcode/workflows/ut_job.yml
+        with:
+          torch_branch: ${{ atomgit.event.pull_request.base.ref }}
+          CP_DOCKER_IMG: ${{ jobs.img_select.outputs.img_arm_test }}
+          TEST_RANK: "6"
+          TEST_WORLD_SIZE: ${{ jobs.get_count.outputs.total }}
+          UNIFIED: "yes"
+          FORCE_INDUCTOR: ${{ jobs.check_inductor.outputs.need_inductor }}
+
       UT_inductor_torch213_1:
         permissions:
           repository: read
           id-token: write
         name: UT_inductor_torch213_1
-        if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && jobs.check_inductor.outputs.need_inductor == 'yes' && env.target_branch == 'master' }}
+        if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && (jobs.check_inductor.outputs.need_inductor == 'yes' || jobs.precise_select.outputs.precise_inductor == 'yes') && env.target_branch == 'master' && jobs.get_count.outputs.inductor213 > '0' }}
         uses: .gitcode/workflows/ut_job_inductor.yml
         with:
           torch_branch: '2.13.0'
           CP_DOCKER_IMG: ${{ env.img_2_13_0_arm_test }}
           TEST_RANK: "1"
-          TEST_WORLD_SIZE: "4"
+          TEST_WORLD_SIZE: ${{ jobs.get_count.outputs.inductor213 }}
 
       UT_inductor_torch213_2:
         permissions:
           repository: read
           id-token: write
         name: UT_inductor_torch213_2
-        if: ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && jobs.check_inductor.outputs.need_inductor == 'yes' && env.target_branch == 'master' }}
+        if: ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && (jobs.check_inductor.outputs.need_inductor == 'yes' || jobs.precise_select.outputs.precise_inductor == 'yes') && env.target_branch == 'master' && jobs.get_count.outputs.inductor213 > '1' }}
         uses: .gitcode/workflows/ut_job_inductor.yml
         with:
           torch_branch: '2.13.0'
           CP_DOCKER_IMG: ${{ env.img_2_13_0_arm_test }}
           TEST_RANK: "2"
-          TEST_WORLD_SIZE: "4"
+          TEST_WORLD_SIZE: ${{ jobs.get_count.outputs.inductor213 }}
 
       UT_inductor_torch213_3:
         permissions:
           repository: read
           id-token: write
         name: UT_inductor_torch213_3
-        if: ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && jobs.check_inductor.outputs.need_inductor == 'yes' && env.target_branch == 'master' }}
+        if: ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && (jobs.check_inductor.outputs.need_inductor == 'yes' || jobs.precise_select.outputs.precise_inductor == 'yes') && env.target_branch == 'master' && jobs.get_count.outputs.inductor213 > '2' }}
         uses: .gitcode/workflows/ut_job_inductor.yml
         with:
           torch_branch: '2.13.0'
           CP_DOCKER_IMG: ${{ env.img_2_13_0_arm_test }}
           TEST_RANK: "3"
-          TEST_WORLD_SIZE: "4"
+          TEST_WORLD_SIZE: ${{ jobs.get_count.outputs.inductor213 }}
 
       UT_inductor_torch213_4:
         permissions:
           repository: read
           id-token: write
         name: UT_inductor_torch213_4
-        if: ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && jobs.check_inductor.outputs.need_inductor == 'yes' && env.target_branch == 'master' }}
+        if: ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && (jobs.check_inductor.outputs.need_inductor == 'yes' || jobs.precise_select.outputs.precise_inductor == 'yes') && env.target_branch == 'master' && jobs.get_count.outputs.inductor213 > '3' }}
         uses: .gitcode/workflows/ut_job_inductor.yml
         with:
           torch_branch: '2.13.0'
           CP_DOCKER_IMG: ${{ env.img_2_13_0_arm_test }}
           TEST_RANK: "4"
-          TEST_WORLD_SIZE: "4"
+          TEST_WORLD_SIZE: ${{ jobs.get_count.outputs.inductor213 }}
 
       UT_distributed_01:
         permissions:

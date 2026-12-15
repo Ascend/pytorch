@@ -97,12 +97,13 @@ jobs:
             --disabled-testcases .gitcode/config/disabled_testcases.json \
             --disabled-methods .gitcode/config/disabled_test_methods.json
 
-          # Partial collection would silently drop test files from every shard. Fail
-          # the job so the pipeline keeps the previous latest coverage instead.
-          if [ -f collection_errors/collection_errors_summary.json ]; then
-            echo "ERROR: test case collection failed for one or more files;" \
-                 "see the collection-errors artifact." >&2
-            exit 1
+          # Partial collection is tolerated. Files that fail to collect are absent from the shards
+          # and from every shard case report, so the merge stage can neither report nor backfill
+          # them: the warning below and the collection-errors artifact are the only trace.
+          if find collection_errors -name collection_errors_summary.json -print -quit | grep -q .; then
+            echo "WARNING: test case collection failed for one or more files;" \
+                 "continuing with the partial case set. See the collection-errors artifact:" >&2
+            find collection_errors -name collection_errors_summary.json -print >&2
           fi
 
       - name: Upload cases-shards as artifact

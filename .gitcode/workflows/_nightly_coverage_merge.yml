@@ -22,7 +22,7 @@ on:
       COVERAGE_SHARDS:
         required: false
         type: string
-        default: "cov-data-distributed_2card,cov-data-distributed_2card-2,cov-data-distributed,cov-data-reg-npu-1,cov-data-reg-npu-2,cov-data-reg-npu-3,cov-data-reg-npu-4,cov-data-reg-npu-5,cov-data-reg-npu-6,cov-data-reg-npu-7,cov-data-reg-npu-8,cov-data-reg-npu-9,cov-data-reg-npu-10"
+        default: "cov-data-distributed_2card,cov-data-distributed_2card-2,cov-data-distributed,cov-data-reg-npu-1,cov-data-reg-npu-2,cov-data-reg-npu-3,cov-data-reg-npu-4,cov-data-reg-npu-5"
       OBS_BUCKET:
         required: false
         type: string
@@ -36,7 +36,7 @@ on:
       EXPECTED_SHARDS:
         required: false
         type: string
-        default: "13"
+        default: "8"
       DOCKER_IMAGE:
         required: false
         type: string
@@ -68,6 +68,13 @@ jobs:
     steps:
       - name: checkout
         uses: checkout
+
+      # Shows why the release is or is not published to OBS latest.
+      - name: Show publish settings
+        run: |
+          echo "event_name=${{ atomgit.event_name }}"
+          echo "ref=${{ atomgit.ref }}"
+          echo "PUBLISH_LATEST=${{ inputs.PUBLISH_LATEST }}"
 
       # Download shard coverage data from the corresponding run directory of the OBS 7day-cache
       - name: Download coverage shard data from OBS
@@ -119,7 +126,11 @@ jobs:
         run: |
           ls -la cov-data 2>/dev/null || true
           INPUTS="$(cd cov-data 2>/dev/null && ls -d */ 2>/dev/null | sed 's:/$::' | sed 's:^:cov-data/:' | paste -sd, -)"
-          echo "Merge inputs: ${INPUTS:-<empty>}"
+          if [ -z "${INPUTS}" ]; then
+            echo "Merge inputs: <empty>"
+          else
+            echo "Merge inputs: ${INPUTS}"
+          fi
           RUN_ATTEMPT="${ATOMGIT_RUN_ATTEMPT:-1}"
 
           set +e
@@ -140,7 +151,8 @@ jobs:
           echo "Merge exit code: ${STATUS}"
           exit 0
 
-      # Backfill test files missing coverage data in this run with covdata from the previous OBS release
+      # Backfill test files missing coverage data in this run with covdata from the previous OBS
+      # release, even when it was built on another commit.
       - name: Backfill missing coverage data from the previous release
         id: backfill
         if: ${{ steps.merge.outputs.merge_status == '0' }}
@@ -179,7 +191,7 @@ jobs:
               except (OSError, json.JSONDecodeError):
                   continue
               for case in data.get("cases", []):
-                  if case.get("file"):
+                  if case.get("file") and case.get("status") != "skipped":
                       expected.add(case["file"])
           if not expected:
               print("no shard case reports found, skipping backfill")
@@ -211,44 +223,57 @@ jobs:
                previous_url, "-o", str(archive)],
               capture_output=True,
           )
-          extracted = False
+          previous = extract_root / f"{pkg}@latest"
+
+          manifest_member = f"{pkg}@latest/manifest.json"
+          manifest_ready = False
           if downloaded.returncode == 0:
-              extracted = subprocess.run(
-                  ["tar", "-xzf", str(archive), "-C", str(extract_root)],
+              manifest_ready = subprocess.run(
+                  ["tar", "-xzf", str(archive), "-C", str(extract_root), manifest_member],
                   capture_output=True,
               ).returncode == 0
-          previous = extract_root / f"{pkg}@latest"
-          if not extracted or not (previous / "manifest.json").is_file():
+          if not manifest_ready or not (previous / "manifest.json").is_file():
               print(
                   "WARNING: previous release is unavailable, cannot backfill; "
-                  "keeping the previous latest",
+                  "publishing the current run with partial coverage",
                   file=sys.stderr,
               )
               set_backfill_ok(False)
               sys.exit(0)
 
-          # Coverage data is tied to the collected revision (line/arc numbers), so
-          # only backfill test files from a release built on the same commit.
-          def read_sha(manifest_file):
-              try:
-                  data = json.loads(manifest_file.read_text(encoding="utf-8"))
-              except (OSError, json.JSONDecodeError):
-                  return ""
-              return data.get(f"{pkg}_sha", "")
-
-          current_sha = read_sha(cov_dir / "manifest.json")
-          previous_sha = read_sha(previous / "manifest.json")
-          if not current_sha or not previous_sha or current_sha != previous_sha:
+          extracted = subprocess.run(
+              ["tar", "-xzf", str(archive), "-C", str(extract_root)],
+              capture_output=True,
+          ).returncode == 0
+          if not extracted:
               print(
-                  "WARNING: cannot backfill across commits "
-                  f"(current={current_sha or '<empty>'}, "
-                  f"previous={previous_sha or '<empty>'}); "
-                  "keeping the previous latest",
+                  "WARNING: failed to extract the previous release, cannot backfill; "
+                  "publishing the current run with partial coverage",
                   file=sys.stderr,
               )
               set_backfill_ok(False)
               sys.exit(0)
 
+          try:
+              previous_manifest = json.loads(
+                  (previous / "manifest.json").read_text(encoding="utf-8")
+              )
+          except (OSError, json.JSONDecodeError) as exc:
+              print(
+                  f"WARNING: previous release manifest is invalid ({exc}); "
+                  "publishing the current run with partial coverage",
+                  file=sys.stderr,
+              )
+              set_backfill_ok(False)
+              sys.exit(0)
+
+          previous_sha = previous_manifest.get(f"{pkg}_sha", "")
+          # Data backfilled into the previous release may be older than that release itself.
+          previous_sources = previous_manifest.get("backfill_sources") or {}
+
+          # The previous release may be built on another commit: line numbers of its data can
+          # drift for files changed since then, but extra tests are preferred over missing ones,
+          # so its data is backfilled as is.
           backfilled, still_missing = [], []
           for test_file in missing:
               src = previous / test_file / "covdata"
@@ -272,6 +297,12 @@ jobs:
           manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
           manifest["test_groups"] = len(list(cov_dir.glob("test/**/covdata")))
           manifest["backfilled"] = backfilled
+          if backfilled:
+              # Commit the backfilled data of each test file was collected on.
+              manifest["backfill_sources"] = {
+                  test_file: previous_sources.get(test_file, previous_sha)
+                  for test_file in backfilled
+              }
           if still_missing:
               manifest["backfill_missing"] = still_missing
           manifest_file.write_text(
@@ -281,7 +312,7 @@ jobs:
           if still_missing:
               print(
                   f"WARNING: {len(still_missing)} test files still have no usable coverage data: {still_missing}; "
-                  f"keeping the previous latest",
+                  f"publishing the current run with partial coverage",
                   file=sys.stderr,
               )
           set_backfill_ok(not still_missing)
@@ -304,8 +335,16 @@ jobs:
           if [ -f "coverage-out/${{ inputs.COVERAGE_SOURCE }}@latest/manifest.json" ] \
             && [ -d coverage-out/covstub ]; then
             echo "ready=true" >> $ATOMGIT_OUTPUT
+            UNHEALTHY=$(python3 -c "import json; print(len(json.load(open('coverage-out/${{ inputs.COVERAGE_SOURCE }}@latest/manifest.json', encoding='utf-8')).get('unhealthy_shards') or []))" 2>/dev/null || echo 1)
+            if [ "${UNHEALTHY}" = "0" ]; then
+              echo "coverage_healthy=true" >> $ATOMGIT_OUTPUT
+            else
+              echo "coverage_healthy=false" >> $ATOMGIT_OUTPUT
+              echo "WARNING: ${UNHEALTHY} unhealthy shard(s) detected, not publishing to OBS latest"
+            fi
           else
             echo "ready=false" >> $ATOMGIT_OUTPUT
+            echo "coverage_healthy=false" >> $ATOMGIT_OUTPUT
             echo "No merged result, skipping test case map generation"
           fi
 
@@ -352,7 +391,12 @@ jobs:
           fi
           if [ "${{ steps.backfill.outputs.backfill_ok }}" = "false" ]; then
             echo "" >> $ATOMGIT_STEP_SUMMARY
-            echo "Backfill validation failed; keeping the previous OBS latest." >> $ATOMGIT_STEP_SUMMARY
+            echo "Backfill incomplete; publishing the current run with partial coverage." >> $ATOMGIT_STEP_SUMMARY
+          fi
+          if [ "${{ steps.check_merged.outputs.ready }}" = "true" ] \
+            && [ "${{ steps.check_merged.outputs.coverage_healthy }}" = "false" ]; then
+            echo "" >> $ATOMGIT_STEP_SUMMARY
+            echo "Coverage quality gate failed (unhealthy shards); keeping the previous OBS latest." >> $ATOMGIT_STEP_SUMMARY
           fi
           if [ -f coverage-summary.md ]; then
             cat coverage-summary.md >> $ATOMGIT_STEP_SUMMARY
@@ -361,9 +405,11 @@ jobs:
             echo "No coverage report produced (merge_status=${{ steps.merge.outputs.merge_status }})" >> $ATOMGIT_STEP_SUMMARY
           fi
 
-      # Overwrite OBS latest/ only on a full run with a complete release; otherwise keep the previous result
+      # Overwrite OBS latest/ only when all shards arrived and none is unhealthy; otherwise keep the
+      # previous result. An incomplete backfill does not block publishing: the run is released with
+      # partial coverage.
       - name: oidc-auth
-        if: ${{ steps.pack.outputs.packed == '1' && inputs.PUBLISH_LATEST == 'true' && steps.backfill.outputs.backfill_ok == 'true' }}
+        if: ${{ steps.pack.outputs.packed == '1' && inputs.PUBLISH_LATEST == 'true' && steps.check_merged.outputs.coverage_healthy == 'true' }}
         uses: huaweicloud-oidc-auth
         with:
           audience: pta_pr_obs_for_pytorch
@@ -372,7 +418,7 @@ jobs:
           provider_urn: iam::0d336831568090260fd5c01450729240:oidcProvider:pta_obs_pr
 
       - name: Publish release to OBS latest
-        if: ${{ steps.pack.outputs.packed == '1' && inputs.PUBLISH_LATEST == 'true' && steps.backfill.outputs.backfill_ok == 'true' }}
+        if: ${{ steps.pack.outputs.packed == '1' && inputs.PUBLISH_LATEST == 'true' && steps.check_merged.outputs.coverage_healthy == 'true' }}
         uses: obs-upload
         with:
           endpoint: "${{ inputs.OBS_ENDPOINT }}"

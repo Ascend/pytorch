@@ -90,7 +90,9 @@ def pytest_sessionfinish(session, exitstatus):
 
     case_dir = os.environ.get("COVERAGE_CASE_DIR", "")
     items = list(getattr(session, "items", ()) or ())
-    nodeid = _nodeid or (items[0].nodeid if items else "unknown")
+    nodeid = _nodeid or (
+        items[0].nodeid if items else os.environ.get("COVERAGE_CASE_NODEID", "unknown")
+    )
     # Keep in sync with the naming convention in coverage_report.py:
     #   :: -> _, / -> _, \ -> _, truncate to 150 + short nodeid hash
     #   (avoids collisions between long nodeids that share the same prefix).

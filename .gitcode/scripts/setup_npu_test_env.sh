@@ -2,13 +2,15 @@
 set -eo pipefail
 
 WHEEL_ARTIFACT_DIR=""
+REQUIRE_NPU=0
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --wheel-artifact-dir)  WHEEL_ARTIFACT_DIR="$2"; shift 2 ;;
+        --require-npu)         REQUIRE_NPU=1; shift ;;
         -h|--help)
-            echo "Usage: $0 --wheel-artifact-dir DIR"
+            echo "Usage: $0 --wheel-artifact-dir DIR [--require-npu]"
             exit 0 ;;
         *) echo "[ERROR] Unknown: $1"; exit 1 ;;
     esac
@@ -75,6 +77,19 @@ print(f'NPU count: {torch.npu.device_count()}')
     echo "[ERROR] NPU verification failed"
     exit 1
 }
+
+if [ "${REQUIRE_NPU}" = "1" ]; then
+    cd /tmp && ${PYTHON} -c "
+import torch
+import torch_npu
+assert torch.npu.is_available(), 'NPU is not available'
+assert torch.npu.device_count() > 0, 'No NPU device found'
+" || {
+        echo "[ERROR] NPU device is not accessible (is_available=False or device_count=0)."
+        echo "[ERROR] This runner cannot execute NPU tests; failing fast."
+        exit 1
+    }
+fi
 
 echo "============================================"
 echo "NPU Test Environment Setup — DONE"

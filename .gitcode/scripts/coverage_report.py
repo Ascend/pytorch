@@ -259,11 +259,17 @@ def _merge_covdata(staging: Path, shards) -> dict:
     sources = []
     failed_files = set()
     total = 0
+    unhealthy_shards = []
+
+    min_shard_cases = 100
+    min_pass_rate = 0.05
+    min_data_ratio = 0.5
 
     for shard in shards:
         if not shard.is_dir():
             continue
         sources.append(shard.name)
+        covered_groups = set()
 
         for group_dir in sorted(shard.rglob("covdata")):
             if not group_dir.is_dir():
@@ -278,17 +284,63 @@ def _merge_covdata(staging: Path, shards) -> dict:
             else:
                 # Published path: the collector has already filtered it to test-body lines.
                 groups.setdefault(group, []).append(data_file)
+                covered_groups.add(group)
+
+        executed_files = set()
+        for report in sorted((shard / "reports").glob("shard_*_cases.json")):
+            report_data = _load_json(report) or {}
+            for case in report_data.get("cases", []):
+                if case.get("file") and case.get("status") != "skipped":
+                    executed_files.add(case["file"])
+        covered_files = covered_groups & executed_files
 
         shard_file = shard / "logs" / "failed_cases.json"
         data = _load_json(shard_file)
+        shard_total = 0
+        shard_passed = 0
+        shard_skipped = 0
         if data:
-            total += data.get("total_cases", 0)
+            shard_total = data.get("total_cases", 0)
+            shard_passed = (data.get("status_counts") or {}).get("passed", 0)
+            shard_skipped = (data.get("status_counts") or {}).get("skipped", 0)
+            total += shard_total
             for key, value in (data.get("status_counts") or {}).items():
                 status_counts[key] = status_counts.get(key, 0) + value
             for case in data.get("failed_cases", []):
                 all_failed.append(case)
                 if case.get("file"):
                     failed_files.add(case["file"])
+
+        if shard_total >= min_shard_cases:
+            if not executed_files:
+                print(
+                    f"  警告: 分片 {shard.name} 缺少用例报告, 跳过数据产出率检查",
+                    file=sys.stderr,
+                )
+            # Skipped cases say nothing about the environment, so they are excluded from the
+            # pass rate, matching executed_files above.
+            shard_executed = shard_total - shard_skipped
+            pass_rate = shard_passed / shard_executed if shard_executed else 1.0
+            data_ratio = (
+                len(covered_files) / len(executed_files) if executed_files else 1.0
+            )
+            if pass_rate < min_pass_rate or data_ratio < min_data_ratio:
+                unhealthy_shards.append({
+                    "shard": shard.name,
+                    "total_cases": shard_total,
+                    "passed": shard_passed,
+                    "skipped": shard_skipped,
+                    "data_files": len(covered_files),
+                    "expected_files": len(executed_files),
+                    "pass_rate": round(pass_rate, 4),
+                    "data_ratio": round(data_ratio, 4),
+                })
+                print(
+                    f"  错误: 分片 {shard.name} 环境异常 "
+                    f"(通过率 {pass_rate:.1%}, 数据产出率 {data_ratio:.1%}), "
+                    "该分片数据仍会合并, 但本次结果不应发布",
+                    file=sys.stderr,
+                )
 
     if not groups:
         print("错误: 所有分片均未包含可用的覆盖率数据", file=sys.stderr)
@@ -360,6 +412,7 @@ def _merge_covdata(staging: Path, shards) -> dict:
         "total_covered_files": len(mapped_groups),
         "total_failed_files": len(failed_files),
         "unmapped_files": unmapped_files,
+        "unhealthy_shards": unhealthy_shards,
     }
     print(
         f"  合并用例统计: 文件 {stats['total_files']}, 用例 {total} "
@@ -426,39 +479,58 @@ def _strip_import_from_db(db_path: Path) -> tuple[bool, int]:
 def _build_coverage_xml(staging: Path, source: str) -> bool:
     """Generate staging/coverage.xml from staging/.coverage (source package only).
 
-    Note: coverage needs the source under test to build the report. If the merge
-    environment does not have the package installed (source cannot be parsed), this
-    step fails; the coverage data itself is still usable, so the failure is non-fatal.
+    Paths recorded on the test machines are remapped onto the repository checkout so
+    the report can be built without installing the package; failures stay non-fatal.
     """
     include_patterns = f"*/{source}/*"
     env = dict(os.environ)
     env["COVERAGE_FILE"] = str(staging / ".coverage")
-    cmd = [
-        sys.executable, "-m", "coverage", "xml",
-        f"--include={include_patterns}",
-        "-o", str(staging / "coverage.xml"),
-    ]
+
+    local_source = Path(source).resolve()
+    rcfile = None
+    cmd = [sys.executable, "-m", "coverage", "xml"]
+    if local_source.is_dir():
+        rcfile = staging.parent / ".coverage-paths.rc"
+        rcfile.write_text(
+            "[paths]\n"
+            f"{source} =\n"
+            f"    {local_source}\n"
+            f"    */{source}\n",
+            encoding="utf-8",
+        )
+        cmd += [f"--rcfile={rcfile}", "--ignore-errors"]
+    cmd += [f"--include={include_patterns}", "-o", str(staging / "coverage.xml")]
+
     result = subprocess.run(cmd, env=env, capture_output=True, text=True)
     if result.returncode != 0:
+        detail = (result.stderr.strip().splitlines() or ["<no stderr>"])[-1]
         print(
             f"警告: 未生成 coverage.xml (合并环境无法解析被测源码时属正常): "
-            f"{result.stderr.strip().splitlines()[-1] if result.stderr.strip() else 'unknown'}",
+            f"returncode={result.returncode}, {detail}",
             file=sys.stderr,
         )
         return False
 
-    report = subprocess.run(
-        [sys.executable, "-m", "coverage", "report", f"--include={include_patterns}"],
-        env=env, capture_output=True, text=True,
-    )
+    report_cmd = [sys.executable, "-m", "coverage", "report"]
+    if rcfile is not None:
+        report_cmd += [f"--rcfile={rcfile}", "--ignore-errors"]
+    report_cmd.append(f"--include={include_patterns}")
+    report = subprocess.run(report_cmd, env=env, capture_output=True, text=True)
     tail = "\n".join(report.stdout.strip().splitlines()[-5:])
     print(f"=== 合并覆盖率 ({source}) ===\n{tail}")
+    if rcfile is not None:
+        skipped = [
+            line for line in result.stderr.splitlines() if "No source for code" in line
+        ]
+        if skipped:
+            print(f"  提示: {len(skipped)} 个源文件在本地不存在, 已跳过 (如 version.py)", file=sys.stderr)
     return True
 
 
 def _write_manifest(merged: Path, source: str, workflow_name: str, repository: str,
                     run_id: str, run_attempt: str, event: str, sha: str,
-                    test_groups: int, total_cases: int, total_failed: int) -> dict:
+                    test_groups: int, total_cases: int, total_failed: int,
+                    unhealthy_shards=None) -> dict:
     """Write manifest.json and return the manifest dict (fields aligned with the ci-test coverage pipeline)."""
     manifest = {
         "workflow": workflow_name,
@@ -472,6 +544,7 @@ def _write_manifest(merged: Path, source: str, workflow_name: str, repository: s
         "test_groups": test_groups,
         "total_cases": total_cases,
         "total_failed": total_failed,
+        "unhealthy_shards": unhealthy_shards or [],
     }
     (merged / "manifest.json").write_text(
         json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
@@ -517,8 +590,28 @@ def _write_summary(manifest: dict, stats: dict, merged: Path, source: str, summa
             covered = int(root.get("lines-covered", 0))
             rate = float(root.get("line-rate", 0)) * 100
             lines.append(f"| 行覆盖率 | {rate:.2f}% ({covered}/{valid}) |")
+            branches_valid = int(root.get("branches-valid", 0))
+            if branches_valid:
+                branches_covered = int(root.get("branches-covered", 0))
+                branch_rate = float(root.get("branch-rate", 0)) * 100
+                lines.append(
+                    f"| 分支覆盖率 | {branch_rate:.2f}% "
+                    f"({branches_covered}/{branches_valid}) |"
+                )
         except Exception as exc:  # noqa: BLE001 - summary failures must not break the main flow
             lines.append(f"| 行覆盖率 | 解析失败 ({exc}) |")
+
+    unhealthy = stats.get("unhealthy_shards") or []
+    if unhealthy:
+        detail = ", ".join(
+            f"{item['shard']} (通过率 {item['pass_rate']:.1%}, "
+            f"数据产出率 {item['data_ratio']:.1%})"
+            for item in unhealthy
+        )
+        lines.extend([
+            "",
+            f"> **WARNING**: {len(unhealthy)} 个分片环境异常，本次结果不应发布: {detail}",
+        ])
 
     text = "\n".join(lines) + "\n"
     print(text)
@@ -562,6 +655,7 @@ def cmd_merge(args) -> int:
         merged, source, args.workflow_name,
         args.repository, args.run_id, args.run_attempt, args.event, args.sha,
         stats["total_covered_files"], stats["total_cases"], stats["total_failed"],
+        unhealthy_shards=stats.get("unhealthy_shards"),
     )
     _write_summary(manifest, stats, merged, source, args.summary_file)
     return 0

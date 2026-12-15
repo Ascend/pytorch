@@ -113,12 +113,25 @@ jobs:
 
       - name: Install pytest-timeout and coverage
         if: ${{ steps.check_shard.outputs.has_shard == 'true' }}
-        run: ${PYTHON_BIN} -m pip install --trusted-host mirrors.huaweicloud.com pytest-timeout coverage
+        run: |
+          ${PYTHON_BIN} - <<'PY' > /tmp/pytest_constraints.txt
+          from importlib.metadata import distributions
+
+          for dist in distributions():
+              for req in dist.requires or []:
+                  if "extra ==" in req:
+                      continue
+                  line = req.split(";", 1)[0].strip()
+                  if line.lower().startswith("pytest"):
+                      print(line)
+          PY
+          ${PYTHON_BIN} -m pip install --trusted-host mirrors.huaweicloud.com \
+            -c /tmp/pytest_constraints.txt pytest-timeout coverage
 
       - name: Setup NPU test environment
         if: ${{ steps.check_shard.outputs.has_shard == 'true' }}
         run: |
-          bash .gitcode/scripts/setup_npu_test_env.sh --wheel-artifact-dir ./
+          bash .gitcode/scripts/setup_npu_test_env.sh --wheel-artifact-dir ./ --require-npu
 
       - name: Prepare coverage environment
         if: ${{ steps.check_shard.outputs.has_shard == 'true' }}

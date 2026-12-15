@@ -18,11 +18,38 @@ from access_control import (
 )
 from split_by_time import (
     load_and_validate_time_data, split_by_time, get_test_key,
-    estimate_core_select_tasks,
+    estimate_core_select_tasks, estimate_total_tasks,
 )
 
 sys.path.insert(0, str(TEST_DIR))
 from version_mark import set_ci_version_range
+
+
+def parse_between_version(raw_args):
+    """Parse --between_version arguments into (ci_min, ci_max) tuples."""
+    ci_min, ci_max = None, None
+    try:
+        for raw_arg in raw_args:
+            for arg in raw_arg.split():
+                if arg.startswith("min="):
+                    ci_min = tuple(int(x) for x in arg[4:].split("."))
+                elif arg.startswith("max="):
+                    ci_max = tuple(int(x) for x in arg[4:].split("."))
+                else:
+                    # Bare value: first one is min, second is max.
+                    if ci_min is None:
+                        ci_min = tuple(int(x) for x in arg.split("."))
+                    else:
+                        ci_max = tuple(int(x) for x in arg.split("."))
+    except ValueError:
+        print(f"Error: invalid version in --between_version "
+              f"{' '.join(raw_args)}\n"
+              f"Expected format: --between_version min=2.10 max=2.12 "
+              f"or --between_version 2.10 2.12")
+        sys.exit(1)
+    if ci_min is None and ci_max is None:
+        raise ValueError("--between_version requires at least one version")
+    return ci_min, ci_max
 
 
 def fetch_acl_headers():
@@ -238,11 +265,19 @@ if __name__ == "__main__":
     parser.add_argument('--all', action="store_true", help='Run all testcases')
     parser.add_argument('--distributed', action="store_true", help='Run distributed testcases')
     parser.add_argument('--inductor', action="store_true", help='Run inductor testcases')
+    parser.add_argument('--unified', action="store_true",
+                        help='Run core/select/inductor testcases as one unified pool')
+    parser.add_argument('--force_inductor', action="store_true",
+                        help='With --unified: merge inductor testcases regardless of modify paths')
     parser.add_argument('--rank', default=0, type=int, help='Index of current ut nodes')
     parser.add_argument('--world_size', default=0, type=int, help='Number of ut nodes')
     parser.add_argument('--npu_core', help='Run core testcases in npu')
     parser.add_argument('--estimate_tasks', action="store_true",
-                        help='Estimate core/select task counts (m/n) and exit')
+                        help='Estimate task counts and exit: inductor total with --inductor, '
+                             'unified total with --unified, core/select task counts otherwise')
+    parser.add_argument('--time_data',
+                        help='Time data json used by --estimate_tasks, '
+                             'default: <repo>/time_data.json')
     parser.add_argument('--network_ops', action="store_true", help='Run network_ops testcases in the op-plugin repo')
     parser.add_argument('--between_version', nargs='+', metavar='VERSION',
                         help='Filter testcases by version. '
@@ -267,6 +302,12 @@ if __name__ == "__main__":
         test_mgr.load_op_plugin_ut()
     elif options.inductor:
         test_mgr.load_inductor_ut()
+    elif options.unified:
+        if os.path.exists(cur_modify_files):
+            test_mgr.load_unified_ut(cur_modify_files, options.world_size,
+                                     force_inductor=options.force_inductor)
+        else:
+            test_mgr.load_core_ut()
     elif os.path.exists(cur_modify_files):
         test_mgr.load(cur_modify_files, world_size=options.world_size)
         test_mgr.analyze()
@@ -278,11 +319,50 @@ if __name__ == "__main__":
         test_mgr.exclude_files_from_list(common_files)
 
     if options.estimate_tasks:
+        time_data_file = str(BASE_DIR / (options.time_data or 'time_data.json'))
+        if options.inductor:
+            # 版本化 inductor 组（如 2.13）同样使用固定机型，按真实清单估算需要几台：
+            # 先按 --between_version 收敛（与执行端一致），再累计耗时取整。时间数据必须
+            # 可用，否则会退化成默认 10s/文件而严重低估，这里直接失败让调用方走兜底值。
+            if load_and_validate_time_data(time_data_file) is None:
+                print(f"Error: time data {time_data_file} is required for inductor estimation")
+                sys.exit(1)
+            if options.between_version:
+                ci_min, ci_max = parse_between_version(options.between_version)
+            else:
+                ci_min, ci_max = None, None
+            test_mgr.filter_by_version(ci_min, ci_max)
+            inductor_plan = estimate_total_tasks(
+                test_mgr.get_test_files(), time_data_file, max_tasks=4, label="inductor",
+            )
+            inductor_task_count = inductor_plan['task_count']
+            print(f"***** Inductor task plan: total={inductor_task_count} (max 4), "
+                  f"total_time={inductor_plan['total_time']}s, "
+                  f"files({len(inductor_plan['files'])}):")
+            for ut_file in inductor_plan['files']:
+                print(f"      {ut_file}")
+            with open(str(BASE_DIR / 'task_plan.json'), 'w', encoding='utf-8') as f:
+                json.dump({'inductor': inductor_task_count}, f, indent=2)
+            sys.exit(0)
+        if options.unified:
+            # 统一分片：core/select/inductor 不再分类，按合并清单总耗时估算总数（上限 6）
+            unified_plan = estimate_total_tasks(
+                test_mgr.get_test_files(), time_data_file,
+            )
+            total_task_count = unified_plan['task_count']
+            print(f"***** Unified task plan: total={total_task_count} (max 6), "
+                  f"total_time={unified_plan['total_time']}s, "
+                  f"files({len(unified_plan['files'])}):")
+            for ut_file in unified_plan['files']:
+                print(f"      {ut_file}")
+            with open(str(BASE_DIR / 'task_plan.json'), 'w', encoding='utf-8') as f:
+                json.dump({'total': total_task_count}, f, indent=2)
+            sys.exit(0)
         # 动态任务机制：按历史耗时估算 core/select 各自总时长，向上取整得到任务数 m/n，
         # 传给 CI 用于动态创建 core/select 任务（core=m, select=n），避免固定拆分导致的空跑。
         task_plan = estimate_core_select_tasks(
             test_mgr.get_test_files(),
-            str(BASE_DIR / 'time_data.json'),
+            time_data_file,
         )
         core_task_count = task_plan['core']['task_count']
         select_task_count = task_plan['select']['task_count']
@@ -331,28 +411,7 @@ if __name__ == "__main__":
                                            if not str(Path(f)).startswith(npu_dir)]
 
     if options.between_version:
-        ci_min, ci_max = None, None
-        try:
-            for raw_arg in options.between_version:
-                for arg in raw_arg.split():
-                    if arg.startswith("min="):
-                        ci_min = tuple(int(x) for x in arg[4:].split("."))
-                    elif arg.startswith("max="):
-                        ci_max = tuple(int(x) for x in arg[4:].split("."))
-                    else:
-                        # Bare value: first one is min, second is max.
-                        if ci_min is None:
-                            ci_min = tuple(int(x) for x in arg.split("."))
-                        else:
-                            ci_max = tuple(int(x) for x in arg.split("."))
-        except ValueError:
-            print(f"Error: invalid version in --between_version "
-                  f"{' '.join(options.between_version)}\n"
-                  f"Expected format: --between_version min=2.10 max=2.12 "
-                  f"or --between_version 2.10 2.12")
-            sys.exit(1)
-        if ci_min is None and ci_max is None:
-            raise ValueError("--between_version requires at least one version")
+        ci_min, ci_max = parse_between_version(options.between_version)
         min_desc = ".".join(map(str, ci_min)) if ci_min else "-inf"
         max_desc = ".".join(map(str, ci_max)) if ci_max else "+inf"
         print(f"Filtering testcases by version range: [{min_desc}, {max_desc}]")
