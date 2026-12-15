@@ -1068,7 +1068,7 @@ def main():
 
         print(f"  Threshold: {threshold}, Cases: {len(cases)} -> Shards: {num_shards}")
 
-        # Map category name for shard file naming: regular -> regular_npu when --regular-npu-shards is set
+        # 分片文件名：regular 在 --regular-npu-shards 场景用 regular_npu
         output_type = cat_name
         if cat_name == "regular" and args.regular_npu_shards is not None:
             output_type = "regular_npu"
@@ -1081,7 +1081,8 @@ def main():
         cat_summary["workers"] = cat_config.get("workers", 32)
         cat_summary["execution"] = cat_config.get("execution", "concurrent")
         cat_summary["runner"] = cat_config.get("runner", "linux-aarch64-a3-8")
-        save_cases_by_file(cases, files, output_type, output_dir)
+        # by_file 清单用分类名命名，与 report 脚本读取一致
+        save_cases_by_file(cases, files, cat_name, output_dir)
         summary_categories[cat_name] = cat_summary
 
         total_cases += len(cases)

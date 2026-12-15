@@ -5,13 +5,22 @@
 #         （regular/distributed_cases_results_by_file.jsonl），通过 gitcode v8 API 拉取。
 # 流程：拉产物 -> update_slow_tests.py 聚合 -> 重写 test/slow_tests.json -> 有 diff 则提 MR。
 #
-# 认证：使用 atomgit.token（access_token 参数），需具备读取本仓库 artifact 的权限。
+# 认证：使用运行时自动生成的内置 token（atomgit.token），其 actions API 读权限由下方
+#       permissions 的 action: read 授予，无需人工维护 PAT Secret。
 name: Weekly Slow Tests Update
 
 on:
   schedule:
     - cron: "0 2 * * 1"    # 每周一 02:00（北京时间）
   workflow_dispatch:
+
+permissions:
+  repository: write   # checkout 克隆 + 推送 slow_tests.json 更新分支
+  pr: write           # 创建 slow_tests.json 更新 MR
+  action: read        # 读取 actions runs / artifacts 并下载 artifact zip
+  project: none
+  issue: none
+  note: none
 
 env:
   WINDOW: "3"              # 最近 N 次成功 nightly（滑动窗口平均，对齐上游 N=3）
