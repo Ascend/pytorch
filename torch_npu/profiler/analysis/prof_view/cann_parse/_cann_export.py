@@ -66,24 +66,6 @@ class CANNExportParser(BaseParser):
             start_time = datetime.now(tz=timezone.utc).astimezone()
             command_log_path = build_command_log_path(self._profiler_path, "export")
 
-            if Constant.Db in self._export_type:
-                analyze_cmd_list = [
-                    self.msprof_path,
-                    "--export=on",
-                    "--type=db",
-                    f"--output={self._cann_path}",
-                ]
-                completed_analysis = subprocess.run(
-                    analyze_cmd_list, capture_output=True, shell=False,
-                    text=True, encoding="utf-8", errors="replace",
-                )
-                save_command_output(command_log_path, analyze_cmd_list, completed_analysis)
-                if completed_analysis.returncode != self.COMMAND_SUCCESS:
-                    raise RuntimeError(
-                        "Failed to export CANN DB Profiling data."
-                        + prof_error(ErrCode.INTERNAL)
-                    )
-
             if Constant.Text in self._export_type:
                 # 避免老CANN包无type参数报错。新解析包支持 --type=all，一次调用内部并行导出
                 # timeline 和 summary，交付件完成顺序不再固定，由 CANNTimelineParser 通过
@@ -103,6 +85,24 @@ class CANNExportParser(BaseParser):
                 if completed_analysis.returncode != self.COMMAND_SUCCESS:
                     raise RuntimeError(
                         "Failed to export CANN TEXT Profiling data."
+                        + prof_error(ErrCode.INTERNAL)
+                    )
+
+            if Constant.Db in self._export_type:
+                analyze_cmd_list = [
+                    self.msprof_path,
+                    "--export=on",
+                    "--type=db",
+                    f"--output={self._cann_path}",
+                ]
+                completed_analysis = subprocess.run(
+                    analyze_cmd_list, capture_output=True, shell=False,
+                    text=True, encoding="utf-8", errors="replace",
+                )
+                save_command_output(command_log_path, analyze_cmd_list, completed_analysis)
+                if completed_analysis.returncode != self.COMMAND_SUCCESS:
+                    raise RuntimeError(
+                        "Failed to export CANN DB Profiling data."
                         + prof_error(ErrCode.INTERNAL)
                     )
 
@@ -213,14 +213,11 @@ class CANNTimelineParser(BaseParser):
     DB_FILE_PATTERN = r"^msprof_\d+\.db$"
     # 在 PROF 目录本身及其下一级目录中查找完成标记，避免绑定固定目录，后续位置调整也能找到。
     FINISH_FILE_SEARCH_DEPTH = 1
-    # 查找完成标记的最小间隔：导出期间 PROF 目录下文件很多，避免每轮轮询都遍历目录。
-    FINISH_FILE_SEARCH_INTERVAL = 1.0
 
     def __init__(self, name: str, param_dict: dict):
         super().__init__(name, param_dict)
         self._cann_path = ProfilerPathManager.get_cann_path(self._profiler_path)
         self._output_done_path = ""
-        self._last_search_time = 0.0
 
     def run(self, deps_data: dict):
         ProfilerLogger.init(self._profiler_path, "CANNTimelineParser")
@@ -272,10 +269,6 @@ class CANNTimelineParser(BaseParser):
             return self._output_done_path
         if not self._cann_path:
             return ""
-        current_time = time.monotonic()
-        if current_time - self._last_search_time < self.FINISH_FILE_SEARCH_INTERVAL:
-            return ""
-        self._last_search_time = current_time
         for root, _, files in ProfilerPathManager.walk_with_depth(
             self._cann_path, self.FINISH_FILE_SEARCH_DEPTH
         ):
