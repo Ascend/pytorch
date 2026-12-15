@@ -146,7 +146,7 @@ at::Tensor ascendc_add_good(const at::Tensor &x, const at::Tensor &y)
 > }
 > ```
 
-自定义算子扩展开发方法请参见：[自定义算子C++扩展开发示例](https://gitcode.com/Ascend/op-plugin/blob/master/examples/cpp_extension/README.md)。
+自定义算子扩展开发方法请参见：[自定义算子C++扩展开发示例](https://gitcode.com/Ascend/op-plugin/blob/master/examples/cpp_extension/README.md)。自定义C++扩展直接引用PyTorch的Python符号时，建议在扩展的链接配置中显式链接`libtorch_python.so`。
 
 ### 数据类型捕获示例
 
