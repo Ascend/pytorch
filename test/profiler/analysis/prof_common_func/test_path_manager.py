@@ -111,7 +111,7 @@ class TestPathManager(TestCase):
         self.assertEqual(os.path.join(host_path, "start_info"), ProfilerPathManager.get_start_info_path(cann_path))
 
     def test_get_profiler_path_list(self):
-        self.assertEqual([], ProfilerPathManager.get_profiler_path_list("Somthing"))
+        self.assertEqual([], ProfilerPathManager.get_profiler_path_list("Something"))
         prof_path1 = os.path.join(self.tmp_dir, "test1")
         os.makedirs(os.path.join(prof_path1, Constant.FRAMEWORK_DIR))
         prof_path2 = os.path.join(self.tmp_dir, "test2")
@@ -151,14 +151,13 @@ class TestPathManager(TestCase):
         self.assertEqual(2, len(ProfilerPathManager.get_analyze_all_file(cann_path, "analyze")))
 
     def test_get_real_path(self):
+        link_path = os.path.join(self.tmp_dir, "test_link")
         try:
-            os.symlink("./test_link", self.tmp_dir)
-            link_path = "./test_link"
-        except Exception:
+            os.symlink(os.path.realpath(self.tmp_dir), link_path, target_is_directory=True)
+        except OSError:
             link_path = ""
         if link_path:
-            with self.assertRaises(RuntimeError):
-                ProfilerPathManager.get_realpath(link_path)
+            self.assertEqual(os.path.realpath(self.tmp_dir), ProfilerPathManager.get_realpath(link_path))
         self.assertEqual(os.path.realpath(self.tmp_dir), ProfilerPathManager.get_realpath(self.tmp_dir))
 
     @classmethod
