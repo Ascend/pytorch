@@ -678,26 +678,6 @@ LOWERING_FALLBACK_NAMES = frozenset(
         # rngprims
         "rngprims.philox_rand",
 
-        # symm_mem
-        "symm_mem._low_contention_all_gather",
-        "symm_mem._low_contention_reduce_scatter",
-        "symm_mem.all_to_all_vdev",
-        "symm_mem.all_to_all_vdev_2d",
-        "symm_mem.all_to_all_vdev_2d_offset",
-        "symm_mem.multi_root_tile_reduce",
-        "symm_mem.multimem_all_gather_out",
-        "symm_mem.multimem_all_reduce_",
-        "symm_mem.multimem_one_shot_all_reduce",
-        "symm_mem.multimem_one_shot_all_reduce_out",
-        "symm_mem.multimem_one_shot_reduce_out",
-        "symm_mem.one_shot_all_reduce",
-        "symm_mem.one_shot_all_reduce_copy",
-        "symm_mem.one_shot_all_reduce_copy_out",
-        "symm_mem.one_shot_all_reduce_out",
-        "symm_mem.reduce_scatter_out",
-        "symm_mem.tile_reduce",
-        "symm_mem.two_shot_all_reduce_",
-        "symm_mem.two_shot_all_reduce_out",
     }
 )
 
