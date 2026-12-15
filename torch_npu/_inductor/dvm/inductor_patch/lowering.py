@@ -946,7 +946,12 @@ def fallback_handler(kernel, add_to_fallback_set=True):
 
     def handler(*args, **kwargs):
         def wrap_tensors(x):
-            return TensorBox.create(x) if isinstance(x, ir.IRNode) else x
+            if not isinstance(x, ir.IRNode):
+                return x
+            # Avoid wrapping OpaqueMultiOutput in TensorBox on PT >= 2.14
+            if hasattr(x, "wrap_for_lowering"):
+                return x.wrap_for_lowering()
+            return TensorBox.create(x)
 
         return pytree.tree_map(
             wrap_tensors, ir.FallbackKernel.create(kernel, *args, **kwargs)
