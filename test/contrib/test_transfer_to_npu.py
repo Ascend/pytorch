@@ -680,6 +680,36 @@ class TestTransferToNpu(TestCase):
         torch.cuda.caching_allocator_enable(False)
         torch.cuda.caching_allocator_enable(True)
 
+    def test_cuda_memory_mem_get_info(self):
+        # 回归：cuda.memory 子模块别名未随顶层迁移。
+        torch.randn(4, device='npu')
+        free, total = torch.cuda.memory.mem_get_info()
+        self.assertGreater(total, 0)
+        self.assertGreaterEqual(free, 0)
+        self.assertLessEqual(free, total)
+        # device 参数（含 cuda 别名）须与 NPU 实现一致
+        for device in (0, 'cuda:0', torch.device('cuda:0')):
+            free_i, total_i = torch.cuda.memory.mem_get_info(device)
+            self.assertEqual(total_i, total)
+            self.assertGreaterEqual(free_i, 0)
+            self.assertLessEqual(free_i, total)
+
+    def test_forward_ad_make_dual(self):
+        # 回归：禁用 jit.script 后 make_dual 懒加载 jvp decomposition 会崩溃。
+        from torch.autograd.forward_ad import enter_dual_level, exit_dual_level, make_dual, unpack_dual
+
+        level = enter_dual_level()
+        try:
+            x = torch.eye(4, device='cuda')
+            dual = make_dual(x, x)
+            self.assertIsInstance(dual, torch.Tensor)
+            self.assertEqual(dual.device.type, 'npu')
+            y, tangent = unpack_dual(dual @ dual)
+            self.assertTrue(torch.allclose(y, x @ x))
+            self.assertTrue(torch.allclose(tangent, 2 * x @ x))
+        finally:
+            exit_dual_level(level=level)
+
     def test_cuda_streams_submodule_redirect(self):
         self.assertIs(torch.cuda.streams.Stream, torch_npu.npu.streams.Stream)
         self.assertIs(torch.cuda.streams.Event, torch_npu.npu.streams.Event)
