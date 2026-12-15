@@ -81,6 +81,12 @@ def _gen_grid_code(scope, def_args, arg_names, cfg, inductor_meta, *, num_cores,
     elif is_unsplit_scalar_reduction:
         grid_0_expr = "1"
         grid_0_is_memoized = False
+    elif grid_type == "MixOrderReductionGrid":
+        # mix-order: each program owns an RSPLIT_SIZE-wide x tile; the body
+        # steps the x axis by RSPLIT_SIZE (inner tl.range walks XBLOCK rows).
+        rsplit_val = cfg.kwargs.get("RSPLIT_SIZE", 1)
+        grid_0_expr = f"max(1, (xnumel + {rsplit_val} - 1) // {rsplit_val})"
+        grid_0_is_memoized = True
     elif is_simple_1d:
         # Clamp grouped grids to available cores and keep one masked program for empty inputs.
         grid_0_expr = (

@@ -3248,6 +3248,8 @@ class NPUTritonKernel(TritonKernel):
             "pointwise_coarsen_factor": ncfg.pointwise_coarsen_factor,
             "enable_persistent_reduction": ncfg.enable_persistent_reduction,
             "persistent_reduction_max_rnumel": ncfg.persistent_reduction_max_rnumel,
+            "mix_order_xblock": ncfg.mix_order_xblock,
+            "mix_order_num_warps": ncfg.mix_order_num_warps,
             "elide_divisible_xmask": ncfg.elide_divisible_xmask,
         }
         return inductor_meta
@@ -4446,14 +4448,32 @@ class NPUTritonKernel(TritonKernel):
         # loop and _npu_triton_compute_type. Non-RNG kernels keep the legacy
         # demoted-to-i32 behavior unchanged.
         self._npu_int64_exempt: bool = False
+        # mix-order kernels keep the upstream body structure (xoffset =
+        # pid * RSPLIT_SIZE + tl.range(0, split_size, XBLOCK) pipeline):
+        # the NPU group-dispatch x-axis stepping is incompatible with it.
+        mix_order = bool(kwargs.get("mix_order_reduction", False))
+        if mix_order and force_linearize:
+            # The int64 safety net forces the group-dispatch linearize
+            # structure, which the upstream mix-order body (xoffset =
+            # pid * RSPLIT_SIZE + tl.range(...)) cannot run under. Refuse the
+            # kernel instead of silently dropping the >2^31 safety net.
+            raise NotImplementedError(
+                "mix-order reduction cannot be codegen'd with the int64 "
+                "force_linearize path; use an in-range index dtype or "
+                "disable mix_order_reduction for this graph"
+            )
         # PyTorch < 2.15 lacks SIMDScheduling._build_combo_kernel and
         # ComboKernel._codegen_sub_kernel_bodies, so upstream generic
         # ComboKernel (e.g. during benchmark_combo_kernel) cannot inject the
         # NPU linearize preamble; keep such sub-kernels on upstream headers.
-        disable_linearize = self._npu_disable_linearize or (
-            bool(kwargs.get("is_combo_kernel", False))
-            and not getattr(self, "_npu_is_te_combo_subkernel", False)
-            and not _has_upstream_combo_hooks()
+        disable_linearize = (
+            self._npu_disable_linearize
+            or mix_order
+            or (
+                bool(kwargs.get("is_combo_kernel", False))
+                and not getattr(self, "_npu_is_te_combo_subkernel", False)
+                and not _has_upstream_combo_hooks()
+            )
         )
         self._npu_linearize: bool = not disable_linearize and (
             force_linearize or bool(ncfg.codegen_linearize)
@@ -6812,9 +6832,26 @@ class NPUTritonKernel(TritonKernel):
                     free_nodes = [n for n in tree.nodes.values()
                                   if n.name not in tree_node_mapping]
                     npu_num_x_nodes += len(free_nodes)
-        inductor_meta = {
+        # inductor_meta_per_kernel() / inductor_meta_common() come from the tree
+        # that introduced upstream mix-order support; guard for older trees so a
+        # missing helper degrades to the explicit keys below instead of an
+        # AttributeError during codegen.
+        per_kernel_meta = getattr(self, "inductor_meta_per_kernel", None)
+        # Merge the upstream per-kernel keys first so the NPU-only entries
+        # below cannot be silently overwritten by a later update.
+        inductor_meta = (
+            dict(per_kernel_meta())
+            if per_kernel_meta is not None
+            else {}
+        )
+        inductor_meta.update({
             "grid_type": self._get_grid_type().__name__,
-            "autotune_hints": set(self.autotune_hints),
+            # Sorted like upstream inductor_meta_per_kernel: enum-set
+            # iteration order is identity based, so a raw set would make the
+            # generated source non-deterministic across processes.
+            "autotune_hints": tuple(
+                sorted(self.autotune_hints, key=lambda hint: hint.value)
+            ),
             "kernel_name": str(Placeholder.DESCRIPTIVE_NAME),
             "mutated_arg_names": mutated_args,
             "optimize_mem": optimize_mem,
@@ -6825,8 +6862,8 @@ class NPUTritonKernel(TritonKernel):
             "atomic_add_found": self.atomic_add_found,
             "npu_num_x_nodes": npu_num_x_nodes,
             "npu_rsplit_partial": self.npu_rsplit_partial,
-            **self.inductor_meta_common(),
-        }
+        })
+        inductor_meta.update(self.inductor_meta_common())
         # 2.13: upstream codegen_kernel stores inductor_meta on self so that
         # call_kernel (TritonKernel.call_kernel) can pass it to
         # generate_kernel_call. Mirror that here.
@@ -6850,11 +6887,20 @@ class NPUTritonKernel(TritonKernel):
             argdefs.append(ArgName(arg_name, is_constexpr=True))  # pre-3.6: constexprs stay out of signature
 
         for tree in self.range_trees:
+            if tree.is_reduction and self.persistent_reduction:
+                # Rn_BLOCK for persistent_reduction is defined in
+                # codegen_static_numels (mirrors upstream); adding it as a
+                # constexpr arg here would collide with that definition.
+                continue
             if tree.tensor_dim is None:
                 continue
             if tree.is_reduction and self.persistent_reduction:
                 continue
             add_constexpr_arg(f"{tree.prefix.upper()}BLOCK")
+
+        if getattr(self, "mix_order_reduction", False):
+            add_constexpr_arg("RSPLIT_SIZE")
+            add_constexpr_arg("NUM_STAGES")
 
         self.codegen_body()
         if self._npu_hoisted_1d_load_names:
@@ -11202,7 +11248,19 @@ def {combine_name}(in_ptr0, out_ptr0, xnumel, r0_numel, XBLOCK : tl.constexpr, R
                 elif node is EnableReduction:
                     stack.close()
                 else:
-                    node.decide_inplace_update()
+                    # FusedMixOrderReductions keeps two reduction orders (inner
+                    # and outer sub-node) in one kernel, so a buffer can be read
+                    # through one index map and written through the other.
+                    # SchedulerNode.decide_inplace_update only checks for a
+                    # single index map in the fused node and would let the
+                    # epilogue bind its output in place over an input; the
+                    # RSPLIT chunk that stores first then overwrites data the
+                    # remaining chunks still load (test_max_reads_limits_fusion
+                    # gradients inflated ~4x). Skip donation for mix-order
+                    # kernels only. This is scoped to the NPU scheduling pass,
+                    # not a global monkeypatch on SchedulerNode.
+                    if not getattr(kernel, "mix_order_reduction", False):
+                        node.decide_inplace_update()
                     index_vars = kernel.split_and_set_ranges(node.get_ranges())
                     all_indexing.update(
                         dict.fromkeys(

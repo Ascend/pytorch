@@ -76,6 +76,13 @@ scalar_odo_in_reduction: bool = True
 # Reduction-tree real-block autotile (dynamic-shape r0_ path).
 rtree_real_block_autotune: bool = True
 
+# Mix-order reduction: pinned tile for the vectorized rsplit kernel (see
+# npu_triton_heuristics.persistent_reduction). mix_order_xblock=0 derives
+# XBLOCK from the device UB budget and the reduction block size; XBLOCK=1
+# deadlocks back-to-back launches, so the derived value never goes below 2.
+mix_order_xblock: int = 0
+mix_order_num_warps: int = 8
+
 # Redirect a root-modulo axis split onto the stride-1 leaf.
 split_root_modulo: bool = True
 

@@ -77,6 +77,12 @@ from .static_launcher import NPUStaticTritonCompileResult
 
 log = logging.getLogger(__name__)
 
+# UB footprint per mix-order tile element (fp32 accumulator, accumulator of
+# squares and the staged rowsums). 192 KiB / 24 B = 8192 elements, the tile the
+# 910B4 probe validated; the budget is derived from the real device UB size so
+# a 256 KiB UB (Ascend950) simply allows a larger XBLOCK.
+_MIX_ORDER_UB_BYTES_PER_ELEM = 24
+
 
 # mspti device-time autotune benchmark. The default event bench (_do_bench_npu) times
 # back-to-back host launches; for small kernels host dispatch (~90-220us) exceeds device time
@@ -3370,6 +3376,143 @@ def reduction(
     raise NotImplementedError(f"size_hints: {size_hints}")
 
 
+def _apply_mix_order_config(configs, size_hints, inductor_meta, rnumel):
+    """Apply upstream RSPLIT_SIZE post-processing and the NPU tile pin.
+
+    Shared by the regular persistent-reduction path and the batch_invariant
+    early return.  Both must emit RSPLIT_SIZE / NUM_STAGES: the mix-order
+    kernel signature declares them as constexpr, and _precompile_config does
+    not backfill uppercase constexpr args from metadata.
+    """
+    if not inductor_meta.get("RSPLIT_SIZE"):
+        return configs
+    # Upstream post-processing derives RSPLIT_SIZE / XBLOCK / NUM_STAGES per
+    # config. The heuristic registry only exists in trees that ship mix-order
+    # support; if it is missing, keep the incoming configs (XBLOCK /
+    # NUM_STAGES are pinned below anyway).
+    try:
+        from torch._inductor.heuristics.registry import get_codegen_heuristic
+    except ImportError:
+        get_codegen_heuristic = None
+    if get_codegen_heuristic is not None:
+        reduction_heuristic = get_codegen_heuristic("reduction", "npu")
+        configs = reduction_heuristic.apply_rsplit_size(
+            configs,
+            size_hints=size_hints,
+            inductor_meta=inductor_meta,
+        )
+    # NPU hardware constraints (probed on 910B4 / triton-ascend 3.6):
+    # - XBLOCK=1 mix-order kernels deadlock the device when two
+    #   instances are enqueued back-to-back (autotune benching and
+    #   real workloads both do this);
+    # - several (XBLOCK, R0_BLOCK) shapes miscompile with
+    #   NUM_STAGES=1 or num_warps=16 (zero / wrong rowsums);
+    # - tiles above the UB budget fail bishengir compile with
+    #   "Ub overflow detected".
+    # Pin one proven-good tile and collapse the sweep, so autotune
+    # never exercises the unsafe space. The tile is derived from the
+    # real device UB budget instead of the 910B4 probe: codegen emits
+    # R0BLOCK = next_power_of_2(rnumel), so the kernel footprint is
+    # XBLOCK * R0BLOCK * _MIX_ORDER_UB_BYTES_PER_ELEM bytes.
+    r0_block = next_power_of_2(rnumel)
+    max_tile_elems = max(
+        1, get_npu_ub_size_bytes() // _MIX_ORDER_UB_BYTES_PER_ELEM
+    )
+    # Read the pin from the metadata snapshot rather than the module-level
+    # config: with parallel compilation the emitted wrapper can be loaded
+    # (and its heuristic decorator re-run) in a worker process, where a
+    # producer-side config.patch() never reached the worker's ncfg.
+    pinned_xblock = _runtime_config(inductor_meta, "mix_order_xblock")
+    npu_xblock = max(1, int(
+        pinned_xblock
+        or (4 if max_tile_elems // r0_block >= 4 else 2)
+    ))
+    if max_tile_elems // r0_block < 2:
+        # XBLOCK=1 deadlocks back-to-back launches, so keep 2 rather
+        # than trade a hang for a compile failure.
+        log.warning(
+            "mix-order tile [%d, %d] exceeds the %d-byte UB budget; "
+            "keeping XBLOCK=2 and relying on bishengir to reject it",
+            npu_xblock,
+            r0_block,
+            get_npu_ub_size_bytes(),
+        )
+    # RSPLIT_SIZE must be a multiple of XBLOCK. Codegen emits
+    #   for _ in tl.range(0, min(RSPLIT_SIZE, xnumel - xoffset), XBLOCK)
+    # and xmask only guards the global xnumel, so an XBLOCK that does not
+    # divide RSPLIT_SIZE makes the last iteration of one program read into
+    # the next program's slice. Upstream apply_rsplit_size derives XBLOCK
+    # under this constraint, but the NPU tile pin above overrides it
+    # afterwards -- re-validate it here.
+    try:
+        rsplit_size = max(1, int(inductor_meta["RSPLIT_SIZE"]))
+    except (TypeError, ValueError):
+        rsplit_size = 1
+    if configs and "RSPLIT_SIZE" in configs[0].kwargs:
+        try:
+            rsplit_size = max(1, int(configs[0].kwargs["RSPLIT_SIZE"]))
+        except (TypeError, ValueError):
+            pass
+    # Largest power-of-two tile not exceeding the pin that divides
+    # RSPLIT_SIZE. The pin is 2/4 on the normal path and RSPLIT_SIZE is a
+    # power of two (clamped to [16, 128] by the heuristic, or the user
+    # override), so this only shrinks for explicit small overrides.
+    xblock = max(1, min(npu_xblock, rsplit_size))
+    xblock = 1 << (xblock.bit_length() - 1)
+    while xblock > 1 and rsplit_size % xblock:
+        xblock //= 2
+    if xblock != npu_xblock:
+        log.warning(
+            "mix-order XBLOCK=%d does not divide RSPLIT_SIZE=%d; "
+            "pinning XBLOCK=%d instead",
+            npu_xblock,
+            rsplit_size,
+            xblock,
+        )
+    if xblock == 1:
+        # XBLOCK=1 deadlocks back-to-back launches, but a larger tile would
+        # read across program boundaries; keep the correct tiling and surface
+        # the risk instead of miscompiling the reduction.
+        log.warning(
+            "mix-order RSPLIT_SIZE=%d admits only XBLOCK=1; "
+            "back-to-back launches may deadlock",
+            rsplit_size,
+        )
+    npu_xblock = xblock
+    try:
+        from torch._inductor.runtime.hints import (
+            mix_order_reduction_max_num_stages,
+        )
+    except ImportError:
+        # torch 2.14 ships mix-order scheduling and apply_rsplit_size but
+        # not this helper: it inlines the same stage cap in
+        # heuristics/triton_codegen/reduction.py. Mirror that formula so the
+        # pinned tile keeps a valid stage bound on 2.14 instead of failing
+        # the compile.
+        def mix_order_reduction_max_num_stages(rnumel_hint, inductor_meta):
+            if not inductor_meta.get(
+                "mix_order_reduction_allow_multi_stages", True
+            ):
+                return 1
+            if inductor_meta.get("uses_device_tma"):
+                return 1
+            return 2 if rnumel_hint is not None and rnumel_hint > 8192 else 3
+    npu_num_stages = mix_order_reduction_max_num_stages(rnumel, inductor_meta)
+    for c in configs:
+        # The kernel signature declares RSPLIT_SIZE as a constexpr; trees
+        # without the upstream apply_rsplit_size registry would otherwise
+        # never put it into c.kwargs and codegen would fail on the missing
+        # argument.
+        # Overwrite instead of setdefault: RSPLIT_SIZE has already been
+        # normalised to a valid value above (>= 1), so an invalid value that
+        # came in on the config must not survive.
+        c.kwargs["RSPLIT_SIZE"] = rsplit_size
+        c.kwargs["XBLOCK"] = npu_xblock
+        c.kwargs["NUM_STAGES"] = npu_num_stages
+        c.num_warps = int(_runtime_config(inductor_meta, "mix_order_num_warps"))
+    return configs[:1]
+
+
 def persistent_reduction(
     size_hints,
     reduction_hint=False,
@@ -3416,9 +3559,15 @@ def persistent_reduction(
         r_fixed = rnumel if isinstance(rnumel, int) and rnumel > 0 else next_power_of_2(rnumel)
         cfg = persistent_cfg(64, r_fixed)
         cfg.kwargs.pop("R0_BLOCK", None)
+        # A batch_invariant mix-order kernel also declares RSPLIT_SIZE /
+        # NUM_STAGES as constexpr args; run the same post-processing as the
+        # generic path instead of returning a config that only has XBLOCK.
+        configs = _apply_mix_order_config(
+            [cfg], size_hints, inductor_meta, rnumel
+        )
         return cached_autotune(
             size_hints,
-            [cfg],
+            configs,
             triton_meta=triton_meta,
             inductor_meta=inductor_meta,
             filename=filename,
@@ -3521,6 +3670,10 @@ def persistent_reduction(
             is_persistent=True,
         )
 
+        configs = _apply_mix_order_config(
+            configs, size_hints, inductor_meta, rnumel
+        )
+
         # R0_BLOCK is hardcoded in codegen_static_numels, not a constexpr arg
         for c in configs:
             c.kwargs.pop("R0_BLOCK", None)
@@ -3605,9 +3758,17 @@ def grid(*numels):
     max_grid_dims = config.triton.max_tiles
 
     def grid_fn(meta):
-        x_grid = get_grid_dim(
-            xnumel, meta.get("XBLOCK", 1), meta.get("XBLOCK_HINT", 1)
-        )
+        if "RSPLIT_SIZE" in meta:
+            # mix-order: each grid program owns an RSPLIT_SIZE-wide x tile
+            # (the body loops tl.range(0, split_size, XBLOCK) inside it).
+            # Keep one masked program for an empty input, matching the
+            # static launcher's max(1, ...) grid.
+            rsplit_size = max(1, int(meta["RSPLIT_SIZE"]))
+            x_grid = max(1, ceildiv(xnumel, rsplit_size))
+        else:
+            x_grid = get_grid_dim(
+                xnumel, meta.get("XBLOCK", 1), meta.get("XBLOCK_HINT", 1)
+            )
         y_grid = get_grid_dim(
             ynumel, meta.get("YBLOCK", None), meta.get("YBLOCK_HINT", 1)
         )
