@@ -83,6 +83,17 @@ class TestFileManager(TestCase):
         expect = {**data1, **data2}
         self.assertEqual(read_data, expect)
 
+    def test_append_trace_with_empty_data(self):
+        test_file = "test_file_empty_append.json"
+        data1 = [{"Name": "ZhangShan", "Age": 666}]
+        output_path = os.path.join(self.tmp_dir, test_file)
+        FileManager.create_prepare_trace_json_by_path(output_path, data1)
+        # 空数据只补结尾的 "]"；若仍拼 ",]" 会得到非法 JSON（trailing comma）
+        FileManager.append_trace_json_by_path(output_path, [], output_path)
+        with open(output_path, 'r') as fp:
+            read_data = json.load(fp)
+        self.assertEqual(read_data, data1)
+
     @patch('os.stat')
     @patch('os.geteuid')
     def test_check_file_owner(self, mock_geteuid, mock_stat):
