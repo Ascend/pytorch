@@ -7,13 +7,13 @@ API 签名：xfail(func) -> None
 覆盖维度表：
 | 覆盖维度 | 覆盖情况 |
 | --- | --- |
-| 空/非空 | 已覆盖：适用的空输入或不匹配分支；无容器入参时不适用 |
+| 空/非空 | 不适用：仅接受可调用对象 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
-| 参数类型 | 已覆盖：本文件列出的具体类型、值和回调组合 |
+| 参数类型 | 已覆盖：函数和可调用对象 |
 | 传参与不传参 | func 为必传参数 |
-| 等价类/边界值 | 已覆盖：Exception 之外的异常边界；可调用对象次数；失败前副作用；BaseException传播 |
-| 正常传参场景 | 已覆盖：成功与异常回调都确实执行 |
-| 异常传参场景 | 已覆盖：StopSignal、SystemExit；各异常的触发条件见测试方法 |
+| 等价类/边界值 | 已覆盖：可调用对象的调用次数、连续调用及失败前副作用 |
+| 正常传参场景 | 已覆盖：执行预期失败的回调并返回 None |
+| 异常传参场景 | 已覆盖：普通 Exception 被处理，BaseException 继续传播 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -60,10 +60,11 @@ class TestApi(TestCase):
         self.device_name = DEVICE_NAME
         self.device = torch.device(self.device_name) if self.device_name else None
 
-    def test_successful_callback_runs_once(self):
-        calls = []
-        xfail(lambda: calls.append("called"))
-        self.assertEqual(calls, ["called"])
+    def test_expected_assertion_failure_returns_none(self):
+        def fail():
+            raise AssertionError("expected assertion failure")
+
+        self.assertIsNone(xfail(fail))
 
     def test_base_exception_outside_exception_hierarchy_propagates(self):
         error = BaseException("stop")
@@ -96,19 +97,20 @@ class TestApi(TestCase):
         target(fail)
         self.assertEqual(state, ["before failure"])
 
-    def test_successful_callback_result_is_not_coerced_to_bool(self):
-        class Result:
-            def __bool__(self):
-                raise KeyboardInterrupt()
-
+    def test_consecutive_expected_failures_are_independent(self):
         calls = []
 
-        def callback():
-            calls.append("returned")
-            return Result()
+        def first():
+            calls.append("first")
+            raise ValueError("first failure")
 
-        xfail(callback)
-        self.assertEqual(calls, ["returned"])
+        def second():
+            calls.append("second")
+            raise LookupError("second failure")
+
+        xfail(first)
+        xfail(second)
+        self.assertEqual(calls, ["first", "second"])
 
 
 if __name__ == "__main__":

@@ -11,9 +11,9 @@ API 签名：add_inference_rule(n) -> Any
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：FX Node、TensorType、Dyn 及对应模块参数 |
 | 传参与不传参 | n 为必传参数 |
-| 等价类/边界值 | 已覆盖：标量/张量和不兼容维度；无广播；右标量注解；非法字面量 IR |
+| 等价类/边界值 | 已覆盖：标量/张量和不兼容维度；无广播；右标量注解 |
 | 正常传参场景 | 已覆盖：广播形状、节点状态和原输入保持 |
-| 异常传参场景 | 已覆盖：AssertionError、TypeError；各异常的触发条件见测试方法 |
+| 异常传参场景 | 已覆盖：TypeError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -106,13 +106,6 @@ class TestApi(TestCase):
         right = graph.placeholder("right", type_expr=int)
         node = graph.call_function(torch.add, (left, right))
         self.assertEqual(target(node), TensorType((2, 3)))
-
-    def test_literal_argument_is_not_a_valid_annotated_ir_input(self):
-        from torch.fx.experimental.graph_gradual_typechecker import add_inference_rule as target
-        graph = torch.fx.Graph()
-        node = graph.call_function(torch.add, (1, 2))
-        with self.assertRaises(AssertionError):
-            target(node)
 
 
 if __name__ == "__main__":

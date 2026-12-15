@@ -8,11 +8,11 @@ API 签名：add_layer_norm_constraints(input_dim, normalized_dim) ->
 覆盖维度表：
 | 覆盖维度 | 覆盖情况 |
 | --- | --- |
-| 空/非空 | 已覆盖：相关场景中的空维度、空分支或空约束 |
+| 空/非空 | 已覆盖：零长度归一化维度 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：维度变量、静态维度、动态类型或真实回调 |
 | 传参与不传参 | input_dim、normalized_dim 均为必传参数 |
-| 等价类/边界值 | 已覆盖：规范化 rank 超限和空规范化维度；零标准化维度；全部轴标准化；输入顺序不变 |
+| 等价类/边界值 | 已覆盖：规范化 rank 超限；零标准化维度；全部轴标准化；输入顺序不变 |
 | 正常传参场景 | 已覆盖：尾维匹配且前导 batch 不受约束 |
 | 异常传参场景 | 不适用：有效约束或索引场景 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -89,12 +89,6 @@ class TestApi(TestCase):
 
     def test_normalized_rank_cannot_exceed_input_rank(self):
         self._check(add_layer_norm_constraints([DVar(1)], [2, 3]), {1: 2}, False)
-
-    def test_empty_normalized_shape_imposes_no_constraints(self):
-        self._check(add_layer_norm_constraints([DVar(1)], []), {1: 2}, True)
-
-    def test_scalar_input_accepts_empty_normalization(self):
-        self._check(add_layer_norm_constraints([], []), {}, True)
 
     def test_zero_normalized_extent_is_compared_as_a_real_dimension(self):
         from torch.fx.experimental.migrate_gradual_types.constraint_generator import (

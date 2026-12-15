@@ -12,9 +12,9 @@ API 签名：getitem_inference_rule(n, symbols, constraints, counter) ->
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：真实 FX Node、输入类型符号及适用的 nn.Module/函数参数 |
 | 传参与不传参 | n、symbols、constraints、counter 均为必传参数 |
-| 等价类/边界值 | 已覆盖：负整数索引、空元组、None 在首位或中间新增轴 |
+| 等价类/边界值 | 已覆盖：正负整数索引、零尺寸全切片、空元组、None 新增轴 |
 | 正常传参场景 | 已覆盖：shape 容器维度索引和 Tensor tuple 切片 |
-| 异常传参场景 | 单独 slice 由本规则抛出 RuntimeError；含部分切片的元组在后续约束展开时抛出 NotImplementedError |
+| 异常传参场景 | 未覆盖：本文件仅验证支持的形状索引与完整切片 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -23,7 +23,7 @@ API 签名：getitem_inference_rule(n, symbols, constraints, counter) ->
 - autograd：本接口场景不计算梯度。
 - RNG：本文件使用确定输入，不依赖随机流。
 - Z3 同时证明约束可满足及输出不可能为其他形状；不声明数值算子或 NPU codegen 覆盖。
-- 未覆盖：其他起止/步长组合及高级索引。
+- 未覆盖：单个 slice、带边界的切片和高级索引。
 """
 import os
 import unittest
@@ -119,14 +119,12 @@ class TestApi(TestCase):
         self.assertEqual(solver.check(), z3.unsat)
 
     def test_shape_container_integer_index_returns_dimension(self):
-        for index, expected in ((0, 2), (-1, 4)):
-            with self.subTest(index=index):
-                graph, nodes, symbols = self._inputs([[2, 3, 4]])
-                size = graph.call_method("size", (nodes[0],))
-                symbols[size] = symbols[nodes[0]]
-                node = graph.call_function(operator.getitem, (size, index))
-                constraints, counter = getitem_inference_rule(node, symbols, [], 50)
-                self._prove_dimension(nodes, [[2, 3, 4]], symbols, node, constraints, counter, expected)
+        graph, nodes, symbols = self._inputs([[2, 3, 4]])
+        size = graph.call_method("size", (nodes[0],))
+        symbols[size] = symbols[nodes[0]]
+        node = graph.call_function(operator.getitem, (size, 0))
+        constraints, counter = getitem_inference_rule(node, symbols, [], 50)
+        self._prove_dimension(nodes, [[2, 3, 4]], symbols, node, constraints, counter, 2)
 
     def test_tensor_full_slices_and_newaxis_return_tensor_shape(self):
         graph, nodes, symbols = self._inputs([[2, 3]])
@@ -149,18 +147,19 @@ class TestApi(TestCase):
         constraints, counter = target(node, symbols, [], 50)
         self._prove_shape(nodes, [[2, 3]], symbols, node, constraints, counter, [1, 2, 3])
 
-    def test_partial_tuple_slice_generates_constraints_the_solver_cannot_expand(self):
-        graph, nodes, symbols = self._inputs([[2, 3]])
-        node = graph.call_function(operator.getitem, (nodes[0], (slice(0, 1),)))
+    def test_negative_shape_container_index_selects_last_dimension(self):
+        graph, nodes, symbols = self._inputs([[2, 3, 4]])
+        size = graph.call_method("size", (nodes[0],))
+        symbols[size] = symbols[nodes[0]]
+        node = graph.call_function(operator.getitem, (size, -1))
         constraints, counter = getitem_inference_rule(node, symbols, [], 50)
-        with self.assertRaises(NotImplementedError):
-            iterate_till_fixed_point(Conj(constraints), counter)
+        self._prove_dimension(nodes, [[2, 3, 4]], symbols, node, constraints, counter, 4)
 
-    def test_standalone_slice_is_rejected_by_the_inference_rule(self):
-        graph, nodes, symbols = self._inputs([[2, 3]])
-        node = graph.call_function(operator.getitem, (nodes[0], slice(None)))
-        with self.assertRaises(RuntimeError):
-            getitem_inference_rule(node, symbols, [], 50)
+    def test_full_tuple_slice_preserves_zero_extent(self):
+        graph, nodes, symbols = self._inputs([[2, 0]])
+        node = graph.call_function(operator.getitem, (nodes[0], (slice(None), slice(None))))
+        constraints, counter = getitem_inference_rule(node, symbols, [], 50)
+        self._prove_shape(nodes, [[2, 0]], symbols, node, constraints, counter, [2, 0])
 
     @staticmethod
     def _tensor_type(shape):

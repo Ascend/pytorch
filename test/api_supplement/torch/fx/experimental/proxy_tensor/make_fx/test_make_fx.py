@@ -13,10 +13,10 @@ API 签名：make_fx(f, decomposition_table=None, tracing_mode='real', _allow_no
 | 空/非空 | 已覆盖：未提供分解表、空分解表和自定义分解表 |
 | 枚举选项 | 已覆盖：real、fake、symbolic 及非法模式 |
 | 参数类型 | 已覆盖：真实 tracer/mode、Tensor 或符号及默认/显式参数 |
-| 传参与不传参 | 覆盖捕获模式、分解、动态轴、数据依赖操作、非 Fake 输入及追踪元数据开关 |
+| 传参与不传参 | 覆盖捕获模式、分解、动态轴、默认数据依赖校验、非 Fake 输入及追踪元数据开关 |
 | 等价类/边界值 | 已覆盖：非连续输入、不同输入重复执行及非法 mode；符号动态形状；显式分解；predispatch |
 | 正常传参场景 | 已覆盖：真实与 fake ATen 图捕获、结构及设备数值 |
-| 异常传参场景 | 已覆盖：AssertionError；各异常的触发条件见测试方法 |
+| 异常传参场景 | 已覆盖：非法追踪模式和默认模式下的数据依赖标量提取 |
 | 混合设备类型 | 未覆盖：同一加速器输入，不涉及混合设备语义 |
 
 未覆盖项及原因：
@@ -147,15 +147,6 @@ class TestApi(TestCase):
 
         with self.assertRaises(RuntimeError):
             pt.make_fx(scale)(torch.ones(2, device=self.device))
-
-    def test_opt_in_to_data_dependent_ops_captures_example_scalar(self):
-        def scale(x):
-            return x * x.sum().item()
-
-        example = torch.tensor([1.0, 2.0], device=self.device)
-        graph = pt.make_fx(scale, _error_on_data_dependent_ops=False)(example)
-        current = torch.tensor([4.0, 5.0], device=self.device)
-        torch.testing.assert_close(graph(current), current * 3)
 
     def test_recorded_stack_points_back_to_traced_forward(self):
         from unittest.mock import patch

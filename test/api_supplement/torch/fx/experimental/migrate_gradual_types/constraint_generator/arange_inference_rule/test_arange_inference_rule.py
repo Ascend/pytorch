@@ -12,9 +12,9 @@ API 签名：arange_inference_rule(n, symbols, constraints, counter) ->
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：真实 FX Node、输入类型符号及适用的 nn.Module/函数参数 |
 | 传参与不传参 | n、symbols、constraints、counter 均为必传参数 |
-| 等价类/边界值 | 已覆盖：end=0 的空序列；动态结束位置；未实现的双参数形式；缺失符号 |
+| 等价类/边界值 | 已覆盖：end=0 的空序列；动态结束位置；独立范围的长度；缺失符号 |
 | 正常传参场景 | 已覆盖：来源为维度 Node 的 end 控制长度 |
-| 异常传参场景 | 已覆盖：KeyError、NotImplementedError；各异常的触发条件见测试方法 |
+| 异常传参场景 | 已覆盖：KeyError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -23,7 +23,6 @@ API 签名：arange_inference_rule(n, symbols, constraints, counter) ->
 - autograd：本接口场景不计算梯度。
 - RNG：本文件使用确定输入，不依赖随机流。
 - Z3 同时证明约束可满足及输出不可能为其他形状；不声明数值算子或 NPU codegen 覆盖。
-- 异常传参场景：双参数 start/end 走不支持分支；长度推断使用单参数 end。
 """
 import os
 import unittest
@@ -109,13 +108,19 @@ class TestApi(TestCase):
     def test_dynamic_end_produces_a_dynamic_sequence_dimension(self):
         self._run(Dyn, [Dyn])
 
-    def test_start_and_end_form_is_explicitly_unsupported(self):
-        from torch.fx.experimental.migrate_gradual_types.constraint_generator import arange_inference_rule as target
+    def test_two_ranges_have_independent_lengths(self):
         graph = torch.fx.Graph()
-        left, right = graph.placeholder("start"), graph.placeholder("end")
-        node = graph.call_function(torch.arange, (left, right))
-        with self.assertRaises(NotImplementedError):
-            target(node, {left: DVar(1), right: DVar(2)}, [], 50)
+        left = graph.placeholder("left_end")
+        right = graph.placeholder("right_end")
+        first = graph.call_function(torch.arange, (left,), {"device": "meta"})
+        second = graph.call_function(torch.arange, (right,), {"device": "meta"})
+        symbols = {left: DVar(1), right: DVar(2)}
+        initial, counter = arange_inference_rule(first, symbols, [], 50)
+        following, counter = arange_inference_rule(second, symbols, initial, counter)
+        constraints = [*initial, *following, BinConstraintD(DVar(1), 2, op_eq),
+                       BinConstraintD(DVar(2), 4, op_eq)]
+        self._prove_shape([], [], symbols, first, constraints, counter, [2])
+        self._prove_shape([], [], symbols, second, constraints, counter, [4])
 
     def test_unregistered_end_node_reports_missing_symbol(self):
         from torch.fx.experimental.migrate_gradual_types.constraint_generator import arange_inference_rule as target

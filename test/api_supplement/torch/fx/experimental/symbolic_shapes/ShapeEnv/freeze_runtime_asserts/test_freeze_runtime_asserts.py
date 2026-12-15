@@ -11,7 +11,7 @@ API 签名：ShapeEnv.freeze_runtime_asserts(self) -> None
 | 枚举选项 | 接口无枚举入参 |
 | 参数类型 | 接口无入参 |
 | 传参与不传参 | 此接口没有调用参数 |
-| 等价类/边界值 | 已覆盖：空状态、重复冻结和普通 guard 策略独立；冻结后静态断言；普通 guard 策略；冻结标志与延迟断言记录 |
+| 等价类/边界值 | 已覆盖：空环境、重复冻结、静态断言、普通 guard 与延迟断言的独立性，以及不同环境间的隔离。 |
 | 正常传参场景 | 已覆盖：runtime assert 冻结策略位及已有断言保留 |
 | 异常传参场景 | 不适用：有效符号状态操作 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -102,21 +102,16 @@ class TestApi(TestCase):
         self.assertEqual(guard_scalar(value), 7)
         self.assertTrue(env.guards)
 
-    def test_deferred_assertion_is_recorded_after_freezing(self):
-        import sympy
-        env = self._env()
-        value = env.create_unbacked_symint()
-        predicate = value > 2
-        self.assertIsInstance(predicate, torch.SymBool)
-        env.freeze_runtime_asserts()
-        before = env.num_deferred_runtime_asserts
-        self.assertTrue(expect_true(predicate))
-        self.assertTrue(env.runtime_asserts_frozen)
-        self.assertEqual(env.num_deferred_runtime_asserts, before + 1)
-        recorded = env.deferred_runtime_asserts[value.node.expr]
-        self.assertEqual(len(recorded), 1)
-        self.assertEqual(recorded[0].expr.subs(value.node.expr, 1), sympy.false)
-        self.assertEqual(recorded[0].expr.subs(value.node.expr, 3), sympy.true)
+    def test_freezing_runtime_assertions_is_scoped_to_each_environment(self):
+        frozen, unfrozen = self._env(), self._env()
+        frozen.freeze_runtime_asserts()
+
+        value = unfrozen.create_unbacked_symint()
+        self.assertTrue(expect_true(value > 2))
+        self.assertTrue(frozen.runtime_asserts_frozen)
+        self.assertFalse(unfrozen.runtime_asserts_frozen)
+        self.assertEqual(frozen.deferred_runtime_asserts, {})
+        self.assertEqual(len(unfrozen.deferred_runtime_asserts[value.node.expr]), 1)
 
 
 if __name__ == "__main__":

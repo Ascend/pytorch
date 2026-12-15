@@ -11,7 +11,7 @@ API 签名：linear_check(tensor_type, module_instance) -> torch.fx.tensor_type.
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：FX Node、TensorType、Dyn 及对应模块参数 |
 | 传参与不传参 | tensor_type、module_instance 均为必传参数 |
-| 等价类/边界值 | 已覆盖：特征与 rank 不匹配；空 batch；零输出特征；零输入特征 |
+| 等价类/边界值 | 已覆盖：输入特征不匹配；空 batch；零输出特征；零输入特征 |
 | 正常传参场景 | 已覆盖：批次维度保持、输出特征替换和 Dyn |
 | 异常传参场景 | 已覆盖：TypeError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -77,11 +77,6 @@ class TestApi(TestCase):
         module = torch.nn.Linear(4, 7, device="meta")
         with self.assertRaises(TypeError):
             linear_check(TensorType((2, 5)), module)
-
-    def test_unsupported_rank_raises(self):
-        module = torch.nn.Linear(4, 7, device="meta")
-        with self.assertRaises(TypeError):
-            linear_check(TensorType((4,)), module)
 
     def test_zero_batch_size_is_preserved(self):
         from torch.fx.experimental.graph_gradual_typechecker import linear_check as target

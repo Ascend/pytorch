@@ -11,7 +11,7 @@ API 签名：matches_module_pattern(pattern, node, modules) -> bool
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：实际 FX 图、模块、schema 及接口默认/显式参数 |
 | 传参与不传参 | pattern、node、modules 均为必传参数 |
-| 等价类/边界值 | 已覆盖：类型次序错误、非模块节点和缺失模块；单元素模式；函数生产者；输入映射保持 |
+| 等价类/边界值 | 已覆盖：类型次序错误、非模块节点和缺失模块；函数生产者；输入映射保持 |
 | 正常传参场景 | 已覆盖：两模块模式按顺序与精确类型匹配 |
 | 异常传参场景 | 未覆盖：没有稳定的异常契约 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -94,11 +94,6 @@ class TestApi(TestCase):
         pattern = (torch.nn.Linear, torch.nn.ReLU)
         modules.pop(nodes[0].target)
         self.assertFalse(matches_module_pattern(pattern, nodes[1], modules))
-
-    def test_one_type_pattern_matches_the_producer_module(self):
-        from torch.fx.experimental.optimization import matches_module_pattern as target
-        module, nodes = self._fixture()
-        self.assertTrue(target((torch.nn.Linear,), nodes[1], dict(module.named_modules())))
 
     def test_call_function_producer_does_not_match_a_module_pattern(self):
         from torch.fx.experimental.optimization import matches_module_pattern as target

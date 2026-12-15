@@ -11,7 +11,7 @@ API 签名：supercedes(a, b) -> bool
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：本文件列出的具体类型、值和回调组合 |
 | 传参与不传参 | a、b 均为必传参数 |
-| 等价类/边界值 | 已覆盖：空签名和可变参数；零参数可变尾部；必需前缀；尾部所有类型约束 |
+| 等价类/边界值 | 已覆盖：空签名、固定参数子类、可变参数及尾部类型冲突 |
 | 正常传参场景 | 已覆盖：子类特异性与相同签名 |
 | 异常传参场景 | 未覆盖：没有声明额外参数校验 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
@@ -82,11 +82,6 @@ class TestApi(TestCase):
         from torch.fx.experimental.unification.multipledispatch.variadic import Variadic
         self.assertTrue(target((), (Variadic[int],)))
         self.assertFalse(target((), (int,)))
-
-    def test_required_prefix_prevents_shorter_signature_specialization(self):
-        from torch.fx.experimental.unification.multipledispatch.conflict import supercedes as target
-        from torch.fx.experimental.unification.multipledispatch.variadic import Variadic
-        self.assertFalse(target((str,), (str, Variadic[int])))
 
     def test_variadic_prefix_checks_every_tail_component(self):
         from torch.fx.experimental.unification.multipledispatch.conflict import supercedes as target

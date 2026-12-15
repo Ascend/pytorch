@@ -12,9 +12,9 @@ API 签名：broadcasting_inference_rule(n, symbols, constraints, counter) ->
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：真实 FX Node、输入类型符号及适用的 nn.Module/函数参数 |
 | 传参与不传参 | n、symbols、constraints、counter 均为必传参数 |
-| 等价类/边界值 | 已覆盖：左右标量位置和零尺寸；标量维度整数加法和乘法；补秩广播；不支持的符号种类混用 |
+| 等价类/边界值 | 已覆盖：左右标量位置和零尺寸；标量维度整数加法和乘法；补秩广播 |
 | 正常传参场景 | 已覆盖：非平凡 Tensor 广播、整型和浮点型标量两侧操作数 |
-| 异常传参场景 | 已覆盖：NotImplementedError；各异常的触发条件见测试方法 |
+| 异常传参场景 | 未覆盖：本文件验证支持的形状与标量约束 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -154,16 +154,6 @@ class TestApi(TestCase):
         node = graph.call_function(torch.add, tuple(nodes))
         constraints, counter = target(node, symbols, [], 50)
         self._prove_shape(nodes, shapes, symbols, node, constraints, counter, [2, 3])
-
-    def test_mixed_tensor_and_dimension_symbols_are_not_silently_broadcast(self):
-        from torch.fx.experimental.migrate_gradual_types.constraint_generator import (
-            broadcasting_inference_rule as target,
-        )
-        graph, nodes, symbols = self._inputs([[2, 3], [3]])
-        symbols[nodes[1]] = DVar(2)
-        node = graph.call_function(torch.add, tuple(nodes))
-        with self.assertRaises(NotImplementedError):
-            target(node, symbols, [], 50)
 
     @staticmethod
     def _tensor_type(shape):

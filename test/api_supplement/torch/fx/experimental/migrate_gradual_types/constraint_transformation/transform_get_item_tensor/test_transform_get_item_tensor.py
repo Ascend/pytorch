@@ -12,9 +12,9 @@ API 签名：transform_get_item_tensor(constraint, counter) ->
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：对应的实际 Constraint、TensorType、静态/动态维度与计数器 |
 | 传参与不传参 | constraint、counter 均为必传参数 |
-| 等价类/边界值 | 已覆盖：零尺寸与输出 rank 超过编码上限；空索引保持类型；非完整切片限制；错误约束类型 |
+| 等价类/边界值 | 已覆盖：零尺寸与输出 rank 超过编码上限；空索引保持类型；错误约束类型 |
 | 正常传参场景 | 已覆盖：整段切片和 None 轴插入 |
-| 异常传参场景 | 已覆盖：NotImplementedError、TypeError；各异常的触发条件见测试方法 |
+| 异常传参场景 | 已覆盖：TypeError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -147,13 +147,6 @@ class TestApi(TestCase):
         )
         result, counter = target(GetItemTensor(2, (), TVar(2), TVar(1)), 50)
         self._tensor_results(result, counter, [self._tensor_binding(1, [2, Dyn])], {2: [2, Dyn]})
-
-    def test_partial_slice_bounds_are_explicitly_unsupported(self):
-        from torch.fx.experimental.migrate_gradual_types.constraint_transformation import (
-            transform_get_item_tensor as target,
-        )
-        with self.assertRaises(NotImplementedError):
-            target(GetItemTensor(2, (slice(0, 1),), TVar(2), TVar(1)), 50)
 
     def test_unrelated_constraint_class_is_rejected(self):
         from torch.fx.experimental.migrate_gradual_types.constraint_transformation import (

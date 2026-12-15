@@ -11,8 +11,8 @@ API 签名：flatten_refinement_rule(n) -> list[typing.Any]
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
 | 参数类型 | 已覆盖：FX Node、TensorType、Dyn 及对应模块参数 |
 | 传参与不传参 | n 为必传参数 |
-| 等价类/边界值 | 已覆盖：Dyn 注解；省略轴；全部展平；轴参数类型错误 |
-| 正常传参场景 | 已覆盖：没有展开的前缀维度等式 |
+| 等价类/边界值 | 已覆盖：Dyn 注解；显式单轴和全部展平；轴参数类型错误 |
+| 正常传参场景 | 已覆盖：未参与展平的前缀和后缀维度等式 |
 | 异常传参场景 | 已覆盖：AssertionError；各异常的触发条件见测试方法 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
@@ -84,12 +84,11 @@ class TestApi(TestCase):
         _, node = self._node(Dyn, target=torch.flatten, arguments=(1, -1))
         self.assertEqual(flatten_refinement_rule(node), [])
 
-    def test_omitted_axes_follow_the_batch_preserving_rule(self):
-        from torch.fx.experimental.graph_gradual_typechecker import flatten_refinement_rule as target
-        _, node = self._node(TensorType((2, 3, 4)), target=torch.flatten)
-        batch = Symbol("batch")
-        node.type = TensorType((batch, 12))
-        self.assertEqual(target(node), [Equality(batch, 2)])
+    def test_explicit_single_axis_keeps_later_axis_equalities(self):
+        _, node = self._node(TensorType((2, 3, 4)), target=torch.flatten, arguments=(0, 0))
+        middle, last = Symbol("middle"), Symbol("last")
+        node.type = TensorType((2, middle, last))
+        self.assertEqual(flatten_refinement_rule(node), [Equality(middle, 3), Equality(last, 4)])
 
     def test_flattening_all_axes_does_not_keep_a_batch_equality(self):
         from torch.fx.experimental.graph_gradual_typechecker import flatten_refinement_rule as target

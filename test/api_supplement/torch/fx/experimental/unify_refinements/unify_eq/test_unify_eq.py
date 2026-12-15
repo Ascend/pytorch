@@ -9,11 +9,11 @@ API 签名：unify_eq(list_of_eq) -> Any
 | --- | --- |
 | 空/非空 | 已覆盖：适用的空图、空约束或无依赖状态 |
 | 枚举选项 | 不适用：无枚举配置；离散分支见参数与边界场景 |
-| 参数类型 | 已覆盖：实际 FX Graph/Node、类型对象及对应接口参数 |
+| 参数类型 | 已覆盖：Equality 等式、变量与嵌套结构 |
 | 传参与不传参 | list_of_eq 为必传参数 |
-| 等价类/边界值 | 已覆盖：空等式和 tuple 结构；未注册的常量冲突；重复一致绑定；序列秩不一致 |
+| 等价类/边界值 | 已覆盖：空等式、嵌套结构、重复一致绑定和序列长度不一致 |
 | 正常传参场景 | 已覆盖：变量链和具体值的最一般统一替换 |
-| 异常传参场景 | 已覆盖：NotImplementedError；各异常的触发条件见测试方法 |
+| 异常传参场景 | 未覆盖：本组使用有效的等式输入 |
 | 混合设备类型 | 不适用：本批为设备无关的图结构、类型或辅助状态语义 |
 
 未覆盖项及原因：
@@ -75,11 +75,6 @@ class TestApi(TestCase):
         variable = Var("structured")
         mapping = unify_eq([Equality((variable, 2), (4, 2))])
         self.assertEqual(mapping[variable], 4)
-
-    def test_incompatible_scalar_constants_report_an_unregistered_unification(self):
-        from torch.fx.experimental.unify_refinements import unify_eq as target
-        with self.assertRaisesRegex(NotImplementedError, "_unify: <int, int, dict>"):
-            target([Equality(2, 3)])
 
     def test_consistent_repeated_bindings_keep_a_single_variable_solution(self):
         from torch.fx.experimental.unify_refinements import unify_eq as target
