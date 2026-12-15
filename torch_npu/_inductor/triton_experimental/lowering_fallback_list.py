@@ -88,6 +88,10 @@ EXPLICIT_FALLBACK_LIST = [
     # _override_kl_div_backward_decomp); also listing them here breaks backend init.
 ]
 
+# The matrix square root backward is only defined by newer op-plugin builds.
+if hasattr(npu, "npu_linalg_matrix_sqrth_backward"):
+    EXPLICIT_FALLBACK_LIST.append(npu.npu_linalg_matrix_sqrth_backward.default)
+
 # A5 keeps the upstream decomposition; only other devices need a native fallback.
 if not device_props.is_a5():
     EXPLICIT_FALLBACK_LIST.append(aten.embedding_dense_backward.default)

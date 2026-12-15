@@ -55,6 +55,21 @@ class TestExplicitFallbackList(TestCase):
         op = getattr(getattr(getattr(torch.ops, namespace), packet), overload)
         self._assert_registered(op)
 
+    def test_matrix_sqrth_backward_registration_matches_op_plugin(self):
+        from torch_npu._inductor.triton_experimental.lowering_fallback_list import (
+            EXPLICIT_FALLBACK_LIST,
+        )
+
+        packet = getattr(torch.ops.npu, "npu_linalg_matrix_sqrth_backward", None)
+        if packet is None:
+            self.assertNotIn(
+                "npu.npu_linalg_matrix_sqrth_backward.default",
+                [str(op) for op in EXPLICIT_FALLBACK_LIST],
+            )
+        else:
+            self.assertIn(packet.default, EXPLICIT_FALLBACK_LIST)
+            self._assert_registered(packet.default)
+
     def test_embedding_backward_registration_matches_device(self):
         from torch._inductor.decomposition import decompositions
         from torch_npu._inductor.triton_experimental import device_props
