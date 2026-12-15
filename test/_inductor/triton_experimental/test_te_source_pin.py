@@ -40,6 +40,7 @@ from torch_npu._inductor.triton_experimental.fx_passes import (
     TeSourcePinPass,
     _install_elide_int_float_int_pass,
     _te_source_digest,
+    _TE_SHARED_SOURCE_FILES,
 )
 
 
@@ -160,6 +161,58 @@ class TestInstallComposition(unittest.TestCase):
         # cache bypass, the raw callable stays as-is
         self.assertIs(inductor_config.post_grad_custom_post_pass, third_party)
 
+
+
+class TestSharedSourcePin(unittest.TestCase):
+    """The pin must also cover shared modules outside the backend package.
+
+    ``torch_npu/_inductor/__init__.py`` (common patch entry points),
+    ``select_algorithm.py``, ``runtime/triton_heuristics.py`` and friends
+    decide the code this backend generates; editing them without a version
+    bump must invalidate cached artifacts too.
+    """
+
+    def test_shared_modules_exist(self):
+        import torch_npu._inductor as inductor_pkg
+
+        pkg_dir = os.path.dirname(os.path.abspath(inductor_pkg.__file__))
+        missing = [
+            rel
+            for rel in _TE_SHARED_SOURCE_FILES
+            if not os.path.isfile(os.path.join(pkg_dir, rel))
+        ]
+        self.assertEqual(missing, [])
+
+    def test_editing_shared_file_changes_digest(self):
+        with tempfile.TemporaryDirectory() as root:
+            base = os.path.join(root, "triton_experimental")
+            os.makedirs(base)
+            with open(os.path.join(base, "a.py"), "w") as f:
+                f.write("x = 1\n")
+            shared = os.path.join(root, "__init__.py")
+            with open(shared, "w") as f:
+                f.write("y = 1\n")
+            d1 = TestTeSourceDigest._fresh_digest(base)
+            with open(shared, "w") as f:
+                f.write("y = 2\n")
+            self.assertNotEqual(TestTeSourceDigest._fresh_digest(base), d1)
+
+    def test_editing_compat_file_changes_digest(self):
+        with tempfile.TemporaryDirectory() as root:
+            pkg = os.path.join(root, "pkg")
+            base = os.path.join(pkg, "triton_experimental")
+            os.makedirs(base)
+            with open(os.path.join(base, "a.py"), "w") as f:
+                f.write("x = 1\n")
+            compat_dir = os.path.join(root, "_compat")
+            os.makedirs(compat_dir)
+            compat = os.path.join(compat_dir, "inductor.py")
+            with open(compat, "w") as f:
+                f.write("z = 1\n")
+            d1 = TestTeSourceDigest._fresh_digest(base)
+            with open(compat, "w") as f:
+                f.write("z = 2\n")
+            self.assertNotEqual(TestTeSourceDigest._fresh_digest(base), d1)
 
 if __name__ == "__main__":
     unittest.main()

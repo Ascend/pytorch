@@ -13,6 +13,7 @@ Two self-contained passes, each gated behind a ``config`` flag and installed by
   strides so contiguous conv-output axes merge.
 """
 import logging
+import os
 
 import sympy
 import torch
@@ -435,6 +436,30 @@ class TeSourcePinPass(CustomGraphPass):
         return hashlib.sha256(repr(identity).encode()).digest()
 
 
+# Shared modules outside the backend package that still decide the generated
+# code.  They carry the same stale-artifact risk as the backend tree itself:
+# editing them without a version bump must invalidate cached artifacts even
+# though the backend package did not change.  ``config.py`` is intentionally
+# absent -- backend config values already enter the key through the native
+# ``custom_backend_codegen_configs`` channel.
+_TE_SHARED_SOURCE_FILES = (
+    "decomposition.py",
+    "__init__.py",
+    "autotune_process.py",
+    "codecache.py",
+    "compile_options.py",
+    "ir.py",
+    "select_algorithm.py",
+    os.path.join("kernel", "flex_attention.py"),
+    os.path.join("kernel", "flexattention_template.py"),
+    os.path.join("kernel", "flex_attention_config_generator.py"),
+    os.path.join("runtime", "__init__.py"),
+    os.path.join("runtime", "triton_heuristics.py"),
+    os.path.join("codegen", "cpp_wrapper_npu.py"),
+    os.path.join("codegen", "npu", "device_op_overrides.py"),
+)
+
+
 def _te_source_digest(base=None):
     """sha256 over the backend's own Python sources.
 
@@ -443,8 +468,9 @@ def _te_source_digest(base=None):
     any version, so unpinned a warm cache would silently serve artifacts
     built from the previous sources.  Hashes exactly what this process
     imported -- a walk of the installed package dir (the files whose
-    ``__file__`` this process is running) -- so the key stays faithful to
-    the executing code.
+    ``__file__`` this process is running), plus the shared inductor modules
+    the backend imports, which decide the generated code just as much -- so
+    the key stays faithful to the executing code.
 
     ``base`` overrides the hashed tree root (used by unit tests; the
     default is this file's package dir).
@@ -462,10 +488,15 @@ def _te_source_digest(base=None):
             if fn.endswith(".py"):
                 files.append(os.path.join(root, fn))
     parent = os.path.dirname(base)
-    for fn in ("decomposition.py",):
-        p = os.path.join(parent, fn)
+    for rel in _TE_SHARED_SOURCE_FILES:
+        p = os.path.join(parent, rel)
         if os.path.isfile(p):
             files.append(p)
+    # ``torch_npu/_compat`` is a sibling of ``torch_npu/_inductor``; the
+    # Triton backends import the cpp-wrapper device-option patch from it.
+    compat = os.path.join(os.path.dirname(parent), "_compat", "inductor.py")
+    if os.path.isfile(compat):
+        files.append(compat)
     return get_hash_for_files(tuple(sorted(files)), extra="te-source")
 
 
