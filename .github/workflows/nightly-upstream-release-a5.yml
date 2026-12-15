@@ -48,8 +48,20 @@ name: upstream torch release A5
 # provided wheel, not a commit SHA. The torchvision wheel's declared
 # torch requirement is verified against the installed torch version
 # (0.29.2 declares torch>=2.14.0, so a torch 2.13 run must override
-# torchvision_wheel_url too). Everything else (whitelist, images,
-# runners) stays pinned to the 2.16 line regardless of the parameters.
+# torchvision_wheel_url too). Everything else (images, runners) stays
+# pinned to the 2.16 line regardless of the parameters — the whitelist
+# became a dispatch switch, see the note below.
+#
+# Whitelist switch (2026-12-15): disable_case_whitelist (default false)
+# parameterizes the case whitelist without touching the reusable chain.
+# false = pass the 216 whitelist path to the test job (exactly today's
+# behavior); true = pass an empty string, which the collect chain
+# already treats as "no nodeid filter" — every collected case runs
+# (true full set; no skip list in either mode). The negative naming +
+# `!= true` expression fails safe: anything other than an explicit
+# true keeps the whitelist ON (a future non-dispatch trigger with an
+# empty inputs context degrades to the current baseline instead of
+# silently widening the case set).
 
 on:
   # Manual-only: the push self-trigger was removed as part of the
@@ -100,6 +112,20 @@ on:
         required: false
         default: ''
         type: string
+      disable_case_whitelist:
+        description: >-
+          Default false = run only the whitelisted case set (the 216
+          baseline list — current behavior). true = do NOT load the
+          whitelist: every collected case runs (true full set, no skip
+          list in either mode; full_scan collection is already
+          unconditional, so only the execution set changes). Expect a
+          large failure mass — cases outside the whitelist are the
+          not-yet-passing ones, and the retry mass-failure guard (>50
+          per shard) will skip serial retries. Use it for whitelist
+          refresh / coverage exploration, not regression gating.
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   id-token: write
@@ -164,7 +190,14 @@ jobs:
       # starts failing, remove its nodeid from the whitelist file (and
       # commit) instead of maintaining skip lists — same model as the PR
       # gate (receive-trigger.yml).
-      case_whitelist: .github/config/privateuse1_npu_passed_testcases_a5_216.json
+      # 白名单开关：默认（false）传 216 基线白名单，只执行白名单集；
+      # 显式 true 传空串 → collect 链路不过滤 → 真全量执行（两种模式都
+      # 不挂 skip list）。负向命名 + `!= true` 是刻意的 fail-safe：任何
+      # 非显式 true 的取值（false/空/null）都保持白名单开启——将来若
+      # 重新引入 schedule/push 触发（inputs 上下文为空），行为退回当前
+      # 基线而不是静默全量。正向 `inputs.x && 'path' || ''` 写法在这种
+      # 场景会静默关掉白名单，勿改回。
+      case_whitelist: ${{ inputs.disable_case_whitelist != true && '.github/config/privateuse1_npu_passed_testcases_a5_216.json' || '' }}
       # Opt-in serial retry for failed/error/timeout cases (same
       # mechanism as the PR gate): transient NPU/infra flakes get up to 3
       # isolated rounds before their failure is finalized, so the report
