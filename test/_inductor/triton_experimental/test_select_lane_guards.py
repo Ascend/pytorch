@@ -28,6 +28,7 @@ is wired to the rewrite and that the unguarded path still emits the contiguous
 
 import ast
 import os
+import re
 from types import SimpleNamespace
 from unittest import mock
 
@@ -1078,6 +1079,162 @@ class TestSelectLaneGuards(TestCase):
         )
         actual = compiled(a, b)
         torch.testing.assert_close(actual.cpu(), expected.cpu())
+
+    def test_row_independent_weight_load_slices_to_unit_issue_6369(self):
+        """A row-independent load must not ask ``extract_slice`` for the row tile.
+
+        Issue #6369: in an rms_norm + grouped ``amax`` graph the weight load's
+        address carries no ``x1`` term, so the tile it loads is broadcast along
+        ``x1`` (extent 1), yet the rewrite asked ``extract_slice`` for
+        ``real_block_x1`` rows. With a 2-row x1 tile the odd lanes read past the
+        tile and returned undefined values (8188 of 16384 outputs wrong, all on
+        odd rows). The sizes must follow the loaded value: keep an axis only
+        when the value really spans it.
+
+        The oracle does not read the literal text of the load line. It parses
+        each rewritten ``tl.load`` call with balanced parentheses (calls may be
+        folded over several lines) and expands the CSE temporaries used by the
+        address, the mask terms and ``other``, so an axis carried indirectly by
+        a mask still counts as spanned, matching the ``value_axis_syms``
+        contract the production rewrite implements. Loads are then classified
+        as x1-varying or row-independent, and each row-independent load must
+        differ from an x1-varying one in exactly one slot -- the x1 slot -- and
+        take ``1`` there. The test also requires both classes to exist, so the
+        issue shape silently dropping out of coverage fails here instead of
+        passing vacuously.
+        """
+        if not torch.npu.is_available():
+            self.skipTest("requires an NPU")
+
+        B, D, G = 32, 1024, 2
+
+        def fn(x, weight):
+            y = F.rms_norm(x, (D,), weight)
+            return y.view(B, D // G, G).abs().amax(dim=-1) * 2
+
+        torch.manual_seed(0)
+        x = torch.randn(B, D, device="npu", dtype=torch.bfloat16)
+        w = torch.randn(D, device="npu", dtype=torch.bfloat16)
+        expected = fn(x, w).float()
+
+        with torch._inductor.config.patch(
+            {
+                "split_reductions": False,
+                "triton.nested_reduction": False,
+                "loop_ordering_after_fusion": True,
+                "triton.persistent_reductions": False,
+                "triton.cooperative_reductions": False,
+            }
+        ):
+            compiled = torch.compile(
+                fn, options={"npu_backend": "triton_experimental"}
+            )
+            actual, codes = run_and_get_code(compiled, x, w)
+        torch.testing.assert_close(actual.float(), expected, atol=1e-2, rtol=1e-2)
+
+        source = "\n".join(codes)
+
+        def _call_args(open_paren):
+            """Text between the parentheses opening at ``open_paren``."""
+            depth = 0
+            for idx in range(open_paren, len(source)):
+                if source[idx] == "(":
+                    depth += 1
+                elif source[idx] == ")":
+                    depth -= 1
+                    if depth == 0:
+                        return source[open_paren + 1:idx]
+            self.fail("unbalanced parenthesis in the generated kernel")
+
+        def _split_top_level(args):
+            parts, depth, start = [], 0, 0
+            for idx, ch in enumerate(args):
+                if ch in "([{":
+                    depth += 1
+                elif ch in ")]}":
+                    depth -= 1
+                elif ch == "," and depth == 0:
+                    parts.append(args[start:idx])
+                    start = idx + 1
+            parts.append(args[start:])
+            return [part.strip() for part in parts]
+
+        # Single-line CSE definitions: addresses and mask terms may be hoisted
+        # into a temporary, so the axis facts must be resolved through them.
+        defs = dict(re.findall(r"^[ \t]*(\w+) = (.+)$", source, re.MULTILINE))
+
+        def _axes(text, depth=0):
+            axes = set(
+                re.findall(
+                    r"(?<![A-Za-z0-9_])([xyz]\d+)(?:offset|index)?(?![A-Za-z0-9_])",
+                    text,
+                )
+            )
+            if depth >= 5:
+                return axes
+            names = set(
+                re.findall(r"(?<![A-Za-z0-9_])([A-Za-z_]\w*)(?![A-Za-z0-9_(])", text)
+            )
+            for name in names:
+                if name in defs:
+                    axes |= _axes(defs[name], depth + 1)
+            return axes
+
+        loads = {}
+        for match in re.finditer(r"(_es_sfull\d+) = tl\.load\(", source):
+            loads[match.group(1)] = _call_args(match.end() - 1)
+        slices = {}
+        for match in re.finditer(r"extract_slice\((_es_sfull\d+),", source):
+            args = _split_top_level(_call_args(source.index("(", match.start())))
+            sizes = [tok.strip() for tok in args[2].strip("[]").split(",")]
+            slices[match.group(1)] = sizes
+
+        self.assertTrue(
+            slices,
+            "the select-lane rewrite did not fire; the graph no longer covers "
+            "the issue #6369 shape",
+        )
+        self.assertEqual(
+            set(loads), set(slices), "every rewritten load must still be a tl.load"
+        )
+
+        unit_loads, x1_loads = {}, {}
+        for var, sizes in slices.items():
+            target = x1_loads if "x1" in _axes(loads[var]) else unit_loads
+            target[var] = sizes
+        self.assertTrue(
+            unit_loads,
+            "no row-independent load was rewritten; the issue #6369 half of the "
+            "coverage is gone",
+        )
+        self.assertTrue(
+            x1_loads,
+            "no rewritten load references x1; the x1-varying half of the coverage "
+            "is gone",
+        )
+
+        def _diffs(left, right):
+            if len(left) != len(right):
+                return None
+            return [i for i, (a, b) in enumerate(zip(left, right)) if a != b]
+
+        for var, sizes in unit_loads.items():
+            matched = False
+            for real_sizes in x1_loads.values():
+                diffs = _diffs(sizes, real_sizes)
+                if diffs is None or len(diffs) != 1:
+                    continue
+                # The row-independent load differs only in the x1 slot, and that
+                # slot must be unit: any other answer means the rewrite asked
+                # extract_slice for the row tile again.
+                if sizes[diffs[0]] == "1":
+                    matched = True
+                    break
+            self.assertTrue(
+                matched,
+                f"{var} sizes {sizes} do not differ from an x1-varying load's "
+                f"sizes {list(x1_loads.values())} only by unitizing the x1 slot",
+            )
 
 
 if __name__ == "__main__":
