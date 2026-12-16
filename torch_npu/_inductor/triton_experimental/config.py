@@ -493,7 +493,9 @@ te_combo_allow_dynamic_shapes: bool = False
 # 预留配置；当前准入逻辑始终拒绝 A5。
 te_combo_allow_a5: bool = False
 
-# 预留配置；当前组合 kernel 只使用一套固定配置。
+# 开启后，TE 组合 kernel 会在 codegen 默认 XBLOCK 的相邻档位（减半/加倍）上
+# 实测选优；关闭时仅使用 codegen 默认配置。该开关通过 inductor_meta 的
+# npu_backend_config 快照传递，多进程异步编译下也能读到生产端取值。
 te_combo_allow_autotune: bool = False
 
 # 默认关闭；开启后准入检查允许静态同构 reduction 成员进组合。

@@ -3373,6 +3373,7 @@ class NPUTritonKernel(TritonKernel):
             "mix_order_xblock": ncfg.mix_order_xblock,
             "mix_order_num_warps": ncfg.mix_order_num_warps,
             "elide_divisible_xmask": ncfg.elide_divisible_xmask,
+            "te_combo_allow_autotune": ncfg.te_combo_allow_autotune,
         }
         return inductor_meta
 

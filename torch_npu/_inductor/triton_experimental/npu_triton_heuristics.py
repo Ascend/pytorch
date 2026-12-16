@@ -812,7 +812,17 @@ class NPUCachingAutotuner(CachingAutotuner):
         without ever winning when primary configs are usable. Only compile
         them when every primary config fails (typically UB overflow on
         giant fused kernels).
+
+        TE combo kernels are exempt. Their candidate set is already narrow and
+        hand-picked around the codegen-time default (three values, one step
+        either side), so the 512 cut would drop 128 and 256 into the fallback
+        tier and leave a single primary — the switch would then compile only
+        512 and never benchmark the alternatives it exists to compare. Combo
+        candidates are all primary.
         """
+        inductor_meta = getattr(self, "inductor_meta", {}) or {}
+        if inductor_meta.get("te_combo_meta") is not None:
+            return list(configs), []
         PRIMARY_TILE_MIN = 512
         PRIMARY_WARPS_MIN = 4
         primary, fallback = [], []
@@ -2205,6 +2215,15 @@ _NPU_UB_CAPACITY_BYTES = get_npu_ub_size_bytes()
 _NPU_UB_OVERHEAD_FACTOR = 2.0
 # Fallback XBLOCK if combo metadata does not provide one; current codegen uses 256.
 _TE_COMBO_DEFAULT_XBLOCK = 256
+
+# Block-size candidates offered when te_combo_allow_autotune is on. The range is
+# deliberately narrow: XBLOCK drives UB usage, and every candidate costs a full
+# recompile. One step either side of the default measured best on Ascend 910B4
+# (see #5988); widening to two steps only increased compile time.
+_TE_COMBO_XBLOCK_MIN = 64
+_TE_COMBO_XBLOCK_MAX = 4096
+_TE_COMBO_XBLOCK_TUNE_HALVINGS = 1
+_TE_COMBO_XBLOCK_TUNE_DOUBLINGS = 1
 # Cap on how many input tiles the UB estimate treats as simultaneously live. A many-input
 # pattern (26-way cat) doesn't hold every tile resident (the compiler streams them), so
 # counting all num_load buffers over-estimates peak UB and rejects tiles that fit (XBLOCK
@@ -3693,16 +3712,59 @@ def persistent_reduction(
 
 
 def foreach(size_hints, triton_meta, filename=None, inductor_meta=None):
-    """Use one shared XBLOCK config for TE combo members.
+    """Pick the shared XBLOCK config for TE combo members.
 
     Combo codegen supplies ``combo_xblock`` in metadata. The config kwarg also
     supplies the XBLOCK constexpr expected by the generated kernel signature.
+
+    When ``te_combo_allow_autotune`` is on, neighbours of the codegen-time
+    default XBLOCK (halved / doubled within bounds) are offered as candidates
+    and cached_autotune benchmarks them to pick the fastest; otherwise the
+    single codegen default is used.
     """
     inductor_meta = {} if inductor_meta is None else inductor_meta
     combo_meta = inductor_meta.get("te_combo_meta") or {}
     xblock = int(combo_meta.get("combo_xblock") or _TE_COMBO_DEFAULT_XBLOCK)
+
+    # XBLOCK is the only tuning axis a TE combo has: every member shares the
+    # same constexpr, and each candidate compiles its own binary. Offer the
+    # neighbours of the codegen-time default so cached_autotune can choose.
+    #
+    # Read through the metadata snapshot, not the global: a persistent worker
+    # started before te_config.patch() would still see the old value, and a
+    # cache restored in another scope has no patch around it at all.
+    cands = [xblock]
+    if _runtime_config(inductor_meta, "te_combo_allow_autotune"):
+        cands = []
+        for shift in range(
+            -_TE_COMBO_XBLOCK_TUNE_HALVINGS, _TE_COMBO_XBLOCK_TUNE_DOUBLINGS + 1
+        ):
+            v = xblock << shift if shift >= 0 else xblock >> (-shift)
+            if _TE_COMBO_XBLOCK_MIN <= v <= _TE_COMBO_XBLOCK_MAX and v not in cands:
+                cands.append(v)
+        # Keep the codegen-time default even if it sits outside the tuned
+        # window; dropping it can leave a shape with no workable XBLOCK.
+        if xblock not in cands:
+            cands.append(xblock)
+        # Not collapsing candidates that would compile the same binary: that
+        # needs each member's numel, and ``foreach`` is handed only the x axis
+        # size hint. real_block is min(member_numel, XBLOCK), so a member
+        # shorter than every candidate does make the candidates equivalent --
+        # but deciding that here would mean inferring the member length from a
+        # hint that does not carry it, and guessing wrong drops a candidate
+        # that would have won. Leave the duplicates to the compile cache.
+        # Same gate the pointwise/reduction families honour, so a caller that
+        # disabled pointwise autotuning does not get it through this path --
+        # except under an explicit max_autotune / max_autotune_pointwise request,
+        # where pointwise() and reduction() still autotune, so foreach() matches.
+        if len(cands) <= 1 or (
+            disable_pointwise_autotuning(inductor_meta)
+            and not (inductor_meta.get("max_autotune", False) or inductor_meta.get("max_autotune_pointwise", False))
+        ):
+            cands = [xblock]
+
     num_warps = int(combo_meta.get("combo_num_warps") or 8)
-    configs = [Config({"XBLOCK": xblock}, num_warps=num_warps, num_stages=1)]
+    configs = [Config({"XBLOCK": v}, num_warps=num_warps, num_stages=1) for v in cands]
     return cached_autotune(
         size_hints,
         configs,
