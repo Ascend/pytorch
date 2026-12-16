@@ -413,6 +413,28 @@
 
 </div>
 
+<a class="method_anchor" id="torch_nn_attention_flex_attention_BlockMask_as_tuple"></a>
+
+> <font size="3">as_tuple()</font>
+
+<div style="margin-left: 2em">
+
+**原生文档**：[torch.nn.attention.flex_attention.BlockMask.as_tuple](https://docs.pytorch.org/docs/2.11/nn.attention.flex_attention.html#torch.nn.attention.flex_attention.BlockMask.as_tuple)
+
+**产品支持情况**：
+
+<!-- npu="910b" id9001 -->
+- <term>Atlas A2训练系列产品</term>：支持
+<!-- end id9001 -->
+<!-- npu="A3" id9002 -->
+- <term>Atlas A3训练系列产品</term>：支持
+<!-- end id9002 -->
+<!-- npu="950" id9003 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id9003 -->
+
+</div>
+
 </div>
 
 ### torch.nn.attention.bias
