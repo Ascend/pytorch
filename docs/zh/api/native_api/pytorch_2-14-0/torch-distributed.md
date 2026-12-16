@@ -27,6 +27,26 @@
 
 </div>
 
+### torch.distributed.elastic.utils.distributed.get_free_port
+
+<div style="margin-left: 2em">
+
+**原生文档**：[torch.distributed.elastic.utils.distributed.get_free_port](https://pytorch.org/docs/2.14/distributed.html#torch.distributed.elastic.utils.distributed.get_free_port)
+
+**产品支持情况**：
+
+<!-- npu="910b" id315 -->
+- <term>Atlas A2训练系列产品</term>：支持
+<!-- end id315 -->
+<!-- npu="A3" id316 -->
+- <term>Atlas A3训练系列产品</term>：支持
+<!-- end id316 -->
+<!-- npu="950" id317 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id317 -->
+
+</div>
+
 ## Initialization
 
 ### torch.distributed.is_available
