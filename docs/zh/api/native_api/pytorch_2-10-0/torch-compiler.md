@@ -73,6 +73,26 @@
 
 </div>
 
+### torch.compiler.substitute_in_graph
+
+<div style="margin-left: 2em">
+
+**原生文档**：[torch.compiler.substitute_in_graph](https://pytorch.org/docs/2.10/generated/torch.compiler.substitute_in_graph.html)
+
+**产品支持情况**：
+
+<!-- npu="910b" id31 -->
+- <term>Atlas A2训练系列产品</term>：支持
+<!-- end id31 -->
+<!-- npu="A3" id32 -->
+- <term>Atlas A3训练系列产品</term>：支持
+<!-- end id32 -->
+<!-- npu="950" id33 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id33 -->
+
+</div>
+
 ### torch.compiler.assume_constant_result
 
 <div style="margin-left: 2em">
