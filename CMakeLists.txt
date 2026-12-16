@@ -324,9 +324,7 @@ endif()
 set(CPP_SRCS ${ATEN_SRCS} ${INDUCTOR_SRCS} ${CORE_SRCS} ${OPS_PLUGIN_SRCS} ${DIST_SRCS} ${FLOP_SRCS} ${CUS_DTYPE_SRCS} ${LOGGING_SRCS} ${FRAMEWORK_SRCS} ${NPU_SRCS} ${PROF_SRCS} ${IPC_SRCS} ${UTILS_SRCS} ${SAN_SRCS} ${AFD_SRCS} ${NPU_CPP_LIBS_SRCS})
 
 # --- Python/C++ source split ---
-# Files moved out of the core source list into the torch_npu_python target.
-# Keep this list explicit: any new binding file defaults to the python target,
-# while files required by core TUs must stay in the core list
+# Python binding sources are excluded from the standalone C++ build.
 set(TORCH_NPU_PYTHON_SRCS
     ${TORCHNPU_ROOT}/npu/Module.cpp
     ${TORCHNPU_ROOT}/npu/Stream.cpp
@@ -368,7 +366,12 @@ set(TORCH_NPU_PYTHON_SRCS
     ${TORCHNPU_ROOT}/inductor/static_launcher/bindings.cpp
     ${PROJECT_SOURCE_DIR}/torch_npu/_inductor/experimental/python_wrapper_fast_launch/csrc/bindings.cpp)
 
-list(REMOVE_ITEM CPP_SRCS ${TORCH_NPU_PYTHON_SRCS})
+if (DEFINED BUILD_LIBTORCH)
+  list(REMOVE_ITEM CPP_SRCS ${TORCH_NPU_PYTHON_SRCS})
+else()
+  list(APPEND CPP_SRCS ${TORCH_NPU_PYTHON_SRCS})
+  list(REMOVE_DUPLICATES CPP_SRCS)
+endif()
 
 add_library(torch_npu_objs OBJECT ${CPP_SRCS})
 add_dependencies(torch_npu_objs check_public_environments)
@@ -406,6 +409,10 @@ target_compile_options(torch_npu_objs PRIVATE "-DC10_BUILD_MAIN_LIB")
 add_library(${PLUGIN_NAME} SHARED $<TARGET_OBJECTS:torch_npu_objs>)
 target_link_libraries(${PLUGIN_NAME} PUBLIC torch_npu_objs)
 target_link_options(${PLUGIN_NAME} PRIVATE "-Wl,-Bsymbolic-functions,--no-as-needed")
+
+if (NOT DEFINED BUILD_LIBTORCH)
+  target_link_libraries(${PLUGIN_NAME} PRIVATE "${PYTORCH_INSTALL_DIR}/lib/libtorch_python.so")
+endif()
 
 if (TARGET torch_npu_symm_mem_kernels)
   set_property(SOURCE "${_symm_mem_source_dir}/NPUSHMEMSymmetricMemory.cpp"
@@ -446,23 +453,6 @@ endif()
 
 add_subdirectory(${TORCHNPU_ROOT}/toolkit)
 target_link_libraries(${PLUGIN_NAME} PUBLIC npu_profiler)
-# --- Python adapter shared library for the Python/C++ decoupling ---
-# Holds the Python-binding translation units split out of the torch_npu core library.
-# Dependency direction: torch_npu_python -> torch_npu (never the reverse).
-if (NOT DEFINED BUILD_LIBTORCH)
-  add_library(torch_npu_python SHARED ${TORCH_NPU_PYTHON_SRCS})
-  if(COMPILER_SUPPORTS_HIDDEN_VISIBILITY)
-    target_compile_options(torch_npu_python PRIVATE "-fvisibility=hidden")
-  endif()
-  target_compile_options(torch_npu_python PRIVATE "-DC10_BUILD_MAIN_LIB")
-  target_link_libraries(torch_npu_python PUBLIC ${PLUGIN_NAME} torch torch_cpu c10 fmt::fmt-header-only)
-  target_link_libraries(torch_npu_python PUBLIC ${PYTORCH_INSTALL_DIR}/lib/libtorch_python.so)
-  target_link_options(torch_npu_python PRIVATE "-Wl,-Bsymbolic-functions,--no-as-needed")
-  set_target_properties(torch_npu_python PROPERTIES
-    BUILD_RPATH "$ORIGIN"
-    INSTALL_RPATH "$ORIGIN")
-  install(TARGETS torch_npu_python LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR})
-endif()
 
 # fxrt: built as a top-level subdirectory.
 if (DEFINED BUILD_FXRT)
@@ -502,13 +492,12 @@ if (NOT DEFINED BUILD_LIBTORCH AND SKBUILD)
   # _C.so. add_dependencies keeps the build order correct.
   target_link_libraries(_C PRIVATE
     ${TORCHNPU_INSTALL_LIBDIR}/libtorch_npu.so
-    $<TARGET_FILE:torch_npu_python>
     ${PYTORCH_INSTALL_DIR}/lib/libtorch.so
     ${PYTORCH_INSTALL_DIR}/lib/libtorch_cpu.so
     ${PYTORCH_INSTALL_DIR}/lib/libc10.so
     ${PYTORCH_INSTALL_DIR}/lib/libtorch_python.so
     ${TORCHNPU_THIRD_PARTY_ROOT}/acl/libs/libhccl.so)
-  add_dependencies(_C ${PLUGIN_NAME} torch_npu_python)
+  add_dependencies(_C ${PLUGIN_NAME})
 
   target_link_options(_C PRIVATE
     "-Wl,-rpath,$ORIGIN/lib"
