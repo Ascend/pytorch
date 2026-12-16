@@ -1,5 +1,6 @@
 # Owner(s): ["module: dynamo"]
 
+import functools
 import sys
 import unittest
 
@@ -10,6 +11,7 @@ from torch._dynamo.testing import CompileCounter
 import torch_npu  # noqa: F401
 from torch.testing._internal.common_utils import (
     instantiate_parametrized_tests,
+    parametrize,
 )
 try:
     from torch.testing._internal.common_utils import HardwareClassification
@@ -17,6 +19,11 @@ except ImportError:
     # torch 2.13 及更早无该 API(仅 hw_classification 标记用),占位保持文件可导入
     class HardwareClassification:
         GENERIC = "generic"
+
+try:
+    from . import _test_nested_graph_breaks_helper
+except ImportError:
+    import _test_nested_graph_breaks_helper
 
 # for use in test_side_effects_globals
 global1, global2, global3, global4 = (torch.zeros(3),) * 4
@@ -53,6 +60,56 @@ class GraphBreakingIterator:
         value = self.value + 1
         torch._dynamo.graph_break()
         return value + 1
+
+
+@functools.lru_cache(maxsize=1)
+def _loop_break_propagation_supported():
+    # 能力探测:上游 PR pytorch/pytorch#202153(Propagate checkpoint loop
+    # breaks to caller frames,2026-11-11 合入 main)之前,嵌套断图回退会使
+    # 调用者循环每轮保留新 resume 帧并逐轮重编译,必然触发 recompile_limit;
+    # 修复后断点传播到循环外调用者帧,循环体函数单次编译。探测需复刻本测试
+    # 类的运行上下文(nested_graph_breaks=True,由 torch._dynamo.test_case
+    # 的 TestCase.setUp 设置)与 fail_on_recompile_limit_hit 哨兵:未含该
+    # 修复的基线(如 torch 2.13-2.15)在 12 轮循环上必然抛
+    # FailOnRecompileLimitHit;含修复则无异常。@lru_cache 缓存探测结果,
+    # 未含该修复的基线上依赖它的两个用例自动跳过;基线升级或 cherry-pick
+    # 该修复后零改动自动激活。
+    torch._dynamo.reset()
+    try:
+        with torch._dynamo.config.patch(
+            nested_graph_breaks=True, fail_on_recompile_limit_hit=True
+        ):
+
+            def step(x):
+                y = x + 1
+                positive = torch.all(y > 0)
+                try:
+                    if positive:
+                        return y * 2
+                except ValueError:
+                    return x
+                return y
+
+            def loop(x, n):
+                for _ in range(n):
+                    x = step(x)
+                return x
+
+            cnts = torch._dynamo.testing.CompileCounter()
+            opt_fn = torch.compile(loop, backend=cnts, dynamic=True)
+            try:
+                opt_fn(torch.zeros(3), 12)
+            except torch._dynamo.exc.FailOnRecompileLimitHit:
+                # 未含该修复的基线在哨兵开关下的确定性失败,仅此情形视为
+                # 缺少能力(跳过);其余异常一律不吞、原样抛出,以 ERROR 形式
+                # 暴露环境/编译问题,避免被误判为缺修复而静默跳过。
+                return False
+            # 无异常即视为含修复;用例自身的 frame_count/op_count 断言
+            # 会进一步校验行为,行为漂移将以用例失败(而非静默跳过)呈现。
+            return True
+    finally:
+        torch._dynamo.reset()
+        torch._dynamo.utils.counters.clear()
 
 
 @instantiate_parametrized_tests
@@ -1062,6 +1119,465 @@ class NestedGraphBreakTests(torch._dynamo.test_case.TestCase):
         self.assertIsInstance(result[0], torch.Tensor)
         self.assertEqual(result[0].shape, (3,))
         self.assertTrue(result[0].requires_grad)
+
+    def test_cells(self):
+        def f1(x1):
+            cell1 = x1 + 1
+            cell2 = x1 + 2
+
+            def f2(x2, x3):
+                nonlocal cell1
+                cell3 = x2 + x3 + 4
+                cell1 += 8
+
+                def f3(x4):
+                    nonlocal cell2, cell3
+                    cell2 += 16
+                    cell3 += 32
+                    torch._dynamo.graph_break()
+                    return x4 + cell1 + cell2 + cell3
+
+                return f3(x2 + x3), cell3
+
+            return f2(x1 + 64, x1 + 128) + (cell1, cell2)
+
+        def outer(x):
+            return f1(x)
+
+        cnts = torch._dynamo.testing.CompileCounter()
+        opt_fn = torch._dynamo.optimize(backend=cnts)(outer)
+        x = torch.zeros(3)
+        res = outer(x)
+        ref = opt_fn(x)
+        self.assertEqual(ref, res)
+        self.assertEqual(cnts.frame_count, 2)
+        self.assertEqual(cnts.op_count, 13)
+
+    def test_dead_nested_cells(self):
+        global f1, f2, f3
+
+        def f3(x, cell1):
+            cell1 += 2
+            x = x + cell1
+            torch._dynamo.graph_break()
+            return x + cell1
+
+        def f1(cell1=0):
+            def inner(x):
+                x += 4
+                x = f3(x, cell1)
+                return x + 8
+
+            return inner
+
+        def f2(x):
+            return f1()(x + 16) + 32
+
+        cnts = torch._dynamo.testing.CompileCounter()
+        opt_fn = torch._dynamo.optimize(backend=cnts)(f2)
+        x = torch.zeros(3)
+        res = f2(x)
+        ref = opt_fn(x)
+        self.assertEqual(ref, res)
+        # If we don't handle dead cells in nested functions correctly,
+        # frame_count will increase since we also
+        # graph break when we attempt to codegen inner.
+        # The exact issue was that side_effects was failing to codegen inner's cell's creation.
+        # So when we try to codegen cells for resume functions, we end up trying to codegen
+        # a CellVariable without a source, which leads to a graph break we can't resume from.
+        self.assertEqual(cnts.frame_count, 2)
+        self.assertEqual(cnts.op_count, 6)
+
+    def test_side_effects_cells(self):
+        cell1, cell2, cell3, cell4 = (torch.zeros(3),) * 4
+
+        def f1():
+            nonlocal cell1
+            cell1 += 1
+            torch._dynamo.graph_break()
+            return cell1 + cell2
+
+        def f2():
+            nonlocal cell3
+            cell3 += 2
+            return f1() + cell3 + cell4
+
+        def f3():
+            return f2()
+
+        cnts = torch._dynamo.testing.CompileCounter()
+        opt_fn = torch._dynamo.optimize(backend=cnts)(f3)
+
+        cell1 = torch.zeros(3)
+        cell2 = torch.zeros(3) + 4
+        cell3 = torch.zeros(3)
+        cell4 = torch.zeros(3) + 8
+        res = f3()
+        res = (res,) + tuple(x.clone() for x in (cell1, cell2, cell3, cell4))
+
+        cell1 = torch.zeros(3)
+        cell2 = torch.zeros(3) + 4
+        cell3 = torch.zeros(3)
+        cell4 = torch.zeros(3) + 8
+        ref = opt_fn()
+        ref = (ref,) + tuple(x.clone() for x in (cell1, cell2, cell3, cell4))
+
+        self.assertEqual(ref, res)
+        self.assertEqual(cnts.frame_count, 2)
+        self.assertEqual(cnts.op_count, 5)
+
+    def test_side_effects_globals(self):
+        global f1, f2, f3
+        global global1, global2, global3, global4
+
+        def f1():
+            global global1
+            global1 += 1
+            torch._dynamo.graph_break()
+            return global1 + global2
+
+        def f2():
+            global global3
+            global3 += 2
+            return f1() + global3 + global4
+
+        def f3(x):
+            return x + f2()
+
+        cnts = torch._dynamo.testing.CompileCounter()
+        opt_fn = torch._dynamo.optimize(backend=cnts)(f3)
+        x = torch.ones(3)
+
+        global1 = torch.zeros(3)
+        global2 = torch.zeros(3) + 4
+        global3 = torch.zeros(3)
+        global4 = torch.zeros(3) + 8
+        res = (f3(x), global1.clone(), global2, global3.clone(), global4)
+
+        global1 = torch.zeros(3)
+        global2 = torch.zeros(3) + 4
+        global3 = torch.zeros(3)
+        global4 = torch.zeros(3) + 8
+        ref = (opt_fn(x), global1.clone(), global2, global3.clone(), global4)
+
+        self.assertEqual(ref, res)
+        self.assertEqual(cnts.frame_count, 2)
+        self.assertEqual(cnts.op_count, 6)
+
+    def test_side_effects_globals_different_module(self):
+        global f1, f2
+
+        def f1(x):
+            x = x + 1
+            torch._dynamo.graph_break()
+            return x + 1
+
+        def f2(x):
+            x = x + 1
+            x = _test_nested_graph_breaks_helper.fn(x, f1)
+            return x + 1
+
+        cnts = torch._dynamo.testing.CompileCounter()
+        opt_fn = torch._dynamo.optimize(backend=cnts)(f2)
+
+        _test_nested_graph_breaks_helper.reset_state()
+        x = torch.zeros(3)
+        res = (f2(x), _test_nested_graph_breaks_helper.global1.clone())
+
+        _test_nested_graph_breaks_helper.reset_state()
+        ref = (opt_fn(x), _test_nested_graph_breaks_helper.global1.clone())
+
+        self.assertEqual(ref, res)
+        self.assertEqual(cnts.frame_count, 2)
+        self.assertEqual(cnts.op_count, 7)
+
+    def test_inlined_function_globals_across_graph_break(self):
+        """Module-level globals in inlined functions survive graph breaks.
+
+        When a function from another module is inlined and hits a graph break,
+        the resume function must use that module's globals (not the caller's).
+        This is handled by install_resume_function_global().
+        """
+        fn_with_module_global = _test_nested_graph_breaks_helper.fn_with_module_global
+
+        cnts = torch._dynamo.testing.CompileCounter()
+
+        @torch.compile(backend=cnts)
+        def fn(x):
+            return fn_with_module_global(x)
+
+        inp = torch.randn(3)
+        self.assertEqual(fn(inp), inp + 3)
+        self.assertEqual(cnts.frame_count, 2)
+
+    def test_resume_closure_different_module_globals(self):
+        # Tests that resume functions with freevars (closures) from inlined
+        # frames get the correct f_globals. Without the factory fix,
+        # MAKE_FUNCTION inherits the root frame's globals, so the resume
+        # function for `inner` would not find HELPER_CONSTANT.
+        def outer(x):
+            return _test_nested_graph_breaks_helper.closure_with_graph_break(x) + 2
+
+        cnts = torch._dynamo.testing.CompileCounter()
+        opt_fn = torch._dynamo.optimize(backend=cnts)(outer)
+        x = torch.zeros(3)
+        res = outer(x)
+        ref = opt_fn(x)
+        self.assertEqual(ref, res)
+        self.assertEqual(cnts.frame_count, 2)
+
+    def test_nested_store_attr_graph_break(self):
+        class Foo:
+            def __setattr__(self, name, value):
+                torch._dynamo.graph_break()
+                if not torch.compiler.is_compiling():
+                    raise RuntimeError("Expected this to be traced")
+                super().__setattr__(name, value + 1)
+
+        def fn(foo, x):
+            foo.attr = x + 2
+            return x + 4
+
+        foo = Foo()
+
+        cnts = torch._dynamo.testing.CompileCounter()
+        opt_fn = torch._dynamo.optimize(backend=cnts)(fn)
+        x = torch.zeros(3)
+        ref = opt_fn(foo, x)
+        self.assertEqual(ref, x + 4)
+        self.assertEqual(foo.attr, x + 3)
+        self.assertEqual(cnts.frame_count, 2)
+        self.assertEqual(cnts.op_count, 3)
+
+    def test_nested_store_subscr_graph_break(self):
+        class Foo:
+            def __setitem__(self, name, value):
+                torch._dynamo.graph_break()
+                if not torch.compiler.is_compiling():
+                    raise RuntimeError("Expected this to be traced")
+                super().__setattr__(name, value + 1)
+
+        def fn(foo, x):
+            foo["attr"] = x + 2
+            return x + 4
+
+        foo = Foo()
+
+        cnts = torch._dynamo.testing.CompileCounter()
+        opt_fn = torch._dynamo.optimize(backend=cnts)(fn)
+        x = torch.zeros(3)
+        ref = opt_fn(foo, x)
+        self.assertEqual(ref, x + 4)
+        self.assertEqual(foo.attr, x + 3)
+        self.assertEqual(cnts.frame_count, 2)
+        self.assertEqual(cnts.op_count, 3)
+
+    def test_nested_graph_break_in_loop(self):
+        global f1, f2, f3, f4, f5
+
+        def f1(x, i):
+            x = x + 1
+            if i == 5:
+                torch._dynamo.graph_break()
+            return x + 1
+
+        def f2(x, i):
+            x = x + 1
+            x = f1(x, i)
+            return x + 1
+
+        def f3(x):
+            for i in range(8):
+                x = f2(x, i)
+            return x
+
+        def f4(x):
+            x = x + 1
+            x = f3(x)
+            return x + 1
+
+        def f5(x):
+            x = x + 1
+            x = f4(x)
+            return x + 1
+
+        cnts = torch._dynamo.testing.CompileCounter()
+        # dynamic=True to prevent unnecessary recompiles
+        opt_fn = torch._dynamo.optimize(backend=cnts, dynamic=True)(f5)
+        x = torch.zeros(3)
+        res = f5(x)
+        ref = opt_fn(x)
+        self.assertEqual(ref, res)
+        # skip frame due to nested graph break in for loop
+        # 2 frames from f5+f4, 2 frames from f2+f1 (i == 5), 1 frame from f2+f1 (i != 5)
+        self.assertEqual(cnts.frame_count, 5)
+        # 4 additions from f5+f4, 2 x 4 additions from f2+f1 (i == 5, i != 5)
+        self.assertEqual(cnts.op_count, 12)
+        self.assertEqual(torch._dynamo.utils.counters["frames"]["total"], 6)
+
+    @torch._dynamo.config.patch(fail_on_recompile_limit_hit=True)
+    @parametrize("num_iters", [12, 24])
+    def test_nested_step_graph_break_in_leaf_loop(self, num_iters):
+        def helper(x, n):
+            x = (x + 1).relu()
+            for _ in range(n):
+                y = x + 1
+                positive = torch.all(y > 0)
+                try:
+                    if positive:
+                        x = y * 2
+                except ValueError:
+                    pass
+            return x
+
+        def caller(x, n):
+            return helper(x + 2, n) + 3
+
+        cnts = torch._dynamo.testing.CompileCounter()
+        counters = torch._dynamo.utils.counters
+        opt_fn = torch.compile(caller, backend=cnts, dynamic=True)
+        x = torch.ones(3)
+        for n in (num_iters, num_iters, 2 * num_iters, 2 * num_iters):
+            self.assertEqual(opt_fn(x, n), caller(x, n))
+            # The caller+helper prefix has three ops; the caller continuation has one.
+            self.assertEqual(cnts.frame_count, 2)
+            self.assertEqual(cnts.op_count, 4)
+            self.assertEqual(counters["frames"]["total"], 2)
+            self.assertFalse(
+                any("graph break in loop" in msg for msg in counters["unimplemented"])
+            )
+
+    def test_nested_graph_break_in_try_block(self):
+        # NOTE: this also tests nested step_graph_break
+        global f1, f2, f3, f4, f5
+
+        def f1(x):
+            x = x + 1
+            torch._dynamo.graph_break()
+            return x + 1
+
+        def f2(x):
+            x = x + 1
+            x = f1(x)
+            return x + 1
+
+        def f3(x):
+            x = x + 1
+            try:
+                x = x + 1
+                x = f2(x)
+                x = x + 1
+            finally:
+                pass
+            return x + 1
+
+        def f4(x):
+            x = x + 1
+            x = f3(x)
+            return x + 1
+
+        def f5(x):
+            x = x + 1
+            x = f4(x)
+            return x + 1
+
+        cnts = torch._dynamo.testing.CompileCounter()
+        opt_fn = torch._dynamo.optimize(backend=cnts)(f5)
+        x = torch.zeros(3)
+        res = f5(x)
+        ref = opt_fn(x)
+        self.assertEqual(ref, res)
+        # skip frame due to graph break in try block
+        # 2 frames from f5+f4+(first part of f3), 2 frames from f2+f1
+        self.assertEqual(cnts.frame_count, 4)
+        # 5 additions from f5+f4+(first part of f3), 4 additions from f2+f1
+        self.assertEqual(cnts.op_count, 9)
+        self.assertEqual(torch._dynamo.utils.counters["frames"]["total"], 4)
+
+    @torch._dynamo.config.patch(fail_on_recompile_limit_hit=True)
+    @parametrize("num_iters", [12, 24])
+    @parametrize("caller_above_loop", [False, True])
+    def test_nested_step_graph_break_in_loop(self, num_iters, caller_above_loop):
+
+        if not _loop_break_propagation_supported():
+            self.skipTest(
+                "依赖上游 PR pytorch/pytorch#202153(loop break 传播到调用者帧),"
+                "当前 torch 基线未含该修复,自动跳过"
+            )
+
+        def step(x):
+            y = x + 1
+            positive = torch.all(y > 0)
+            try:
+                if positive:
+                    return y * 2
+            except ValueError:
+                return x
+            return y
+
+        def loop(x, n):
+            for _ in range(n):
+                x = step(x)
+            return x
+
+        def outer(x, n):
+            return loop(x + 2, n) + 3
+
+        fn = outer if caller_above_loop else loop
+        cnts = torch._dynamo.testing.CompileCounter()
+        counters = torch._dynamo.utils.counters
+        opt_fn = torch.compile(fn, backend=cnts, dynamic=True)
+        x = torch.zeros(3)
+        caller_frames = 2 if caller_above_loop else 0
+        for n in (num_iters, num_iters, 2 * num_iters, 2 * num_iters):
+            self.assertEqual(opt_fn(x, n), fn(x, n))
+            # loop is skipped; step compiles its add, comparison, and all once.
+            # outer contributes one addition before loop and one after it.
+            self.assertEqual(cnts.frame_count, 1 + caller_frames)
+            self.assertEqual(cnts.op_count, 3 + caller_frames)
+            # The total also includes the skipped loop frame.
+            self.assertEqual(counters["frames"]["total"], 2 + caller_frames)
+            self.assertTrue(
+                any("graph break in loop" in msg for msg in counters["unimplemented"])
+            )
+
+    @torch._dynamo.config.patch(fail_on_recompile_limit_hit=True)
+    @parametrize("num_iters", [12, 24])
+    def test_step_unsupported_in_caller_loop(self, num_iters):
+
+        if not _loop_break_propagation_supported():
+            self.skipTest(
+                "依赖上游 PR pytorch/pytorch#202153(loop break 传播到调用者帧),"
+                "当前 torch 基线未含该修复,自动跳过"
+            )
+
+        def step(x):
+            y = (x + 1).relu()
+            torch._dynamo.step_unsupported()
+            return y * 2
+
+        def loop(x, n):
+            for _ in range(n):
+                x = step(x)
+            return x
+
+        cnts = torch._dynamo.testing.CompileCounter()
+        counters = torch._dynamo.utils.counters
+        opt_fn = torch.compile(loop, backend=cnts, dynamic=True)
+        x = torch.zeros(3)
+        for n in (num_iters, num_iters, 2 * num_iters, 2 * num_iters):
+            self.assertEqual(opt_fn(x, n), loop(x, n))
+            # Only step's add and relu compile; loop and step's remainder run eager.
+            self.assertEqual(cnts.frame_count, 1)
+            self.assertEqual(cnts.op_count, 2)
+            self.assertEqual(counters["frames"]["total"], 2)
+            self.assertTrue(
+                any(
+                    "Call to `torch._dynamo.step_unsupported()`" in msg
+                    and "graph break in loop" in msg
+                    for msg in counters["unimplemented"]
+                )
+            )
 
 
 if __name__ == "__main__":
