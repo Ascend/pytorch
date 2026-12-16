@@ -73,7 +73,11 @@ def check_multiple_devices_or_any_cpu_nodes(
 
     device_node_mapping.pop(torch.device("meta"), None)
 
-    from torch._inductor.utils import is_using_cudagraph_partition
+    try:
+        from torch._inductor.utils import is_using_cudagraph_partition
+    except ImportError:
+        def is_using_cudagraph_partition():
+            return False
     if is_using_cudagraph_partition():
         device_node_mapping.pop(torch.device("cpu"), None)
 

@@ -7,6 +7,77 @@ import torch_npu.npu._graph_tree as _graph_tree
 
 
 class NpuGraphsTests(torch._dynamo.test_case.TestCase):
+    def test_device_check_api_compatibility(self):
+        from torch_npu.utils import _graph_tree as graph_utils
+
+        graph = torch.fx.Graph()
+        cpu_node = graph.placeholder("cpu_input")
+        npu_node = graph.placeholder("npu_input")
+        check = graph_utils.check_multiple_devices_or_any_cpu_nodes
+        # The legacy one-argument call must continue to work.
+        self.assertIsNone(check({torch.device("npu:0"): npu_node}))
+        for expected, actual, accepted in (
+            (None, "npu:0", True),
+            ("npu", "npu:0", True),
+            ("cuda", "npu:0", False),
+        ):
+            with self.subTest(expected=expected, actual=actual):
+                reason = check(
+                    {torch.device(actual): npu_node},
+                    expected_device_type=expected,
+                    cpu_nodes_partitioned_out=False,
+                )
+                self.assertEqual(reason is None, accepted)
+
+        for partitioned, accepted in ((False, False), (True, True)):
+            with self.subTest(cpu_nodes_partitioned_out=partitioned):
+                mapping = {
+                    torch.device("cpu"): cpu_node,
+                    torch.device("meta"): npu_node,
+                    torch.device("npu:0"): npu_node,
+                }
+                reason = check(
+                    mapping,
+                    expected_device_type="npu",
+                    cpu_nodes_partitioned_out=partitioned,
+                )
+                self.assertEqual(reason is None, accepted)
+
+        reason = check(
+            {torch.device("npu:0"): npu_node, torch.device("npu:1"): npu_node},
+            expected_device_type="npu",
+            cpu_nodes_partitioned_out=True,
+        )
+        self.assertIn("multiple devices", reason)
+
+    def test_device_check_rejects_non_npu_default(self):
+        from torch_npu.utils import _graph_tree as graph_utils
+
+        graph = torch.fx.Graph()
+        node = graph.placeholder("input")
+        reason = graph_utils.check_multiple_devices_or_any_cpu_nodes(
+            {torch.device("cuda:0"): node},
+        )
+        self.assertIn("multiple devices", reason)
+
+    def test_reduce_overhead_device_check_regression(self):
+        # Issue #6742 failed before capture with a TypeError or ImportError.
+        _graph_tree.reset_npugraph_trees()
+        self.addCleanup(_graph_tree.reset_npugraph_trees)
+
+        def fn(x):
+            return (x.sin() + 1).cos()
+
+        x = torch.randn(1024, device="npu")
+        compiled = torch.compile(fn, mode="reduce-overhead", fullgraph=True)
+        for _ in range(4):
+            torch.compiler.npugraph_mark_step_begin()
+            self.assertTrue(same(compiled(x), fn(x)))
+            x.add_(0.1)
+
+        manager = _graph_tree.get_manager(x.device.index, create_if_none_exists=False)
+        self.assertIsNotNone(manager)
+
     def test_inference_mode_does_not_need_mark_step_begin(self):
         # This tests that torch.inference_mode() removes the need for
         # the user to call torch.compiler.mark_step_begin()
