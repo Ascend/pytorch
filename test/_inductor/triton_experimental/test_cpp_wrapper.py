@@ -291,7 +291,7 @@ class TestTritonCppWrapper(unittest.TestCase):
         autotuner.run(1, stream=7)
         self.assertEqual(
             autotuner.save_gpu_kernel.call_args_list,
-            [mock.call(7, candidate), mock.call(7, winner)],
+            [mock.call(7, candidate), mock.call(7, winner), mock.call(7, winner)],
         )
         winner.assert_called_with(1, stream=7)
 
@@ -313,6 +313,31 @@ class TestTritonCppWrapper(unittest.TestCase):
         torch.testing.assert_close(actual, expected, rtol=0, atol=0)
         torch.testing.assert_close(base, expected_base, rtol=0, atol=0)
         self.assertTrue(any("_downcast = te_downcast(" in code for code in codes))
+
+    @unittest.skipUnless(torch.npu.is_available(), "NPU is required")
+    def test_reused_kernel_refreshes_same_name_cache_entry(self):
+        from torch._inductor.codecache import CudaKernelParamCache
+        from torch._inductor.utils import fresh_cache
+
+        options = {
+            "npu_backend": "triton_experimental",
+            "cpp_wrapper": False,
+            "compile_threads": 1,
+            "triton.autotune_at_compile_time": True,
+            "triton.store_cubin": True,
+            "use_static_triton_launcher": False,
+        }
+        x = torch.randn(257, device="npu")
+        with fresh_cache():
+            add_one = torch.compile(lambda x: x + 1, options=options)
+            add_two = torch.compile(lambda x: x + 2, options=options)
+            torch.testing.assert_close(add_one(x), x + 1)
+            (name,) = CudaKernelParamCache.cache
+            first_path = CudaKernelParamCache.get(name)["runtime_bin_path"]
+            torch.testing.assert_close(add_two(x), x + 2)
+            self.assertNotEqual(CudaKernelParamCache.get(name)["runtime_bin_path"], first_path)
+            torch.testing.assert_close(add_one(x), x + 1)
+            self.assertEqual(CudaKernelParamCache.get(name)["runtime_bin_path"], first_path)
 
     def test_cpp_wrapper_run_and_any_dims_shim(self):
         if not torch.npu.is_available():

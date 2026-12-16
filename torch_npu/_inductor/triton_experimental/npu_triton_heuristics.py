@@ -675,7 +675,7 @@ class NPUCachingAutotuner(CachingAutotuner):
             if hasattr(TritonBundler, "put_winner"):
                 TritonBundler.put_winner(launcher.cache_hash)
         result = launcher(*args, **kwargs, stream=stream)
-        if not benchmark_run:
+        if not benchmark_run and not launcher.store_cubin:
             cached = self._build_fast_launcher(launcher)
             self._cached_launcher = cached if cached is not None else launcher
             self.run = self._make_fast_run(launcher, self._cached_launcher)
