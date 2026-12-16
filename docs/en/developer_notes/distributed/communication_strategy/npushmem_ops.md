@@ -196,5 +196,5 @@ if __name__ == "__main__":
 - `npushmem_put_nbi`/`npushmem_get_nbi` require CANN/shmem (libshmem) release/v1.7.0 or later. `npushmem_put`/`npushmem_get` and `npushmem_quiet` have no additional requirements on the libshmem version. For details, refer to the supporting documentation of the CANN version in use.
 - `put_signal`, `wait_signal`, and `barrier` support CANN 9.2.0 and later. When building from source, you need to set the target architecture `NPU_SYMM_MEM_ARCH` and use the corresponding BiSheng compiler that can compile signal kernels for this architecture. If the installation package does not include signal kernels, you are prompted to recompile when calling these three interfaces. See [Building the symmetric memory signal kernels](../../../installation_guide/references/building_from_source.md) for instructions.
 <!-- npu="950" id1 -->
-- Only <term>Ascend 950PR & 950DT products</term> support NPUSHMEM symmetric memory.
+- Only <term>Ascend 950PR&950DT products</term> support NPUSHMEM symmetric memory.
 <!-- end id1 -->

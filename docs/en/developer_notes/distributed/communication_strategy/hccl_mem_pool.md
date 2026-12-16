@@ -74,7 +74,7 @@ if __name__ == "__main__":
 <!-- npu="A3,950" id2 -->
 > [!NOTE]
 >
-> This example must be run in an environment where CANN has been initialized and at least two NPUs are available on <term>Atlas A3 products</term> or <term>Ascend 950PR & 950DT products</term>.
+> This example must be run in an environment where CANN has been initialized and at least two NPUs are available on <term>Atlas A3 products</term> or <term>Ascend 950PR&950DT products</term>.
 >
 > ```bash
 > torchrun --standalone --nproc_per_node=2 hccl_mem_pool_example.py
@@ -88,5 +88,5 @@ if __name__ == "__main__":
 - Each rank should keep the size and order of the corresponding memory allocations consistent, and register and deregister them in a consistent order. The input and output buffers of operations such as AllGather and ReduceScatter should all be allocated in the pool.
 - Registration and deregistration should use the same device, the same HCCL backend, and the same memory pool. Before deregistration, wait for the communication and device operations to complete. Then release the Tensor and memory pool, and finally destroy the process group.
 <!-- npu="A3,950" id1 -->
-- Only <term>Atlas A3 products</term> and <term>Ascend 950PR & 950DT products</term> support the HCCL symmetric memory pool.
+- Only <term>Atlas A3 products</term> and <term>Ascend 950PR&950DT products</term> support the HCCL symmetric memory pool.
 <!-- end id1 -->

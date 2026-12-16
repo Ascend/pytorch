@@ -21,8 +21,8 @@ export MULTI_STREAM_MEMORY_REUSE=0
 
 MULTI_STREAM_MEMORY_REUSE=2:
 
-1. For asynchronous collective communication that returns a Work object, you must call the wait() method of the object.
-2. The memory protection mechanism of point-to-point communication falls back to recordStream.
+- For asynchronous collective communication that returns a Work object, you must call the wait() method of the object.
+- The memory protection mechanism of point-to-point communication falls back to recordStream.
 
 ## Supported Products
 
