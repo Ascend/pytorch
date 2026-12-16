@@ -1006,6 +1006,89 @@ overwrite_lowering(aten.contiguous, npu_contiguous, type_promotion_kind=None)
 # fallback.
 
 
+# Reuse the original 65536 index-numel calibration bar for non-A5
+# single-index admission (where upstream Triton indirect tl.load scales
+# linearly with L, unlike A5's flat ~38 us gather). On Ascend910B4 this is a
+# bounded trade-off rather than a strict win at every point: p > 0 standalone
+# wins at 65536 (305 vs 576 us), while p == 0 at 65536 is ~300 vs ~260 us
+# (~40 us slower) before winning from 131072 onward (1.4x at 131K,
+# 2.6-3.1x at 262K, 5.2x at 1M).
+_WRAP_OWN_KERNEL_MIN_NUMEL = 65536
+
+
+def _wrap_needs_own_kernel(idx):
+    """True when wrapping idx cannot fuse into a producer loop."""
+    import torch._inductor.ir as _ir
+    data = getattr(idx, "data", None)
+    while isinstance(data, (_ir.StorageBox, _ir.BaseView)):
+        data = data.data
+    return not isinstance(data, _ir.Pointwise)
+
+
+def _index_numel_below_min(idx):
+    """True only when idx's element count is statically below the threshold."""
+    numel = sympy.Integer(1)
+    for dim in idx.get_size():
+        numel = numel * dim
+    return V.graph.sizevars.statically_known_lt(
+        numel, sympy.Integer(_WRAP_OWN_KERNEL_MIN_NUMEL)
+    )
+
+
+def _should_use_wrapped_index_select(p, idxs):
+    """Decide whether wrapping + index_select beats _index_tail.
+
+    For a separable 2-index outer product ((M, 1) + (L,)), _index_tail falls
+    back to 2D-broadcast AICPU aclnnIndex, so keep the chained index_select
+    rewrite regardless of index length.
+
+    For a single leading-dim tensor index (p == 0), _index_tail routes to
+    upstream Triton index_impl (single fused kernel with native negative-index
+    wrapping). On A5, that gather stays flat through L=1M and beats
+    wrap + extern index_select across all sizes; on non-A5 (e.g. 910B4),
+    indirect tl.load scales linearly with L, so switch to wrapped index_select
+    once index numel reaches _WRAP_OWN_KERNEL_MIN_NUMEL.
+
+    For a single non-leading-dim index (p > 0), _index_tail is a single-index
+    aclnnIndex extern: take the rewrite when the wrap fuses into an unrealized
+    pointwise producer (zero extra launch). When a standalone wrap kernel is
+    needed, A5 conservatively keeps _up (aclnnIndex), while non-A5 switches to
+    wrapped index_select once index numel reaches _WRAP_OWN_KERNEL_MIN_NUMEL.
+    """
+    if len(idxs) == 2:
+        return True
+    idx = idxs[0]
+    if p == 0:
+        if _device_props.is_a5():
+            return False
+        return not _index_numel_below_min(idx)
+    if not _wrap_needs_own_kernel(idx):
+        return True
+    if _device_props.is_a5():
+        return False
+    return not _index_numel_below_min(idx)
+
+
+def _wrap_negative_index(idx, size):
+    """idx with ATen's negative-index wrap applied, or None if unavailable.
+
+    aten.index accepts negative indices and wraps them (-1 is the last
+    element); aten.index_select does NOT -- upstream treats a negative
+    index as out of range. Rewriting the former into the latter therefore
+    narrows the accepted input, and on NPU an out-of-range index reaches
+    GatherV3 without an eager error. Wrap once on the index tensor itself,
+    outside the gather.
+    """
+    from torch._inductor.lowering import lowerings as _lowerings
+    try:
+        _lt = _lowerings[torch.ops.aten.lt.Scalar]
+        _add = _lowerings[torch.ops.aten.add.Tensor]
+        _where = _lowerings[torch.ops.aten.where.self]
+    except KeyError:
+        return None
+    return _where(_lt(idx, 0), _add(idx, size), idx)
+
+
 def _index_select_rewrite(x, indices, _up):
     import torch._inductor.ir as _ir
     # Accepted pattern: len(indices) == x.ndim; exactly one run of 1-2
@@ -1046,13 +1129,36 @@ def _index_select_rewrite(x, indices, _up):
             return _up(x, indices)
     elif len(idxs[0].get_size()) != 2 or len(idxs[1].get_size()) != 1:
         return _up(x, indices)
+    if not _should_use_wrapped_index_select(p, idxs):
+        return _up(x, indices)
+    # Require concrete static dim sizes for every indexed dimension before
+    # emitting any IR so symbolic/unbacked dims conservatively keep _up
+    # without constructing throwaway buffers or forcing symbolic guards.
+    dim_sizes = []
+    for k in range(len(idxs)):
+        dim_size = x.get_size()[p + k]
+        if not isinstance(dim_size, (int, sympy.Integer)):
+            return _up(x, indices)
+        dim_sizes.append(int(dim_size))
     from torch._inductor.lowering import lowerings as _lowerings
+    if not all(
+        op in _lowerings
+        for op in (
+            torch.ops.aten.lt.Scalar,
+            torch.ops.aten.add.Tensor,
+            torch.ops.aten.where.self,
+        )
+    ):
+        return _up(x, indices)
     _up_reshape = _lowerings[torch.ops.aten.reshape.default]
     _aclnn_index_select = fallback_handler(torch.ops.aten.index_select.default)
     out = x
     for k, t in enumerate(idxs):
         flat = _up_reshape(t, [-1]) if len(t.get_size()) == 2 else t
-        out = _aclnn_index_select(out, p + k, flat)
+        wrapped = _wrap_negative_index(flat, dim_sizes[k])
+        if wrapped is None:
+            return _up(x, indices)
+        out = _aclnn_index_select(out, p + k, wrapped)
     return out
 
 
