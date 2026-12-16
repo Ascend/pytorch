@@ -717,7 +717,6 @@ LOWERING_PRECISION_FALLBACK_NAMES = frozenset(
         "aten.bitwise_left_shift.Tensor_Scalar",
         "aten.constant_pad_nd.default",
         "aten.ldexp.Tensor",
-        "aten.scatter.src",
         "aten.scatter.value",
         "aten.scatter_add.default",
         "aten.sign.default",

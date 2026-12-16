@@ -7,6 +7,7 @@ import sys
 from torch_npu._compat._impl import compat_impl, compat_impl_container
 
 __all__ = [
+    "compat_generate_scatter_fallback",
     "compat_wrap_make_reduction",
     "patch_codegen_with_cpp_wrapper",
     "patch_create_device_properties",
@@ -869,3 +870,47 @@ def compat_reduction_create_kwargs(reduction_create, reduction_type, strict_redu
     if strict_reduction:
         raise NotImplementedError("this Reduction.create does not support strict reductions")
     return {}
+
+
+def _wrap_scatter_shim_error_check(line):
+    if not isinstance(line, str):
+        return line
+    stripped = line.strip()
+    if stripped.startswith("aoti_torch_") and stripped.endswith(");"):
+        indent = line[: len(line) - len(line.lstrip())]
+        return f"{indent}AOTI_TORCH_ERROR_CODE_CHECK({stripped[:-1]});"
+    return line
+
+
+# PyTorch 2.14 wrapped CppWrapperCpu._generate_scatter_fallback's C-shim call
+# in AOTI_TORCH_ERROR_CODE_CHECK; 2.13 emitted the bare call without checking
+# the returned error code.
+@compat_impl(key="compat_generate_scatter_fallback", ge=(2, 14))
+def compat_generate_scatter_fallback_upstream(wrapper, super_fn, *args, **kwargs):
+    return super_fn(*args, **kwargs)
+
+
+@compat_impl(key="compat_generate_scatter_fallback", lt=(2, 14))
+def compat_generate_scatter_fallback_local(wrapper, super_fn, *args, **kwargs):
+    had_instance_attr = "writeline" in wrapper.__dict__
+    prev_writeline = wrapper.__dict__.get("writeline")
+    orig_writeline = wrapper.writeline
+
+    def checked_writeline(line, *line_args, **line_kwargs):
+        return orig_writeline(
+            _wrap_scatter_shim_error_check(line), *line_args, **line_kwargs
+        )
+
+    wrapper.writeline = checked_writeline
+    try:
+        return super_fn(*args, **kwargs)
+    finally:
+        if had_instance_attr:
+            wrapper.writeline = prev_writeline
+        else:
+            delattr(wrapper, "writeline")
+
+
+compat_generate_scatter_fallback = compat_impl_container[
+    "compat_generate_scatter_fallback"
+].resolve()

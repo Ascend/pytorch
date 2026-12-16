@@ -46,6 +46,11 @@ from torch._inductor.utils import (
 from torch._inductor.decomposition import decompositions
 from torch._prims_common import get_computation_dtype
 from torch._inductor.virtualized import ops, V
+from .. import _get_backend
+from ..lowering_patch import (
+    capture_lowering_baseline,
+    install_device_lowering_dispatch,
+)
 
 import torch._ops
 from torch.utils._pytree import tree_leaves
@@ -1313,6 +1318,71 @@ def _wrap_scan_safe_domain_guard():
 _orig_npu_inductor_fallbacks = _register_npu_inductor_fallbacks
 
 
+def _register_scatter_src_lowering():
+    scatter_src_op = getattr(aten.scatter, "src", None)
+    if scatter_src_op is None:
+        return
+    upstream_scatter_src = capture_lowering_baseline().lowerings_copy.get(
+        scatter_src_op
+    )
+    if upstream_scatter_src is None:
+        return
+
+    def _npu_scatter_src(x, dim, index, src):
+        if any(
+            (
+                arg.get_dtype() in LOWERING_PRECISION_FALLBACK_DTYPES
+                if hasattr(arg, "get_dtype")
+                else isinstance(arg, complex)
+            )
+            for arg in (x, src)
+        ):
+            out = fallback_handler(aten.clone.default)(x)
+            ir.ScatterFallback(aten.scatter_.src, out, dim, index, src)
+            return out
+        return upstream_scatter_src(x, dim, index, src)
+
+    overwrite_lowering(scatter_src_op, _npu_scatter_src, type_promotion_kind=None)
+    install_device_lowering_dispatch((scatter_src_op,))
+
+
+def _register_mm_dtype_lowering():
+    mm_dtype_op = getattr(aten.mm, "dtype", None)
+    if mm_dtype_op is None:
+        return
+    upstream_decomp = decompositions.get(mm_dtype_op)
+    if upstream_decomp is not None and not getattr(
+        upstream_decomp, "_npu_mm_dtype_guarded", False
+    ):
+        def _decompose_mm_dtype(self, *args, **kwargs):
+            if self.device.type == "npu" and _get_backend() == "triton_experimental":
+                return NotImplemented
+            return upstream_decomp(self, *args, **kwargs)
+
+        _decompose_mm_dtype._npu_mm_dtype_guarded = True
+        decompositions[mm_dtype_op] = _decompose_mm_dtype
+
+    import torch._inductor.kernel.mm as inductor_mm
+    from torch._inductor.kernel.mm_common import mm_args
+
+    aten_mm_dtype = getattr(inductor_mm, "aten_mm_dtype", None)
+    if aten_mm_dtype is not None:
+        def _npu_mm_dtype(mat1, mat2, out_dtype, *, layout=None):
+            _, _, _, layout, mat1, mat2 = mm_args(
+                mat1, mat2, layout=layout, out_dtype=out_dtype
+            )
+            return aten_mm_dtype.bind(
+                (mat1, mat2), layout, out_dtype=out_dtype
+            ).output_node()
+
+        mm_dtype_lowering = _npu_mm_dtype
+    else:
+        mm_dtype_lowering = fallback_handler(mm_dtype_op, add_to_fallback_set=False)
+
+    overwrite_lowering(mm_dtype_op, mm_dtype_lowering, type_promotion_kind=None)
+    install_device_lowering_dispatch((mm_dtype_op,))
+
+
 def _register_npu_inductor_fallbacks():  # noqa: F811
     _orig_npu_inductor_fallbacks()
     overwrite_lowering(torch.ops.aten._unsafe_index, npu_unsafe_index,
@@ -1320,6 +1390,8 @@ def _register_npu_inductor_fallbacks():  # noqa: F811
     overwrite_lowering(torch.ops.aten.index.Tensor, npu_index,
                        type_promotion_kind=None)
     _register_value_only_max_min_dim_lowerings()
+    _register_scatter_src_lowering()
+    _register_mm_dtype_lowering()
     _register_dtype_aware_triton_routing()
     _wrap_scan_safe_domain_guard()
     _register_convolution_bias_routing()

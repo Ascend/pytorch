@@ -1,5 +1,5 @@
 import dataclasses
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from itertools import zip_longest
 from typing import Any, Optional, Union
 from typing_extensions import Self
@@ -15,7 +15,10 @@ from torch._inductor.codecache import (
 )
 from torch._inductor.codegen.aoti_hipify_utils import maybe_hipify_code_wrapper
 from torch._inductor.codegen.common import get_device_op_overrides
-from torch_npu._compat.inductor import device_to_aten
+from torch_npu._compat.inductor import (
+    compat_generate_scatter_fallback,
+    device_to_aten,
+)
 from torch._inductor.codegen.cpp_utils import cexpr, DTYPE_TO_CPP
 from torch._inductor.codegen.cpp_wrapper_gpu import (
     cpp_string_literal,
@@ -113,8 +116,14 @@ class DeferredNpuTritonCallWrapper(DeferredTritonCallWrapper):
         additional_files = V.graph.wrapper_code.additional_files
         existing_files = OrderedSet(additional_files)
         with self._patch_runtime_block_params() as params:
-            # todo: support lazy compile for cpp_wrapper_npu
-            with config.patch("triton.autotune_at_compile_time", not V.graph.aot_mode):
+            # Keep JIT cpp_wrapper_npu on compile-time autotune until lazy
+            # compile is supported, without forcing AOTI mode to False.
+            patch_ctx = (
+                config.patch("triton.autotune_at_compile_time", True)
+                if not V.graph.aot_mode
+                else nullcontext()
+            )
+            with patch_ctx:
                 super().generate(wrapper)
             inductor_meta = params["inductor_meta"]
             if inductor_meta.get("group_enabled", False):
@@ -560,6 +569,11 @@ class CppWrapperNpu(CppWrapperGpu):
             # The magnitude of INT64_MIN does not fit in a signed long literal.
             return "int64_t{-9223372036854775807LL - 1LL}"
         return super().val_to_arg_str_for_prim_type(val, type_)
+
+    def _generate_scatter_fallback(self, *args, **kwargs):
+        return compat_generate_scatter_fallback(
+            self, super()._generate_scatter_fallback, *args, **kwargs
+        )
 
     def write_header(self):
         self.header.splice(f"""
