@@ -28,8 +28,6 @@ libtorch\_npu is the C++ version of the TorchNPU plugin, which includes the head
     - lib: Generated C++ library files.
     - share: Contains Torch\_npuConfig.cmake, which is used to obtain the necessary header files, library files, and other configuration files during the build.
 
-    When the source version, ABI, and related build options are consistent, the libtorch_npu.so built in this way exports the same C++ interface symbols as the `libtorch_npu.so` in the TorchNPU installation package. For details, see [TorchNPU Shared Libraries](torchnpu_shared_libraries.md).
-
 ## libtorch Inference Test
 
 Take the "pytorch/examples/libtorch\_resnet" model under the master branch of the TorchNPU source repository as an example to describe the quick use of libtorch inference.
