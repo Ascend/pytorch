@@ -24,6 +24,84 @@ from torch_npu._inductor.triton_experimental.codegen import triton as npu_triton
 
 
 class TestCodegenRegressions(TestCase):
+    def test_native_i64_admission_before_body_codegen(self):
+        # Stop at the body boundary: admission must already be settled there.
+        for flag in (None, False, True):
+            for is_a5 in (False, True):
+                for reduction in (False, True):
+                    for prior_exemption in (False, True):
+                        with self.subTest(
+                            flag=flag, is_a5=is_a5, reduction=reduction,
+                            prior_exemption=prior_exemption,
+                        ):
+                            config = SimpleNamespace()
+                            if flag is not None:
+                                config.enable_native_i64 = flag
+                            kernel = mock.MagicMock()
+                            kernel.inside_reduction = reduction
+                            kernel._npu_int64_exempt = prior_exemption
+                            kernel._npu_linearize = False
+                            kernel.__enter__.side_effect = RuntimeError("body boundary")
+                            with (
+                                mock.patch.object(npu_triton_codegen, "ncfg", config),
+                                mock.patch.object(
+                                    npu_triton_codegen.device_props, "is_a5",
+                                    return_value=is_a5,
+                                ),
+                                self.assertRaisesRegex(RuntimeError, "body boundary"),
+                            ):
+                                npu_triton_codegen.NPUTritonScheduling.codegen_node_schedule_with_kernel(
+                                    None, [], kernel,
+                                )
+                            self.assertEqual(
+                                kernel._npu_int64_exempt,
+                                prior_exemption or (
+                                    flag is True and not reduction
+                                ),
+                            )
+
+    def test_native_i64_gate_rejects_reductions_and_absent_flag(self):
+        # Contract of the shared gate, derived from the semantics rather than
+        # from the implementation: admission requires the flag to be explicitly
+        # on, and reductions stay demoted to int32 whatever the flag says.
+        for flag in (None, False, True):
+            for reduction in (False, True):
+                with self.subTest(flag=flag, reduction=reduction):
+                    config = SimpleNamespace()
+                    if flag is not None:
+                        config.enable_native_i64 = flag
+                    kernel = SimpleNamespace(inside_reduction=reduction)
+                    with mock.patch.object(npu_triton_codegen, "ncfg", config):
+                        admitted = npu_triton_codegen._npu_native_i64_admitted(kernel)
+                    self.assertIs(admitted, flag is True and not reduction)
+
+    def test_native_i64_admission_goes_through_the_shared_gate(self):
+        # A second, independently written copy of the predicate is what let the
+        # signature keep *i64 while the body was emitted as int32. Redirecting
+        # the shared gate must redirect the stamping, so the scheduling entry
+        # cannot carry a private copy that drifts away from signature emission.
+        for admitted in (False, True):
+            for reduction in (False, True):
+                with self.subTest(admitted=admitted, reduction=reduction):
+                    config = SimpleNamespace(enable_native_i64=True)
+                    kernel = mock.MagicMock()
+                    kernel.inside_reduction = reduction
+                    kernel._npu_int64_exempt = False
+                    kernel._npu_linearize = False
+                    kernel.__enter__.side_effect = RuntimeError("body boundary")
+                    with (
+                        mock.patch.object(npu_triton_codegen, "ncfg", config),
+                        mock.patch.object(
+                            npu_triton_codegen, "_npu_native_i64_admitted",
+                            return_value=admitted,
+                        ),
+                        self.assertRaisesRegex(RuntimeError, "body boundary"),
+                    ):
+                        npu_triton_codegen.NPUTritonScheduling.codegen_node_schedule_with_kernel(
+                            None, [], kernel,
+                        )
+                    self.assertIs(kernel._npu_int64_exempt, admitted)
+
     def test_codegen_control_deps_keeps_upstream_lowering(self):
         self.assertFalse(lowering_fallback_list.is_lowering_fallback(control_deps))
         make_fallback = mock.Mock()

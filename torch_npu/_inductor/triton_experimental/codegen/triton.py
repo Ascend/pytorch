@@ -117,6 +117,19 @@ _original_check_shape = None
 _original_check_dtype = None
 
 
+def _npu_native_i64_admitted(kernel) -> bool:
+    """Single source of truth for native-i64 admission.
+
+    The scheduling entry that stamps ``_npu_int64_exempt`` and the signature
+    emission that keeps ``*i64`` must agree: whenever they are expressed
+    separately they drift, and a kernel ends up with an i64 signature and an
+    int32 body. Reductions stay demoted, so the gate is pointwise-only. The
+    ``getattr`` keeps this usable before the flag exists, so the two sides can
+    land in either order.
+    """
+    return bool(getattr(ncfg, "enable_native_i64", False)) and not kernel.inside_reduction
+
+
 def _shape_assert_condition(name, shape):
     checks = [f"len({name}.shape) == {len(shape)}"]
     checks.extend(f"{name}.shape[{axis}] == {dim}" for axis, dim in enumerate(shape))
@@ -11426,6 +11439,11 @@ def {combine_name}(in_ptr0, out_ptr0, xnumel, r0_numel, XBLOCK : tl.constexpr, R
             ):
                 kernel._npu_int64_exempt = True
                 break
+        # Honor native-i64 admission before emitting values and dtype checks,
+        # through the same helper the signature emission uses.
+        if _npu_native_i64_admitted(kernel):
+            kernel._npu_int64_exempt = True
+
         if kernel._npu_linearize:
             kernel.var_ranges_per_node = []
             kernel.index_vars_per_node = []
