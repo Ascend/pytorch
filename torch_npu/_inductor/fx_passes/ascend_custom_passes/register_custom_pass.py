@@ -18,9 +18,12 @@ ASCEND_CUSTOME_PASS_REGISTER = {
 
 # The slice-cat fusion and grouped_matmul_fusion_pass rewrite onto operators that
 # only exist on Ascend950, so they stay unregistered on older SoCs: there the graph
-# keeps the form it had before these passes were added.
+# keeps the form it had before these passes were added. The Cat rewrites also
+# stay on the Ascend950 path, where Cat lowering can plan the output slices.
 ASCEND950_ONLY_PASSES = (
     "sink_pointwise_cat_pass",
+    "cat_reduce_cat_pass",
+    "cat_cast_pass",
     "multi_slice_concat_pass",
     "indexed_slice_concat_table_pass",
     "grouped_matmul_fusion_pass",
