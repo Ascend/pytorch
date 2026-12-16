@@ -681,6 +681,9 @@ def _init():
     # torch.distributed
     torch.distributed.init_process_group = _compose_wrappers(_wrapper_cuda, _wrapper_hccl)(
         torch.distributed.init_process_group)
+    if hasattr(torch.distributed, 'get_default_backend_for_device'):
+        torch.distributed.get_default_backend_for_device = _wrapper_cuda(
+            torch.distributed.get_default_backend_for_device)
     torch.distributed.is_nccl_available = torch.distributed.is_hccl_available
     torch.distributed.ProcessGroup._get_backend = _wrapper_cuda(torch.distributed.ProcessGroup._get_backend)
     torch.distributed.fsdp.fully_sharded_data_parallel.FullyShardedDataParallel.__init__ = \
