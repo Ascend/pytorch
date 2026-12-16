@@ -1,0 +1,150 @@
+name: api_build
+
+# test/api_supplement 补充 API 流水线专用构建任务（可复用 workflow）
+#
+# 调用方: .gitcode/workflows/api-supplement-pipeline.yml
+# 本任务只负责一次构建: runner 标签、构建镜像、容器选项、torch 架构与编译参数
+# 全部由调用方按架构传入, 同一文件复用于 ARM(aarch64) 与 A5(x86_64)。
+# wheel / build-msg 产物名按 TORCH_ARCH 区分, 供对应架构的测试任务下载。
+
+on:
+  workflow_call:
+    inputs:
+      # 构建镜像
+      DOCKER_IMAGE:
+        description: Docker image for building
+        required: true
+        type: string
+      # runs-on 中的架构标签 (arm | x86)
+      RUNNER_ARCH:
+        description: Build runner architecture label (arm | x86)
+        required: false
+        type: string
+        default: "arm"
+      # PyTorch wheel 架构 (aarch64 | x86_64), 同时用于产物命名
+      TORCH_ARCH:
+        description: PyTorch wheel architecture (aarch64 | x86_64)
+        required: false
+        type: string
+        default: "aarch64"
+      CONTAINER_OPTIONS:
+        description: Container options
+        required: false
+        type: string
+      PYTHON_VERSION:
+        description: Python version
+        required: false
+        type: string
+        default: "3.11"
+      NIGHTLY_DATE:
+        description: Nightly date YYYYMMDD, overrides torch date parsed from requirements.txt
+        required: false
+        type: string
+        default: ""
+      PYTORCH_BRANCH:
+        description: PyTorch source branch
+        required: false
+        type: string
+      MAX_JOBS:
+        description: C++ compile parallel jobs
+        required: false
+        type: string
+
+jobs:
+  build:
+    name: build
+    select: selected_by_default
+    timeout-minutes: 360
+    runs-on: [ self-hosted, op_plugin, "${{ inputs.RUNNER_ARCH }}", cpu=32 ]
+    container:
+      image: ${{ inputs.DOCKER_IMAGE }}
+      options: ${{ inputs.CONTAINER_OPTIONS }}
+    outputs:
+      wheel: ${{ steps.build.outputs.wheel }}
+      status: ${{ steps.build.outputs.status }}
+    steps:
+      - name: checkout
+        uses: checkout
+
+      - name: Write build environment info
+        run: |
+          PY_BIN="python${{ inputs.PYTHON_VERSION }}"
+          echo "=== Build Environment Info ===" > build_msg.txt
+          echo "Python Version:" >> build_msg.txt
+          ${PY_BIN} --version >> build_msg.txt 2>&1
+          echo "CMake Version:" >> build_msg.txt
+          cmake3 --version 2>/dev/null | head -1 >> build_msg.txt || cmake --version 2>/dev/null | head -1 >> build_msg.txt
+          echo "GCC Version:" >> build_msg.txt
+          gcc --version | head -1 >> build_msg.txt
+          echo "ccache Version:" >> build_msg.txt
+          ccache --version | head -1 >> build_msg.txt
+          echo "=== Build Info End ===" >> build_msg.txt
+
+      - name: Install PyTorch
+        run: |
+          PY_BIN="python${{ inputs.PYTHON_VERSION }}"
+          # 3.11 -> cp311
+          PY_TAG="cp$(echo "${{ inputs.PYTHON_VERSION }}" | tr -d '.')"
+          NIGHTLY_DATE_ARG=""
+          if [ -n "${{ inputs.NIGHTLY_DATE }}" ]; then
+            NIGHTLY_DATE_ARG="--nightly-date ${{ inputs.NIGHTLY_DATE }}"
+          fi
+          ${PY_BIN} .gitcode/scripts/install_pytorch_from_requirements.py \
+            --arch ${{ inputs.TORCH_ARCH }} \
+            --python-tag "${PY_TAG}" \
+            --python-exe "${PY_BIN}" \
+            ${NIGHTLY_DATE_ARG}
+
+      - name: Install requirements
+        run: |
+          PY_BIN="python${{ inputs.PYTHON_VERSION }}"
+          ${PY_BIN} -m pip install -r requirements.txt
+
+      - name: Build torch_npu wheel
+        id: build
+        env:
+          MAX_JOBS: ${{ inputs.MAX_JOBS }}
+          DISABLE_INSTALL_TORCHAIR: "FALSE"
+          BUILD_WITHOUT_SHA: "1"
+        run: |
+          export OMP_NUM_THREADS=32
+          export CCACHE_BASEDIR="${ATOMGIT_WORKSPACE}"
+          source .gitcode/scripts/ccache_env.sh
+          # release/2.15 -> 2.15.0 (build.sh --torch= expects X.Y.Z)
+          TORCH_VER=$(echo "${{ inputs.PYTORCH_BRANCH }}" | sed 's|.*/||')
+          if echo "${TORCH_VER}" | grep -Eq '^[0-9]+\.[0-9]+$'; then
+            TORCH_VER="${TORCH_VER}.0"
+          fi
+          bash ci/build.sh --python="${{ inputs.PYTHON_VERSION }}" --torch="${TORCH_VER}" 2>&1 | tee /tmp/build_torch_npu.log
+          BUILD_STATUS=${PIPESTATUS[0]}
+          ccache -s 2>&1
+          echo "${BUILD_STATUS}" > build_status.txt
+          echo "status=${BUILD_STATUS}" >> $ATOMGIT_OUTPUT
+          if [ ${BUILD_STATUS} -eq 0 ]; then
+            WHL=$(ls dist/*.whl 2>/dev/null | head -1)
+            echo "wheel=${WHL}" >> $ATOMGIT_OUTPUT
+            echo "Build succeeded: ${WHL}"
+          else
+            echo "Build failed with exit code ${BUILD_STATUS}"
+            echo "wheel=N/A" >> $ATOMGIT_OUTPUT
+          fi
+          WHL=$(ls dist/*.whl 2>/dev/null | head -1)
+          echo "Wheel: ${WHL##*/}" >> build_msg.txt
+          exit ${BUILD_STATUS}
+
+      - name: Upload torch-npu wheel as artifact
+        uses: upload-artifact
+        with:
+          name: torch-npu-wheel-${{ inputs.TORCH_ARCH }}
+          path: "dist/*.whl"
+          retention-days: 7
+          overwrite: true
+
+      - name: Upload build_msg.txt as artifact
+        if: ${{ always() }}
+        uses: upload-artifact
+        with:
+          name: build-msg-${{ inputs.TORCH_ARCH }}
+          path: build_msg.txt
+          retention-days: 7
+          overwrite: true

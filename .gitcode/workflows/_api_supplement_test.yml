@@ -33,9 +33,8 @@ on:
         default: ""
       # 报告目录名, 同时作为 artifact 名
       REPORT_NAME:
-        required: false
+        required: true
         type: string
-        default: "supplement-report"
       # 单批次执行超时（秒）
       BATCH_TIMEOUT:
         required: false
@@ -47,7 +46,7 @@ on:
         type: string
         default: "40"
       PYTORCH_BRANCH:
-        required: false
+        required: true
         type: string
       NIGHTLY_DATE:
         description: Nightly date YYYYMMDD, overrides torch date parsed from requirements.txt
@@ -55,21 +54,41 @@ on:
         type: string
         default: ""
       CONTAINER_OPTIONS:
-        required: false
+        required: true
         type: string
-      NPU_LABEL:
-        required: false
+      # 调度标签: 与 self-hosted 组成 runs-on 数组(GitCode 无法把逗号字符串/fromJSON 解析成多标签,
+      # 空标签会导致匹配失败; 上游同形态见 _nightly_test_job.yml)
+      #   ARM: nightly / npu=1
+      #   A5 : default / A5=1
+      RUNNER_LABEL_1:
+        required: true
         type: string
-        default: "npu=1"
+      RUNNER_LABEL_2:
+        required: true
+        type: string
+      # PyTorch wheel 架构 (aarch64 | x86_64)
+      TORCH_ARCH:
+        required: true
+        type: string
+      DOCKER_IMAGE:
+        required: true
+        type: string
+      # torch-npu wheel 产物名, 需与构建任务上传的名字一致 (按 TORCH_ARCH 区分)
+      WHEEL_ARTIFACT_NAME:
+        required: true
+        type: string
 
 jobs:
   supplement:
     name: supplement
     select: selected_by_default
-    runs-on: [ self-hosted, nightly, "${{ inputs.NPU_LABEL }}" ]
+    runs-on: [ self-hosted, "${{ inputs.RUNNER_LABEL_1 }}", "${{ inputs.RUNNER_LABEL_2 }}" ]
     timeout-minutes: 360
+    env:
+      # 与常规 Nightly 测试任务保持一致, 指定国内镜像; 默认 PyPI 在部分机器网络上会长时间卡住
+      PIP_INDEX_URL: https://mirrors.huaweicloud.com/repository/pypi/simple
     container:
-      image: swr.cn-north-4.myhuaweicloud.com/frameworkptadapter/pytorch_2.15.0_aarch64_test:cann-9.2.0-20261112
+      image: ${{ inputs.DOCKER_IMAGE }}
       options: ${{ inputs.CONTAINER_OPTIONS }}
     steps:
       - name: checkout
@@ -102,7 +121,7 @@ jobs:
         if: ${{ steps.plan.outputs.has_cases == 'true' }}
         uses: download-artifact
         with:
-          name: torch-npu-wheel
+          name: ${{ inputs.WHEEL_ARTIFACT_NAME }}
           path: ./
 
       - name: Install PyTorch
@@ -113,15 +132,18 @@ jobs:
             NIGHTLY_DATE_ARG="--nightly-date ${{ inputs.NIGHTLY_DATE }}"
           fi
           python3.11 .gitcode/scripts/install_pytorch_from_requirements.py \
-            --arch aarch64 \
+            --arch ${{ inputs.TORCH_ARCH }} \
             --python-tag cp311 \
             --python-exe python3.11 \
             ${NIGHTLY_DATE_ARG}
 
       - name: Install requirements
         if: ${{ steps.plan.outputs.has_cases == 'true' }}
+        # 镜像网络偶发很慢 (单文件几十 kB/s), 30 分钟会在下载中途被取消; 放宽到 60 分钟兜底
+        timeout-minutes: 60
         run: |
-          python3.11 -m pip install -r requirements.txt
+          python3.11 -m pip install --retries 5 --timeout 60 triton-ascend==3.2.2 --extra-index-url https://mirrors.huaweicloud.com/ascend/repos/pypi
+          python3.11 -m pip install --retries 5 --timeout 60 -r requirements.txt
 
       - name: Setup NPU test environment
         if: ${{ steps.plan.outputs.has_cases == 'true' }}
@@ -162,5 +184,5 @@ jobs:
         with:
           name: ${{ inputs.REPORT_NAME }}
           path: ${{ inputs.REPORT_NAME }}/
-          retention-days: 14
+          retention-days: 7
           overwrite: true

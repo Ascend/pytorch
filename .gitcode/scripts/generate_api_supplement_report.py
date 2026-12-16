@@ -41,7 +41,8 @@ OK_RUN_STATUSES = ("PASSED", "NO TESTS")
 NO_REPORT_STATUS = "NO REPORT"
 EXCLUDED_LABEL = "黑名单排除"
 DEFERRED_LABEL = "待专用任务执行"
-MAX_DETAIL_ROWS = 200
+MAX_DETAIL_ROWS = 100
+MAX_BLACKLIST_ROWS = 200
 # supplement_summary.json 中批次 failures 条目的 status -> 展示文案
 FAILURE_LABELS = {"failed": "失败", "error": "错误"}
 
@@ -274,10 +275,10 @@ def main():
     if blacklist_rows:
         lines.extend(["", "## 黑名单明细"])
         lines.extend(
-            base.render_table(["任务", "类型", "条目", "执行方式", "原因"], blacklist_rows[:MAX_DETAIL_ROWS])
+            base.render_table(["任务", "类型", "条目", "执行方式", "原因"], blacklist_rows[:MAX_BLACKLIST_ROWS])
         )
-        if len(blacklist_rows) > MAX_DETAIL_ROWS:
-            lines.extend(["", "共 %d 条, 仅展示前 %d 条。" % (len(blacklist_rows), MAX_DETAIL_ROWS)])
+        if len(blacklist_rows) > MAX_BLACKLIST_ROWS:
+            lines.extend(["", "共 %d 条, 仅展示前 %d 条。" % (len(blacklist_rows), MAX_BLACKLIST_ROWS)])
 
     message_rows = collect_messages(runs)
     if message_rows:

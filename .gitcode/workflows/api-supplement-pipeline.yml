@@ -1,5 +1,5 @@
 # TorchNPU 补充 API 用例（test/api_supplement）验证流水线
-# 流程: build → test(1 job) → report
+# 流程: build(ARM + x86_64) → test(ARM + A5) → report
 #
 # 独立于常规 nightly (nightly-pipeline-torch-npu.yml): 两条流水线各自的触发入口、
 # 编译、执行与报告互不影响。常规 Nightly 分片已在 case_paths_ci.yml 中
@@ -7,8 +7,9 @@
 #
 # 阶段说明:
 #   1. stage_build   解析输入 + 编译 PyTorch/torch_npu, 产出 wheel 供测试阶段使用
-#   2. stage_test    执行测试, 共 1 个 job:
+#   2. stage_test    执行测试, 共 2 个 job (ARM 与 A5 并行):
 #                       - 补充 API 用例 (test_api_supplement, 默认 full)
+#                       - 同脚本在 A5(x86_64) 机器上再跑一遍 (test_api_supplement_a5)
 #   3. post.report   汇总补充用例报告 (终态执行, 测试任务失败也汇总)
 #
 # 黑名单用例暂不执行: 当前只在 full/whitelist 范围内排除并在报告中列出,
@@ -48,13 +49,19 @@ env:
   SUPPLEMENT_BATCH_TIMEOUT: "3600"
   SUPPLEMENT_MAX_FILES_PER_BATCH: "40"
   # ── 镜像 ──
-  DOCKER_BASE_IMAGE: "swr.cn-north-4.myhuaweicloud.com/frameworkptadapter/pytorch_2.15.0_aarch64_test:cann-9.2.0-20261112"
+  # ARM 测试镜像
+  DOCKER_BASE_IMAGE: "swr.cn-north-4.myhuaweicloud.com/frameworkptadapter/pytorch_master_aarch64_test:cann-9.2.0-20261210"
+  # A5 (x86_64) 测试镜像
+  DOCKER_BASE_IMAGE_A5: "swr.cn-north-4.myhuaweicloud.com/frameworkptadapter/pytorch_master_x86_64_test:cann-950-9.2.0-20261212"
+  # 构建镜像 (按架构区分, 传给 _api_build.yml)
+  DOCKER_BUILD_IMAGE_ARM: "swr.cn-north-4.myhuaweicloud.com/frameworkptadapter/pytorch_master_aarch64_builder:20261123"
+  DOCKER_BUILD_IMAGE_X86: "swr.cn-north-4.myhuaweicloud.com/frameworkptadapter/pytorch_master_x86_64_builder:20261123"
+  # 报告任务镜像 (只跑 Python 标准库汇总, 用轻量镜像)
+  DOCKER_REPORT_IMAGE: "swr.cn-north-4.myhuaweicloud.com/frameworkptadapter/pytorch_2.15.0_aarch64_test:cann-9.2.0-20261112"
   # ── 容器选项 ──
   CONTAINER_OPTS_BUILD: "--user root"
   CONTAINER_OPTS_NPU: "--user root --volume /usr/local/Ascend:/usr/local/Ascend --volume /usr/local/sbin/npu-smi:/usr/local/sbin/npu-smi --device /dev/davinci0 --device /dev/davinci1 --device /dev/davinci2 --device /dev/davinci3 --device /dev/davinci4 --device /dev/davinci5 --device /dev/davinci6 --device /dev/davinci7 --device /dev/davinci_manager --device /dev/hisi_hdc --device /dev/devmm_svm"
   CONTAINER_OPTS_LIGHT: "--user root"
-  # ── 调度标签 ──
-  NPU_LABEL_TEST: "npu=1"
   # 报告任务固定调度到 ARM CPU 池 (见 _api_supplement_report.yml), 不占用 NPU 机器
 
 stages:
@@ -114,19 +121,37 @@ stages:
               echo "supplement_batch=${BATCH}" >> "$ATOMGIT_OUTPUT"
               echo "Resolved supplement scope: '${SCOPE}', batch: '${BATCH}'"
 
-      build:
-        name: build
+      # ARM(aarch64) 与 A5(x86_64) 两个架构的 wheel 并行构建,
+      # 镜像 / runner 标签 / torch 架构等均由这里传入 _api_build.yml
+      build_arm:
+        name: build-arm
         needs: resolve
-        uses: .gitcode/workflows/_nightly_build.yml
+        uses: .gitcode/workflows/_api_build.yml
         with:
           PYTHON_VERSION: ${{ env.PYTHON_VERSION }}
           NIGHTLY_DATE: ${{ jobs.resolve.outputs.nightly_date }}
           PYTORCH_BRANCH: ${{ env.PYTORCH_BRANCH }}
           MAX_JOBS: ${{ env.MAX_JOBS }}
-          DOCKER_IMAGE: ${{ env.DOCKER_BASE_IMAGE }}
+          DOCKER_IMAGE: ${{ env.DOCKER_BUILD_IMAGE_ARM }}
           CONTAINER_OPTIONS: ${{ env.CONTAINER_OPTS_BUILD }}
+          RUNNER_ARCH: arm
+          TORCH_ARCH: aarch64
 
-  # Stage 2: 测试 (1 job)
+      build_x86:
+        name: build-x86
+        needs: resolve
+        uses: .gitcode/workflows/_api_build.yml
+        with:
+          PYTHON_VERSION: ${{ env.PYTHON_VERSION }}
+          NIGHTLY_DATE: ${{ jobs.resolve.outputs.nightly_date }}
+          PYTORCH_BRANCH: ${{ env.PYTORCH_BRANCH }}
+          MAX_JOBS: ${{ env.MAX_JOBS }}
+          DOCKER_IMAGE: ${{ env.DOCKER_BUILD_IMAGE_X86 }}
+          CONTAINER_OPTIONS: ${{ env.CONTAINER_OPTS_BUILD }}
+          RUNNER_ARCH: x86
+          TORCH_ARCH: x86_64
+
+  # Stage 2: 测试 (ARM + A5 两个实例并行)
   # 范围为空时只产出 NO TESTS 报告, 不安装 torch; 不建议取消勾选,
   # 任务未执行时报告会按 NO REPORT 记为 FAILED
   stage_test:
@@ -148,7 +173,34 @@ stages:
           PYTORCH_BRANCH: ${{ env.PYTORCH_BRANCH }}
           NIGHTLY_DATE: ${{ jobs.resolve.outputs.nightly_date }}
           CONTAINER_OPTIONS: ${{ env.CONTAINER_OPTS_NPU }}
-          NPU_LABEL: ${{ env.NPU_LABEL_TEST }}
+          # 上游 A2 测试池标签: nightly + npu=1 (见 _nightly_test_job.yml)
+          RUNNER_LABEL_1: nightly
+          RUNNER_LABEL_2: npu=1
+          TORCH_ARCH: aarch64
+          DOCKER_IMAGE: ${{ env.DOCKER_BASE_IMAGE }}
+          WHEEL_ARTIFACT_NAME: torch-npu-wheel-aarch64
+
+      # A5 (x86_64) 执行实例: 与上面任务并行, 执行脚本、参数与产物结构一致,
+      # 仅调度机器与镜像不同, 用于补充 A5 机型看护。
+      test_api_supplement_a5:
+        name: test-api-supplement-a5
+        select: selected_by_default
+        uses: .gitcode/workflows/_api_supplement_test.yml
+        with:
+          SUPPLEMENT_SCOPE: ${{ jobs.resolve.outputs.supplement_scope }}
+          SUPPLEMENT_BATCH: ${{ jobs.resolve.outputs.supplement_batch }}
+          REPORT_NAME: test-api-supplement-a5
+          BATCH_TIMEOUT: ${{ env.SUPPLEMENT_BATCH_TIMEOUT }}
+          MAX_FILES_PER_BATCH: ${{ env.SUPPLEMENT_MAX_FILES_PER_BATCH }}
+          PYTORCH_BRANCH: ${{ env.PYTORCH_BRANCH }}
+          NIGHTLY_DATE: ${{ jobs.resolve.outputs.nightly_date }}
+          CONTAINER_OPTIONS: ${{ env.CONTAINER_OPTS_NPU }}
+          # 上游 A5 测试池标签: default + A5=1
+          RUNNER_LABEL_1: default
+          RUNNER_LABEL_2: A5=1
+          TORCH_ARCH: x86_64
+          DOCKER_IMAGE: ${{ env.DOCKER_BASE_IMAGE_A5 }}
+          WHEEL_ARTIFACT_NAME: torch-npu-wheel-x86_64
 
 # post 阶段: 终态执行, 前序阶段失败也会调度。
 # 阶段间串行, 任一阶段失败后后续 stage 的任务停在 INIT 不再执行; stage 上的 select: always
@@ -162,3 +214,11 @@ post:
       with:
         PYTORCH_BRANCH: ${{ env.PYTORCH_BRANCH }}
         CONTAINER_OPTIONS: ${{ env.CONTAINER_OPTS_LIGHT }}
+        # 报告展示: ARM / A5 两个测试任务各自使用的镜像
+        DOCKER_IMAGES: "ARM: ${{ env.DOCKER_BASE_IMAGE }}; A5: ${{ env.DOCKER_BASE_IMAGE_A5 }}"
+        # 报告任务自身的镜像与调度标签 (ARM CPU 池, 不占用 NPU 机器)
+        DOCKER_IMAGE: ${{ env.DOCKER_REPORT_IMAGE }}
+        RUNNER_LABEL_1: op_plugin
+        RUNNER_LABEL_2: arm
+        RUNNER_LABEL_3: cpu=32
+        RUNNER: self-hosted
