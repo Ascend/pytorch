@@ -67,6 +67,7 @@ from time import monotonic, sleep
 from typing import Dict, List, Optional, Tuple
 
 import collect_all_cases
+import disabled_tests_compat
 
 
 # ==============================================================================
@@ -707,6 +708,7 @@ def build_execution_env(
     shard: int,
     shard_type: str,
     disabled_methods_file: str = "",
+    pt_disabled_tests_file: str = "",
 ) -> Dict[str, str]:
     """Build environment variables for test execution."""
     repo_root = test_dir.parent
@@ -741,7 +743,11 @@ def build_execution_env(
 
     # Use PyTorch's built-in DISABLED_TESTS_FILE mechanism for skipping test cases
     if disabled_testcases_file:
-        # The disabled_testcases.json format is similar to .pytorch-disabled-tests.json
+        # disabled_testcases.json uses {"nodeid": "reason"} (string values). The
+        # caller converts it to a torch-compatible [reason, [""]] file first
+        # (see materialize_torch_compat_disabled_tests), because torch's native
+        # check_if_enable unpacks (issue_url, platforms) per entry and would
+        # crash on plain string values.
         # Set DISABLED_TESTS_FILE to use PyTorch's built-in skip mechanism
         updates["DISABLED_TESTS_FILE"] = os.path.abspath(disabled_testcases_file)
 
@@ -749,6 +755,11 @@ def build_execution_env(
     # [param] suffix from each nodeid for matching, so one entry covers all variants
     if disabled_methods_file:
         updates["DISABLED_TEST_METHODS_FILE"] = os.path.abspath(disabled_methods_file)
+
+    # pt 禁测清单运行时兜底: 不设置 DISABLED_TESTS_FILE(避免上游 2 元组解包崩溃),
+    # 由 worker 用与 collect 阶段相同的 PtDisabledMatcher 规则逐用例判定
+    if pt_disabled_tests_file:
+        updates["PT_DISABLED_TESTS_FILE"] = os.path.abspath(pt_disabled_tests_file)
 
     return updates
 
@@ -1092,13 +1103,18 @@ def _execute_worker_batch(
 def _is_jit_test_file(test_file: str) -> bool:
     """判断用例文件是否属于 jit 家族, 需要提前初始化 GRAPH_EXECUTOR。
 
-    包含 test/jit/ 下的用例文件, 以及文件名以 test_jit 开头的文件
-    (如 test_jit.py / test_jit_fuser.py / test_jit_fuser_te.py /
-    test_jit_autocast.py 等汇总入口)。
+    包含三类:
+    1. test/jit/ 下的用例文件;
+    2. 文件名以 test_jit 开头的汇总入口 (test_jit.py / test_jit_fuser.py /
+       test_jit_fuser_te.py / test_jit_autocast.py 等);
+    3. 文件名以 _jit.py 结尾的 op 级入口 (如 test_ops_jit.py),
+       这类文件同样走 TorchScript Profiling Executor, 未注入会报
+       "GRAPH_EXECUTOR must be set"。
     """
     rel = str(test_file).replace("\\", "/").lstrip("./")
+    name = Path(rel).name
     return rel.startswith("test/jit/") or (
-        Path(rel).name.startswith("test_jit") and rel.endswith(".py")
+        rel.endswith(".py") and (name.startswith("test_jit") or name.endswith("_jit.py"))
     )
 
 
@@ -1225,17 +1241,11 @@ def _worker_main(worker_input_file: str) -> None:
                         flush=True,
                     )
 
-    # Case-level blacklist: full nodeid exact match (dict for O(1) lookup with reason)
-    disabled_testcases = {}
-    dt_file = os.environ.get("DISABLED_TESTS_FILE", "")
-    if dt_file and os.path.isfile(dt_file):
-        try:
-            with open(dt_file, encoding="utf-8") as f:
-                data = json.load(f)
-            if isinstance(data, dict):
-                disabled_testcases = {k: str(v) for k, v in data.items() if not k.startswith("_")}
-        except (json.JSONDecodeError, OSError):
-            disabled_testcases = {}
+    # Case-level blacklist: full nodeid exact match (dict for O(1) lookup with
+    # reason). 原始 DB 字符串 / 兼容文件 [reason, platforms] 的原因归一化由
+    # disabled_tests_compat.load_skip_reasons 统一负责。
+    disabled_testcases = disabled_tests_compat.load_skip_reasons(
+        os.environ.get("DISABLED_TESTS_FILE", ""))
 
     # Method-level blacklist: strip [param] suffix, startswith match
     disabled_methods = {}
@@ -1245,9 +1255,39 @@ def _worker_main(worker_input_file: str) -> None:
             with open(dm_file, encoding="utf-8") as f:
                 data = json.load(f)
             if isinstance(data, dict):
-                disabled_methods = {k: str(v) for k, v in data.items() if not k.startswith("_")}
+                disabled_methods = {
+                    k: ((str(v).strip() if v else "") or "no reason provided")
+                    for k, v in data.items() if not k.startswith("_")
+                }
         except (json.JSONDecodeError, OSError):
             disabled_methods = {}
+
+    # pt 禁测清单运行时兜底: 规则与 collect 阶段完全一致(同一模块), 不依赖上游
+    # check_if_enable 的 2 元组解包, 也不生成/迁移任何条目
+    pt_matcher = None
+    pt_db = os.environ.get("PT_DISABLED_TESTS_FILE", "")
+    if pt_db and os.path.isfile(pt_db):
+        try:
+            script_dir_path = str(Path(__file__).resolve().parent)
+            if script_dir_path not in sys.path:
+                sys.path.insert(0, script_dir_path)
+            from pt_disabled_matcher import PtDisabledMatcher, current_chip
+
+            # worker 运行在 NPU 机器上, 按实际卡型判定机型限制条目(collect
+            # 阶段卡型未知时保守保留的 910A/A2 专属条目, 在这里做最终裁决)
+            pt_matcher = PtDisabledMatcher(pt_db, chip=current_chip())
+            stats = pt_matcher.stats()
+            print(
+                f"[pt-db] db={stats['pt_db']} sha256={stats['pt_db_sha256']} "
+                f"entries={stats['pt_db_entries']} chip={stats['pt_db_chip']}",
+                flush=True,
+            )
+        except (ImportError, OSError, ValueError) as e:
+            print(f"WARNING: pt disabled matcher unavailable: {e}", flush=True)
+            pt_matcher = None
+    elif pt_db:
+        print(f"WARNING: PT_DISABLED_TESTS_FILE={pt_db} not found; "
+              f"pt-db layer disabled", flush=True)
 
     all_results = []
 
@@ -1255,12 +1295,20 @@ def _worker_main(worker_input_file: str) -> None:
         original_nodeid = case["nodeid"]
         stripped_nodeid = original_nodeid.split("[", 1)[0]
         skip_reason = None
+        skip_source = "method blacklist"
         for method_key, reason in disabled_methods.items():
             if stripped_nodeid.startswith(method_key):
                 skip_reason = reason
                 break
         if skip_reason is None:
             skip_reason = disabled_testcases.get(original_nodeid)
+            if skip_reason is not None:
+                skip_source = "case blacklist"
+        if skip_reason is None and pt_matcher is not None:
+            pt_reason = pt_matcher.match(original_nodeid)
+            if pt_reason is not None:
+                skip_reason = pt_reason
+                skip_source = "pt-db"
         if skip_reason is not None:
             case_result = {
                 "case_idx": case["case_idx"],
@@ -1268,7 +1316,7 @@ def _worker_main(worker_input_file: str) -> None:
                 "status": "skipped",
                 "duration": 0.0,
                 "returncode": 0,
-                "message": f"disabled by method blacklist: {skip_reason}",
+                "message": f"disabled by {skip_source}: {skip_reason}",
                 "command": "",
                 "file": case["test_file"],
             }
@@ -1383,6 +1431,13 @@ def _worker_main(worker_input_file: str) -> None:
     except OSError:
         pass
 
+    if pt_matcher is not None:
+        print(
+            f"[pt-db] batch={batch_id} cases={len(cases)} "
+            f"pt_hits={sum(1 for r in all_results if 'pt-db' in str(r.get('message', '')))}",
+            flush=True,
+        )
+
     # Flush and exit (os._exit avoids pytest atexit handlers)
     sys.stdout.flush()
     sys.stderr.flush()
@@ -1405,9 +1460,21 @@ def _run_tasks(collected_cases: List[Dict], shard: int,
     clean_existing_junit_xml(report_dir)
     result_module.get_shard_log_file(report_dir, shard, shard_type).unlink(missing_ok=True)
 
+    if args.pt_disabled_tests:
+        print(f"pt disabled DB: {args.pt_disabled_tests}")
+
+    # Convert the case-level blacklist to a torch-compatible file before wiring
+    # it into DISABLED_TESTS_FILE, so torch's native check_if_enable (which
+    # unpacks (issue_url, platforms) per entry) doesn't crash on string values.
+    # Returns "" on failure so a broken config only disables this skip layer
+    # instead of failing the whole shard.
+    disabled_file_for_torch = disabled_tests_compat.materialize_for_args(
+        args, report_dir)
+
     env_updates = build_execution_env(
-        test_dir, script_dir, args.disabled_testcases, shard, shard_type,
+        test_dir, script_dir, disabled_file_for_torch, shard, shard_type,
         disabled_methods_file=args.disabled_methods,
+        pt_disabled_tests_file=args.pt_disabled_tests or "",
     )
 
     return run_tests_with_tasks_concurrent(
@@ -1597,6 +1664,15 @@ def parse_args():
         "--disabled-methods",
         type=str,
         help="Path to disabled_test_methods.json (method-level blacklist, covers all parametrized variants)",
+    )
+    parser.add_argument(
+        "--pt-disabled-tests",
+        type=str,
+        default=None,
+        help="Path to pt(pytorch) disabled-tests DB, e.g. "
+             "test/unsupported_test_cases/.pytorch-disabled-tests.json. "
+             "Matched per case in the worker with the same rules as collect "
+             "(class twin + sanitized method name); no migrated list needed.",
     )
     parser.add_argument("--report-dir", type=str, default="test-reports", help="Directory for reports")
     parser.add_argument("--timeout", type=int, default=1200, help="Per-case timeout in seconds (default: 1200 = 20 minutes)")

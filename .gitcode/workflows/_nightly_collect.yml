@@ -87,6 +87,8 @@ jobs:
           source /usr/local/Ascend/cann/set_env.sh 2>/dev/null || true
           source /usr/local/Ascend/nnal/atb/set_env.sh 2>/dev/null || true
           mkdir -p cases-shards collection_errors
+          # pt 禁测清单: 直接读 test/unsupported_test_cases/.pytorch-disabled-tests.json,
+          # 按类名孪生 + 方法名去后缀动态匹配(不迁移条目); 命中即从分片剔除
           python3.11 .gitcode/scripts/collect_all_cases.py \
             --test-dir test \
             --case-paths-config .gitcode/config/case_paths_ci.yml \
@@ -97,7 +99,9 @@ jobs:
             --error-log-dir collection_errors \
             --parallel "${{ inputs.COLLECT_PARALLEL }}" \
             --disabled-testcases .gitcode/config/disabled_testcases.json \
-            --disabled-methods .gitcode/config/disabled_test_methods.json
+            --disabled-methods .gitcode/config/disabled_test_methods.json \
+            --pt-disabled-tests test/unsupported_test_cases/.pytorch-disabled-tests.json \
+            --pt-disabled-report cases-shards/pt_db_report.json
 
       - name: Check shard availability
         id: check_shards

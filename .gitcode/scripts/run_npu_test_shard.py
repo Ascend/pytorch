@@ -67,6 +67,7 @@ from time import monotonic, sleep
 from typing import Dict, List, Optional, Tuple
 
 import collect_all_cases
+import disabled_tests_compat
 
 
 # ==============================================================================
@@ -1304,17 +1305,11 @@ def _worker_main(worker_input_file: str) -> None:
             os.environ["PYTHONPATH"] = test_file_dir + (
                 os.pathsep + py_path if py_path else "")
 
-    # Case-level blacklist: full nodeid exact match (dict for O(1) lookup with reason)
-    disabled_testcases = {}
-    dt_file = os.environ.get("DISABLED_TESTS_FILE", "")
-    if dt_file and os.path.isfile(dt_file):
-        try:
-            with open(dt_file, encoding="utf-8") as f:
-                data = json.load(f)
-            if isinstance(data, dict):
-                disabled_testcases = {k: str(v) for k, v in data.items() if not k.startswith("_")}
-        except (json.JSONDecodeError, OSError):
-            disabled_testcases = {}
+    # Case-level blacklist: full nodeid exact match (dict for O(1) lookup with
+    # reason). 原始 DB 字符串 / 兼容文件 [reason, platforms] 的原因归一化由
+    # disabled_tests_compat.load_skip_reasons 统一负责。
+    disabled_testcases = disabled_tests_compat.load_skip_reasons(
+        os.environ.get("DISABLED_TESTS_FILE", ""))
 
     # Method-level blacklist: strip [param] suffix, startswith match
     disabled_methods = {}
@@ -1324,7 +1319,10 @@ def _worker_main(worker_input_file: str) -> None:
             with open(dm_file, encoding="utf-8") as f:
                 data = json.load(f)
             if isinstance(data, dict):
-                disabled_methods = {k: str(v) for k, v in data.items() if not k.startswith("_")}
+                disabled_methods = {
+                    k: ((str(v).strip() if v else "") or "no reason provided")
+                    for k, v in data.items() if not k.startswith("_")
+                }
         except (json.JSONDecodeError, OSError):
             disabled_methods = {}
 
@@ -1833,8 +1831,13 @@ def main():
         result_module.get_shard_log_file(report_dir, shard, shard_type).unlink(missing_ok=True)
 
         # Build execution env
+        # Convert the case-level blacklist to torch-compatible format first:
+        # torch's check_if_enable unpacks (issue_url, platforms) per entry and
+        # crashes on plain string values. "" means the layer is skipped.
+        disabled_file_for_torch = disabled_tests_compat.materialize_for_args(
+            args, report_dir)
         env_updates = build_execution_env(
-            test_dir, script_dir, args.disabled_testcases, shard, shard_type
+            test_dir, script_dir, disabled_file_for_torch, shard, shard_type
         )
 
         # Execute tests (custom mode: auto-detect distributed files for execution mode)
@@ -1963,8 +1966,13 @@ def main():
         result_module.get_shard_log_file(report_dir, shard, shard_type).unlink(missing_ok=True)
 
         # Build execution env
+        # Convert the case-level blacklist to torch-compatible format first:
+        # torch's check_if_enable unpacks (issue_url, platforms) per entry and
+        # crashes on plain string values. "" means the layer is skipped.
+        disabled_file_for_torch = disabled_tests_compat.materialize_for_args(
+            args, report_dir)
         env_updates = build_execution_env(
-            test_dir, script_dir, args.disabled_testcases, shard, shard_type
+            test_dir, script_dir, disabled_file_for_torch, shard, shard_type
         )
 
         # Convert cases to CaseExecutionTask format

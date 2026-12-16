@@ -34,6 +34,13 @@ try:
 except ImportError:
     yaml = None
 
+# pt 禁测清单动态转换匹配器(同目录); 缺失时降级为不启用, 不影响既有流程
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+try:
+    from pt_disabled_matcher import PtDisabledMatcher
+except ImportError:  # pragma: no cover
+    PtDisabledMatcher = None
+
 
 # ==============================================================================
 # Category Configuration Loading
@@ -443,7 +450,7 @@ def filter_skipped_cases(
             skipped.append({
                 "nodeid": nodeid,
                 "file": c.get("file", ""),
-                "skip_reason": meta.get("reason", ""),
+                "skip_reason": str(meta.get("reason") or "").strip() or "no reason provided",
                 "skip_category": meta.get("category", ""),
                 "skip_source": meta.get("source", ""),
             })
@@ -923,6 +930,23 @@ def main():
     skip_dict = load_skip_list(skip_list_paths if skip_list_paths else None)
     method_skip = load_disabled_methods(args.disabled_methods)
 
+    # pt 禁测清单: 动态转换(不生成迁移条目), 作为 collect 阶段的补充判据
+    pt_matcher = None
+    if getattr(args, "pt_disabled_tests", None):
+        if PtDisabledMatcher is None:
+            print("  WARNING: pt_disabled_matcher unavailable, pt-db filter disabled")
+        else:
+            try:
+                # 不探测采集机卡型: 采集机(RUNNER_LABEL)与执行机(NPU_LABEL)可独立配置,
+                # 采集机的卡型不代表执行分片的卡型。只有调用方显式指定执行卡型时才
+                # 预过滤; 否则只剔除全机型生效的条目, 机型限制条目留给 worker 裁决。
+                pt_matcher = PtDisabledMatcher(
+                    args.pt_disabled_tests, chip=getattr(args, "pt_chip", None))
+                pt_matcher.log_stats()
+            except (OSError, ValueError) as e:
+                print(f"  WARNING: failed to load pt disabled DB "
+                      f"{args.pt_disabled_tests}: {e}")
+
     # Load categories from config (supports new "categories:" and legacy "whitelist:" formats)
     if case_paths_config:
         categories, exclude_list = load_categories_config(case_paths_config)
@@ -1015,6 +1039,12 @@ def main():
         cases, skipped = filter_skipped_cases(cases, skip_dict, method_skip)
         all_skipped.extend(skipped)
 
+        # pt 禁测清单动态匹配: 命中即从分片剔除
+        if pt_matcher is not None:
+            cases, pt_skipped = pt_matcher.filter_cases(cases)
+            all_skipped.extend(pt_skipped)
+            print(f"  [pt-db] skipped {len(pt_skipped)} cases ({cat_name})")
+
         cases.sort(key=lambda c: (c.get("file", ""), c.get("nodeid", "")))
 
         # Card classification for distributed tests: split 2card vs rest
@@ -1105,6 +1135,23 @@ def main():
     skipped_file = output_dir / "skipped_cases.json"
     skipped_file.write_text(json.dumps(skipped_data, indent=2), encoding="utf-8")
     print(f"Skipped cases saved to {skipped_file} ({len(all_skipped)} cases)")
+
+    # pt-db 命中统计(可选落盘, 供看板与漂移告警)
+    pt_report = None
+    if pt_matcher is not None:
+        pt_matcher.log_stats()
+        pt_report = {
+            "stats": pt_matcher.stats(),
+            "skipped_samples": [c.get("nodeid", "") for c in all_skipped
+                                if c.get("skip_source") == "pt-db"][:50],
+        }
+        if getattr(args, "pt_disabled_report", None):
+            report_path = Path(args.pt_disabled_report)
+            report_path.parent.mkdir(parents=True, exist_ok=True)
+            report_path.write_text(
+                json.dumps(pt_report, ensure_ascii=False, indent=2), encoding="utf-8"
+            )
+            print(f"pt-db report saved to {report_path}")
 
     # ========================================
     # Save overall summary
@@ -1229,6 +1276,31 @@ def parse_args():
         help="Path to disabled test methods JSON (legacy format). "
              "Method-level nodeids are matched by prefix (startswith) to "
              "cover all parametrized variants.",
+    )
+    parser.add_argument(
+        "--pt-disabled-tests",
+        default=None,
+        help="Path to pt(pytorch) disabled-tests DB, e.g. "
+             "test/unsupported_test_cases/.pytorch-disabled-tests.json. "
+             "Entries are converted dynamically (class twin + method name) "
+             "and matched against collected nodeids; no migration list is "
+             "maintained. Hits are recorded in skipped_cases.json with "
+             "skip_source='pt-db'.",
+    )
+    parser.add_argument(
+        "--pt-disabled-report",
+        default=None,
+        help="Optional path to write pt-db hit statistics JSON.",
+    )
+    parser.add_argument(
+        "--pt-chip",
+        default=None,
+        choices=["910A", "A2"],
+        help="Chip type the collected shards will run on. Only set this when "
+             "every execution shard uses the same chip. When unset, entries "
+             "restricted to 910A/A2 are kept in the shards and the worker "
+             "decides on the real device; the collect machine's own chip is "
+             "never used.",
     )
     parser.add_argument(
         "--regular-npu-shards", type=int, default=None,

@@ -118,11 +118,14 @@ jobs:
             EXTRA_ARGS="${EXTRA_ARGS} --cards-per-test ${{ inputs.CARDS_PER_TEST }}"
           fi
 
+          # pt 禁测清单运行时兜底: 与 collect 阶段同一套匹配规则(类名孪生 +
+          # 方法名去后缀), 命中即跳过
           python3.11 .gitcode/scripts/nightly_run_npu_test_shard.py \
             --cases-json "cases-shards/${{ inputs.SHARD_FILE }}" \
             --test-dir test \
             --disabled-testcases .gitcode/config/disabled_testcases.json \
             --disabled-methods .gitcode/config/disabled_test_methods.json \
+            --pt-disabled-tests test/unsupported_test_cases/.pytorch-disabled-tests.json \
             --report-dir "${{ inputs.REPORT_NAME }}" \
             --timeout "${{ inputs.CASE_TIMEOUT }}" \
             ${EXTRA_ARGS} \
