@@ -1656,6 +1656,18 @@ def _register_precision_fallbacks():
             continue
         if is_lowering_fallback(op) or not is_precision_fallback(op):
             continue
+        # An op that is also on EXPLICIT_FALLBACK_LIST is already served by a
+        # fallback handler. Wrapping it replaces that handler with an untagged
+        # closure, so lowerings[op] no longer looks like a fallback to consumers
+        # that check ``_is_fallback_handler`` (e.g. the black-list sync tests).
+        # The guard is a no-op for pure precision entries: only the fallback
+        # branch below is skipped, and the fallback handler is what the wrapped
+        # ``_upstream`` call would have reached anyway.
+        qualname = getattr(upstream, "__qualname__", "")
+        if getattr(upstream, "_is_fallback_handler", False) is True or (
+            isinstance(qualname, str) and "fallback_handler" in qualname
+        ):
+            continue
         native = fallback_handler(op, add_to_fallback_set=False)
 
         def guarded(*args, _upstream=upstream, _native=native, **kwargs):

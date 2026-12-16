@@ -11,6 +11,7 @@ import torch
 from . import device_props
 
 aten = torch.ops.aten
+prims = torch.ops.prims
 npu = torch.ops.npu
 
 EXPLICIT_FALLBACK_LIST = [
@@ -86,6 +87,22 @@ EXPLICIT_FALLBACK_LIST = [
     # repeat_interleave's eager autograd formula produces this private backward op,
     # so no upstream lowering or decomposition can ever cover it.
     npu.repeat_interleave_backward_int.default,
+    # Black-list sync (2026-11-17): ops that the default backend black-list
+    # (`_inductor/lowering_fallback_list.py`) covers but whose upstream lowering
+    # table has no entry -- the bulk fallback pass walks `lowerings`, so it
+    # cannot discover them and strict-mode compilation raises
+    # MissingOperatorWithoutDecomp. Torch's own decompositions never emit these
+    # two primitives, but a graph that builds them directly does not compile in
+    # strict mode without these entries.
+    # The default list's `aten.bucketize.Scalar_out` / `Tensor_out` are NOT
+    # carried over: `out=` calls are functionalized to the non-out form before
+    # inductor, so those overloads never reach the lowering pass and the entries
+    # would be inert (`aten.embedding_dense_backward.default` is covered by
+    # PR #49467, so it is intentionally not duplicated here). `while_loop` /
+    # `associative_scan` in the default list are plain Python functions, not
+    # ops -- dead entries, intentionally not carried over.
+    prims.remainder.default,
+    prims.signbit.default,
     # KLDiv's private backward ops are decomposed instead (decomposition.py,
     # _override_kl_div_backward_decomp); also listing them here breaks backend init.
 ]
