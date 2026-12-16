@@ -56,6 +56,7 @@ from torch._inductor.codegen.triton import (
     TritonKernelOverrides,
     TritonScheduling,
     TritonSymbols,
+    get_bounds_index_expr,
     is_sympy_integer_like,
     is_welford_reduction,
     log,
@@ -79,6 +80,11 @@ except ImportError:
     # use_scalar_accumulators gate short-circuits first).
     ARG_REDUCTION_TYPES = ("argmax", "argmin")
     PLAIN_REDUCTION_TYPES = ()
+try:
+    from torch._inductor.codegen.triton import _materialize_trunc_to_float_expr
+except ImportError:
+    def _materialize_trunc_to_float_expr(expr, dtype):
+        return expr
 from torch._inductor.codegen.wrapper import SymbolicCallArg
 from torch._inductor.runtime.hints import DeviceProperties, ReductionHint
 from torch._inductor.utils import (
@@ -1613,15 +1619,20 @@ def _npu_value_type_str(dtype):
     return _upstream_triton_type(dtype)
 
 
-def _npu_value_expr(cls, expr, dtype):
+def _npu_value_expr(cls, expr, dtype, type_fn=_npu_value_type_str):
     """Patched copy of upstream TritonSymbols.value_expr, kept in sync with
-    it; the ONLY change is the final cast routing through
-    _npu_value_type_str so int64 index values are not narrowed back to
-    tl.int32 by the demotion mapping.
+    it; the final cast routes through ``type_fn`` so int64-exempt kernels keep
+    ``tl.int64`` while non-exempt kernels use ``_upstream_triton_type``.
 
     Like :meth:`index_expr`, but honors ``dtype`` by setting the kernel
-    index dtype before emitting, and casting the result if needed.
+    index dtype before emitting, and casting the result if needed. Uses
+    ``DtypePropagationOpsHandler.value_expr`` so compute-type promotion stays
+    aligned across PyTorch versions (e.g. 2.13 preserves fp16/bf16 while
+    2.16+ applies ``upcast_compute_type``).
     """
+    from torch._inductor.dtype_propagation import DtypePropagationOpsHandler
+
+    dtype = DtypePropagationOpsHandler.value_expr(expr, dtype)
     real_index_dtype = V.kernel._index_dtype
     V.kernel._index_dtype = (
         dtype if dtype in (torch.int32, torch.int64) else torch.int64
@@ -1631,12 +1642,15 @@ def _npu_value_expr(cls, expr, dtype):
     finally:
         V.kernel._index_dtype = real_index_dtype
     if real_index_dtype != dtype or var.dtype != dtype:
+        dense_shape = getattr(var, "_npu_dense_broadcast_shape", None)
         var = V.kernel.cse.generate(
             V.kernel.compute,
-            f"({var}).to({_npu_value_type_str(dtype)})",
+            f"({var}).to({type_fn(dtype)})",
             dtype=dtype,
             shape=var.shape,
         )
+        if dense_shape is not None and isinstance(var, NPUTritonCSEVariable):
+            var._npu_dense_broadcast_shape = dense_shape
     return var
 
 
@@ -2396,6 +2410,7 @@ class NPUTritonCSEVariable(TritonCSEVariable):
         # variable can never wrongly drop a guard.
         self._npu_shape_op = None
         self._npu_load_index = None
+        self._npu_dense_broadcast_shape = None
         self._npu_reduction_shape = None
         self._npu_pad = _PAD_TOP
         # TOP until an op or load() proves otherwise; see the lattice above.
@@ -2803,16 +2818,54 @@ class NPUTritonKernelOverrides(TritonKernelOverrides):
 
     @classmethod
     def index_expr(cls, expr, dtype):
-        return cls._track_index_expr_shape(super().index_expr, expr, dtype)
+        return cls._track_index_expr_shape(cls._emit_index_expr, expr, dtype)
+
+    @classmethod
+    def _emit_index_expr(cls, expr, dtype):
+        expr = _materialize_trunc_to_float_expr(expr, dtype)
+        indexing = V.kernel.indexing(
+            expr, block_ptr=False, tma_compatibility_checker=None
+        )
+        if not isinstance(indexing, IndexingOptions):
+            raise AssertionError(f"expected IndexingOptions, got {type(indexing)}")
+
+        dense_shape = getattr(indexing, "_npu_dense_broadcast_shape", None)
+        if dense_shape is not None:
+            shape = dense_shape
+        elif indexing.expand_shape:
+            shape = indexing.expand_shape
+        else:
+            shape = TritonSymbols.get_block_shape(indexing.index)
+
+        index_dtype = V.kernel.get_index_dtype_as_torch_dtype()
+        if dtype in (torch.int32, torch.int64):
+            cast_dtype = index_dtype
+        else:
+            cast_dtype = dtype
+        output_dtype = upcast_compute_type(cast_dtype)
+        var = V.kernel.cse.generate(
+            V.kernel.compute,
+            cls.to_dtype(f"({indexing.index_str})", cast_dtype),
+            dtype=output_dtype,
+            bounds=get_bounds_index_expr(expr),
+            shape=shape,
+        )
+        if dense_shape is not None and isinstance(var, NPUTritonCSEVariable):
+            var._npu_dense_broadcast_shape = dense_shape
+        var.mask_vars = indexing.mask_vars
+        return var
 
     @classmethod
     def value_expr(cls, expr, dtype):
-        if not getattr(V.kernel, "_npu_int64_exempt", False):
-            return cls._track_index_expr_shape(TritonKernelOverrides.value_expr, expr, dtype)
-        # Same patch as _TritonSymbols.value_expr above: keep the honest
-        # tl.int64 in the final cast for int64-exempt kernels.
+        type_fn = (
+            _npu_value_type_str
+            if getattr(V.kernel, "_npu_int64_exempt", False)
+            else _upstream_triton_type
+        )
         return cls._track_index_expr_shape(
-            lambda value, value_dtype: _npu_value_expr(cls, value, value_dtype), expr, dtype
+            lambda value, value_dtype: _npu_value_expr(cls, value, value_dtype, type_fn=type_fn),
+            expr,
+            dtype,
         )
 
     @staticmethod
@@ -6099,6 +6152,7 @@ class NPUTritonKernel(TritonKernel):
         # when the mask's axis-masks ⊆ the index's own: load stays linear, OOB safety kept.
         new_index_str = normalized_index_str
         new_expand_str = expand_str
+        dense_broadcast_shape = None
         if (
             self._load_mask is not None
             and not is_sympy_integer_like(index)
@@ -6126,6 +6180,8 @@ class NPUTritonKernel(TritonKernel):
                 if new_expand_str != dense:
                     new_index_str = f"tl.broadcast_to({new_index_str}, {dense})"
                     new_expand_str = dense
+                    if all(hasattr(tree, "tensor_dim") for tree in self.range_trees):
+                        dense_broadcast_shape = tuple(self.dense_size_list())
 
         if _masked_index_needs_nonnegative_clamp(result, self):
             new_index_str = f"tl.maximum({new_index_str}, 0)"
@@ -6145,6 +6201,8 @@ class NPUTritonKernel(TritonKernel):
             result.index,
             expand_shape=expand_shape,
         )
+        if dense_broadcast_shape is not None:
+            emitted._npu_dense_broadcast_shape = dense_broadcast_shape
         if getattr(self, "_npu_capture_prepared_load_index", False):
             # The select-lane guards read the address facts off the captured
             # IndexingOptions, so keep the capture pointing at the object that
@@ -11354,6 +11412,8 @@ def {combine_name}(in_ptr0, out_ptr0, xnumel, r0_numel, XBLOCK : tl.constexpr, R
                                 shape = _npu_constant_index_assert_shape(
                                     var.shape, orig_ndim, real_ndim
                                 )
+                            elif getattr(var, "_npu_dense_broadcast_shape", None) is not None:
+                                shape = reduction_shape(var._npu_dense_broadcast_shape)
                             else:
                                 shape = index_shape(args[0])
                         elif opname == "constant":
