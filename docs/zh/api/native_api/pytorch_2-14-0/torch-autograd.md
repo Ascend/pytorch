@@ -14,6 +14,7 @@
 - [Functional higher level API](#functional-higher-level-api)
 - [Function](#function)
 - [Context method mixins](#context-method-mixins)
+- [Custom Function utilities](#custom-function-utilities)
 - [Numerical gradient checking](#numerical-gradient-checking)
 - [Profiler](#profiler)
 - [Debugging and anomaly detection](#debugging-and-anomaly-detection)
@@ -357,53 +358,6 @@
 
 </div>
 
-### <code><i>class</i></code> torch.autograd.function.BackwardCFunction
-
-<div style="margin-left: 2em">
-
-<a class="method_anchor" id="torch_autograd_function_BackwardCFunction_apply"></a>
-
-> <font size="3">apply()</font>
-
-<div style="margin-left: 2em">
-
-**原生文档**：[torch.autograd.function.BackwardCFunction.apply](https://docs.pytorch.org/docs/2.14/generated/torch.autograd.function.BackwardCFunction.html#torch.autograd.function.BackwardCFunction.apply)
-
-**产品支持情况**：
-
-<!-- npu="910b" id196 -->
-- <term>Atlas A2训练系列产品</term>：支持
-<!-- end id196 -->
-<!-- npu="A3" id197 -->
-- <term>Atlas A3训练系列产品</term>：支持
-<!-- end id197 -->
-<!-- npu="950" id198 -->
-- <term>Ascend 950DT系列产品</term>：支持
-<!-- end id198 -->
-</div>
-
-> <font size="3">save_for_backward()</font>
-
-<div style="margin-left: 2em">
-
-**原生文档**：[torch.autograd.function.BackwardCFunction.save_for_backward](https://docs.pytorch.org/docs/2.14/generated/torch.autograd.function.BackwardCFunction.html#torch.autograd.function.BackwardCFunction.save_for_backward)
-
-**产品支持情况**：
-
-<!-- npu="910b" id263 -->
-- <term>Atlas A2训练系列产品</term>：支持
-<!-- end id263 -->
-<!-- npu="A3" id264 -->
-- <term>Atlas A3训练系列产品</term>：支持
-<!-- end id264 -->
-<!-- npu="950" id265 -->
-- <term>Ascend 950DT系列产品</term>：支持
-<!-- end id265 -->
-
-</div>
-
-</div>
-
 ## Function
 
 ### <code><i>class</i></code> torch.autograd.Function
@@ -515,68 +469,6 @@
 
 </div>
 
-### <code><i>class</i></code> torch.autograd.function.InplaceFunction
-
-<div style="margin-left: 2em">
-
-**原生文档**：[torch.autograd.function.InplaceFunction](https://docs.pytorch.org/docs/2.14/generated/torch.autograd.function.InplaceFunction.html)
-
-**产品支持情况**：
-
-<!-- npu="910b" id328 -->
-- <term>Atlas A2训练系列产品</term>：支持
-<!-- end id328 -->
-<!-- npu="A3" id329 -->
-- <term>Atlas A3训练系列产品</term>：支持
-<!-- end id329 -->
-<!-- npu="950" id330 -->
-- <term>Ascend 950DT系列产品</term>：支持
-<!-- end id330 -->
-
-> <font size="3">backward()</font>
-
-<div style="margin-left: 2em">
-
-**原生文档**：[torch.autograd.function.InplaceFunction.backward](https://docs.pytorch.org/docs/2.14/generated/torch.autograd.function.InplaceFunction.html#torch.autograd.function.InplaceFunction.backward)
-
-**产品支持情况**：
-
-<!-- npu="910b" id331 -->
-- <term>Atlas A2训练系列产品</term>：支持
-<!-- end id331 -->
-<!-- npu="A3" id332 -->
-- <term>Atlas A3训练系列产品</term>：支持
-<!-- end id332 -->
-<!-- npu="950" id333 -->
-- <term>Ascend 950DT系列产品</term>：支持
-<!-- end id333 -->
-
-</div>
-
-<a class="method_anchor" id="torch_autograd_function_InplaceFunction_jvp"></a>
-
-> <font size="3">jvp()</font>
-
-<div style="margin-left: 2em">
-
-**原生文档**：[torch.autograd.function.InplaceFunction.jvp](https://docs.pytorch.org/docs/2.14/generated/torch.autograd.function.InplaceFunction.html#torch.autograd.function.InplaceFunction.jvp)
-
-**产品支持情况**：
-
-<!-- npu="910b" id334 -->
-- <term>Atlas A2训练系列产品</term>：支持
-<!-- end id334 -->
-<!-- npu="A3" id335 -->
-- <term>Atlas A3训练系列产品</term>：支持
-<!-- end id335 -->
-<!-- npu="950" id336 -->
-- <term>Ascend 950DT系列产品</term>：支持
-<!-- end id336 -->
-
-</div>
-
-</div>
-
 ## Context method mixins
 
 ### <code><i>class</i></code> torch.autograd.function.FunctionCtx
@@ -673,6 +565,8 @@
 
 </div>
 
+## Custom Function utilities
+
 ### torch.autograd.function.once_differentiable
 
 <div style="margin-left: 2em">
@@ -693,9 +587,116 @@
 
 </div>
 
+### <code><i>class</i></code> torch.autograd.function.BackwardCFunction
+
+<div style="margin-left: 2em">
+
+<a class="method_anchor" id="torch_autograd_function_BackwardCFunction_apply"></a>
+
+> <font size="3">apply()</font>
+
+<div style="margin-left: 2em">
+
+**原生文档**：[torch.autograd.function.BackwardCFunction.apply](https://docs.pytorch.org/docs/2.14/generated/torch.autograd.function.BackwardCFunction.html#torch.autograd.function.BackwardCFunction.apply)
+
+**产品支持情况**：
+
+<!-- npu="910b" id196 -->
+- <term>Atlas A2训练系列产品</term>：支持
+<!-- end id196 -->
+<!-- npu="A3" id197 -->
+- <term>Atlas A3训练系列产品</term>：支持
+<!-- end id197 -->
+<!-- npu="950" id198 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id198 -->
+</div>
+
+<a class="method_anchor" id="torch_autograd_function_BackwardCFunction_save_for_backward"></a>
+
+> <font size="3">save_for_backward()</font>
+
+<div style="margin-left: 2em">
+
+**原生文档**：[torch.autograd.function.BackwardCFunction.save_for_backward](https://docs.pytorch.org/docs/2.14/generated/torch.autograd.function.BackwardCFunction.html#torch.autograd.function.BackwardCFunction.save_for_backward)
+
+**产品支持情况**：
+
+<!-- npu="910b" id263 -->
+- <term>Atlas A2训练系列产品</term>：支持
+<!-- end id263 -->
+<!-- npu="A3" id264 -->
+- <term>Atlas A3训练系列产品</term>：支持
+<!-- end id264 -->
+<!-- npu="950" id265 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id265 -->
+
+</div>
+
+</div>
+
 ### <code><i>class</i></code> torch.autograd.function.InplaceFunction
 
 <div style="margin-left: 2em">
+
+**原生文档**：[torch.autograd.function.InplaceFunction](https://docs.pytorch.org/docs/2.14/generated/torch.autograd.function.InplaceFunction.html)
+
+**产品支持情况**：
+
+<!-- npu="910b" id328 -->
+- <term>Atlas A2训练系列产品</term>：支持
+<!-- end id328 -->
+<!-- npu="A3" id329 -->
+- <term>Atlas A3训练系列产品</term>：支持
+<!-- end id329 -->
+<!-- npu="950" id330 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id330 -->
+
+<a class="method_anchor" id="torch_autograd_function_InplaceFunction_backward"></a>
+
+> <font size="3">backward()</font>
+
+<div style="margin-left: 2em">
+
+**原生文档**：[torch.autograd.function.InplaceFunction.backward](https://docs.pytorch.org/docs/2.14/generated/torch.autograd.function.InplaceFunction.html#torch.autograd.function.InplaceFunction.backward)
+
+**产品支持情况**：
+
+<!-- npu="910b" id331 -->
+- <term>Atlas A2训练系列产品</term>：支持
+<!-- end id331 -->
+<!-- npu="A3" id332 -->
+- <term>Atlas A3训练系列产品</term>：支持
+<!-- end id332 -->
+<!-- npu="950" id333 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id333 -->
+
+</div>
+
+<a class="method_anchor" id="torch_autograd_function_InplaceFunction_jvp"></a>
+
+> <font size="3">jvp()</font>
+
+<div style="margin-left: 2em">
+
+**原生文档**：[torch.autograd.function.InplaceFunction.jvp](https://docs.pytorch.org/docs/2.14/generated/torch.autograd.function.InplaceFunction.html#torch.autograd.function.InplaceFunction.jvp)
+
+**产品支持情况**：
+
+<!-- npu="910b" id334 -->
+- <term>Atlas A2训练系列产品</term>：支持
+<!-- end id334 -->
+<!-- npu="A3" id335 -->
+- <term>Atlas A3训练系列产品</term>：支持
+<!-- end id335 -->
+<!-- npu="950" id336 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id336 -->
+
+</div>
 
 <a class="method_anchor" id="torch_autograd_function_InplaceFunction_save_for_forward"></a>
 
@@ -742,8 +743,6 @@
 </div>
 
 </div>
-
-## Numerical gradient checking
 
 ### <code><i>class</i></code> torch.autograd.function.NestedIOFunction
 
@@ -907,15 +906,15 @@
 
 **产品支持情况**：
 
-<!-- npu="910b" id263 -->
+<!-- npu="910b" id533 -->
 - <term>Atlas A2训练系列产品</term>：支持
-<!-- end id263 -->
-<!-- npu="A3" id264 -->
+<!-- end id533 -->
+<!-- npu="A3" id534 -->
 - <term>Atlas A3训练系列产品</term>：支持
-<!-- end id264 -->
-<!-- npu="950" id265 -->
+<!-- end id534 -->
+<!-- npu="950" id535 -->
 - <term>Ascend 950DT系列产品</term>：支持
-<!-- end id265 -->
+<!-- end id535 -->
 
 </div>
 
@@ -973,19 +972,21 @@
 
 **产品支持情况**：
 
-<!-- npu="910b" id214 -->
+<!-- npu="910b" id536 -->
 - <term>Atlas A2训练系列产品</term>：支持
-<!-- end id214 -->
-<!-- npu="A3" id215 -->
+<!-- end id536 -->
+<!-- npu="A3" id537 -->
 - <term>Atlas A3训练系列产品</term>：支持
-<!-- end id215 -->
-<!-- npu="950" id216 -->
+<!-- end id537 -->
+<!-- npu="950" id538 -->
 - <term>Ascend 950DT系列产品</term>：支持
-<!-- end id216 -->
+<!-- end id538 -->
 
 </div>
 
 </div>
+
+## Numerical gradient checking
 
 ### torch.autograd.gradcheck.gradcheck
 
@@ -1299,15 +1300,15 @@ with torch.autograd.profiler.profile(use_device="npu", use_kineto=False) as prof
 
 **产品支持情况**：
 
-<!-- npu="910b" id220 -->
+<!-- npu="910b" id539 -->
 - <term>Atlas A2训练系列产品</term>：支持
-<!-- end id220 -->
-<!-- npu="A3" id221 -->
+<!-- end id539 -->
+<!-- npu="A3" id540 -->
 - <term>Atlas A3训练系列产品</term>：支持
-<!-- end id221 -->
-<!-- npu="950" id222 -->
+<!-- end id540 -->
+<!-- npu="950" id562 -->
 - <term>Ascend 950DT系列产品</term>：支持
-<!-- end id222 -->
+<!-- end id562 -->
 
 </div>
 
@@ -1365,15 +1366,15 @@ with torch.autograd.profiler.profile(use_device="npu", use_kineto=False) as prof
 
 **产品支持情况**：
 
-<!-- npu="910b" id269 -->
+<!-- npu="910b" id563 -->
 - <term>Atlas A2训练系列产品</term>：支持
-<!-- end id269 -->
-<!-- npu="A3" id270 -->
+<!-- end id563 -->
+<!-- npu="A3" id564 -->
 - <term>Atlas A3训练系列产品</term>：支持
-<!-- end id270 -->
-<!-- npu="950" id271 -->
+<!-- end id564 -->
+<!-- npu="950" id565 -->
 - <term>Ascend 950DT系列产品</term>：支持
-<!-- end id271 -->
+<!-- end id565 -->
 
 <a class="method_anchor" id="torch_autograd_profiler_util_MemRecordsAcc_in_interval"></a>
 
@@ -1385,15 +1386,15 @@ with torch.autograd.profiler.profile(use_device="npu", use_kineto=False) as prof
 
 **产品支持情况**：
 
-<!-- npu="910b" id272 -->
+<!-- npu="910b" id566 -->
 - <term>Atlas A2训练系列产品</term>：支持
-<!-- end id272 -->
-<!-- npu="A3" id273 -->
+<!-- end id566 -->
+<!-- npu="A3" id567 -->
 - <term>Atlas A3训练系列产品</term>：支持
-<!-- end id273 -->
-<!-- npu="950" id274 -->
+<!-- end id567 -->
+<!-- npu="950" id547 -->
 - <term>Ascend 950DT系列产品</term>：支持
-<!-- end id274 -->
+<!-- end id547 -->
 
 </div>
 
@@ -1427,15 +1428,15 @@ with torch.autograd.profiler.profile(use_device="npu", use_kineto=False) as prof
 
 **产品支持情况**：
 
-<!-- npu="910b" id266 -->
+<!-- npu="910b" id548 -->
 - <term>Atlas A2训练系列产品</term>：支持
-<!-- end id266 -->
-<!-- npu="A3" id267 -->
+<!-- end id548 -->
+<!-- npu="A3" id549 -->
 - <term>Atlas A3训练系列产品</term>：支持
-<!-- end id267 -->
-<!-- npu="950" id268 -->
+<!-- end id549 -->
+<!-- npu="950" id550 -->
 - <term>Ascend 950DT系列产品</term>：支持
-<!-- end id268 -->
+<!-- end id550 -->
 
 </div>
 
@@ -1717,9 +1718,9 @@ with torch.autograd.profiler.profile(use_device="npu", use_kineto=False) as prof
 <!-- npu="A3" id173 -->
 - <term>Atlas A3训练系列产品</term>：支持
 <!-- end id173 -->
-<!-- npu="950" id334 -->
+<!-- npu="950" id551 -->
 - <term>Ascend 950DT系列产品</term>：支持
-<!-- end id334 -->
+<!-- end id551 -->
 
 </div>
 
@@ -1917,14 +1918,14 @@ with torch.autograd.profiler.profile(use_device="npu", use_kineto=False) as prof
 
 **产品支持情况**：
 
-<!-- npu="910b" id220 -->
+<!-- npu="910b" id552 -->
 - <term>Atlas A2训练系列产品</term>：支持
-<!-- end id220 -->
-<!-- npu="A3" id221 -->
+<!-- end id552 -->
+<!-- npu="A3" id553 -->
 - <term>Atlas A3训练系列产品</term>：支持
-<!-- end id221 -->
-<!-- npu="950" id222 -->
+<!-- end id553 -->
+<!-- npu="950" id554 -->
 - <term>Ascend 950DT系列产品</term>：支持
-<!-- end id222 -->
+<!-- end id554 -->
 
 </div>
