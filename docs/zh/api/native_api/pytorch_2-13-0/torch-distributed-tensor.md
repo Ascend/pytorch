@@ -375,6 +375,28 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id24 -->
 
+<a class="method_anchor" id="torch_distributed_tensor_debug_CommDebugMode_generate_comm_debug_tracing_table"></a>
+
+> <font size="3">generate_comm_debug_tracing_table()</font>
+
+<div style="margin-left: 2em">
+
+**原生文档**：[torch.distributed.tensor.debug.CommDebugMode.generate_comm_debug_tracing_table](https://docs.pytorch.org/docs/2.13/distributed.tensor.html#torch.distributed.tensor.debug.CommDebugMode.generate_comm_debug_tracing_table)
+
+**产品支持情况**：
+
+<!-- npu="910b" id2006 -->
+- <term>Atlas A2训练系列产品</term>：支持
+<!-- end id2006 -->
+<!-- npu="A3" id2007 -->
+- <term>Atlas A3训练系列产品</term>：支持
+<!-- end id2007 -->
+<!-- npu="950" id2008 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id2008 -->
+
+</div>
+
 > <font size="3">generate_json_dump()</font>
 
 <div style="margin-left: 2em">
@@ -435,6 +457,28 @@
 <!-- npu="950" id60 -->
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id60 -->
+
+</div>
+
+<a class="method_anchor" id="torch_distributed_tensor_debug_CommDebugMode_log_comm_debug_tracing_table_to_file"></a>
+
+> <font size="3">log_comm_debug_tracing_table_to_file()</font>
+
+<div style="margin-left: 2em">
+
+**原生文档**：[torch.distributed.tensor.debug.CommDebugMode.log_comm_debug_tracing_table_to_file](https://docs.pytorch.org/docs/2.13/distributed.tensor.html#torch.distributed.tensor.debug.CommDebugMode.log_comm_debug_tracing_table_to_file)
+
+**产品支持情况**：
+
+<!-- npu="910b" id2009 -->
+- <term>Atlas A2训练系列产品</term>：支持
+<!-- end id2009 -->
+<!-- npu="A3" id2010 -->
+- <term>Atlas A3训练系列产品</term>：支持
+<!-- end id2010 -->
+<!-- npu="950" id2011 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id2011 -->
 
 </div>
 
