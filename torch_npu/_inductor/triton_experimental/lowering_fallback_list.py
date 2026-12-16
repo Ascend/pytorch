@@ -46,7 +46,9 @@ EXPLICIT_FALLBACK_LIST = [
     # histogram/histogramdd: upstream makes only the bin-count overloads
     # (histogram.bin_ct, _histogramdd_bin_edges, _histogramdd_from_bin_cts)
     # fallbacks; the bins-as-tensor overloads the opinfo samples use have
-    # neither a lowering nor a decomposition.
+    # neither a lowering nor a decomposition. Both are therefore registered
+    # here explicitly: removing them would break implicit_fallbacks=False
+    # compilation with MissingOperatorWithoutDecomp.
     aten.histogram.bins_tensor,
     aten._histogramdd_from_bin_tensors.default,
     # pad(mode="replicate") on a 5D input: upstream decomposes the forward and
@@ -187,7 +189,6 @@ LOWERING_FALLBACK_NAMES = frozenset(
         "aten._linalg_eigh.eigenvalues",
         "aten._linalg_slogdet.sign",
         "aten._linalg_solve_ex.result",
-        "aten._neg_view",
         "aten._padded_dense_to_jagged_forward",
         "aten._pdist_backward.default",
         "aten._pdist_backward.out",
@@ -283,7 +284,6 @@ LOWERING_FALLBACK_NAMES = frozenset(
         "aten.div_.Tensor",
         "aten.embedding",
         "aten.empty_like.default",
-        "aten.empty_like.out",
         "aten.empty_strided.default",
         "aten.empty_strided.out",
         "aten.erfc.Scalar",
@@ -328,7 +328,6 @@ LOWERING_FALLBACK_NAMES = frozenset(
         "aten.ldexp.default",
         "aten.ldexp.out",
         "aten.lift.default",
-        "aten.lift.out",
         "aten.lift_fresh.default",
         "aten.linalg_cholesky_ex.L",
         "aten.linalg_householder_product.out",
@@ -369,8 +368,6 @@ LOWERING_FALLBACK_NAMES = frozenset(
         "aten.nanmedian.out",
         "aten.native_dropout.out",
         "aten.new_empty.default",
-        "aten.new_empty.out",
-        "aten.new_empty_strided",
         "aten.nonzero.default",
         "aten.ormqr.out",
         "aten.polygamma.default",
@@ -408,8 +405,6 @@ LOWERING_FALLBACK_NAMES = frozenset(
         "aten.replication_pad1d_backward.grad_input",
         "aten.replication_pad2d_backward.default",
         "aten.replication_pad2d_backward.grad_input",
-        "aten.resize.default",
-        "aten.resize.out",
         "aten.resize_.default",
         "aten.resize_as_.default",
         "aten.scatter.reduce",
@@ -562,8 +557,6 @@ LOWERING_FALLBACK_NAMES = frozenset(
         "aten.squeeze_copy.out",
         "aten.sub_.Scalar",
         "aten.sub_.Tensor",
-        "aten.sym_constrain_range.default",
-        "aten.sym_numel",
         "aten.topk.default",
         "aten.triangular_solve.X",
         "aten.true_divide.Tensor",
@@ -572,7 +565,6 @@ LOWERING_FALLBACK_NAMES = frozenset(
         "aten.uniform.out",
         "aten.unique_consecutive.default",
         "aten.unique_dim_consecutive.default",
-        "aten.unsqueeze_",
         "aten.upsample_linear1d_backward.grad_input",
         "aten.view_as_complex.default",
 
@@ -595,7 +587,6 @@ LOWERING_FALLBACK_NAMES = frozenset(
         "higher_order.with_effects",
 
         # inductor
-        "inductor.resize_storage_bytes_",
 
         # mkldnn
         "mkldnn._convolution_pointwise",
@@ -619,7 +610,6 @@ LOWERING_FALLBACK_NAMES = frozenset(
         "prims.bessel_j0.default",
         "prims.bessel_j1.default",
         "prims.bitwise_xor",
-        "prims.broadcast_in_dim",
         "prims.ceil.default",
         "prims.digamma.default",
         "prims.div.default",
@@ -656,7 +646,6 @@ LOWERING_FALLBACK_NAMES = frozenset(
         "prims.sqrt.default",
         "prims.sub.default",
         "prims.var",
-        "prims.view_of",
         "prims.xor_sum",
         "prims.zeta",
 
