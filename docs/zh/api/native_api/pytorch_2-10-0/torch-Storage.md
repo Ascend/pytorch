@@ -1517,6 +1517,28 @@
 
 </div>
 
+<a class="method_anchor" id="torch_TypedStorage_is_hpu"></a>
+
+> <font size="3"><code><i>property</i></code> is_hpu</font>
+
+<div style="margin-left: 2em">
+
+**原生文档**：[torch.TypedStorage.is_hpu](https://pytorch.org/docs/2.10/storage.html#torch.TypedStorage.is_hpu)
+
+**产品支持情况**：
+
+<!-- npu="910b" id316 -->
+- <term>Atlas A2训练系列产品</term>：不支持
+<!-- end id316 -->
+<!-- npu="A3" id317 -->
+- <term>Atlas A3训练系列产品</term>：不支持
+<!-- end id317 -->
+<!-- npu="950" id318 -->
+- <term>Ascend 950DT系列产品</term>：不支持
+<!-- end id318 -->
+
+</div>
+
 <a class="method_anchor" id="torch_TypedStorage_is_pinned"></a>
 
 > <font size="3">is_pinned()</font>
@@ -1539,7 +1561,6 @@
 
 </div>
 
-<!-- npu="910b,A3" id428 -->
 <a class="method_anchor" id="torch_TypedStorage_is_shared"></a>
 
 > <font size="3">is_shared()</font>
@@ -1549,7 +1570,6 @@
 **原生文档**：[torch.TypedStorage.is_shared](https://pytorch.org/docs/2.10/storage.html#torch.TypedStorage.is_shared)
 
 **产品支持情况**：
-<!-- end id428 -->
 
 <!-- npu="910b" id322 -->
 - <term>Atlas A2训练系列产品</term>：支持
@@ -1557,10 +1577,11 @@
 <!-- npu="A3" id323 -->
 - <term>Atlas A3训练系列产品</term>：支持
 <!-- end id323 -->
+<!-- npu="950" id324 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id324 -->
 
-<!-- npu="910b,A3" id429 -->
 </div>
-<!-- end id429 -->
 
 <a class="method_anchor" id="torch_TypedStorage_is_sparse"></a>
 
