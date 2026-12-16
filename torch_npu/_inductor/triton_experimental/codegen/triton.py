@@ -6379,18 +6379,37 @@ class NPUTritonKernel(TritonKernel):
         return " * ".join(parts)
 
     def _npu_rsplit_out_dtype(self):
-        """Output dtype of the rsplit target output — the workspace element dtype.
-        Falls back to the single reduction node's dtype or float32."""
+        """Element dtype of the per-core partial workspace.
+
+        The workspace is the only place the r-axis split loses precision: the
+        partial kernel accumulates in fp32 and then stores one partial per core,
+        so a bf16/fp16 workspace rounds every partial before the combine sees it
+        and the final result drifts up to 2 ulp from the single-kernel fp32
+        reduction. Keep the workspace in fp32 for low-precision outputs; fp32
+        and integer outputs already are that dtype. Falls back to the rsplit
+        target dtype, then to float32.
+        """
         try:
             target = getattr(self, "_npu_rsplit_target_out", None)
             if target is not None:
-                return V.graph.get_dtype(target)
-            feats = self.features
-            rnode = feats.reduction_nodes()[0]
-            name = rnode.node.get_name()
-            return V.graph.get_dtype(name)
-        except Exception:
+                out_dtype = V.graph.get_dtype(target)
+            else:
+                feats = self.features
+                rnode = feats.reduction_nodes()[0]
+                name = rnode.node.get_name()
+                out_dtype = V.graph.get_dtype(name)
+        except Exception:  # noqa: BLE001 - keep the workspace usable
+            log.debug(
+                "rsplit workspace dtype probe failed; falling back to float32",
+                exc_info=True,
+            )
             return torch.float32
+        if ncfg.rsplit_fp32_partials and out_dtype in (
+            torch.float16,
+            torch.bfloat16,
+        ):
+            return torch.float32
+        return out_dtype
 
     def _npu_ensure_rsplit_workspace(self):
         """Idempotently allocate the per-core partial workspace arg."""
@@ -6399,7 +6418,7 @@ class NPUTritonKernel(TritonKernel):
         from torch._inductor.codegen.common import WorkspaceArg, WorkspaceZeroMode
 
         total_cores = device_props.get_npu_vector_core_count()
-        out_dtype = self._npu_rsplit_out_dtype()
+        ws_dtype = self._npu_rsplit_out_dtype()
         x_total = self._npu_rsplit_x_total_numel()
         x_numel_expr = sympy.Integer(1)
         for tree in self.range_trees:
@@ -6423,10 +6442,10 @@ class NPUTritonKernel(TritonKernel):
             device=V.graph.get_current_device_or_throw(),
             outer_name=WorkspaceArg.unique_name(),
             inner_name="ws_ptr",
-            dtype=out_dtype,
+            dtype=ws_dtype,
         )
         self.args.workspace_args.append(ws_arg)
-        self.npu_rsplit_ws = (ws_arg.inner_name, 0, x_total, out_dtype)
+        self.npu_rsplit_ws = (ws_arg.inner_name, 0, x_total, ws_dtype)
         return self.npu_rsplit_ws
 
     def iteration_ranges_codegen_header(
@@ -6801,9 +6820,10 @@ class NPUTritonKernel(TritonKernel):
 
         # r-axis cross-core split: allocate the per-core partial workspace BEFORE
         # python_argdefs() so ws_ptr shows up in the signature. It holds total_thread *
-        # x_total partials (each core writes its own row), allocated with the OUTPUT dtype
-        # so ws_ptr is already typed — NPU rejects the bitwidth-changing cast a uint8
-        # workspace needs. zero_fill=False: every element is fully written, not accumulated.
+        # x_total partials (each core writes its own row), allocated in the workspace
+        # dtype (fp32 for fp16/bf16 outputs, see _npu_rsplit_out_dtype) so ws_ptr is
+        # already typed — NPU rejects the bitwidth-changing cast a uint8 workspace
+        # needs. zero_fill=False: every element is fully written, not accumulated.
         if self.npu_rsplit_partial and self.npu_rsplit_ws is None:
             self._npu_ensure_rsplit_workspace()
 
@@ -8971,7 +8991,7 @@ class NPUTritonScheduling(TritonScheduling):
         ws = getattr(partial, "npu_rsplit_ws", None)
         if ws is None:
             return None
-        ws_name, ws_offset, x_total, out_dtype = ws
+        ws_name, ws_offset, x_total, ws_dtype = ws
         total_cores = device_props.get_npu_vector_core_count()
 
         # Real output buffer (outer graph name) + its inner arg name.
@@ -8979,6 +8999,12 @@ class NPUTritonScheduling(TritonScheduling):
         if binding is None:
             return None
         out_outer = binding[0]
+        # The combine loads the (possibly fp32) workspace and stores the real
+        # output, whose dtype follows the graph buffer, not the workspace.
+        try:
+            out_dtype = V.graph.get_dtype(out_outer)
+        except Exception:
+            out_dtype = ws_dtype
 
         # x_total as an int when static (the common case); else symbolic name.
         x_numel_expr = sympy.Integer(1)
@@ -8993,14 +9019,18 @@ class NPUTritonScheduling(TritonScheduling):
         # x size hint for the heuristic; r is the static core count.
         size_hints = {"x": int(x_total_hint), "r0_": total_cores}
         from torch._inductor.codegen.triton_utils import _type_of
-        dt_star = _type_of(out_dtype)  # e.g. "*fp32"
+        ws_star = _type_of(ws_dtype)  # e.g. "*fp32"
+        out_star = _type_of(out_dtype)  # e.g. "*bf16"
         # This meta bypasses the signature downcast loop in codegen_kernel, so
-        # fp64 out_dtype must downcast here for _wrap_launcher_with_downcast
+        # fp64 dtypes must downcast here for _wrap_launcher_with_downcast
         # to handle it like every other fp64 kernel.
         merge_downcast = {}
-        if dt_star == "*fp64":
-            merge_downcast = {"in_ptr0": "*fp64", "out_ptr0": "*fp64"}
-            dt_star = "*fp32"
+        if ws_star == "*fp64":
+            merge_downcast["in_ptr0"] = "*fp64"
+            ws_star = "*fp32"
+        if out_star == "*fp64":
+            merge_downcast["out_ptr0"] = "*fp64"
+            out_star = "*fp32"
         # Build the combine-kernel attrs config directly (config_of() resolves alignment
         # via scheduler.name_to_buf, but our "in_ptr0"/"out_ptr0" aren't real graph buffers).
         # Mark pointers (0,1) and static xnumel (2) 16-divisible: workspace+output are
@@ -9024,8 +9054,8 @@ class NPUTritonScheduling(TritonScheduling):
             })
         triton_meta = {
             "signature": {
-                "in_ptr0": dt_star,
-                "out_ptr0": dt_star,
+                "in_ptr0": ws_star,
+                "out_ptr0": out_star,
                 "xnumel": "i32",
                 "r0_numel": "i32",
             },
@@ -9121,6 +9151,7 @@ def {combine_name}(in_ptr0, out_ptr0, xnumel, r0_numel, XBLOCK : tl.constexpr, R
             "out_outer": out_outer,
             "x_total_hint": int(x_total_hint),
             "total_cores": total_cores,
+            "ws_dtype": ws_dtype,
             "out_dtype": out_dtype,
             "triton_meta": triton_meta,
         }
@@ -9169,7 +9200,7 @@ def {combine_name}(in_ptr0, out_ptr0, xnumel, r0_numel, XBLOCK : tl.constexpr, R
             combine_info["total_cores"],
         ]
         c_arg_types = [
-            combine_info["out_dtype"],
+            combine_info["ws_dtype"],
             combine_info["out_dtype"],
             int,
             int,

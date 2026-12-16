@@ -28,6 +28,12 @@ from torch.utils._config_module import install_config_module
 # Cross-core r-axis split for OUTER reductions (40-core partial + combine).
 rsplit_outer: bool = True
 
+# Keep the rsplit per-core partial workspace in fp32 for fp16/bf16 outputs.
+# The partial kernel accumulates in fp32 and stores one partial per core, so a
+# low-precision workspace rounds every partial before the combine and the final
+# result drifts up to 2 ulp from the single-kernel fp32 reduction.
+rsplit_fp32_partials: bool = True
+
 # Rewrite ``.to(tl.int1)`` load casts as ``!= 0`` (the packed-i1 trunc path can
 # UB-OOB on Ascend).
 rewrite_int1_cast_as_ne: bool = True
