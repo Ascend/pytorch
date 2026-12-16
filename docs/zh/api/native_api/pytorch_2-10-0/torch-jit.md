@@ -4,8 +4,8 @@
 >
 > - TorchScript已废弃，请优先使用`torch.export`或`torch.compile`；本页保留继承版本的支持信息供存量代码参考。
 > - 若API标注有“限制与说明”，表示该API在昇腾NPU上的支持度和原生版本存在差异，请务必查阅具体说明，以确保适配昇腾NPU平台。
-> - 本支持清单的范围以[PyTorch社区文档](https://pytorch.org/docs/2.10/)为准，社区文档中未列出的接口不在本清单范围内；已在社区文档中存在但未收录于本清单的API尚未验证，请谨慎使用，我们将在验证完成后更新文档。
-> - 产品支持范围说明：文档中仅提供已验证的产品信息，未经过验证产品暂不纳入。
+> - 本支持清单的范围以[PyTorch原生文档](https://pytorch.org/docs/2.10/)为准，原生文档中未列出的API不在本清单范围内；已在原生文档中存在但未收录于本清单的API尚未验证，请谨慎使用，我们将在验证完成后更新文档。
+> - 产品支持范围说明：本文档仅列出已验证的产品。
 > - 目录下罗列的模块和原生文档一致，对于模块的相关说明请查看原生文档[LINK](https://pytorch.org/docs/2.10/jit.html)。
 
 <div style="border:1px solid #d1d5da;margin:10px 0;padding:16px 20px;background-color:#f3f4f5;border-radius:.25rem">
@@ -61,7 +61,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id6 -->
 
-**限制与说明**：`input`仅支持fp32
+**限制与说明**：`input`仅支持fp32。
 
 </div>
 
@@ -83,7 +83,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id9 -->
 
-**限制与说明**： `input`仅支持fp32
+**限制与说明**：`input`仅支持fp32。
 
 </div>
 
@@ -105,7 +105,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id12 -->
 
-**限制与说明**：`input`仅支持fp32
+**限制与说明**：`input`仅支持fp32。
 
 </div>
 
@@ -168,7 +168,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id21 -->
 
-**限制与说明**：`input`仅支持fp32
+**限制与说明**：`input`仅支持fp32。
 
 <a class="method_anchor" id="torch_jit_ScriptModule_add_module"></a>
 
@@ -212,7 +212,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id27 -->
 
-**限制与说明**：`input`仅支持fp32
+**限制与说明**：`input`仅支持fp32。
 
 </div>
 
@@ -258,7 +258,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id33 -->
 
-**限制与说明**：`input`仅支持fp32
+**限制与说明**：`input`仅支持fp32。
 
 </div>
 
@@ -370,7 +370,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id48 -->
 
-**限制与说明**：`input`仅支持fp32
+**限制与说明**：`input`仅支持fp32。
 
 </div>
 
@@ -394,7 +394,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id51 -->
 
-**限制与说明**：`input`仅支持fp32
+**限制与说明**：`input`仅支持fp32。
 
 </div>
 
@@ -418,7 +418,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id54 -->
 
-**限制与说明**：`input`仅支持fp32
+**限制与说明**：`input`仅支持fp32。
 
 </div>
 
@@ -442,7 +442,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id57 -->
 
-**限制与说明**：`input`仅支持fp32
+**限制与说明**：`input`仅支持fp32。
 
 </div>
 
@@ -466,7 +466,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id60 -->
 
-**限制与说明**：`input`仅支持fp32
+**限制与说明**：`input`仅支持fp32。
 
 </div>
 
@@ -490,7 +490,7 @@
 - <term>Ascend 950DT系列产品</term>：不支持
 <!-- end id63 -->
 
-**限制与说明**：`input`仅支持fp32
+**限制与说明**：`input`仅支持fp32。
 
 </div>
 
@@ -514,7 +514,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id66 -->
 
-**限制与说明**：`input`仅支持fp32
+**限制与说明**：`input`仅支持fp32。
 
 </div>
 
@@ -538,7 +538,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id69 -->
 
-**限制与说明**：默认方法会抛出异常。所测自定义方法通过 `@torch.jit.export` 导出后可直接调用；经 `torch.jit.save()` / `torch.jit.load()` 后，所测示例直接调用会触发 PyTorch 默认异常，该行为在 CPU 和 NPU 上一致。
+**限制与说明**：默认方法会抛出异常。所测自定义方法通过`@torch.jit.export`导出后可直接调用；经`torch.jit.save()` / `torch.jit.load()`后，所测示例直接调用会触发PyTorch默认异常，该行为在CPU和NPU上一致。
 
 </div>
 
@@ -562,7 +562,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id72 -->
 
-**限制与说明**：通过 `torch.jit.script()` 得到的 `RecursiveScriptModule` 不支持调用此方法；所测示例经 `torch.jit.save()` / `torch.jit.load()` 后得到的 `RecursiveScriptModule` 也不支持调用，该行为在 CPU 和 NPU 上一致。
+**限制与说明**：通过`torch.jit.script()`得到的`RecursiveScriptModule`不支持调用此方法；所测示例经`torch.jit.save()` / `torch.jit.load()`后得到的`RecursiveScriptModule`也不支持调用，该行为在CPU和NPU上一致。
 
 </div>
 
@@ -586,7 +586,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id75 -->
 
-**限制与说明**：通过 `torch.jit.script()` 得到的 `RecursiveScriptModule` 不支持调用此方法；所测示例经 `torch.jit.save()` / `torch.jit.load()` 后得到的 `RecursiveScriptModule` 也不支持调用，该行为在 CPU 和 NPU 上一致。
+**限制与说明**：通过`torch.jit.script()`得到的`RecursiveScriptModule`不支持调用此方法；所测示例经`torch.jit.save()` / `torch.jit.load()`后得到的`RecursiveScriptModule`也不支持调用，该行为在CPU和NPU上一致。
 
 </div>
 
@@ -632,7 +632,7 @@
 - <term>Ascend 950DT系列产品</term>：不支持
 <!-- end id81 -->
 
-**限制与说明**：`input`仅支持fp32
+**限制与说明**：`input`仅支持fp32。
 
 </div>
 
@@ -678,7 +678,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id87 -->
 
-**限制与说明**：该方法将模块参数和缓冲区迁移到IPU；这是IPU专用设备迁移接口，不表示支持Ascend NPU迁移。该PyTorch API仍由本版本定义。
+**限制与说明**：该方法将模块参数和缓冲区迁移到IPU；这是IPU专用设备迁移API，不表示支持Ascend NPU迁移。该PyTorch API仍由本版本定义。
 
 </div>
 
@@ -746,7 +746,7 @@
 - <term>Ascend 950DT系列产品</term>：不支持
 <!-- end id246 -->
 
-**限制与说明**：该接口用于将模块参数和缓冲区迁移到 MTIA；它是 MTIA 专用设备迁移接口，不表示支持 Ascend NPU 设备迁移。
+**限制与说明**：该API用于将模块参数和缓冲区迁移到MTIA；它是MTIA专用设备迁移API，不表示支持Ascend NPU设备迁移。
 
 </div>
 
@@ -770,7 +770,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id96 -->
 
-**限制与说明**：`input`仅支持fp32
+**限制与说明**：`input`仅支持fp32。
 
 </div>
 
@@ -794,7 +794,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id99 -->
 
-**限制与说明**：`input`仅支持fp32
+**限制与说明**：`input`仅支持fp32。
 
 </div>
 
@@ -818,7 +818,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id102 -->
 
-**限制与说明**：`input`仅支持fp32
+**限制与说明**：`input`仅支持fp32。
 
 </div>
 
@@ -842,7 +842,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id105 -->
 
-**限制与说明**：`input`仅支持fp32
+**限制与说明**：`input`仅支持fp32。
 
 </div>
 
@@ -866,7 +866,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id108 -->
 
-**限制与说明**：`input`仅支持fp32
+**限制与说明**：`input`仅支持fp32。
 
 </div>
 
@@ -890,7 +890,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id111 -->
 
-**限制与说明**：`input`仅支持fp32
+**限制与说明**：`input`仅支持fp32。
 
 </div>
 
@@ -914,7 +914,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id117 -->
 
-**限制与说明**：`input`仅支持fp32
+**限制与说明**：`input`仅支持fp32。
 
 </div>
 
@@ -938,7 +938,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id120 -->
 
-**限制与说明**：`input`仅支持fp32
+**限制与说明**：`input`仅支持fp32。
 
 </div>
 
@@ -962,7 +962,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id123 -->
 
-**限制与说明**：`input`仅支持fp32
+**限制与说明**：`input`仅支持fp32。
 
 </div>
 
@@ -986,7 +986,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id126 -->
 
-**限制与说明**：`input`仅支持fp32
+**限制与说明**：`input`仅支持fp32。
 
 </div>
 
@@ -1010,7 +1010,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id132 -->
 
-**限制与说明**：`input`仅支持fp32
+**限制与说明**：`input`仅支持fp32。
 
 </div>
 
@@ -1034,7 +1034,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id129 -->
 
-**限制与说明**：`input`仅支持fp32
+**限制与说明**：`input`仅支持fp32。
 
 </div>
 
@@ -1058,7 +1058,7 @@
 - <term>Ascend 950DT系列产品</term>：不支持
 <!-- end id144 -->
 
-**限制与说明**：`input`仅支持fp32
+**限制与说明**：`input`仅支持fp32。
 
 </div>
 
@@ -1082,7 +1082,7 @@
 - <term>Ascend 950DT系列产品</term>：不支持
 <!-- end id141 -->
 
-**限制与说明**：`input`仅支持fp32
+**限制与说明**：`input`仅支持fp32。
 
 </div>
 
@@ -1106,7 +1106,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id147 -->
 
-**限制与说明**：`input`仅支持fp32
+**限制与说明**：`input`仅支持fp32。
 
 </div>
 
@@ -1130,7 +1130,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id150 -->
 
-**限制与说明**：`input`仅支持fp32
+**限制与说明**：`input`仅支持fp32。
 
 </div>
 
@@ -1154,7 +1154,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id162 -->
 
-**限制与说明**：`input`仅支持fp32
+**限制与说明**：`input`仅支持fp32。
 
 </div>
 
@@ -1178,7 +1178,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id165 -->
 
-**限制与说明**：`input`仅支持fp32
+**限制与说明**：`input`仅支持fp32。
 
 </div>
 
@@ -1202,7 +1202,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id168 -->
 
-**限制与说明**：`input`仅支持fp32
+**限制与说明**：`input`仅支持fp32。
 
 </div>
 
@@ -1226,7 +1226,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id171 -->
 
-**限制与说明**：`input`仅支持fp32
+**限制与说明**：`input`仅支持fp32。
 
 </div>
 
@@ -1250,7 +1250,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id174 -->
 
-**限制与说明**：`input`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`input`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -1274,7 +1274,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id177 -->
 
-**限制与说明**：`input`仅支持fp32
+**限制与说明**：`input`仅支持fp32。
 
 </div>
 
@@ -1298,7 +1298,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id180 -->
 
-**限制与说明**：`input`仅支持fp32
+**限制与说明**：`input`仅支持fp32。
 
 </div>
 
@@ -1322,7 +1322,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id183 -->
 
-**限制与说明**：`input`仅支持fp32
+**限制与说明**：`input`仅支持fp32。
 
 <a class="method_anchor" id="torch_jit_ScriptFunction_get_debug_state"></a>
 
@@ -1344,7 +1344,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id186 -->
 
-**限制与说明**：`input`仅支持fp32
+**限制与说明**：`input`仅支持fp32。
 
 </div>
 
@@ -1368,7 +1368,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id189 -->
 
-**限制与说明**：`input`仅支持fp32
+**限制与说明**：`input`仅支持fp32。
 
 </div>
 
@@ -1636,7 +1636,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id228 -->
 
-**限制与说明**：`input`仅支持fp32
+**限制与说明**：`input`仅支持fp32。
 
 <a class="method_anchor" id="torch_jit_Attribute_count"></a>
 
@@ -1658,7 +1658,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id231 -->
 
-**限制与说明**：`input`仅支持fp32
+**限制与说明**：`input`仅支持fp32。
 
 </div>
 
@@ -1682,7 +1682,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id234 -->
 
-**限制与说明**：`input`仅支持fp32
+**限制与说明**：`input`仅支持fp32。
 
 </div>
 
@@ -1750,6 +1750,6 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id243 -->
 
-**限制与说明**：`input`仅支持fp32
+**限制与说明**：`input`仅支持fp32。
 
 </div>

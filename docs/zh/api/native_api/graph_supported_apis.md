@@ -4,11 +4,11 @@
 
 > [!NOTE]
 >
-> - 标注“支持入图”的API，表示该接口可在`torch.compile`编译后的计算图中正常使用，能够被图捕获并参与优化。关于`torch.compile`的说明请参考[torch.compile](../../user_guide/torch_compile/_menu_torch_compile.md)。
+> - 标注“支持入图”的API，表示该API可在`torch.compile`编译后的计算图中正常使用，能够被图捕获并参与优化。关于`torch.compile`的说明请参考[torch.compile](../../user_guide/torch_compile/_menu_torch_compile.md)。
 > - 本文档展示的列表均为已验证支持入图的API。部分未验证的API可能也具备支持入图的能力，在昇腾NPU环境中请谨慎使用。我们将持续验证更多API并定期更新本文档。
 > - 标注星号（*）的API存在产品或PyTorch版本限制，详见表格下方说明。
 
-**表 1**  昇腾支持入图的API列表<a id="昇腾支持入图的API列表"></a>
+**表1**  昇腾支持入图的API列表<a id="昇腾支持入图的API列表"></a>
 
 | API名称                                               |
 |-----------------------------------------------------|

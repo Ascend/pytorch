@@ -28,7 +28,7 @@
 
 2. 验证设置是否成功。
 
-    1. 执行如下命令查询接口设置：
+    1. 执行如下命令查询API设置：
 
         ```python
         torch.are_deterministic_algorithms_enabled()
@@ -40,14 +40,14 @@
         print(torch.are_deterministic_algorithms_enabled())
         ```
 
-    执行训练时，当接口返回值为True时，表示当前已开启确定性计算开关，返回值为False则表示未开启。
+    执行训练时，当API返回值为True时，表示当前已开启确定性计算开关，返回值为False则表示未开启。
 
 ## API清单
 
 <!-- npu="A3,910b" id1 -->
-当使用<term>Atlas A2系列产品</term>或<term>Atlas A3系列产品</term>时，[表1](#可开启确定性计算的API列表-1)所示API计算存在随机性，开启确定性计算开关可以保持计算结果的确定性。
+当使用<term>Atlas A2训练系列产品</term>或<term>Atlas A3训练系列产品</term>时，[表1](#可开启确定性计算的API列表-1)所示API计算存在随机性，开启确定性计算开关可以保持计算结果的确定性。
 
-**表 1** API列表<a id="可开启确定性计算的API列表-1"></a>
+**表1** API列表<a id="可开启确定性计算的API列表-1"></a>
 
 | API |
 |-----|
@@ -100,7 +100,7 @@
 <!-- npu="950" id2 -->
 当使用<term>Ascend 950DT系列产品</term>时，[表2](#可开启确定性计算的API列表-2)所示API计算存在随机性，开启确定性计算开关可以保持计算结果的确定性。
 
-**表 2** API列表<a id="可开启确定性计算的API列表-2"></a>
+**表2** API列表<a id="可开启确定性计算的API列表-2"></a>
 
 | API |
 |-----|
@@ -119,14 +119,14 @@
 | `torch.index_copy_` |
 | `torch.Tensor.index_put_` |
 | `torch.linalg.vector_norm` |
-| `torch.ops.aten.upsample_bicubic2d` 反向 |
-| `torch.ops.aten.upsample_bilinear2d` 反向 |
-| `torch.ops.aten.upsample_linear1d` 反向 |
-| `torch.ops.aten._upsample_bilinear2d_aa` 反向 |
-| `torch.ops.aten._upsample_bicubic2d_aa` 反向 |
-| `torch.nn.functional.adaptive_max_pool3d` 反向 |
+| `torch.ops.aten.upsample_bicubic2d`反向 |
+| `torch.ops.aten.upsample_bilinear2d`反向 |
+| `torch.ops.aten.upsample_linear1d`反向 |
+| `torch.ops.aten._upsample_bilinear2d_aa`反向 |
+| `torch.ops.aten._upsample_bicubic2d_aa`反向 |
+| `torch.nn.functional.adaptive_max_pool3d`反向 |
 | `torch.nn.functional.batch_norm` |
 | `torch.Tensor.coalesce` |
-| `torch.grid_sampler_2d` 反向 |
-| `torch.grid_sampler_3d` 反向 |
+| `torch.grid_sampler_2d`反向 |
+| `torch.grid_sampler_3d`反向 |
 <!-- end id2 -->

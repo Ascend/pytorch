@@ -3,8 +3,8 @@
 > [!NOTE]
 >
 > - 若API标注有“限制与说明”，表示该API在昇腾NPU上的支持度和原生版本存在差异，请务必查阅具体说明，以确保适配昇腾NPU平台。
-> - 本支持清单的范围以[PyTorch社区文档](https://pytorch.org/docs/2.10/)为准，社区文档中未列出的接口不在本清单范围内；已在社区文档中存在但未收录于本清单的API尚未验证，请谨慎使用，我们将在验证完成后更新文档。
-> - 产品支持范围说明：文档中仅提供已验证的产品信息，未经过验证产品暂不纳入。
+> - 本支持清单的范围以[PyTorch原生文档](https://pytorch.org/docs/2.10/)为准，原生文档中未列出的API不在本清单范围内；已在原生文档中存在但未收录于本清单的API尚未验证，请谨慎使用，我们将在验证完成后更新文档。
+> - 产品支持范围说明：本文档仅列出已验证的产品。
 > - 目录下罗列的模块和原生文档一致，对于模块的相关说明请查看原生文档[LINK](https://pytorch.org/docs/2.10/distributions.html)。
 
 <div style="border:1px solid #d1d5da;margin:10px 0;padding:16px 20px;background-color:#f3f4f5;border-radius:.25rem">
@@ -1140,7 +1140,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id114 -->
 
-**限制与说明**： 可能回退至CPU执行
+**限制与说明**：可能回退至CPU执行。
 
 <a class="method_anchor" id="torch_distributions_binomial_Binomial_arg_constraints"></a>
 
@@ -1272,7 +1272,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id129 -->
 
-**限制与说明**： 可能回退至CPU执行
+**限制与说明**：可能回退至CPU执行。
 
 </div>
 
@@ -1957,7 +1957,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id219 -->
 
-**限制与说明**： 可能回退至CPU执行
+**限制与说明**：可能回退至CPU执行。
 
 </div>
 
@@ -2025,7 +2025,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id228 -->
 
-**限制与说明**： 可能回退至CPU执行
+**限制与说明**：可能回退至CPU执行。
 
 </div>
 
@@ -2097,7 +2097,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id237 -->
 
-**限制与说明**： 可能回退至CPU执行
+**限制与说明**：可能回退至CPU执行。
 
 <a class="method_anchor" id="torch_distributions_chi2_Chi2_arg_constraints"></a>
 
@@ -2561,7 +2561,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id300 -->
 
-**限制与说明**： 可能回退至CPU执行
+**限制与说明**：可能回退至CPU执行。
 
 <a class="method_anchor" id="torch_distributions_dirichlet_Dirichlet_arg_constraints"></a>
 
@@ -2671,7 +2671,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id315 -->
 
-**限制与说明**： 可能回退至CPU执行
+**限制与说明**：可能回退至CPU执行。
 
 </div>
 
@@ -2739,7 +2739,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id324 -->
 
-**限制与说明**： 可能回退至CPU执行
+**限制与说明**：可能回退至CPU执行。
 
 </div>
 
@@ -2810,7 +2810,7 @@
 <!-- end id333 -->
 
 <!-- npu="950" id1433 -->
-**限制与说明**： 在<term>Ascend 950DT系列产品</term>上，随机数生成行为与GPU实现一致，生成结果与<term>Atlas A2训练系列产品</term>/<term>Atlas A3训练系列产品</term>不同。
+**限制与说明**：在<term>Ascend 950DT系列产品</term>上，随机数生成行为与GPU实现一致，生成结果与<term>Atlas A2训练系列产品</term>/<term>Atlas A3训练系列产品</term>不同。
 <!-- end id1433 -->
 
 <a class="method_anchor" id="torch_distributions_exponential_Exponential_arg_constraints"></a>
@@ -3121,7 +3121,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id375 -->
 
-**限制与说明**： 可能回退至CPU执行
+**限制与说明**：可能回退至CPU执行。
 
 <a class="method_anchor" id="torch_distributions_fishersnedecor_FisherSnedecor_arg_constraints"></a>
 
@@ -3345,7 +3345,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id405 -->
 
-**限制与说明**： 可能回退至CPU执行
+**限制与说明**：可能回退至CPU执行。
 
 <!-- npu="910b,A3" id1452 -->
 <a class="method_anchor" id="torch_distributions_gamma_Gamma_arg_constraints"></a>
@@ -3390,7 +3390,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id411 -->
 
-**限制与说明**： 可能回退至CPU执行
+**限制与说明**：可能回退至CPU执行。
 
 </div>
 
@@ -3481,7 +3481,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id423 -->
 
-**限制与说明**： 可能回退至CPU执行
+**限制与说明**：可能回退至CPU执行。
 
 </div>
 
@@ -4105,7 +4105,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id507 -->
 
-**限制与说明**： 可能回退至CPU执行
+**限制与说明**：可能回退至CPU执行。
 
 <a class="method_anchor" id="torch_distributions_half_cauchy_HalfCauchy_arg_constraints"></a>
 
@@ -4394,7 +4394,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id546 -->
 
-**限制与说明**： 可能回退至CPU执行
+**限制与说明**：可能回退至CPU执行。
 
 <a class="method_anchor" id="torch_distributions_half_normal_HalfNormal_arg_constraints"></a>
 
@@ -5279,7 +5279,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id630 -->
 
-**限制与说明**： 可能回退至CPU执行
+**限制与说明**：可能回退至CPU执行。
 
 </div>
 
@@ -5437,7 +5437,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id651 -->
 
-**限制与说明**： 可能回退至CPU执行
+**限制与说明**：可能回退至CPU执行。
 
 <!-- npu="910b,A3" id1476 -->
 <a class="method_anchor" id="torch_distributions_lkj_cholesky_LKJCholesky_arg_constraints"></a>
@@ -5707,7 +5707,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id687 -->
 
-**限制与说明**： 可能回退至CPU执行
+**限制与说明**：可能回退至CPU执行。
 
 </div>
 
@@ -5931,7 +5931,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id717 -->
 
-**限制与说明**： 可能回退至CPU执行
+**限制与说明**：可能回退至CPU执行。
 
 </div>
 
@@ -7049,7 +7049,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id867 -->
 
-**限制与说明**： `dim`需小于等于8192
+**限制与说明**：`dim`需小于等于8192。
 
 </div>
 
@@ -7140,7 +7140,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id879 -->
 
-**限制与说明**： 可能回退至CPU执行
+**限制与说明**：可能回退至CPU执行。
 
 </div>
 
@@ -7230,7 +7230,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id891 -->
 
-**限制与说明**： 可能回退至CPU执行
+**限制与说明**：可能回退至CPU执行。
 
 </div>
 
@@ -7323,7 +7323,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id903 -->
 
-**限制与说明**： 可能回退至CPU执行
+**限制与说明**：可能回退至CPU执行。
 
 <a class="method_anchor" id="torch_distributions_negative_binomial_NegativeBinomial_arg_constraints"></a>
 
@@ -7521,7 +7521,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id930 -->
 
-**限制与说明**： 可能回退至CPU执行
+**限制与说明**：可能回退至CPU执行。
 
 </div>
 
@@ -7593,7 +7593,7 @@
 <!-- end id1633 -->
 
 <!-- npu="950" id1434 -->
-**限制与说明**： 在<term>Ascend 950DT系列产品</term>上，随机数生成行为与GPU实现一致，生成结果与<term>Atlas A2训练系列产品</term>/<term>Atlas A3训练系列产品</term>不同。
+**限制与说明**：在<term>Ascend 950DT系列产品</term>上，随机数生成行为与GPU实现一致，生成结果与<term>Atlas A2训练系列产品</term>/<term>Atlas A3训练系列产品</term>不同。
 <!-- end id1434 -->
 
 <a class="method_anchor" id="torch_distributions_normal_Normal_arg_constraints"></a>
@@ -8435,7 +8435,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1047 -->
 
-**限制与说明**： 可能回退至CPU执行
+**限制与说明**：可能回退至CPU执行。
 
 <a class="method_anchor" id="torch_distributions_poisson_Poisson_arg_constraints"></a>
 
@@ -9010,7 +9010,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1125 -->
 
-**限制与说明**： 可能回退至CPU执行
+**限制与说明**：可能回退至CPU执行。
 
 <a class="method_anchor" id="torch_distributions_relaxed_categorical_RelaxedOneHotCategorical_arg_constraints"></a>
 
@@ -9189,7 +9189,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1149 -->
 
-**限制与说明**： 可能回退至CPU执行
+**限制与说明**：可能回退至CPU执行。
 
 <a class="method_anchor" id="torch_distributions_studentT_StudentT_arg_constraints"></a>
 
@@ -9660,7 +9660,7 @@
 <!-- end id1639 -->
 
 <!-- npu="950" id1435 -->
-**限制与说明**： 在<term>Ascend 950DT系列产品</term>上，随机数生成行为与GPU实现一致，生成结果与<term>Atlas A2训练系列产品</term>/<term>Atlas A3训练系列产品</term>不同。
+**限制与说明**：在<term>Ascend 950DT系列产品</term>上，随机数生成行为与GPU实现一致，生成结果与<term>Atlas A2训练系列产品</term>/<term>Atlas A3训练系列产品</term>不同。
 <!-- end id1435 -->
 
 <a class="method_anchor" id="torch_distributions_uniform_Uniform_arg_constraints"></a>
@@ -10727,7 +10727,7 @@
 <!-- end id1350 -->
 
 <!-- npu="950" id1432 -->
-**限制与说明**： <term>Ascend 950DT系列产品</term>：不支持complex64、complex128
+**限制与说明**：<term>Ascend 950DT系列产品</term>：不支持complex64、complex128。
 <!-- end id1432 -->
 
 </div>

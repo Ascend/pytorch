@@ -3,9 +3,9 @@
 > [!NOTE]
 >
 > - 若API标注有“限制与说明”，表示该API在昇腾NPU上的支持度和原生版本存在差异，请务必查阅具体说明，以确保适配昇腾NPU平台。
-> - 本支持清单的范围以[PyTorch社区文档](https://pytorch.org/docs/2.10/)为准，社区文档中未列出的接口不在本清单范围内；已在社区文档中存在但未收录于本清单的API尚未验证，请谨慎使用，我们将在验证完成后更新文档。
-> - 产品支持范围说明：文档中仅提供已验证的产品信息，未经过验证的产品暂不纳入。
-> 在使用支持的CUDA接口时，需要将API名称中的cuda替换为NPU形式才能使用：将torch.cuda.替换为torch_npu.npu.或torch.npu.。torch_npu.npu.和torch.npu.两种调用方式，功能一致。举例如下：
+> - 本支持清单的范围以[PyTorch原生文档](https://pytorch.org/docs/2.10/)为准，原生文档中未列出的API不在本清单范围内；已在原生文档中存在但未收录于本清单的API尚未验证，请谨慎使用，我们将在验证完成后更新文档。
+> - 产品支持范围说明：本文档仅列出已验证的产品。
+> 在使用支持的CUDA API时，需要将API名称中的cuda替换为NPU形式才能使用：将torch.cuda.替换为torch_npu.npu.或torch.npu.。torch_npu.npu.和torch.npu.两种调用方式，功能一致。举例如下：
 >
 >   `torch.cuda.current_device` --> `torch_npu.npu.current_device`<br>
 >   `torch.cuda.current_device` --> `torch.npu.current_device`
@@ -42,7 +42,7 @@
 
 **原生文档**：[torch.cuda.StreamContext](https://pytorch.org/docs/2.10/generated/torch.cuda.StreamContext.html)
 
-**NPU 形式名称**：torch.npu.StreamContext
+**NPU形式名称**：torch.npu.StreamContext
 
 **产品支持情况**：
 
@@ -64,7 +64,7 @@
 
 **原生文档**：[torch.cuda.can_device_access_peer](https://pytorch.org/docs/2.10/generated/torch.cuda.can_device_access_peer.html)
 
-**NPU 形式名称**：torch_npu.npu.can_device_access_peer
+**NPU形式名称**：torch_npu.npu.can_device_access_peer
 
 **产品支持情况**：
 
@@ -86,7 +86,7 @@
 
 **原生文档**：[torch.cuda.current_blas_handle](https://pytorch.org/docs/2.10/generated/torch.cuda.current_blas_handle.html)
 
-**NPU 形式名称**：torch_npu.npu.current_blas_handle
+**NPU形式名称**：torch_npu.npu.current_blas_handle
 
 **产品支持情况**：
 
@@ -108,7 +108,7 @@
 
 **原生文档**：[torch.cuda.current_device](https://pytorch.org/docs/2.10/generated/torch.cuda.current_device.html)
 
-**NPU 形式名称**：torch_npu.npu.current_device
+**NPU形式名称**：torch_npu.npu.current_device
 
 **产品支持情况**：
 
@@ -130,7 +130,7 @@
 
 **原生文档**：[torch.cuda.current_stream](https://pytorch.org/docs/2.10/generated/torch.cuda.current_stream.html)
 
-**NPU 形式名称**：torch_npu.npu.current_stream
+**NPU形式名称**：torch_npu.npu.current_stream
 
 **产品支持情况**：
 
@@ -144,7 +144,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id12 -->
 
-**限制与说明**： 未设置`device`时，调用该接口会隐式地初始化当前`device`（默认0卡）
+**限制与说明**：未设置`device`时，调用该API会隐式地初始化当前`device`（默认0卡）。
 
 </div>
 
@@ -154,7 +154,7 @@
 
 **原生文档**：[torch.cuda.default_stream](https://pytorch.org/docs/2.10/generated/torch.cuda.default_stream.html)
 
-**NPU 形式名称**：torch_npu.npu.default_stream
+**NPU形式名称**：torch_npu.npu.default_stream
 
 **产品支持情况**：
 
@@ -168,7 +168,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id15 -->
 
-**限制与说明**： 未设置`device`时，调用该接口会隐式地初始化当前`device`（默认0卡）
+**限制与说明**：未设置`device`时，调用该API会隐式地初始化当前`device`（默认0卡）。
 
 </div>
 
@@ -178,7 +178,7 @@
 
 **原生文档**：[torch.cuda.device_count](https://pytorch.org/docs/2.10/generated/torch.cuda.device_count.html)
 
-**NPU 形式名称**：torch_npu.npu.device_count
+**NPU形式名称**：torch_npu.npu.device_count
 
 **产品支持情况**：
 
@@ -220,7 +220,7 @@
 
 **原生文档**：[torch.cuda.device_of](https://pytorch.org/docs/2.10/generated/torch.cuda.device_of.html)
 
-**NPU 形式名称**：torch_npu.npu.device_of
+**NPU形式名称**：torch_npu.npu.device_of
 
 **产品支持情况**：
 
@@ -242,7 +242,7 @@
 
 **原生文档**：[torch.cuda.get_device_capability](https://pytorch.org/docs/2.10/generated/torch.cuda.get_device_capability.html)
 
-**NPU 形式名称**：torch_npu.npu.get_device_capability
+**NPU形式名称**：torch_npu.npu.get_device_capability
 
 **产品支持情况**：
 
@@ -256,7 +256,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id24 -->
 
-**限制与说明**： 通过环境变量`TORCH_NPU_DEVICE_CAPABILITY`配置`torch_npu.npu.get_device_capability()`的返回值，仅用于兼容原生PyTorch，不代表NPU硬件实际能力
+**限制与说明**：通过环境变量`TORCH_NPU_DEVICE_CAPABILITY`配置`torch_npu.npu.get_device_capability()`的返回值，仅用于兼容原生PyTorch，不代表NPU硬件实际能力。
 
 </div>
 
@@ -266,7 +266,7 @@
 
 **原生文档**：[torch.cuda.get_device_name](https://pytorch.org/docs/2.10/generated/torch.cuda.get_device_name.html)
 
-**NPU 形式名称**：torch_npu.npu.get_device_name
+**NPU形式名称**：torch_npu.npu.get_device_name
 
 **产品支持情况**：
 
@@ -288,7 +288,7 @@
 
 **原生文档**：[torch.cuda.get_device_properties](https://pytorch.org/docs/2.10/generated/torch.cuda.get_device_properties.html)
 
-**NPU 形式名称**：torch_npu.npu.get_device_properties
+**NPU形式名称**：torch_npu.npu.get_device_properties
 
 **产品支持情况**：
 
@@ -302,7 +302,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id30 -->
 
-**限制与说明**： 仅支持`name`、`total_memory`、`L2_cache_size`、`cube_core_num`和`vector_core_num`属性，原CUDA上支持的其余属性均返回空字段
+**限制与说明**：仅支持`name`、`total_memory`、`L2_cache_size`、`cube_core_num`和`vector_core_num`属性，原CUDA上支持的其余属性均返回空字段。
 
 </div>
 
@@ -332,7 +332,7 @@
 
 **原生文档**：[torch.cuda.get_sync_debug_mode](https://pytorch.org/docs/2.10/generated/torch.cuda.get_sync_debug_mode.html)
 
-**NPU 形式名称**：torch_npu.npu.get_sync_debug_mode
+**NPU形式名称**：torch_npu.npu.get_sync_debug_mode
 
 **产品支持情况**：
 
@@ -354,7 +354,7 @@
 
 **原生文档**：[torch.cuda.init](https://pytorch.org/docs/2.10/generated/torch.cuda.init.html)
 
-**NPU 形式名称**：torch_npu.npu.init
+**NPU形式名称**：torch_npu.npu.init
 
 **产品支持情况**：
 
@@ -376,7 +376,7 @@
 
 **原生文档**：[torch.cuda.ipc_collect](https://pytorch.org/docs/2.10/generated/torch.cuda.ipc_collect.html)
 
-**NPU 形式名称**：torch_npu.npu.ipc_collect
+**NPU形式名称**：torch_npu.npu.ipc_collect
 
 **产品支持情况**：
 
@@ -398,7 +398,7 @@
 
 **原生文档**：[torch.cuda.is_available](https://pytorch.org/docs/2.10/generated/torch.cuda.is_available.html)
 
-**NPU 形式名称**：torch_npu.npu.is_available
+**NPU形式名称**：torch_npu.npu.is_available
 
 **产品支持情况**：
 
@@ -441,7 +441,7 @@
 **原生文档**：[torch.cuda.is_initialized](https://pytorch.org/docs/2.10/generated/torch.cuda.is_initialized.html)
 
 <!-- npu="910b,A3" id383 -->
-**NPU 形式名称**：torch_npu.npu.is_initialized
+**NPU形式名称**：torch_npu.npu.is_initialized
 <!-- end id383 -->
 
 **产品支持情况**：
@@ -504,7 +504,7 @@
 
 **原生文档**：[torch.cuda.set_device](https://pytorch.org/docs/2.10/generated/torch.cuda.set_device.html)
 
-**NPU 形式名称**：torch_npu.npu.set_device
+**NPU形式名称**：torch_npu.npu.set_device
 
 **产品支持情况**：
 
@@ -526,7 +526,7 @@
 
 **原生文档**：[torch.cuda.set_stream](https://pytorch.org/docs/2.10/generated/torch.cuda.set_stream.html)
 
-**NPU 形式名称**：torch_npu.npu.set_stream
+**NPU形式名称**：torch_npu.npu.set_stream
 
 **产品支持情况**：
 
@@ -548,7 +548,7 @@
 
 **原生文档**：[torch.cuda.set_sync_debug_mode](https://pytorch.org/docs/2.10/generated/torch.cuda.set_sync_debug_mode.html)
 
-**NPU 形式名称**：torch_npu.npu.set_sync_debug_mode
+**NPU形式名称**：torch_npu.npu.set_sync_debug_mode
 
 **产品支持情况**：
 
@@ -570,7 +570,7 @@
 
 **原生文档**：[torch.cuda.stream](https://docs.pytorch.org/docs/2.10/generated/torch.cuda.stream_function.html#torch.cuda.stream)
 
-**NPU 形式名称**：torch_npu.npu.stream
+**NPU形式名称**：torch_npu.npu.stream
 
 **产品支持情况**：
 
@@ -592,7 +592,7 @@
 
 **原生文档**：[torch.cuda.synchronize](https://pytorch.org/docs/2.10/generated/torch.cuda.synchronize.html)
 
-**NPU 形式名称**：torch_npu.npu.synchronize
+**NPU形式名称**：torch_npu.npu.synchronize
 
 **产品支持情况**：
 
@@ -614,7 +614,7 @@
 
 **原生文档**：[torch.cuda.utilization](https://pytorch.org/docs/2.10/generated/torch.cuda.utilization.html)
 
-**NPU 形式名称**：torch_npu.npu.utilization
+**NPU形式名称**：torch_npu.npu.utilization
 
 **产品支持情况**：
 
@@ -636,7 +636,7 @@
 
 **原生文档**：[torch.cuda.temperature](https://pytorch.org/docs/2.10/generated/torch.cuda.temperature.html)
 
-**NPU 形式名称**：torch_npu.npu.temperature
+**NPU形式名称**：torch_npu.npu.temperature
 
 **产品支持情况**：
 
@@ -660,7 +660,7 @@
 
 **原生文档**：[torch.cuda.power_draw](https://pytorch.org/docs/2.10/generated/torch.cuda.power_draw.html)
 
-**NPU 形式名称**：torch_npu.npu.power_draw
+**NPU形式名称**：torch_npu.npu.power_draw
 
 **产品支持情况**：
 
@@ -674,7 +674,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id234 -->
 
-**限制与说明**： 可使用`npu-smi info -t common -i <id>`查看NPU Real-time Power(W)指标代替。
+**限制与说明**：可使用`npu-smi info -t common -i <id>`查看NPU Real-time Power(W)指标代替。
 
 </div>
 
@@ -685,7 +685,7 @@
 
 **原生文档**：[torch.cuda._sanitizer.enable_cuda_sanitizer](https://pytorch.org/docs/2.10/cuda._sanitizer.html#torch.cuda._sanitizer.enable_cuda_sanitizer)
 
-**NPU 形式名称**：torch_npu.npu._sanitizer.enable_npu_sanitizer
+**NPU形式名称**：torch_npu.npu._sanitizer.enable_npu_sanitizer
 
 **产品支持情况**：
 <!-- end id241 -->
@@ -707,7 +707,7 @@
 
 **原生文档**：[torch.cuda.clock_rate](https://pytorch.org/docs/2.10/generated/torch.cuda.clock_rate.html)
 
-**NPU 形式名称**：torch_npu.npu.clock_rate
+**NPU形式名称**：torch_npu.npu.clock_rate
 
 **产品支持情况**：
 
@@ -733,7 +733,7 @@
 
 **原生文档**：[torch.cuda.get_rng_state](https://pytorch.org/docs/2.10/generated/torch.cuda.get_rng_state.html)
 
-**NPU 形式名称**：torch_npu.npu.get_rng_state
+**NPU形式名称**：torch_npu.npu.get_rng_state
 
 **产品支持情况**：
 
@@ -775,7 +775,7 @@
 
 **原生文档**：[torch.cuda.set_rng_state](https://pytorch.org/docs/2.10/generated/torch.cuda.set_rng_state.html)
 
-**NPU 形式名称**：torch_npu.npu.set_rng_state
+**NPU形式名称**：torch_npu.npu.set_rng_state
 
 **产品支持情况**：
 
@@ -797,7 +797,7 @@
 
 **原生文档**：[torch.cuda.set_rng_state_all](https://pytorch.org/docs/2.10/generated/torch.cuda.set_rng_state_all.html)
 
-**NPU 形式名称**：torch_npu.npu.set_rng_state_all
+**NPU形式名称**：torch_npu.npu.set_rng_state_all
 
 **产品支持情况**：
 
@@ -819,7 +819,7 @@
 
 **原生文档**：[torch.cuda.manual_seed](https://pytorch.org/docs/2.10/generated/torch.cuda.manual_seed.html)
 
-**NPU 形式名称**：torch_npu.npu.manual_seed
+**NPU形式名称**：torch_npu.npu.manual_seed
 
 **产品支持情况**：
 
@@ -841,7 +841,7 @@
 
 **原生文档**：[torch.cuda.manual_seed_all](https://pytorch.org/docs/2.10/generated/torch.cuda.manual_seed_all.html)
 
-**NPU 形式名称**：torch_npu.npu.manual_seed_all
+**NPU形式名称**：torch_npu.npu.manual_seed_all
 
 **产品支持情况**：
 
@@ -863,7 +863,7 @@
 
 **原生文档**：[torch.cuda.seed](https://pytorch.org/docs/2.10/generated/torch.cuda.seed.html)
 
-**NPU 形式名称**：torch_npu.npu.seed
+**NPU形式名称**：torch_npu.npu.seed
 
 **产品支持情况**：
 
@@ -885,7 +885,7 @@
 
 **原生文档**：[torch.cuda.seed_all](https://pytorch.org/docs/2.10/generated/torch.cuda.seed_all.html)
 
-**NPU 形式名称**：torch_npu.npu.seed_all
+**NPU形式名称**：torch_npu.npu.seed_all
 
 **产品支持情况**：
 
@@ -907,7 +907,7 @@
 
 **原生文档**：[torch.cuda.initial_seed](https://pytorch.org/docs/2.10/generated/torch.cuda.initial_seed.html)
 
-**NPU 形式名称**：torch_npu.npu.initial_seed
+**NPU形式名称**：torch_npu.npu.initial_seed
 
 **产品支持情况**：
 
@@ -993,7 +993,7 @@
 
 **原生文档**：[torch.cuda.Stream](https://pytorch.org/docs/2.10/generated/torch.cuda.Stream.html)
 
-**NPU 形式名称**：torch_npu.npu.Stream
+**NPU形式名称**：torch_npu.npu.Stream
 
 **产品支持情况**：
 
@@ -1146,7 +1146,7 @@
 
 **原生文档**：[torch.cuda.Event](https://pytorch.org/docs/2.10/generated/torch.cuda.Event.html)
 
-**NPU 形式名称**：torch_npu.npu.Event
+**NPU形式名称**：torch_npu.npu.Event
 
 **产品支持情况**：
 
@@ -1324,7 +1324,7 @@
 
 **原生文档**：[torch.cuda.is_current_stream_capturing](https://pytorch.org/docs/2.10/generated/torch.cuda.is_current_stream_capturing.html)
 
-**NPU 形式名称**：torch.npu.is_current_stream_capturing
+**NPU形式名称**：torch.npu.is_current_stream_capturing
 
 **产品支持情况**：
 
@@ -1346,7 +1346,7 @@
 
 **原生文档**：[torch.cuda.graph_pool_handle](https://pytorch.org/docs/2.10/generated/torch.cuda.graph_pool_handle.html)
 
-**NPU 形式名称**：torch.npu.graph_pool_handle
+**NPU形式名称**：torch.npu.graph_pool_handle
 
 **产品支持情况**：
 
@@ -1360,7 +1360,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id132 -->
 
-**限制与说明**： 当前仅支持推理场景，不支持训练场景
+**限制与说明**：当前仅支持推理场景，不支持训练场景。
 
 </div>
 
@@ -1370,7 +1370,7 @@
 
 **原生文档**：[torch.cuda.CUDAGraph](https://pytorch.org/docs/2.10/generated/torch.cuda.CUDAGraph.html)
 
-**NPU 形式名称**：torch.npu.NPUGraph
+**NPU形式名称**：torch.npu.NPUGraph
 
 **产品支持情况**：
 
@@ -1384,7 +1384,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id135 -->
 
-**限制与说明**： 当前仅支持推理场景，不支持训练场景
+**限制与说明**：当前仅支持推理场景，不支持训练场景。
 
 <a class="method_anchor" id="torch_cuda_CUDAGraph_capture_begin"></a>
 
@@ -1406,7 +1406,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id138 -->
 
-**限制与说明**： 当前仅支持推理场景，不支持训练场景
+**限制与说明**：当前仅支持推理场景，不支持训练场景。
 
 </div>
 
@@ -1430,7 +1430,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id141 -->
 
-**限制与说明**： 当前仅支持推理场景，不支持训练场景
+**限制与说明**：当前仅支持推理场景，不支持训练场景。
 
 </div>
 
@@ -1454,8 +1454,8 @@
 
 **限制与说明**：
 
-- 当前仅支持推理场景，不支持训练场景
-- 导出文件内容为json格式
+- 当前仅支持推理场景，不支持训练场景。
+- 导出文件内容为json格式。
 
 </div>
 <!-- end id144 -->
@@ -1500,7 +1500,7 @@
 - <term>Atlas A3训练系列产品</term>：支持
 <!-- end id146 -->
 
-**限制与说明**： 当前仅支持推理场景，不支持训练场景
+**限制与说明**：当前仅支持推理场景，不支持训练场景。
 
 </div>
 <!-- end id147 -->
@@ -1525,7 +1525,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id150 -->
 
-**限制与说明**： 当前仅支持推理场景，不支持训练场景
+**限制与说明**：当前仅支持推理场景，不支持训练场景。
 
 </div>
 
@@ -1549,7 +1549,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id153 -->
 
-**限制与说明**： 当前仅支持推理场景，不支持训练场景
+**限制与说明**：当前仅支持推理场景，不支持训练场景。
 
 </div>
 
@@ -1561,7 +1561,7 @@
 
 **原生文档**：[torch.cuda.graph](https://pytorch.org/docs/2.10/generated/torch.cuda.graph.html)
 
-**NPU 形式名称**：torch.npu.graph
+**NPU形式名称**：torch.npu.graph
 
 **产品支持情况**：
 
@@ -1575,7 +1575,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id156 -->
 
-**限制与说明**： 当前仅支持推理场景，不支持训练场景
+**限制与说明**：当前仅支持推理场景，不支持训练场景。
 
 </div>
 
@@ -1585,7 +1585,7 @@
 
 **原生文档**：[torch.cuda.make_graphed_callables](https://pytorch.org/docs/2.10/generated/torch.cuda.make_graphed_callables.html)
 
-**NPU 形式名称**：torch.npu.make_graphed_callables
+**NPU形式名称**：torch.npu.make_graphed_callables
 
 **产品支持情况**：
 
@@ -1599,7 +1599,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id159 -->
 
-**限制与说明**： 当前仅支持推理场景，不支持训练场景
+**限制与说明**：当前仅支持推理场景，不支持训练场景。
 
 </div>
 
@@ -1611,7 +1611,7 @@
 
 **原生文档**：[torch.cuda.device](https://pytorch.org/docs/2.10/generated/torch.cuda.device.html)
 
-**NPU 形式名称**：torch_npu.npu.device
+**NPU形式名称**：torch_npu.npu.device
 
 **产品支持情况**：
 
@@ -1633,7 +1633,7 @@
 
 **原生文档**：[torch.cuda.empty_cache](https://docs.pytorch.org/docs/2.10/generated/torch.cuda.memory.empty_cache.html#torch.cuda.memory.empty_cache)
 
-**NPU 形式名称**：torch_npu.npu.empty_cache
+**NPU形式名称**：torch_npu.npu.empty_cache
 
 **产品支持情况**：
 
@@ -1675,7 +1675,7 @@
 
 **原生文档**：[torch.cuda.mem_get_info](https://docs.pytorch.org/docs/2.10/generated/torch.cuda.memory.mem_get_info.html#torch.cuda.memory.mem_get_info)
 
-**NPU 形式名称**：torch_npu.npu.mem_get_info
+**NPU形式名称**：torch_npu.npu.mem_get_info
 
 **产品支持情况**：
 
@@ -1697,7 +1697,7 @@
 
 **原生文档**：[torch.cuda.memory_stats](https://docs.pytorch.org/docs/2.10/generated/torch.cuda.memory.memory_stats.html#torch.cuda.memory.memory_stats)
 
-**NPU 形式名称**：torch_npu.npu.memory_stats
+**NPU形式名称**：torch_npu.npu.memory_stats
 
 **产品支持情况**：
 
@@ -1739,7 +1739,7 @@
 
 **原生文档**：[torch.cuda.host_memory_stats](https://docs.pytorch.org/docs/2.10/generated/torch.cuda.memory.host_memory_stats.html#torch.cuda.memory.host_memory_stats)
 
-**NPU 形式名称**：torch_npu.npu.host_memory_stats
+**NPU形式名称**：torch_npu.npu.host_memory_stats
 
 **产品支持情况**：
 
@@ -1761,7 +1761,7 @@
 
 **原生文档**：[torch.cuda.memory_summary](https://docs.pytorch.org/docs/2.10/generated/torch.cuda.memory.memory_summary.html#torch.cuda.memory.memory_summary)
 
-**NPU 形式名称**：torch_npu.npu.memory_summary
+**NPU形式名称**：torch_npu.npu.memory_summary
 
 **产品支持情况**：
 
@@ -1803,7 +1803,7 @@
 
 **原生文档**：[torch.cuda.memory_allocated](https://docs.pytorch.org/docs/2.10/generated/torch.cuda.memory.memory_allocated.html#torch.cuda.memory.memory_allocated)
 
-**NPU 形式名称**：torch_npu.npu.memory_allocated
+**NPU形式名称**：torch_npu.npu.memory_allocated
 
 **产品支持情况**：
 
@@ -1825,7 +1825,7 @@
 
 **原生文档**：[torch.cuda.max_memory_allocated](https://docs.pytorch.org/docs/2.10/generated/torch.cuda.memory.max_memory_allocated.html#torch.cuda.memory.max_memory_allocated)
 
-**NPU 形式名称**：torch_npu.npu.max_memory_allocated
+**NPU形式名称**：torch_npu.npu.max_memory_allocated
 
 **产品支持情况**：
 
@@ -1847,7 +1847,7 @@
 
 **原生文档**：[torch.cuda.reset_max_memory_allocated](https://docs.pytorch.org/docs/2.10/generated/torch.cuda.memory.reset_max_memory_allocated.html#torch.cuda.memory.reset_max_memory_allocated)
 
-**NPU 形式名称**：torch_npu.npu.reset_max_memory_allocated
+**NPU形式名称**：torch_npu.npu.reset_max_memory_allocated
 
 **产品支持情况**：
 
@@ -1869,7 +1869,7 @@
 
 **原生文档**：[torch.cuda.memory_reserved](https://docs.pytorch.org/docs/2.10/generated/torch.cuda.memory.memory_reserved.html#torch.cuda.memory.memory_reserved)
 
-**NPU 形式名称**：torch_npu.npu.memory_reserved
+**NPU形式名称**：torch_npu.npu.memory_reserved
 
 **产品支持情况**：
 
@@ -1891,7 +1891,7 @@
 
 **原生文档**：[torch.cuda.max_memory_reserved](https://docs.pytorch.org/docs/2.10/generated/torch.cuda.memory.max_memory_reserved.html#torch.cuda.memory.max_memory_reserved)
 
-**NPU 形式名称**：torch_npu.npu.max_memory_reserved
+**NPU形式名称**：torch_npu.npu.max_memory_reserved
 
 **产品支持情况**：
 
@@ -1914,7 +1914,7 @@
 
 **原生文档**：[torch.cuda.set_per_process_memory_fraction](https://docs.pytorch.org/docs/2.10/generated/torch.cuda.memory.set_per_process_memory_fraction.html#torch.cuda.memory.set_per_process_memory_fraction)
 
-**NPU 形式名称**：torch_npu.npu.set_per_process_memory_fraction
+**NPU形式名称**：torch_npu.npu.set_per_process_memory_fraction
 
 **产品支持情况**：
 <!-- end id245 -->
@@ -1936,7 +1936,7 @@
 
 **原生文档**：[torch.cuda.memory_cached](https://docs.pytorch.org/docs/2.10/generated/torch.cuda.memory.memory_cached.html#torch.cuda.memory.memory_cached)
 
-**NPU 形式名称**：torch_npu.npu.memory_cached
+**NPU形式名称**：torch_npu.npu.memory_cached
 
 **产品支持情况**：
 
@@ -1958,7 +1958,7 @@
 
 **原生文档**：[torch.cuda.max_memory_cached](https://docs.pytorch.org/docs/2.10/generated/torch.cuda.memory.max_memory_cached.html#torch.cuda.memory.max_memory_cached)
 
-**NPU 形式名称**：torch_npu.npu.max_memory_cached
+**NPU形式名称**：torch_npu.npu.max_memory_cached
 
 **产品支持情况**：
 
@@ -1980,7 +1980,7 @@
 
 **原生文档**：[torch.cuda.reset_max_memory_cached](https://docs.pytorch.org/docs/2.10/generated/torch.cuda.memory.reset_max_memory_cached.html#torch.cuda.memory.reset_max_memory_cached)
 
-**NPU 形式名称**：torch_npu.npu.reset_max_memory_cached
+**NPU形式名称**：torch_npu.npu.reset_max_memory_cached
 
 **产品支持情况**：
 
@@ -2002,7 +2002,7 @@
 
 **原生文档**：[torch.cuda.reset_peak_memory_stats](https://docs.pytorch.org/docs/2.10/generated/torch.cuda.memory.reset_peak_memory_stats.html#torch.cuda.memory.reset_peak_memory_stats)
 
-**NPU 形式名称**：torch_npu.npu.reset_peak_memory_stats
+**NPU形式名称**：torch_npu.npu.reset_peak_memory_stats
 
 **产品支持情况**：
 
@@ -2024,7 +2024,7 @@
 
 **原生文档**：[torch.cuda.reset_peak_host_memory_stats](https://docs.pytorch.org/docs/2.10/generated/torch.cuda.memory.reset_peak_host_memory_stats.html#torch.cuda.memory.reset_peak_host_memory_stats)
 
-**NPU 形式名称**：torch_npu.npu.reset_peak_host_memory_stats
+**NPU形式名称**：torch_npu.npu.reset_peak_host_memory_stats
 
 **产品支持情况**：
 
@@ -2046,7 +2046,7 @@
 
 **原生文档**：[torch.cuda.caching_allocator_alloc](https://docs.pytorch.org/docs/2.10/generated/torch.cuda.memory.caching_allocator_alloc.html#torch.cuda.memory.caching_allocator_alloc)
 
-**NPU 形式名称**：torch_npu.npu.caching_allocator_alloc
+**NPU形式名称**：torch_npu.npu.caching_allocator_alloc
 
 **产品支持情况**：
 
@@ -2068,7 +2068,7 @@
 
 **原生文档**：[torch.cuda.caching_allocator_delete](https://docs.pytorch.org/docs/2.10/generated/torch.cuda.memory.caching_allocator_delete.html#torch.cuda.memory.caching_allocator_delete)
 
-**NPU 形式名称**：torch_npu.npu.caching_allocator_delete
+**NPU形式名称**：torch_npu.npu.caching_allocator_delete
 
 **产品支持情况**：
 
@@ -2090,7 +2090,7 @@
 
 **原生文档**：[torch.cuda.get_allocator_backend](https://docs.pytorch.org/docs/2.10/generated/torch.cuda.memory.get_allocator_backend.html#torch.cuda.memory.get_allocator_backend)
 
-**NPU 形式名称**：torch_npu.npu.get_allocator_backend
+**NPU形式名称**：torch_npu.npu.get_allocator_backend
 
 **产品支持情况**：
 
@@ -2113,7 +2113,7 @@
 
 **原生文档**：[torch.cuda.CUDAPluggableAllocator](https://docs.pytorch.org/docs/2.10/generated/torch.cuda.memory.CUDAPluggableAllocator.html#torch.cuda.memory.CUDAPluggableAllocator)
 
-**NPU 形式名称**：torch_npu.npu.NPUPluggableAllocator
+**NPU形式名称**：torch_npu.npu.NPUPluggableAllocator
 
 **产品支持情况**：
 <!-- end id247 -->
@@ -2126,7 +2126,7 @@
 <!-- end id215 -->
 
 <!-- npu="910b,A3" id248 -->
-**限制与说明**： 该接口涉及高危操作，使用请参考《自定义API》中的“[torch_npu.npu.NPUPluggableAllocator](https://gitcode.com/Ascend/op-plugin/blob/master/docs/zh/custom_APIs/torch_npu-npu/torch-npu-npu-NPUPluggableAllocator.md)”章节。
+**限制与说明**：该API涉及高危操作，使用请参考《自定义API》中的“[torch_npu.npu.NPUPluggableAllocator](https://gitcode.com/Ascend/op-plugin/blob/master/docs/zh/custom_APIs/torch_npu-npu/torch-npu-npu-NPUPluggableAllocator.md)”章节。
 
 </div>
 <!-- end id248 -->
@@ -2138,7 +2138,7 @@
 
 **原生文档**：[torch.cuda.change_current_allocator](https://docs.pytorch.org/docs/2.10/generated/torch.cuda.memory.change_current_allocator.html#torch.cuda.memory.change_current_allocator)
 
-**NPU 形式名称**：torch_npu.npu.change_current_allocator
+**NPU形式名称**：torch_npu.npu.change_current_allocator
 
 **产品支持情况**：
 <!-- end id249 -->
@@ -2151,7 +2151,7 @@
 <!-- end id218 -->
 
 <!-- npu="910b,A3" id250 -->
-**限制与说明**： 该接口涉及高危操作，使用请参考《自定义API》中的“[torch_npu.npu.change_current_allocator](https://gitcode.com/Ascend/op-plugin/blob/master/docs/zh/custom_APIs/torch_npu-npu/torch-npu-npu-change_current_allocator.md)”章节。
+**限制与说明**：该API涉及高危操作，使用请参考《自定义API》中的“[torch_npu.npu.change_current_allocator](https://gitcode.com/Ascend/op-plugin/blob/master/docs/zh/custom_APIs/torch_npu-npu/torch-npu-npu-change_current_allocator.md)”章节。
 
 </div>
 <!-- end id250 -->
@@ -2162,7 +2162,7 @@
 
 **原生文档**：[torch.cuda.MemPool](https://docs.pytorch.org/docs/2.10/generated/torch.cuda.memory.MemPool.html#torch.cuda.memory.MemPool)
 
-**NPU 形式名称**：torch.npu.memory.MemPool
+**NPU形式名称**：torch.npu.memory.MemPool
 
 **产品支持情况**：
 
@@ -2180,13 +2180,13 @@
 
 - `torch.npu.memory.MemPool`、`torch.npu.MemPool`和`torch_npu.npu.MemPool`功能一致。
 - 函数原型为`MemPool(allocator=None, use_on_oom=False, no_split=False)`。`allocator`用于指定内存池使用的NPU内存分配器；`use_on_oom=True`表示内存池外的内存申请发生OOM时，可以将该内存池作为最后的内存分配来源；`no_split=True`表示不拆分该内存池中的内存段。
-- `id`属性返回类型为`Tuple[int, int]`的内存池唯一标识。对于用户通过本接口创建的内存池，第一个`int`固定为0，用于与NPUGraph内部创建的内存池进行区分；第二个`int`是用户内存池的递增唯一编号，每创建一个新的用户内存池，该编号递增。
+- `id`属性返回类型为`Tuple[int, int]`的内存池唯一标识。对于用户通过本API创建的内存池，第一个`int`固定为0，用于与NPUGraph内部创建的内存池进行区分；第二个`int`是用户内存池的递增唯一编号，每创建一个新的用户内存池，该编号递增。
 - `use_count()`返回内存池当前的引用计数，返回值类型为`int`。`MemPool`对象本身持有一个引用；进入`torch.npu.use_mem_pool`上下文后引用计数加1，退出上下文后引用计数减1。
 - `snapshot()`返回根据当前内存池ID过滤后的NPU内存分配器状态快照，返回值类型为`list`。
 - `torch.npu.use_mem_pool`仅将当前线程中的内存申请路由到指定内存池，在上下文中创建的新线程不会自动使用该内存池。回收内存池前，需要退出`torch.npu.use_mem_pool`上下文，并释放使用该内存池的Tensor。
-- TorchNPU不提供原生PyTorch 2.7中的`MemPoolContext`和`MemPool.allocator`公开接口，并额外支持`no_split`参数。
+- TorchNPU不提供原生PyTorch 2.7中的`MemPoolContext`和`MemPool.allocator`公开API，并额外支持`no_split`参数。
 <!-- npu="950" id238 -->
-- Ascend 950DT支持使用默认NPU缓存分配器创建内存池，不支持通过`allocator`参数指定`NPUPluggableAllocator`。
+- <term>Ascend 950DT系列产品</term>支持使用默认NPU缓存分配器创建内存池，不支持通过`allocator`参数指定`NPUPluggableAllocator`。
 <!-- end id238 -->
 
 <a class="method_anchor" id="torch_cuda_MemPool_allocator"></a>

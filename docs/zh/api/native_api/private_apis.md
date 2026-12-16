@@ -23,7 +23,7 @@
 
 **限制与说明**：
 
-- 支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64
+- 支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64。
 
 </div>
 
@@ -45,7 +45,7 @@
 
 **限制与说明**：
 
-- 支持bf16，fp16，fp32，int32
+- 支持bf16、fp16、fp32、int32。
 
 </div>
 
@@ -67,7 +67,7 @@
 
 **限制与说明**：
 
-- 支持bf16，fp16，fp32，int32
+- 支持bf16、fp16、fp32、int32。
 
 </div>
 
@@ -89,7 +89,7 @@
 
 **限制与说明**：
 
-- 支持bf16，fp16，fp32，uint8，int8，int16，int32，int64，bool
+- 支持bf16、fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -111,7 +111,7 @@
 
 **限制与说明**：
 
-- 支持bf16，fp16，fp32
+- 支持bf16、fp16、fp32。
 
 </div>
 
@@ -133,7 +133,7 @@
 
 **限制与说明**：
 
-- 支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool，complex64，complex128
+- 支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -155,7 +155,7 @@
 
 **限制与说明**：
 
-- 支持bf16，fp16，fp32
+- 支持bf16、fp16、fp32。
 
 </div>
 
@@ -177,7 +177,7 @@
 
 **限制与说明**：
 
-- 支持bf16，fp16，fp32，uint8，int8，int16，int32，int64，bool
+- 支持bf16、fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -199,7 +199,7 @@
 
 **限制与说明**：
 
-- 支持bf16，fp16，fp32
+- 支持bf16、fp16、fp32。
 
 </div>
 
@@ -221,7 +221,7 @@
 
 **限制与说明**：
 
-- 支持bf16，fp16，fp32
+- 支持bf16、fp16、fp32。
 
 </div>
 
@@ -243,7 +243,7 @@
 
 **限制与说明**：
 
-- 支持fp16，fp32，uint8，int8，int16，int32，int64，bool
+- 支持fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -265,7 +265,7 @@
 
 **限制与说明**：
 
-- 支持bf16，fp16，fp32，int32，bool
+- 支持bf16、fp16、fp32、int32、bool。
 
 </div>
 
@@ -287,7 +287,7 @@
 
 **限制与说明**：
 
-- 支持bf16，fp16，fp32
+- 支持bf16、fp16、fp32。
 
 </div>
 
@@ -309,7 +309,7 @@
 
 **限制与说明**：
 
-- 支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool，complex64，complex128
+- 支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -331,8 +331,8 @@
 
 **限制与说明**：
 
-- 支持fp8模式下ScalingType为tensorwise，rowwise和BlockWise1x128，mxfp8模式下ScalingType为BlockWise1x32的排布，mxfp8遵循[aclnnQuantMatmulV5](https://gitcode.com/cann/ops-nn/blob/master/matmul/quant_batch_matmul_v4/docs/aclnnQuantMatmulV5.md)要求（scale_a和scale_b详见约束说明）
-- 仅支持PyTorch 2.7.1以上版本
+- 支持fp8模式下ScalingType为tensorwise，rowwise和BlockWise1x128，mxfp8模式下ScalingType为BlockWise1x32的排布，mxfp8遵循[aclnnQuantMatmulV5](https://gitcode.com/cann/ops-nn/blob/master/matmul/quant_batch_matmul_v4/docs/aclnnQuantMatmulV5.md)要求（scale_a和scale_b详见约束说明）。
+- 仅支持PyTorch 2.7.1以上版本。
 
 </div>
 
@@ -354,8 +354,8 @@
 
 **限制与说明**：
 
-- 支持fp8模式下ScalingType为tensorwise，rowwise和BlockWise1x128，mxfp8模式下ScalingType为BlockWise1x32的排布，mxfp8遵循[aclnnQuantMatmulV5](https://gitcode.com/cann/ops-nn/blob/master/matmul/quant_batch_matmul_v4/docs/aclnnQuantMatmulV5.md)要求（swizzle_a和swizzle_b必须为None，scale_a和scale_b详见约束说明）
-- 仅支持PyTorch 2.10.0以上版本
+- 支持fp8模式下ScalingType为tensorwise，rowwise和BlockWise1x128，mxfp8模式下ScalingType为BlockWise1x32的排布，mxfp8遵循[aclnnQuantMatmulV5](https://gitcode.com/cann/ops-nn/blob/master/matmul/quant_batch_matmul_v4/docs/aclnnQuantMatmulV5.md)要求（swizzle_a和swizzle_b必须为None，scale_a和scale_b详见约束说明）。
+- 仅支持PyTorch 2.10.0以上版本。
 
 </div>
 
@@ -377,8 +377,8 @@
 
 **限制与说明**：
 
-- 支持fp8模式下ScalingType为rowwise，mxfp8模式的排布，mxfp8遵循[aclnnGroupedMatmulV5](https://gitcode.com/cann/ops-transformer/blob/master/gmm/grouped_matmul/docs/aclnnGroupedMatmulV5.md)要求（scale_a和scale_b详见约束说明）
-- 仅支持PyTorch 2.7.1以上版本
+- 支持fp8模式下ScalingType为rowwise，mxfp8模式的排布，mxfp8遵循[aclnnGroupedMatmulV5](https://gitcode.com/cann/ops-transformer/blob/master/gmm/grouped_matmul/docs/aclnnGroupedMatmulV5.md)要求（scale_a和scale_b详见约束说明）。
+- 仅支持PyTorch 2.7.1以上版本。
 
 </div>
 
@@ -400,8 +400,8 @@
 
 **限制与说明**：
 
-- 支持fp8模式下ScalingType为rowwise，mxfp8模式的排布，mxfp8遵循[aclnnGroupedMatmulV5](https://gitcode.com/cann/ops-transformer/blob/master/gmm/grouped_matmul/docs/aclnnGroupedMatmulV5.md)要求（swizzle_a和swizzle_b必须为None，scale_a和scale_b详见约束说明）
-- 仅支持PyTorch 2.10.0以上版本
+- 支持fp8模式下ScalingType为rowwise，mxfp8模式的排布，mxfp8遵循[aclnnGroupedMatmulV5](https://gitcode.com/cann/ops-transformer/blob/master/gmm/grouped_matmul/docs/aclnnGroupedMatmulV5.md)要求（swizzle_a和swizzle_b必须为None，scale_a和scale_b详见约束说明）。
+- 仅支持PyTorch 2.10.0以上版本。
 
 </div>
 
@@ -425,7 +425,7 @@
 
 **限制与说明**：
 
-- 支持fp16，fp32
+- 支持fp16、fp32。
 
 </div>
 
@@ -447,7 +447,7 @@
 
 **限制与说明**：
 
-- 支持fp32
+- 支持fp32。
 
 </div>
 
@@ -473,7 +473,7 @@
 
 **限制与说明**：
 
-- 此接口自PyTorch 2.9.0版本开始修改为公开接口
+- 此API自PyTorch 2.9.0版本开始修改为公开API。
 
 </div>
 
@@ -497,7 +497,7 @@
 
 **限制与说明**：
 
-- 此接口自PyTorch 2.9.0版本开始修改为公开接口
+- 此API自PyTorch 2.9.0版本开始修改为公开API。
 
 </div>
 
@@ -521,7 +521,7 @@
 
 **限制与说明**：
 
-- 支持bf16，fp16，fp32，int8，int32，int64
+- 支持bf16、fp16、fp32、int8、int32、int64。
 
 </div>
 
@@ -543,7 +543,7 @@
 
 **限制与说明**：
 
-- 支持fp16，fp32，int8，int32，int64
+- 支持fp16、fp32、int8、int32、int64。
 
 </div>
 
@@ -565,7 +565,7 @@
 
 **限制与说明**：
 
-- 支持fp16，fp32，uint8，int8，int32，int64，bool，complex64
+- 支持fp16、fp32、uint8、int8、int32、int64、bool、complex64。
 
 </div>
 
@@ -587,7 +587,7 @@
 
 **限制与说明**：
 
-- 支持bf16，fp16，fp32，fp64，uint8，int8，int32，int64，bool，complex64，complex128
+- 支持bf16、fp16、fp32、fp64、uint8、int8、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -611,7 +611,7 @@
 
 **限制与说明**：
 
-- 支持fp16，fp32，uint8，int8，int32，int64，bool，complex64
+- 支持fp16、fp32、uint8、int8、int32、int64、bool、complex64。
 
 </div>
 
@@ -635,7 +635,7 @@
 
 **限制与说明**：
 
-- 支持bf16，fp16，fp32，fp64，uint8，int8，int32，int64，bool
+- 支持bf16、fp16、fp32、fp64、uint8、int8、int32、int64、bool。
 
 </div>
 
@@ -657,7 +657,7 @@
 
 **限制与说明**：
 
-- 支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool，complex64，complex128
+- 支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -679,8 +679,8 @@
 
 **限制与说明**：
 
-- 支持bf16，fp16，fp32，fp64，uint8，int8，int32，int64，bool
-- 此接口自PyTorch 2.11.0版本开始修改为公开接口
+- 支持bf16、fp16、fp32、fp64、uint8、int8、int32、int64、bool。
+- 此API自PyTorch 2.11.0版本开始修改为公开API。
 
 </div>
 
@@ -704,8 +704,8 @@
 
 **限制与说明**：
 
-- 支持bf16，fp16，fp32，int32，int64
-- 仅支持PyTorch 2.9.0以上版本
+- 支持bf16、fp16、fp32、int32、int64。
+- 仅支持PyTorch 2.9.0以上版本。
 
 </div>
 
@@ -727,8 +727,8 @@
 
 **限制与说明**：
 
-- 支持bf16，fp16，fp32，int32，int64
-- 仅支持PyTorch 2.9.0以上版本
+- 支持bf16、fp16、fp32、int32、int64。
+- 仅支持PyTorch 2.9.0以上版本。
 
 </div>
 
@@ -750,8 +750,8 @@
 
 **限制与说明**：
 
-- 支持bf16，fp16，fp32，int32，int64
-- 仅支持PyTorch 2.9.0以上版本
+- 支持bf16、fp16、fp32、int32、int64。
+- 仅支持PyTorch 2.9.0以上版本。
 
 </div>
 
@@ -773,8 +773,8 @@
 
 **限制与说明**：
 
-- 支持bf16，fp16，fp32
-- 仅支持PyTorch 2.8.0以上版本
+- 支持bf16、fp16、fp32。
+- 仅支持PyTorch 2.8.0以上版本。
 
 </div>
 
@@ -798,7 +798,7 @@
 
 **限制与说明**：
 
-- -
+- -。
 
 </div>
 
@@ -820,7 +820,7 @@
 
 **限制与说明**：
 
-- -
+- -。
 
 </div>
 
@@ -842,7 +842,7 @@
 
 **限制与说明**：
 
-- 仅支持PyTorch 2.10.0以上版本
-- 此接口自PyTorch 2.12.0版本开始修改为公开接口
+- 仅支持PyTorch 2.10.0以上版本。
+- 此API自PyTorch 2.12.0版本开始修改为公开API。
 
 </div>
