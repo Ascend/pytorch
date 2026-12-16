@@ -399,6 +399,12 @@ class TestTransferToNpu(TestCase):
         pg_options = ProcessGroupNCCL.Options()
         self.assertIsNotNone(pg_options)
 
+    def test_get_default_backend_for_device(self):
+        self.assertEqual(torch.distributed.get_default_backend_for_device('cuda'), 'hccl')
+        self.assertEqual(
+            torch.distributed.get_default_backend_for_device(torch.device('cuda:0')), 'hccl')
+        self.assertEqual(torch.distributed.get_default_backend_for_device('npu'), 'hccl')
+
     def test_host_empty_cache_is_patched(self):
         self.assertEqual(torch._C._host_emptyCache, torch_npu._C._npu_hostEmptyCache)
 
