@@ -3,8 +3,8 @@
 > [!NOTE]
 >
 > - 若API标注有“限制与说明”，表示该API在昇腾NPU上的支持度和原生版本存在差异，请务必查阅具体说明，以确保适配昇腾NPU平台。
-> - 本支持清单的范围以[PyTorch社区文档](https://pytorch.org/docs/2.11/)为准，社区文档中未列出的接口不在本清单范围内；已在社区文档中存在但未收录于本清单的API尚未验证，请谨慎使用，我们将在验证完成后更新文档。
-> - 产品支持范围说明：文档中仅提供已验证的产品信息，未经过验证的产品暂不纳入。
+> - 本支持清单的范围以[PyTorch原生文档](https://pytorch.org/docs/2.11/)为准，原生文档中未列出的API不在本清单范围内；已在原生文档中存在但未收录于本清单的API尚未验证，请谨慎使用，我们将在验证完成后更新文档。
+> - 产品支持范围说明：本文档仅列出已验证的产品。
 > - 目录下罗列的模块和原生文档一致，对于模块的相关说明请查看原生文档[LINK](https://pytorch.org/docs/2.11/amp.html)。
 
 <div style="border:1px solid #d1d5da;margin:10px 0;padding:16px 20px;background-color:#f3f4f5;border-radius:.25rem">
@@ -49,7 +49,7 @@
 
 **原生文档**：[torch.autocast](https://pytorch.org/docs/2.11/amp.html#torch.autocast)
 
-**NPU 形式名称**：torch.autocast
+**NPU形式名称**：torch.autocast
 
 **产品支持情况**：
 
@@ -91,7 +91,7 @@
 
 **原生文档**：[torch.amp.custom_bwd](https://pytorch.org/docs/2.11/amp.html#torch.amp.custom_bwd)
 
-**NPU 形式名称**：torch_npu.npu.amp.custom_bwd
+**NPU形式名称**：torch_npu.npu.amp.custom_bwd
 
 **产品支持情况**：
 
@@ -113,7 +113,7 @@
 
 **原生文档**：[torch.cuda.amp.autocast](https://pytorch.org/docs/2.11/amp.html#torch.cuda.amp.autocast)
 
-**NPU 形式名称**：torch_npu.npu.amp.autocast
+**NPU形式名称**：torch_npu.npu.amp.autocast
 
 **产品支持情况**：
 
@@ -135,7 +135,7 @@
 
 **原生文档**：[torch.cuda.amp.custom_fwd](https://pytorch.org/docs/2.11/amp.html#torch.cuda.amp.custom_fwd)
 
-**NPU 形式名称**：torch_npu.npu.amp.custom_fwd
+**NPU形式名称**：torch_npu.npu.amp.custom_fwd
 
 **产品支持情况**：
 
@@ -157,7 +157,7 @@
 
 **原生文档**：[torch.cuda.amp.custom_bwd](https://pytorch.org/docs/2.11/amp.html#torch.cuda.amp.custom_bwd)
 
-**NPU 形式名称**：torch_npu.npu.amp.custom_bwd
+**NPU形式名称**：torch_npu.npu.amp.custom_bwd
 
 **产品支持情况**：
 
@@ -179,7 +179,7 @@
 
 **原生文档**：[torch.cpu.amp.autocast](https://pytorch.org/docs/2.11/amp.html#torch.cpu.amp.autocast)
 
-**NPU 形式名称**：torch.cpu.amp.autocast
+**NPU形式名称**：torch.cpu.amp.autocast
 
 **产品支持情况**：
 
@@ -203,7 +203,7 @@
 
 **原生文档**：[torch.cuda.amp.GradScaler](https://pytorch.org/docs/2.11/amp.html#torch.cuda.amp.GradScaler)
 
-**NPU 形式名称**：torch_npu.npu.amp.GradScaler
+**NPU形式名称**：torch_npu.npu.amp.GradScaler
 
 **产品支持情况**：
 
@@ -225,7 +225,7 @@
 
 **原生文档**：[torch.cpu.amp.GradScaler](https://pytorch.org/docs/2.11/amp.html#torch.cpu.amp.GradScaler)
 
-**NPU 形式名称**：torch.cpu.amp.GradScaler
+**NPU形式名称**：torch.cpu.amp.GradScaler
 
 **产品支持情况**：
 
