@@ -114,6 +114,7 @@ from ..reduction_index_alias import (
 
 
 _original_check_shape = None
+_original_check_dtype = None
 
 
 def _shape_assert_condition(name, shape):
@@ -143,6 +144,38 @@ def _patch_npu_shape_assert():
     if _original_check_shape is None:
         _original_check_shape = common.check_shape
         common.check_shape = _npu_check_shape
+
+
+def _npu_check_dtype(buffer, var, dtype):
+    if dtype == torch.float64 and isinstance(V.kernel, NPUTritonKernel):
+        dtype = torch.float32
+    if (
+        dtype == torch.int64
+        and config.test_configs.runtime_triton_dtype_assert
+        and isinstance(V.kernel, NPUTritonKernel)
+        and V.kernel._npu_int64_exempt
+    ):
+        # The global Triton type map still demotes int64 for ordinary kernels,
+        # so upstream would emit `== tl.int32` here and let a wrongly demoted
+        # variable pass. Deliberately NOT filtered on ``var.dtype``: upstream
+        # sets ``var.dtype`` from the same ``dtype`` argument via
+        # ``CSE.generate`` -> ``newvar``, so the two can only disagree when
+        # ``CSEProxy._default`` re-cse's an operand that an override already
+        # materialized with a demoted dtype -- exactly the wrong demotion this
+        # assertion is meant to catch. Asserting unconditionally in an exempt
+        # kernel is what makes the check honest.
+        buffer.writeline(f"tl.static_assert({var}.dtype == tl.int64)")
+    else:
+        _original_check_dtype(buffer, var, dtype)
+
+
+def _patch_npu_dtype_assert():
+    from torch._inductor.codegen import common
+
+    global _original_check_dtype
+    if _original_check_dtype is None:
+        _original_check_dtype = common.check_dtype
+        common.check_dtype = _npu_check_dtype
 
 
 def _npu_parse_generated_line(line: str):
@@ -2411,6 +2444,36 @@ def _npu_int_fits_int32(value) -> bool:
         return -(2**31) <= int(value) <= 2**31 - 1
     except (TypeError, ValueError):
         return False
+
+
+def _npu_constant_node_value_dtype(op):
+    """The (value, dtype) of an ``ops.constant`` FX node, positional or keyword.
+
+    ``OpsHandler.constant(self, value, dtype)`` is normally traced with both
+    operands positional (args = (handler, value, dtype)), but a caller building
+    the node with ``ops.constant(v, dtype=torch.int64)`` puts dtype in kwargs;
+    matching positional-only silently misses those nodes.
+    """
+    if op.op != "call_method" or op.target != "constant":
+        return None
+    args = op.args[1:]  # args[0] is the ops handler
+    kwargs = op.kwargs or {}
+    value = args[0] if len(args) >= 1 else kwargs.get("value", kwargs.get("val"))
+    dtype = args[1] if len(args) >= 2 else kwargs.get("dtype")
+    if value is None or dtype is None:
+        return None
+    return value, dtype
+
+
+def _npu_body_has_wide_int64_constant(body):
+    for op in body.get_nodes():
+        parsed = _npu_constant_node_value_dtype(op)
+        if parsed is None:
+            continue
+        value, dtype = parsed
+        if dtype == torch.int64 and not _npu_int_fits_int32(value):
+            return True
+    return False
 
 
 def _npu_wide_int_constant(value):
@@ -11234,6 +11297,15 @@ def {combine_name}(in_ptr0, out_ptr0, xnumel, r0_numel, XBLOCK : tl.constexpr, R
         x0/x0mask/x0_blocks without ever defining them, so the kernel fails to
         compile.
         """
+        # Wide constants already keep the kernel's i64 pointers at emission.
+        # Make the same decision before emitting values, reduction identities and checks.
+        if any(
+            _npu_body_has_wide_int64_constant(body)
+            for node in node_schedule
+            if (body := getattr(node, "_body", None)) is not None
+        ):
+            kernel._npu_int64_exempt = True
+
         # Kernel-level int64 exemption: kernels containing
         # inductor_randint need true i64 semantics end to end. The
         # randint64 lowering evaluates low/high through ops.value_expr(int64)
@@ -11557,6 +11629,7 @@ def _patch_npu_nested_reduction_min_block_group():
 def apply_npu_codegen_patches():
     """Install the NPU codegen/scheduler monkeypatches (called from overrides.py)."""
     _patch_npu_shape_assert()
+    _patch_npu_dtype_assert()
     # codegen_range_tree / iteration_ranges_* are real methods on
     # NPUTritonKernel. The helper is only called when the current kernel's live
     # codegen_linearize setting enabled linearization.
@@ -11600,15 +11673,3 @@ def apply_npu_codegen_patches():
     import torch._inductor.runtime.triton_heuristics as _triton_heuristics
 
     _triton_heuristics.check_config = _npu_check_config
-
-    # f64 runs as f32; assert the emulated dtype (triton_type() lacks fp64).
-    import torch._inductor.codegen.common as _cg_common
-
-    _check_dtype_orig = _cg_common.check_dtype
-
-    def _npu_check_dtype(buffer, var, dtype):
-        if dtype == torch.float64 and isinstance(V.kernel, NPUTritonKernel):
-            dtype = torch.float32
-        return _check_dtype_orig(buffer, var, dtype)
-
-    _cg_common.check_dtype = _npu_check_dtype
