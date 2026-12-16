@@ -9,9 +9,12 @@ visible in the source itself.
    on the producer (triton_heuristics) AND on the consumer (cpp_wrapper_npu),
    because codegen also reads them for templates and grouped variants.
 2. Grid arguments and the launched block count follow different rules: the grid
-   argument stays the real grid, the block count is clamped to the vector-core
-   count.  Clamping both leaves a user kernel believing it only has
-   num_vector_core blocks and silently skips the rest of the tensor.
+   argument stays the real grid, and generated Grid* kernels clamp the block
+   count to the physical core count (vector or cube, per mix_mode).  Clamping
+   both leaves a kernel believing it only has that many blocks and silently
+   skips the rest of the tensor.  A FixedGrid (user-defined static grid) is
+   exempt: the kernel was compiled for the grid it declares, so clamping it
+   launches too few blocks.
 3. A user-defined triton kernel reaches Inductor as the triton_kernel_wrapper_*
    higher-order ops, whose upstream lowering builds ir.UserDefinedTritonKernel
    and therefore the launch (and the kernel's side effects). The
@@ -86,11 +89,16 @@ class TestUserTritonKernelContracts(unittest.TestCase):
         )
         self.assertNotIn("std::min(static_cast<uint32_t>(grid_0)", flat)
 
-    def test_block_count_is_clamped_to_vector_cores(self):
+    def test_block_count_clamping_is_grid_type_aware(self):
         flat = " ".join(WRAPPER.read_text(encoding="utf-8").split())
         self.assertIn("uint32_t block_num = grid_0 * grid_1 * grid_2", flat)
         self.assertIn("block_num = std::min(block_num, (uint32_t)", flat)
-        self.assertNotIn('get("grid_type") != "FixedGrid"', flat)
+        # A FixedGrid declares its own grid and is compiled for it, so clamping
+        # would launch fewer blocks than the kernel expects (pinned end-to-end
+        # in test_npu_udtk_fixed_grid.py).
+        self.assertIn(
+            'params["inductor_meta"].get("grid_type") != "FixedGrid"', flat
+        )
 
     def test_sweep_keeps_the_hop_out_of_the_fallback(self):
         # The guard must run before make_fallback(op): after it, the upstream
