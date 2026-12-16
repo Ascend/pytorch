@@ -11,6 +11,7 @@ from unittest import mock
 os.environ.setdefault("TORCHINDUCTOR_NPU_BACKEND", "triton_experimental")
 
 import torch
+from torch._decomp import get_decompositions
 from torch._inductor import config, metrics
 from torch._inductor.codegen.triton import TritonScheduling
 from torch._inductor.codegen.wrapper import PythonWrapperCodegen
@@ -455,11 +456,18 @@ class TestLoweringFallbackBlacklist(TestCase):
     def test_registration(self):
         from torch._inductor.fx_passes.control_dependencies import control_deps
 
+        def expected_call(op):
+            # warn=False is passed only when PyTorch's global registry alone
+            # has a decomposition for the op.
+            return mock.call(op, warn=False) if get_decompositions([op]) else mock.call(op)
+
         packet, explicit = aten.logical_and, torch.ops.npu._npu_dropout.default
         cases = [
             ((packet,), {str(packet.default)}, {}, (), [packet.default]),
             ((packet, packet.default), {str(packet.default)}, {}, (), [packet.default]),
-            ((packet, packet.default), {str(packet)}, {}, (), [packet, packet.default]),
+            # A packet entry resolves to its overloads; each is registered once.
+            ((packet, packet.default), {str(packet)}, {}, (),
+             [packet.default, packet.out]),
             ((packet, packet.default), {str(packet.default)}, {packet.default: object()}, (), []),
             ((aten.hypot, aten.hypot.default), set(), {}, (), []),
             ((), set(), {}, (explicit,), [explicit]),
@@ -476,7 +484,7 @@ class TestLoweringFallbackBlacklist(TestCase):
                     stack.enter_context(mock.patch.object(lowering, name, value))
                 stack.enter_context(mock.patch.object(policy, "LOWERING_FALLBACK_NAMES", names))
                 lowering._register_npu_inductor_fallbacks()
-                calls.assert_has_calls([mock.call(op) for op in expected])
+                calls.assert_has_calls([expected_call(op) for op in expected])
                 self.assertEqual(calls.call_count, len(expected))
                 self.assertEqual(recorded, expected)
                 self.assertEqual(registered, original)

@@ -27,6 +27,7 @@ from .lowering_fallback_list import (
     is_precision_fallback,
 )
 import torch
+from torch._decomp import get_decompositions
 from torch._inductor.lowering import (
     lowerings,
     make_fallback,
@@ -85,7 +86,8 @@ def _register_softmax_aclnn_fallback():
         ):
             decompositions.pop(ov, None)
             lowerings.pop(ov, None)
-            make_fallback(ov)
+            # This policy explicitly removed the active decomposition.
+            _make_fallback_for_npu_policy(ov)
 
     if ncfg.log_softmax_aclnn_fallback:
         _fallback(aten.log_softmax)
@@ -113,32 +115,50 @@ def _register_npu_inductor_fallbacks():
         if hop is not None
     }
 
-    packet_overloads_handled = set()
+    registered_overloads = set()
     for op in list(lowerings):
-        if op in packet_overloads_handled:
-            continue
         if op in keep_upstream:
             continue
-        if op in decompositions or not isinstance(
-            op, (torch._ops.OpOverloadPacket, torch._ops.OpOverload,
-                 torch._ops.HigherOrderOperator)
-        ):
+        if op in decompositions:
             continue
-        if is_lowering_fallback(op):
-            make_fallback(op)
-            FALLBACK_LIST.append(op)
-        elif isinstance(op, torch._ops.OpOverloadPacket):
-            # A concrete blacklist entry must not replace its unlisted siblings.
-            # It may have no separate key in lowerings before registration.
-            for name in op.overloads():
-                overload = getattr(op, name)
-                if overload not in decompositions and is_lowering_fallback(overload):
-                    make_fallback(overload)
-                    FALLBACK_LIST.append(overload)
-                    packet_overloads_handled.add(overload)
+        if isinstance(op, torch._ops.OpOverloadPacket):
+            # True selects every overload in the packet. False requires
+            # each overload to match the blacklist on its own.
+            packet_fallback = is_lowering_fallback(op)
+            overloads = op.op_overloads()
+        elif isinstance(op, (torch._ops.OpOverload, torch._ops.HigherOrderOperator)):
+            packet_fallback = False
+            overloads = (op,)
+        else:
+            continue
+
+        # A packet yields all its concrete overloads. A standalone key
+        # yields one concrete overload or one higher-order operator.
+        for overload in overloads:
+            if overload in registered_overloads:
+                continue
+            has_active_decomposition = overload in decompositions
+            # A whole-packet entry skips this filter. Otherwise, keep
+            # active decompositions and skip unlisted operators.
+            if not packet_fallback and (
+                has_active_decomposition or not is_lowering_fallback(overload)
+            ):
+                continue
+
+            if has_active_decomposition:
+                # Only whole-packet entries reach here with an active
+                # decomposition. Register the native fallback as the old
+                # packet call did, leaving the decomposition in the table.
+                make_fallback(overload, override_decomp=True)
+            else:
+                # With no active decomposition, bypass the CI check only
+                # if the global registry has a decomposition for this op.
+                _make_fallback_for_npu_policy(overload)
+            FALLBACK_LIST.append(overload)
+            registered_overloads.add(overload)
 
     for op in EXPLICIT_FALLBACK_LIST:
-        make_fallback(op)
+        _make_fallback_for_npu_policy(op)
         FALLBACK_LIST.append(op)
 
     # Bernoulli's NPU op-api still consumes host-side seed/offset values via
@@ -174,6 +194,15 @@ def _register_npu_inductor_fallbacks():
             return _original(*args, **kwargs)
 
         lowerings[op] = lowering_without_npugraph
+
+
+def _make_fallback_for_npu_policy(op):
+    # A global decomposition may exist without being enabled in Inductor.
+    # Keep the NPU fallback in that case and retain the active-table check.
+    if get_decompositions([op]):
+        make_fallback(op, warn=False)
+    else:
+        make_fallback(op)
 
 
 def overwrite_lowering(aten_fn, decomp_fn, *args, **kwargs):
