@@ -133,9 +133,6 @@ LOWERING_FALLBACK_NAMES = frozenset(
         "_c10d_functional.reduce_scatter_tensor",
         "_c10d_functional.reduce_scatter_tensor_out",
 
-        # _dtensor
-        "_dtensor.shard_dim_alltoall",
-
         # _quantized
         "_quantized.wrapped_fbgemm_linear_fp16_weight.default",
         "_quantized.wrapped_fbgemm_pack_gemm_matrix_fp16.default",
@@ -226,7 +223,6 @@ LOWERING_FALLBACK_NAMES = frozenset(
         "aten._segment_reduce_backward.default",
         "aten._sparse_coo_tensor_with_dims_and_tensors.default",
         "aten._sparse_coo_tensor_with_dims_and_tensors.out",
-        "aten._sparse_semi_structured_mm",
         "aten._thnn_fused_lstm_cell.default",
         "aten._thnn_fused_lstm_cell.out",
         "aten._to_sparse.default",
@@ -370,7 +366,6 @@ LOWERING_FALLBACK_NAMES = frozenset(
         "aten.miopen_rnn.out",
         "aten.miopen_rnn_backward.default",
         "aten.miopen_rnn_backward.out",
-        "aten.mkldnn_rnn_layer.default",
         "aten.mode.default",
         "aten.mul_.Tensor",
         "aten.mul_.t",
@@ -572,9 +567,6 @@ LOWERING_FALLBACK_NAMES = frozenset(
         "aten.upsample_linear1d_backward.grad_input",
         "aten.view_as_complex.default",
 
-        # fsdp
-        "fsdp.copy_.default",
-
         # higher_order
         "higher_order.auto_functionalized",
         "higher_order.graphsafe_run_with_rng_state",
@@ -584,18 +576,6 @@ LOWERING_FALLBACK_NAMES = frozenset(
         "higher_order.run_with_rng_state",
 
         # inductor
-
-        # mkldnn
-        "mkldnn._convolution_pointwise",
-        "mkldnn._convolution_pointwise_.binary",
-        "mkldnn._convolution_transpose_pointwise",
-        "mkldnn._linear_pointwise",
-
-        # onednn
-        "onednn.qconv2d_pointwise.binary",
-        "onednn.qconv2d_pointwise.binary_tensor",
-        "onednn.qconv_pointwise",
-        "onednn.qlinear_pointwise",
 
         # prims
         "prims._low_memory_max_pool_offsets_to_indices",
@@ -654,7 +634,6 @@ LOWERING_FALLBACK_NAMES = frozenset(
 
     }
 )
-
 
 # The launcher remaps full-width buffers to 32-bit storage. These newly
 # enabled lowerings retain native semantics for values that cannot be narrowed.
