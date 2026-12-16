@@ -133,10 +133,6 @@ LOWERING_FALLBACK_NAMES = frozenset(
         "_c10d_functional.reduce_scatter_tensor",
         "_c10d_functional.reduce_scatter_tensor_out",
 
-        # _quantized
-        "_quantized.wrapped_fbgemm_linear_fp16_weight.default",
-        "_quantized.wrapped_fbgemm_pack_gemm_matrix_fp16.default",
-
         # aten
         "aten.__and__.bool",
         "aten.__and__.int",
@@ -190,9 +186,6 @@ LOWERING_FALLBACK_NAMES = frozenset(
         "aten._foreach_pow.List",
         "aten._foreach_rsqrt",
         "aten._foreach_sub.Scalar",
-        "aten._fused_moving_avg_obs_fq_helper.default",
-        "aten._fused_moving_avg_obs_fq_helper.out",
-        "aten._fused_moving_avg_obs_fq_helper_functional.default",
         "aten._grouped_mm.default",
         "aten._histogramdd_bin_edges.default",
         "aten._histogramdd_from_bin_cts.default",
@@ -553,9 +546,6 @@ LOWERING_FALLBACK_NAMES = frozenset(
         "prims.var",
         "prims.xor_sum",
         "prims.zeta",
-
-        # quantized
-        "quantized.max_pool2d.default",
 
         # rngprims
         "rngprims.philox_rand",
