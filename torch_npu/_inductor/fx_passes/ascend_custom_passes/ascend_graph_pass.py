@@ -10,7 +10,9 @@ from typing import List, Optional
 import torch
 import torch_npu  # noqa: F401 - initialize the NPU operator registrations
 import torch.fx
-from torch._prims_common import is_integer_dtype
+from torch._dynamo.utils import counters
+from torch._inductor.pattern_matcher import is_mutation_op
+from torch._prims_common import check_contiguous_sizes_strides, is_integer_dtype, make_contiguous_strides_for
 from torch._subclasses.fake_tensor import FakeTensor
 from torch.fx import Graph, Node
 from torch.fx.node import map_arg
@@ -24,9 +26,13 @@ from ...config import is_ascend950, log
 from ..utils.check_op_util import (
     _get_tensor_meta,
     check_act_op,
+    check_add_op,
     check_cat_op,
+    check_mul_op,
+    check_op,
     check_op_by_targets,
     check_squeeze_op,
+    check_sub_op,
     check_support_op,
     check_unsqueeze_op,
     check_view,
@@ -60,6 +66,7 @@ from ..utils.get_binary_fold_result import (
 )
 from ..utils.symbolic_shape_util import (
     get_fake_mode,
+    has_free_symbols,
     is_statically_one,
     materialize_shape,
     refresh_fake_meta,
@@ -5481,3 +5488,253 @@ def singleton_index_broadcast_pass(graph: torch.fx.Graph) -> None:
     eliminate_dead_code(graph, changed, singleton_index_broadcast_pass.__name__)
     if changed:
         graph.lint()
+
+
+_REPEAT_INDEX_FLOATS = (torch.float16, torch.bfloat16, torch.float32)
+
+
+def _repeat_index_tensor(node, fake_mode=None):
+    if not isinstance(node, torch.fx.Node):
+        return None
+    value = get_node_meta(node)
+    if not isinstance(value, FakeTensor) or value.layout != torch.strided:
+        return None
+    if fake_mode is not None and value.fake_mode is not fake_mode:
+        return None
+    if has_free_symbols(value.shape) or has_free_symbols(value.stride()):
+        return None
+    return value
+
+
+def _repeat_index_rows(ids, min_expansion):
+    if len(ids.args) != 1 or ids.kwargs.get("output_size") is None:
+        return None
+    indices = _repeat_index_tensor(ids)
+    if indices is None or indices.ndim != 1 or indices.device.type != "npu":
+        return None
+    counts = _repeat_index_tensor(ids.args[0], indices.fake_mode)
+    if counts is None or counts.ndim != 1 or counts.device != indices.device:
+        return None
+    if counts.dtype not in (torch.int32, torch.int64) or not counts.numel():
+        return None
+    if indices.numel() < min_expansion * counts.numel():
+        log.debug("[inductor_fx] repeat_index_pass skip %s: insufficient expansion", ids.name)
+        return None
+    return counts.numel()
+
+
+def _repeat_index_source(node, ids, rows):
+    """Match a single-use table[ids] with one source row per repeat count."""
+    if not check_op(node, torch.ops.aten.index.Tensor) or not is_single_user(node):
+        return None
+    arguments = _singleton_index_arguments(node)
+    if arguments is None:
+        return None
+    table, index, dim = arguments
+    if index is not ids or dim != 0:
+        return None
+    indices = get_node_meta(ids)
+    value = _repeat_index_tensor(table, indices.fake_mode)
+    if value is None or value.device != indices.device or value.ndim == 0:
+        return None
+    if value.shape[0] != rows or value.dtype not in _REPEAT_INDEX_FLOATS:
+        return None
+    return table
+
+
+def _repeat_index_operand(arg, current, ids, rows):
+    """A second operand must use the same row mapping or broadcast across rows."""
+    if not isinstance(arg, torch.fx.Node):
+        return arg if type(arg) in (int, float) else None
+    value = _repeat_index_tensor(arg, current.fake_mode)
+    if value is None or value.device != current.device or value.dtype not in _REPEAT_INDEX_FLOATS:
+        return None
+    if value.ndim < current.ndim or (value.ndim == current.ndim and value.shape[0] == 1):
+        return arg
+    if value.ndim != current.ndim:
+        return None
+    if check_op(arg, torch.ops.aten.expand.default) and arg.args and value.shape == current.shape:
+        base = _repeat_index_tensor(arg.args[0], current.fake_mode)
+        # Removing an expand of a scalar changes tensor-tensor promotion to
+        # scalar promotion. A later cast may hide the intermediate precision loss.
+        if base is None or base.ndim == 0:
+            return None
+        if base.ndim < current.ndim or base.shape[0] == 1:
+            return arg.args[0]
+    return _repeat_index_source(arg, ids, rows)
+
+
+def _match_repeat_index_chain(index, ids, rows):
+    """Collect a row-wise prefix and the inputs to substitute on the small table."""
+    source = _repeat_index_source(index, ids, rows)
+    if source is None:
+        return None
+    before = _repeat_index_tensor(index, get_node_meta(ids).fake_mode)
+    if before is None:
+        return None
+    inputs = {index: source}
+    steps = []
+    current = index
+    while is_single_user(current):
+        user = next(iter(current.users))
+        if len(user.args) != 2 or any(type(v) not in (int, float) for v in user.kwargs.values()):
+            break
+        after = _repeat_index_tensor(user, before.fake_mode)
+        if after is None or after.ndim != before.ndim or after.dtype not in _REPEAT_INDEX_FLOATS:
+            break
+
+        lhs, rhs = user.args
+        if check_op(user, torch.ops.prims.convert_element_type.default):
+            if lhs is not current or not isinstance(rhs, torch.dtype) or rhs == before.dtype:
+                break
+        elif check_op(user, torch.ops.aten.permute.default):
+            if (lhs is not current or not isinstance(rhs, (list, tuple)) or not rhs
+                    or any(type(dim) is not int for dim in rhs) or rhs[0] != 0):
+                break
+        elif check_add_op(user) or check_sub_op(user) or check_mul_op(user):
+            if lhs is not current and rhs is not current:
+                break
+            other = rhs if lhs is current else lhs
+            operand = other if other is current else _repeat_index_operand(other, before, ids, rows)
+            if operand is None:
+                break
+            # Explicitly retain broadcast tensors. node_copy requires a mapping
+            # for every FX input, including an operand used on both sides.
+            if isinstance(other, torch.fx.Node) and other is not current:
+                inputs[other] = operand
+        else:
+            break
+        steps.append(user)
+        current, before = user, after
+
+    # A trailing view saves no work and must keep aliasing its input.
+    while steps and check_op(steps[-1], torch.ops.aten.permute.default):
+        steps.pop()
+    if not steps or not steps[-1].users:
+        return None
+
+    # Check delayed reads without caching mutation region IDs on the original
+    # nodes. Include method writes, out= arguments and Triton wrappers.
+    first = min(node for node, replacement in inputs.items() if node is not replacement)
+    cursor = first.next
+    while cursor is not steps[-1]:
+        if cursor.op == "root" or _fmm_is_mutation_node(cursor) or is_mutation_op(cursor):
+            log.debug("[inductor_fx] repeat_index_pass skip %s: intervening write", index.name)
+            return None
+        cursor = cursor.next
+    return steps, inputs
+
+
+def _repeat_index_row_order(value):
+    """A dim-0 gather can reproduce only dense layouts with consecutive rows."""
+    strides = value.stride()
+    order = [0, *sorted(range(1, value.ndim), key=strides.__getitem__, reverse=True)]
+    sizes = [value.size(dim) for dim in order]
+    if not check_contiguous_sizes_strides(sizes, [strides[dim] for dim in order]):
+        return None
+    return order
+
+
+def _validate_repeat_index(steps, inputs, created, value, rows):
+    """Verify every small result before replacing any use of the original chain."""
+    for node in created:
+        if not refresh_fake_meta(node, value.fake_mode):
+            return False
+    for original in steps:
+        old = get_node_meta(original)
+        new = get_node_meta(inputs[original])
+        if new.dtype != old.dtype or new.device != old.device or new.shape != (rows, *old.shape[1:]):
+            return False
+        inputs[original].meta = _singleton_index_source_meta(original, new)
+    expected = _singleton_index_meta_key(value)
+    return expected is not None and _singleton_index_meta_key(get_node_meta(created[-1])) == expected
+
+
+def _build_repeat_index(graph, ids, steps, inputs, order, rows):
+    end = steps[-1]
+    value = get_node_meta(end)
+    created = []
+
+    def emit(target, args):
+        node = graph.call_function(target, args=args)
+        created.append(node)
+        return node
+
+    with graph.inserting_before(end):
+        for node in steps:
+            inputs[node] = graph.node_copy(node, inputs.__getitem__)
+            created.append(inputs[node])
+
+        # Materialize the small table in physical row order, then restore the
+        # original logical shape and strides with a view of the gathered rows.
+        table = inputs[end]
+        if order != list(range(value.ndim)):
+            table = emit(torch.ops.aten.permute.default, (table, order))
+        table = emit(torch.ops.aten.contiguous.default, (table,))
+        result = emit(torch.ops.aten.index.Tensor, (table, [ids]))
+        if value.stride() != make_contiguous_strides_for(value.shape):
+            result = emit(
+                torch.ops.aten.as_strided.default, (result, list(value.shape), list(value.stride()))
+            )
+
+    if not _validate_repeat_index(steps, inputs, created, value, rows):
+        log.debug("[inductor_fx] repeat_index_pass skip %s: incompatible metadata", end.name)
+        for node in reversed(created):
+            graph.erase_node(node)
+        return None
+    result.meta = _singleton_index_source_meta(end, get_node_meta(result))
+    return result
+
+
+# Run after the level-1 index rewrites, including index_reshape_index_pass.
+@register_custom_pass(PassType.POST, FxPassLevel.LEVEL2)
+def repeat_index_pass(
+    graph: torch.fx.Graph,
+    *,
+    # Ascend950 broadcast-mul measurements showed a gain at 32 MiB and 16x reuse.
+    min_output_bytes: int = 32 * 1024**2,
+    # At 16x expansion the final small table is at most 1/16 of its output size.
+    min_expansion: int = 16,
+) -> None:
+    """Compute row-wise operations once per source row before repeat-index expansion.
+
+    For ids = repeat_interleave(counts), rewrite f(x[ids], w) as f(x, w)[ids]
+    when w broadcasts across rows. A second table y[ids] can likewise become y.
+    Only hoist static, single-use chains from contiguous tables. Stop at
+    the first operation that mixes rows. Leave rejected candidates untouched.
+    """
+    changed = False
+    for ids in graph.find_nodes(op="call_function", target=torch.ops.aten.repeat_interleave.Tensor):
+        rows = _repeat_index_rows(ids, min_expansion)
+        if rows is None:
+            continue
+        for index in list(ids.users):
+            match = _match_repeat_index_chain(index, ids, rows)
+            if match is None:
+                continue
+            steps, inputs = match
+            if any(not get_node_meta(table).is_contiguous() for node, table in inputs.items()
+                   if check_op(node, torch.ops.aten.index.Tensor) and table is not node):
+                log.debug("[inductor_fx] repeat_index_pass skip %s: non-contiguous table", index.name)
+                continue
+            end = steps[-1]
+            value = get_node_meta(end)
+            if value.nbytes < min_output_bytes:
+                log.debug("[inductor_fx] repeat_index_pass skip %s: small output (%d bytes)", index.name, value.nbytes)
+                continue
+            order = _repeat_index_row_order(value)
+            if order is None:
+                log.debug("[inductor_fx] repeat_index_pass skip %s: incompatible row layout", end.name)
+                continue
+            result = _build_repeat_index(graph, ids, steps, inputs, order, rows)
+            if result is None:
+                continue
+            end.replace_all_uses_with(result)
+            counters["inductor"]["npu_repeat_index"] += 1
+            changed = True
+            log.debug(
+                "[inductor_fx] repeat_index_pass moved %d ops before %s, rows=%d -> %d",
+                len(steps), index.name, rows, value.size(0),
+            )
+
+    eliminate_dead_code(graph, changed, repeat_index_pass.__name__)
