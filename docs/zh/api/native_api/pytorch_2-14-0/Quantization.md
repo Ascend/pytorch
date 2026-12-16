@@ -263,7 +263,6 @@
 
 ## torch.ao.quantization.quantize_fx
 
-<!-- npu="910b,A3" id446 -->
 ### <code><i>class</i></code> torch.ao.quantization.quantize\_fx.fuse\_fx
 
 <div style="margin-left: 2em">
@@ -278,10 +277,11 @@
 <!-- npu="A3" id444 -->
 - <term>Atlas A3训练系列产品</term>：支持
 <!-- end id444 -->
+<!-- npu="950" id661 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id661 -->
 
 </div>
-
-<!-- end id446 -->
 
 ## torch.ao.quantization.qconfig_mapping
 
@@ -3168,10 +3168,10 @@
 **产品支持情况**：
 
 <!-- npu="910b" id334 -->
-- <term>Atlas A2训练系列产品</term>：不支持
+- <term>Atlas A2训练系列产品</term>：支持
 <!-- end id334 -->
 <!-- npu="A3" id335 -->
-- <term>Atlas A3训练系列产品</term>：不支持
+- <term>Atlas A3训练系列产品</term>：支持
 <!-- end id335 -->
 <!-- npu="950" id336 -->
 - <term>Ascend 950DT系列产品</term>：支持
@@ -3188,10 +3188,10 @@
 **产品支持情况**：
 
 <!-- npu="910b" id337 -->
-- <term>Atlas A2训练系列产品</term>：不支持
+- <term>Atlas A2训练系列产品</term>：支持
 <!-- end id337 -->
 <!-- npu="A3" id338 -->
-- <term>Atlas A3训练系列产品</term>：不支持
+- <term>Atlas A3训练系列产品</term>：支持
 <!-- end id338 -->
 <!-- npu="950" id339 -->
 - <term>Ascend 950DT系列产品</term>：支持
@@ -3208,10 +3208,10 @@
 **产品支持情况**：
 
 <!-- npu="910b" id468 -->
-- <term>Atlas A2训练系列产品</term>：不支持
+- <term>Atlas A2训练系列产品</term>：支持
 <!-- end id468 -->
 <!-- npu="A3" id469 -->
-- <term>Atlas A3训练系列产品</term>：不支持
+- <term>Atlas A3训练系列产品</term>：支持
 <!-- end id469 -->
 <!-- npu="950" id470 -->
 - <term>Ascend 950DT系列产品</term>：支持
@@ -3228,10 +3228,10 @@
 **产品支持情况**：
 
 <!-- npu="910b" id340 -->
-- <term>Atlas A2训练系列产品</term>：不支持
+- <term>Atlas A2训练系列产品</term>：支持
 <!-- end id340 -->
 <!-- npu="A3" id341 -->
-- <term>Atlas A3训练系列产品</term>：不支持
+- <term>Atlas A3训练系列产品</term>：支持
 <!-- end id341 -->
 <!-- npu="950" id342 -->
 - <term>Ascend 950DT系列产品</term>：支持
@@ -3467,7 +3467,6 @@
 
 ### <code><i>class</i></code> torch.ao.nn.qat.Linear
 
-<!-- npu="910b,A3" id656 -->
 <div style="margin-left: 2em">
 
 **原生文档**：[torch.ao.nn.qat.Linear](https://pytorch.org/docs/2.14/generated/torch.ao.nn.qat.Linear.html)
@@ -3481,10 +3480,8 @@
 - <term>Atlas A3训练系列产品</term>：支持
 <!-- end id350 -->
 <!-- npu="950" id351 -->
-- <term>Ascend 950DT系列产品</term>：不支持
+- <term>Ascend 950DT系列产品</term>：支持
 <!-- end id351 -->
-
-<!-- end id656 -->
 
 <a class="method_anchor" id="torch_ao_nn_qat_Linear_from_float"></a>
 
@@ -3508,10 +3505,8 @@
 
 </div>
 
-<!-- npu="910b,A3" id619 -->
 </div>
 
-<!-- end id619 -->
 ## torch.ao.nn.quantized
 
 ### <code><i>class</i></code> torch.ao.nn.quantized.ReLU6
@@ -3954,6 +3949,12 @@
 
 **产品支持情况**：
 
+<!-- npu="910b" id662 -->
+- <term>Atlas A2训练系列产品</term>：支持
+<!-- end id662 -->
+<!-- npu="A3" id663 -->
+- <term>Atlas A3训练系列产品</term>：支持
+<!-- end id663 -->
 <!-- npu="950" id555 -->
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id555 -->

@@ -1034,7 +1034,6 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id108 -->
 
-<!-- npu="910b,A3" id249 -->
 <a class="method_anchor" id="torch_cuda_Stream_wait_stream"></a>
 
 > <font size="3">wait_stream()</font>
@@ -1044,7 +1043,6 @@
 **原生文档**：[torch.cuda.Stream.wait_stream](https://pytorch.org/docs/2.13/generated/torch.cuda.Stream_class.html#torch.cuda.Stream.wait_stream)
 
 **产品支持情况**：
-<!-- end id249 -->
 
 <!-- npu="910b" id109 -->
 - <term>Atlas A2训练系列产品</term>：支持
@@ -1052,10 +1050,11 @@
 <!-- npu="A3" id110 -->
 - <term>Atlas A3训练系列产品</term>：支持
 <!-- end id110 -->
+<!-- npu="950" id393 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id393 -->
 
-<!-- npu="910b,A3" id250 -->
 </div>
-<!-- end id250 -->
 
 <a class="method_anchor" id="torch_cuda_Stream_query"></a>
 
@@ -1469,7 +1468,6 @@
 
 </div>
 
-<!-- npu="910b,A3" id147 -->
 <a class="method_anchor" id="torch_cuda_CUDAGraph_debug_dump"></a>
 
 > <font size="3">debug_dump()</font>
@@ -1486,6 +1484,9 @@
 <!-- npu="A3" id146 -->
 - <term>Atlas A3训练系列产品</term>：支持
 <!-- end id146 -->
+<!-- npu="950" id394 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id394 -->
 
 **限制与说明**：
 
@@ -1493,7 +1494,6 @@
 - 导出文件内容为json格式
 
 </div>
-<!-- end id147 -->
 
 <a class="method_anchor" id="torch_cuda_CUDAGraph_enable_debug_mode"></a>
 
@@ -1517,7 +1517,6 @@
 
 </div>
 
-<!-- npu="910b,A3" id150 -->
 <a class="method_anchor" id="torch_cuda_CUDAGraph_pool"></a>
 
 > <font size="3">pool()</font>
@@ -1534,11 +1533,13 @@
 <!-- npu="A3" id149 -->
 - <term>Atlas A3训练系列产品</term>：支持
 <!-- end id149 -->
+<!-- npu="950" id395 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id395 -->
 
 **限制与说明**： 当前仅支持推理场景，不支持训练场景
 
 </div>
-<!-- end id150 -->
 
 <a class="method_anchor" id="torch_cuda_CUDAGraph_replay"></a>
 
@@ -2165,7 +2166,6 @@
 
 </div>
 
-<!-- npu="910b,A3" id253 -->
 ### <code><i>class</i></code> torch.cuda.CUDAPluggableAllocator
 
 <div style="margin-left: 2em">
@@ -2175,7 +2175,6 @@
 **NPU 形式名称**：torch_npu.npu.NPUPluggableAllocator
 
 **产品支持情况**：
-<!-- end id253 -->
 
 <!-- npu="910b" id214 -->
 - <term>Atlas A2训练系列产品</term>：支持
@@ -2183,12 +2182,13 @@
 <!-- npu="A3" id215 -->
 - <term>Atlas A3训练系列产品</term>：支持
 <!-- end id215 -->
+<!-- npu="950" id396 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id396 -->
 
-<!-- npu="910b,A3" id254 -->
 **限制与说明**： 该接口涉及高危操作，使用请参考《自定义API》中的“[torch_npu.npu.NPUPluggableAllocator](https://gitcode.com/Ascend/op-plugin/blob/master/docs/zh/custom_APIs/torch_npu-npu/torch-npu-npu-NPUPluggableAllocator.md)”章节。
 
 </div>
-<!-- end id254 -->
 
 <!-- npu="910b,A3" id255 -->
 ### torch.cuda.change_current_allocator

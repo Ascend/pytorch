@@ -556,7 +556,6 @@
 
 </div>
 
-<!-- npu="910b,A3" id1155 -->
 ### torch.tensor
 
 <div style="margin-left: 2em">
@@ -564,7 +563,6 @@
 **原生文档**：[torch.tensor](https://pytorch.org/docs/2.11/generated/torch.tensor.html)
 
 **产品支持情况**：
-<!-- end id1155 -->
 
 <!-- npu="910b" id40 -->
 - <term>Atlas A2训练系列产品</term>：支持
@@ -572,10 +570,11 @@
 <!-- npu="A3" id41 -->
 - <term>Atlas A3训练系列产品</term>：支持
 <!-- end id41 -->
+<!-- npu="950" id1526 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id1526 -->
 
-<!-- npu="910b,A3" id1156 -->
 </div>
-<!-- end id1156 -->
 
 ### torch.sparse_coo_tensor
 

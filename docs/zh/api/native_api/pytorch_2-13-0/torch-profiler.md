@@ -23,7 +23,6 @@
 
 ## API Reference
 
-<!-- npu="910b,A3" id60 -->
 ### torch.profiler.schedule
 
 <div style="margin-left: 2em">
@@ -33,7 +32,6 @@
 **NPU形式名称**：torch_npu.profiler.schedule
 
 **产品支持情况**：
-<!-- end id60 -->
 
 <!-- npu="910b" id37 -->
 - <term>Atlas A2训练系列产品</term>：支持
@@ -41,12 +39,12 @@
 <!-- npu="A3" id38 -->
 - <term>Atlas A3训练系列产品</term>：支持
 <!-- end id38 -->
+<!-- npu="950" id66 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id66 -->
 
-<!-- npu="910b,A3" id61 -->
 </div>
-<!-- end id61 -->
 
-<!-- npu="910b,A3" id62 -->
 ### torch.profiler.tensorboard_trace_handler
 
 <div style="margin-left: 2em">
@@ -56,7 +54,6 @@
 **NPU形式名称**：torch_npu.profiler.tensorboard_trace_handler
 
 **产品支持情况**：
-<!-- end id62 -->
 
 <!-- npu="910b" id40 -->
 - <term>Atlas A2训练系列产品</term>：支持
@@ -64,12 +61,12 @@
 <!-- npu="A3" id41 -->
 - <term>Atlas A3训练系列产品</term>：支持
 <!-- end id41 -->
+<!-- npu="950" id67 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id67 -->
 
-<!-- npu="910b,A3" id63 -->
 </div>
-<!-- end id63 -->
 
-<!-- npu="910b,A3" id52 -->
 ### torch.profiler.profile
 
 <div style="margin-left: 2em">
@@ -79,7 +76,6 @@
 **NPU形式名称**：torch_npu.profiler.profile
 
 **产品支持情况**：
-<!-- end id52 -->
 
 <!-- npu="910b" id22 -->
 - <term>Atlas A2训练系列产品</term>：支持
@@ -87,10 +83,11 @@
 <!-- npu="A3" id23 -->
 - <term>Atlas A3训练系列产品</term>：支持
 <!-- end id23 -->
+<!-- npu="950" id68 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id68 -->
 
-<!-- npu="910b,A3" id53 -->
 </div>
-<!-- end id53 -->
 
 <!-- npu="910b,A3" id42 -->
 ### torch.profiler.profile.add_metadata
@@ -207,19 +204,15 @@
 </div>
 <!-- end id51 -->
 
-<!-- npu="910b,A3" id58 -->
 ### <code><i>class</i></code> torch.profiler.ProfilerActivity
-<!-- end id58 -->
 
 <div style="margin-left: 2em">
 
-<!-- npu="910b,A3" id59 -->
 **原生文档**：[torch.profiler.ProfilerActivity](https://pytorch.org/docs/2.13/profiler.html#torch.profiler.ProfilerActivity)
 
 **NPU形式名称**：torch_npu.profiler.ProfilerActivity
 
 **产品支持情况**：
-<!-- end id59 -->
 
 <!-- npu="910b" id31 -->
 - <term>Atlas A2训练系列产品</term>：支持
@@ -227,10 +220,12 @@
 <!-- npu="A3" id32 -->
 - <term>Atlas A3训练系列产品</term>：支持
 <!-- end id32 -->
+<!-- npu="950" id69 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id69 -->
 
 </div>
 
-<!-- npu="910b,A3" id54 -->
 ### torch.profiler.profile.step
 
 <div style="margin-left: 2em">
@@ -240,7 +235,6 @@
 **NPU形式名称**：torch_npu.profiler.profile.step
 
 **产品支持情况**：
-<!-- end id54 -->
 
 <!-- npu="910b" id25 -->
 - <term>Atlas A2训练系列产品</term>：支持
@@ -248,12 +242,12 @@
 <!-- npu="A3" id26 -->
 - <term>Atlas A3训练系列产品</term>：支持
 <!-- end id26 -->
+<!-- npu="950" id70 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id70 -->
 
-<!-- npu="910b,A3" id55 -->
 </div>
-<!-- end id55 -->
 
-<!-- npu="910b,A3" id56 -->
 ### <code><i>class</i></code> torch.profiler.ProfilerAction
 
 <div style="margin-left: 2em">
@@ -263,7 +257,6 @@
 **NPU形式名称**：torch_npu.profiler.ProfilerAction
 
 **产品支持情况**：
-<!-- end id56 -->
 
 <!-- npu="910b" id28 -->
 - <term>Atlas A2训练系列产品</term>：支持
@@ -271,10 +264,11 @@
 <!-- npu="A3" id29 -->
 - <term>Atlas A3训练系列产品</term>：支持
 <!-- end id29 -->
+<!-- npu="950" id71 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id71 -->
 
-<!-- npu="910b,A3" id57 -->
 </div>
-<!-- end id57 -->
 
 <!-- npu="950" id65 -->
 ### <code><i>class</i></code> torch.autograd.profiler.record\_function
