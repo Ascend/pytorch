@@ -2672,13 +2672,45 @@ class NPUTritonKernelOverrides(TritonKernelOverrides):
             )
         return super().constant(value, dtype)
 
+    @staticmethod
+    def _track_index_expr_shape(emit, expr, dtype):
+        kernel = V.kernel
+        if not (kernel._npu_linearize and config.test_configs.runtime_triton_shape_assert):
+            return emit(expr, dtype)
+
+        # The prepared index can drop axes that still appear in the original
+        # expression. Record the expression used to emit the value.
+        previous = getattr(kernel, "_npu_index_expr_capture", None)
+        prepared = []
+        kernel._npu_index_expr_capture = prepared
+        try:
+            result = emit(expr, dtype)
+        finally:
+            kernel._npu_index_expr_capture = previous
+            if previous is not None:
+                previous.extend(prepared)
+        if (
+            len(prepared) == 1
+            and prepared[0] != expr
+            and isinstance(result, NPUTritonCSEVariable)
+            and result._npu_shape_op is None
+        ):
+            result._npu_shape_op = ("index_expr", (prepared[0],), {})
+        return result
+
+    @classmethod
+    def index_expr(cls, expr, dtype):
+        return cls._track_index_expr_shape(super().index_expr, expr, dtype)
+
     @classmethod
     def value_expr(cls, expr, dtype):
         if not getattr(V.kernel, "_npu_int64_exempt", False):
-            return TritonKernelOverrides.value_expr(expr, dtype)
+            return cls._track_index_expr_shape(TritonKernelOverrides.value_expr, expr, dtype)
         # Same patch as _TritonSymbols.value_expr above: keep the honest
         # tl.int64 in the final cast for int64-exempt kernels.
-        return _npu_value_expr(cls, expr, dtype)
+        return cls._track_index_expr_shape(
+            lambda value, value_dtype: _npu_value_expr(cls, value, value_dtype), expr, dtype
+        )
 
     @staticmethod
     def extract_slice(x, offsets, sizes, strides):
@@ -5817,6 +5849,16 @@ class NPUTritonKernel(TritonKernel):
             mask_constant_index=mask_constant_index,
             **kwargs,
         )
+        # Capture the prepared expression before tail rewrites. Broadcast or
+        # masked-load indices no longer describe the expression actually emitted.
+        index_expr_capture = getattr(self, "_npu_index_expr_capture", None)
+        if (
+            index_expr_capture is not None
+            and isinstance(result, IndexingOptions)
+            and result.expand_str is None
+            and self._load_mask is None
+        ):
+            index_expr_capture.append(result.index)
         if getattr(self, "_npu_capture_prepared_load_index", False):
             self._npu_prepared_load_index = (
                 result.index if isinstance(result, IndexingOptions) else None
