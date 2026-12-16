@@ -628,6 +628,22 @@ def _is_score_mod_identity_graph(fw_graph) -> bool:
     return _get_graph_output_node(graph) is placeholders[0]
 
 
+def _resolve_has_score_mod(has_explicit_score_mod, score_mod_is_identity) -> bool:
+    """Decide whether a non-identity score_mod must be honored.
+
+    ``has_explicit_score_mod`` is the ``_NPU_EXPLICIT_SCORE_MOD`` marker
+    written by the ``patch_flex_attention`` wrapper (True when the caller
+    passed an explicit score_mod). When it is None the wrapper never ran,
+    e.g. because the caller imported ``flex_attention`` before torch_npu
+    installed the wrapper, so the missing marker must not be read as
+    "no score_mod": fall back to the score_mod graph itself and only
+    treat an identity graph as having no score_mod.
+    """
+    if has_explicit_score_mod is None:
+        return not score_mod_is_identity
+    return bool(has_explicit_score_mod) and not score_mod_is_identity
+
+
 def _has_sparse_block_mask(
     sparse_q_block_size: Any, sparse_kv_block_size: Any
 ) -> bool:
@@ -2210,8 +2226,8 @@ def _register_npu_inductor_flex_attention():
         # WRITE_DQ and OUTPUT_MAX are consumed by FlexAttention templates.
         for _unsupported in ("BACKEND", "generate_with_caching"):
             kernel_options.pop(_unsupported, None)
-        has_explicit_score_mod = bool(
-            kernel_options.pop(_EXPLICIT_SCORE_MOD_OPTION, False)
+        has_explicit_score_mod = kernel_options.pop(
+            _EXPLICIT_SCORE_MOD_OPTION, None
         )
         workspace_budget = int(kernel_options.pop(
             _FWD_WORKSPACE_OPTION, npu_config.flex_attention.fwd_mask_workspace_bytes
@@ -2228,7 +2244,9 @@ def _register_npu_inductor_flex_attention():
         }
         _set_flex_attention_float32_precision(kernel_options, query.get_dtype())
         score_mod_is_identity = _is_score_mod_identity_graph(subgraph)
-        has_score_mod = has_explicit_score_mod and not score_mod_is_identity
+        has_score_mod = _resolve_has_score_mod(
+            has_explicit_score_mod, score_mod_is_identity
+        )
         enable_gqa = V.graph.sizevars.evaluate_expr(
             sympy.Ne(query.get_size()[1], key.get_size()[1])
         )
@@ -2955,8 +2973,8 @@ def _register_npu_inductor_flex_attention():
         # WRITE_DQ and OUTPUT_MAX are valid FlexAttention template options.
         for _unsupported in ("BACKEND", "generate_with_caching"):
             kernel_options.pop(_unsupported, None)
-        has_explicit_score_mod = bool(
-            kernel_options.pop(_EXPLICIT_SCORE_MOD_OPTION, False)
+        has_explicit_score_mod = kernel_options.pop(
+            _EXPLICIT_SCORE_MOD_OPTION, None
         )
         # Strip GPU-specific backend selector (e.g. "TRITON"/"FLASH"/"CUDNN") that
         # has no meaning on NPU and would leak into Triton constexpr parameters.
@@ -3031,7 +3049,9 @@ def _register_npu_inductor_flex_attention():
             mask_graph_placeholder_inps + list(mask_mod_other_buffers), mask_graph
         )
         freeze_irnodes(mask_graph_buffer)
-        has_score_mod = has_explicit_score_mod and not score_mod_is_identity
+        has_score_mod = _resolve_has_score_mod(
+            has_explicit_score_mod, score_mod_is_identity
+        )
 
         flexattention_mask_out = (
             _supports_flex_attention_mask_out()
