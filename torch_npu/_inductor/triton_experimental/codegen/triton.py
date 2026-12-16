@@ -2566,6 +2566,33 @@ def _npu_kernel_is_degenerate(kernel):
     )
 
 
+def _npu_masked_scalar_load_shape(var_shape, reduction_shape):
+    """Expected shape of a constant-index load whose value upstream masked.
+
+    A constant index makes the load itself a scalar, but upstream's ``load()``
+    may broadcast it to the expand shape and then mask it against the load's
+    mask vars (``tl.broadcast_to`` + ``tl.where``). The var it returns is that
+    masked value, whose rank comes from the mask, not from the index. Upstream
+    recorded that shape correctly, so map the recorded shape into the
+    linearized layout instead of using the index's rank 0.
+
+    ``var_shape == (1,)`` keeps the pre-existing singleton answer verbatim.
+    Otherwise ``reduction_shape`` does the mapping, and a ``None`` from it means
+    **give up on the assertion** (fail-open): the caller stores ``None``, which
+    marks this var -- and its whole consumer chain -- unknown and emits no
+    assertion for it. That is deliberately NOT the semantics of the sibling
+    ``promoted_rtree`` branch at the call site, which already holds a known
+    per-axis index shape and only merges the recorded full-block shape into its
+    singleton axes, so an unmappable recorded shape there leaves the known
+    shape (and its assertion) in place. Here there is no known shape to fall
+    back to -- the index says rank 0, which we have just established is wrong
+    -- so the only truthful answer is "unknown".
+    """
+    if tuple(var_shape) == (1,):
+        return (1,)
+    return reduction_shape(tuple(var_shape))
+
+
 class NPUTritonKernelOverrides(TritonKernelOverrides):
     @staticmethod
     def masked(mask, body, other):
@@ -10148,6 +10175,7 @@ def {combine_name}(in_ptr0, out_ptr0, xnumel, r0_numel, XBLOCK : tl.constexpr, R
                     # Lengths must be a permutation of the basis lengths.
                     used = [False] * len(basis_ranges)
                     pairing = {}  # this-node index_var -> basis index_var
+                    pairing_syms = {}  # same pairing, keyed by sympy symbol
                     ok = len(var_range) == len(basis_ranges)
                     for index_i, size_i in zip(index_var, var_range):
                         match_j = None
@@ -10165,10 +10193,30 @@ def {combine_name}(in_ptr0, out_ptr0, xnumel, r0_numel, XBLOCK : tl.constexpr, R
                             break
                         used[match_j] = True
                         pairing[str(index_i)] = basis_vars[match_j]
+                        pairing_syms[index_i] = basis_vars[match_j]
                     if ok and str(index_var) != str(basis_vars):
-                        for name, basis_sym in pairing.items():
-                            tree_node_mapping[name] = basis_sym
-                            matcher[f"{name} = {name}index"] = f"{name} = {basis_sym}"
+                        # Equal lengths do NOT make the pairing an alias: it preserves
+                        # each axis' EXTENT, not the flat index of the iteration point.
+                        # Two views of one tree can hold equal-length axes at DIFFERENT
+                        # divisors — gradient backward over dim=(0,-1) on (3,3,3) carries
+                        # x0=xindex%3 / x1=xindex//3 alongside x2=xindex%9 / x3=xindex//9,
+                        # lengths 3 and 9 either way. Aliasing x3->x0 and x2->x1 there
+                        # re-points that view's loads and the shared accumulating store at
+                        # a different element (the two per-dim contributions collapse onto
+                        # the diagonal: real wrong values, not precision). So take the
+                        # cheap alias only when the substitution provably leaves the flat
+                        # index unchanged; a non-identity second view is folded EXACTLY,
+                        # as div/mod of the basis flat index, by the dual-decomposition
+                        # pass (_fold_redundant_range_tree_decomposition) below, which
+                        # keeps the single flat tile space this branch exists to protect.
+                        folded_flat = sympy_subs(
+                            indexer(list(index_var), list(var_range)), pairing_syms
+                        )
+                        basis_flat = indexer(list(basis_vars), list(basis_ranges))
+                        if sympy.expand(folded_flat - basis_flat) == 0:
+                            for name, basis_sym in pairing.items():
+                                tree_node_mapping[name] = basis_sym
+                                matcher[f"{name} = {name}index"] = f"{name} = {basis_sym}"
 
             # Second pass: detect flattened auxiliary nodes.
             # Pattern: one node has divisor=1 and length==tree.numel (the flat
@@ -11098,12 +11146,17 @@ def {combine_name}(in_ptr0, out_ptr0, xnumel, r0_numel, XBLOCK : tl.constexpr, R
                             shape == ()
                             and not _npu_kernel_is_degenerate(kernel)
                             and var.shape is not None
-                            and tuple(var.shape) == (1,)
+                            and tuple(var.shape) != ()
                         ):
                             # codegen_kernel strips scalar broadcasts only for
                             # degenerate kernels. Use the same predicate here so
                             # assertions match the emitted value, including casts.
-                            shape = (1,)
+                            # NOTE: a None out of this helper is fail-open
+                            # (assertion dropped), unlike the promoted_rtree
+                            # branch below; see _npu_masked_scalar_load_shape.
+                            shape = _npu_masked_scalar_load_shape(
+                                var.shape, reduction_shape
+                            )
                         elif promoted_rtree and shape is not None:
                             # Partial indices understate the broadcast load's
                             # rank. Fill only its singleton axes from the recorded
