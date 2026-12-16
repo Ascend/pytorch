@@ -433,6 +433,30 @@
 
 </div>
 
+#### <code><i>class</i></code> torch.nn.attention.bias.CausalBias
+
+<div style="margin-left: 2em">
+
+**原生文档**：[torch.nn.attention.bias.CausalBias](https://docs.pytorch.org/docs/2.10/generated/torch.nn.attention.bias.CausalBias.html)
+
+**产品支持情况**：
+
+<!-- npu="910b" id1041 -->
+- <term>Atlas A2训练系列产品</term>：支持
+<!-- end id1041 -->
+<!-- npu="A3" id1042 -->
+- <term>Atlas A3训练系列产品</term>：支持
+<!-- end id1042 -->
+<!-- npu="950" id1043 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id1043 -->
+
+**限制与说明**：
+
+- 使用`LOWER_RIGHT`时，若query和key的序列长度不同，反向传播得到的`value`梯度与CPU计算结果相比可能存在误差。
+
+</div>
+
 ### <code><i>class</i></code> torch.nn.attention.flex\_attention.BlockMask
 
 <div style="margin-left: 2em">
