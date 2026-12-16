@@ -573,18 +573,11 @@ LOWERING_FALLBACK_NAMES = frozenset(
 
         # higher_order
         "higher_order.auto_functionalized",
-        "higher_order.cond",
-        "higher_order.foreach_map",
         "higher_order.graphsafe_run_with_rng_state",
         "higher_order.inline_asm_elementwise",
-        "higher_order.invoke_quant",
-        "higher_order.invoke_subgraph",
         "higher_order.run_and_save_rng_state",
         "higher_order.run_dtensor_rng_op",
         "higher_order.run_with_rng_state",
-        "higher_order.while_loop",
-        "higher_order.while_loop_stack_output",
-        "higher_order.with_effects",
 
         # inductor
 
