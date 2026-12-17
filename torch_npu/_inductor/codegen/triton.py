@@ -707,7 +707,7 @@ class IterationRangesEntryNPUIndex(IterationRangesEntry):
                 f"base_{self.name}= tl.arange(0, {BLOCK_NAME_SUB}){dtype_cast_str}"
             )
             elide_full_reduction_loop = (
-                getattr(V.kernel, "full_static_welford_reduction", False)
+                (V.kernel.persistent_reduction or getattr(V.kernel, "full_static_welford_reduction", False))
                 and self.prefix == "r"
             )
             if not elide_full_reduction_loop:
@@ -2990,7 +2990,7 @@ class NPUIndexTritonKernel(TritonKernel):
                     do_indent = False
                     indexing_code = None
                 elide_full_reduction_loop = (
-                    self.full_static_welford_reduction
+                    (self.persistent_reduction or self.full_static_welford_reduction)
                     and range_val.prefix == "r"
                 )
                 if elide_full_reduction_loop and is_first_reduction_tiling:
@@ -3736,6 +3736,28 @@ class NPUIndexTritonKernel(TritonKernel):
             )
             if unified_axis is None:
                 continue
+            # A shared sub-axis must be split identically across expansions,
+            # i.e. generated as (u % length) // divisor with the same
+            # (divisor, length), or the later assignment clobbers the earlier.
+            dim_owner = {}
+            for exp in expansion_list:
+                divisor = 1
+                length = 1
+                idx = 0
+                for dim, numel in zip(exp["dims"], exp["numels"]):
+                    length *= numel
+                    idx += 1
+                    # the outermost axis is emitted as (u // divisor) without a
+                    # modulus, so its length does not take part in the signature
+                    if idx == len(exp["dims"]):
+                        length = 0
+                    owner = dim_owner.setdefault(dim, (divisor, length))
+                    if owner != (divisor, length):
+                        raise ValueError(
+                            f"Conflicting expansion orderings for {prefix}: "
+                            f"dim {dim} owned by {owner} and {divisor, length}"
+                        )
+                    divisor *= numel
             guarded_expansions[prefix] = {
                 "expansion_list": expansion_list,
                 "dims_to_remove": dims_to_remove,
