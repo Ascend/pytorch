@@ -9,7 +9,7 @@ from unittest.mock import patch
 from typing import Dict, Any, Tuple
 import torch
 import torch_npu
-import torch_npu.testing
+import torch_npu.testing  # noqa: F401
 from torch.nn import Parameter
 from torch.optim import (
     Adadelta, Adagrad, Adam, Adamax, AdamW, ASGD, LBFGS, NAdam, RAdam, RMSprop, Rprop, SGD, SparseAdam, Optimizer
@@ -166,24 +166,24 @@ class TestOptim(TestCase):
         maximize_options = {False, constructor_accepts_maximize}
         foreach_options = {False, constructor_accepts_foreach}
 
-        four_arg_constructor = constructor
+        four_arg_constructor = constructor  # noqa: F811
         if constructor_accepts_maximize and constructor_accepts_foreach:
             pass
         elif constructor_accepts_maximize:
 
-            def four_arg_constructor(weight, bias, maximize, foreach):
+            def four_arg_constructor(weight, bias, maximize, foreach):  # noqa: F811
                 self.assertFalse(foreach)
                 return constructor(weight, bias, maximize)
 
         elif constructor_accepts_foreach:
 
-            def four_arg_constructor(weight, bias, maximize, foreach):
+            def four_arg_constructor(weight, bias, maximize, foreach):  # noqa: F811
                 self.assertFalse(maximize)
                 return constructor(weight, bias, foreach)
 
         else:
 
-            def four_arg_constructor(weight, bias, maximize, foreach):
+            def four_arg_constructor(weight, bias, maximize, foreach):  # noqa: F811
                 self.assertFalse(maximize or foreach)
                 return constructor(weight, bias)
 
@@ -236,7 +236,7 @@ class TestOptim(TestCase):
 
         # Note: Disable dynamo on this function
         # This avoids a bug where input_npu is not detected in the environment
-        # because it currently is not defined in the local environmet. Unable to repro
+        # because it currently is not defined in the local environment. Unable to repro
         # anywhere else however and this is test code that we don't need to spend
         # time getting dynamo to trace unless the issue repros in real models.
         @disable_dynamo(recursive=False)
@@ -281,12 +281,19 @@ class TestOptim(TestCase):
         # Make sure that optimizers that support maximize can load older models
         old_state_dict = deepcopy(optimizer.state_dict())
         state_dict_no_maximize = deepcopy(optimizer.state_dict())
+
+        def optimizer_step():
+            if isinstance(optimizer, LBFGS):
+                optimizer.step(fn)
+            else:
+                optimizer.step()
+
         if "maximize" in state_dict_no_maximize["param_groups"][0]:
             for group in state_dict_no_maximize["param_groups"]:
                 del group["maximize"]
             optimizer.load_state_dict(state_dict_no_maximize)
             # Make sure we can still step
-            optimizer.step()
+            optimizer_step()
             # Undo these changes before proceeding!
             optimizer.load_state_dict(old_state_dict)
         # Make sure that optimizers that support foreach can load older models
@@ -296,7 +303,7 @@ class TestOptim(TestCase):
                 del group["foreach"]
             optimizer.load_state_dict(state_dict_no_foreach)
             # Make sure we can still step
-            optimizer.step()
+            optimizer_step()
             # Undo these changes before proceeding!
             optimizer.load_state_dict(old_state_dict)
 
@@ -308,7 +315,7 @@ class TestOptim(TestCase):
             for state in state_dict["state"].values():
                 state["step"] = state["step"].item()
             optimizer.load_state_dict(state_dict)
-            optimizer.step()
+            optimizer_step()
 
         # Check that state dict can be loaded even when we cast parameters
         # to a different type and move to a different device.

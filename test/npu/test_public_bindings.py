@@ -853,6 +853,7 @@ class TestPublicBindings(TestCase):
                     "torch._native.ops.reductions.ordered",
                     "torch._native.ops.reductions.tile",
                     "torch._native.ops.reductions.traits",
+                    "torch._native.ops.quantize_tensor.blockscaled_tma.",
                 )
             ):
                 continue
