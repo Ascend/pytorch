@@ -113,6 +113,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_Optimizer_register_step_pre_hook"></a>
+
 > <font size="3">register_step_pre_hook()</font>
 
 <div style="margin-left: 2em">

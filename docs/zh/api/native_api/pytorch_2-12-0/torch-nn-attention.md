@@ -414,7 +414,9 @@
 
 </div>
 
-> <font size="3">to_string</font>
+<a class="method_anchor" id="torch_nn_attention_flex_attention_BlockMask_to_string"></a>
+
+> <font size="3">to_string()</font>
 
 <div style="margin-left: 2em">
 

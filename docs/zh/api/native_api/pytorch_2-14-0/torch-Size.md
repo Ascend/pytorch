@@ -33,6 +33,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Size_count"></a>
+
 > <font size="3">count(value, /)</font>
 
 <div style="margin-left: 2em">

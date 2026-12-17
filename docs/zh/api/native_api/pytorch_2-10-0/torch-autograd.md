@@ -963,6 +963,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_autograd_function_NestedIOFunction_set_materialize_grads"></a>
+
 > <font size="3">set_materialize_grads()</font>
 
 <div style="margin-left: 2em">
@@ -1418,7 +1420,7 @@ with torch.autograd.profiler.profile(use_device="npu", use_kineto=False) as prof
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id231 -->
 
-<a class="method_anchor" id="torch_autograd_profiler_util_StringTable_values"></a>
+<a class="method_anchor" id="torch_autograd_profiler_util_StringTable_clear"></a>
 
 > <font size="3">clear()</font>
 
@@ -1439,6 +1441,8 @@ with torch.autograd.profiler.profile(use_device="npu", use_kineto=False) as prof
 <!-- end id550 -->
 
 </div>
+
+<a class="method_anchor" id="torch_autograd_profiler_util_StringTable_values"></a>
 
 > <font size="3">values()</font>
 
@@ -1546,6 +1550,8 @@ with torch.autograd.profiler.profile(use_device="npu", use_kineto=False) as prof
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id213 -->
 
+<a class="method_anchor" id="torch_autograd_profiler_util_StringTable_items"></a>
+
 > <font size="3">items()</font>
 
 <div style="margin-left: 2em">
@@ -1565,6 +1571,8 @@ with torch.autograd.profiler.profile(use_device="npu", use_kineto=False) as prof
 <!-- end id252 -->
 
 </div>
+
+<a class="method_anchor" id="torch_autograd_profiler_util_StringTable_copy"></a>
 
 > <font size="3">copy()</font>
 
