@@ -11,6 +11,14 @@ from torch._inductor import config
 
 class TestDvmLowering(unittest.TestCase):
     @mock.patch.dict(os.environ, TORCHINDUCTOR_NPU_BACKEND="dvm")
+    def test_sum_unsorted_singleton_dims(self):
+        def fn(x):
+            return x.sum(dim=(2, 0))
+
+        x = torch.arange(12, device="npu", dtype=torch.float32).reshape(1, 3, 1, 4)
+        torch.testing.assert_close(torch.compile(fn, fullgraph=True)(x), fn(x))
+
+    @mock.patch.dict(os.environ, TORCHINDUCTOR_NPU_BACKEND="dvm")
     def test_returned_fill_read_after_reduction(self):
         def fn(x):
             fill = torch.full_like(x, 1.25)

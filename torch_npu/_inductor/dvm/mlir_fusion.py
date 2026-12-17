@@ -657,33 +657,25 @@ def _patch_lowering():
             for node in graph.nodes
         )
 
-    def _make_reduction_inner(x, *, axis, keepdims, dtype, override_return_dtype):
+    def _make_reduction_inner(x, **kwargs):
         # Materialize before the Reduction IR captures the pointwise cat loader;
         # the scheduler veto preserves the resulting boundary.
         if _traced_graph_contains_cat(x.get_traced_graph()):
             x.realize()
-        return original_make_reduction_inner(
-            x,
-            axis=axis,
-            keepdims=keepdims,
-            dtype=dtype,
-            override_return_dtype=override_return_dtype,
-        )
+        return original_make_reduction_inner(x, **kwargs)
 
-    def _make_reduction(reduction_type, override_return_dtype=None):
+    def _make_reduction(reduction_type, override_return_dtype=None, *, strict_reduction=False):
         if reduction_type not in ("sum", "max", "min"):
-            return original_make_reduction(reduction_type, override_return_dtype)
+            return original_make_reduction(
+                reduction_type, override_return_dtype, strict_reduction=strict_reduction
+            )
 
-        reduce = original_make_reduction(reduction_type)
+        reduce = original_make_reduction(reduction_type, strict_reduction=strict_reduction)
 
         def reduce_values(x, axis=None, keepdims=False, *, dtype=None):
             out_dtype = override_return_dtype or dtype or x.get_dtype()
             if reduction_type == "sum" or x.get_dtype() == torch.bfloat16:
                 x = to_dtype(x, torch.float32)
-            if isinstance(axis, int):
-                axis = [axis]
-            elif axis is not None:
-                axis = list(axis)
             return to_dtype(reduce(x, axis, keepdims), out_dtype)
 
         return reduce_values

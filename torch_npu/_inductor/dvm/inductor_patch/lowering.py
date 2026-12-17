@@ -99,7 +99,7 @@ _P = ParamSpec("_P")
 
 log = logging.getLogger(__name__)
 lowerings: dict[Union[Callable[..., Any], str], Callable[..., Any]] = {}
-# Use maybe_layout_constraints to access this dict, we lazily register tag-based layout constraints
+# Installed into torch._inductor.lowering for upstream maybe_layout_constraints.
 _maybe_layout_constraints: dict[
     torch._ops.OpOverload, Optional[Callable[..., Any]]
 ] = {}
@@ -115,6 +115,7 @@ foreach_ops = OrderedSet[torch._ops.OpOverload](
 inplace_foreach_ops = OrderedSet[torch._ops.OpOverload]()
 inplaceable_foreach_ops: dict[torch._ops.OpOverload, torch._ops.OpOverload] = {}
 
+from torch_npu._compat.inductor import compat_reduction_create_kwargs
 from torch_npu._inductor.lowering_common import (
     TracedGraph,
     MLIR_OPERATOR_MAPPING,
@@ -147,50 +148,6 @@ def merge_traced_graphs(input_graphs: List[TracedGraph], origin_fn, node_name, *
     return _merge_traced_graphs(
         input_graphs, origin_fn, node_name, MLIR_OPERATOR_MAPPING, **kwargs
     )
-
-
-# group by device, whether any of the inputs are dynamic
-# note arg_pairs may or may not be a pair
-# foreach_map for example just passes output buffers here
-# The installer binds this by name for the upstream GraphLowering.call_function.
-def maybe_layout_constraints(fn: Callable[..., Any]) -> Optional[Callable[..., Any]]:
-    """Get layout constraints. Returns None if there are no layout constraints."""
-    if not isinstance(fn, torch._ops.OpOverload):
-        # Only OpOverloads have layout constraints.
-        return None
-    if fn in _maybe_layout_constraints:
-        return _maybe_layout_constraints[fn]
-    # OpOverload with custom lowerings override tag-based layout constraints
-    if fn in lowerings:
-        _maybe_layout_constraints[fn] = None
-        return None
-    # We lazily register tag-based layout constraints.
-
-    def handle_layout_constraint_tag(tag):
-        if tag is torch._C.Tag.needs_fixed_stride_order:
-            _maybe_layout_constraints[fn] = constrain_to_fx_strides
-            return _maybe_layout_constraints[fn]
-        elif tag is torch._C.Tag.flexible_layout:
-            _maybe_layout_constraints[fn] = None
-            return None
-        else:
-            raise AssertionError(f"Unknown layout constraint tag: {tag}")
-
-    tag = get_layout_constraint_tag(fn)
-    return handle_layout_constraint_tag(tag)
-
-
-def get_layout_constraint_tag(fn):
-    tags_by_priority = [
-        torch._C.Tag.needs_fixed_stride_order,
-        torch._C.Tag.flexible_layout,
-    ]
-    for tag in tags_by_priority:
-        if tag in fn.tags:
-            return tag
-    if torch._library.utils.is_builtin(fn):
-        return torch._C.Tag.flexible_layout
-    return getattr(torch._C.Tag, config.custom_op_default_layout_constraint)
 
 
 def add_needs_realized_inputs(fn):
@@ -277,6 +234,7 @@ def _register_lowering(
     broadcast,
     type_promotion_kind: Optional[ELEMENTWISE_TYPE_PROMOTION_KIND],
     convert_input_to_bool,
+    lowering_dict,
 ):
     """
     Add a lowering to lowerings dict
@@ -321,7 +279,7 @@ def _register_lowering(
 
     aten_fn = get_overloads(aten_fn)
 
-    lowerings.update(dict.fromkeys(aten_fn, wrapped))
+    lowering_dict.update(dict.fromkeys(aten_fn, wrapped))
     return wrapped
 
 
@@ -332,6 +290,7 @@ def register_lowering(
         ELEMENTWISE_TYPE_PROMOTION_KIND
     ] = ELEMENTWISE_TYPE_PROMOTION_KIND.DEFAULT,
     convert_input_to_bool=False,
+    lowering_dict=lowerings,
 ) -> Callable[[Callable[_P, _T]], Callable[_P, _T]]:
     """
     Shim to support decorator syntax.
@@ -342,6 +301,7 @@ def register_lowering(
         broadcast=broadcast,
         type_promotion_kind=type_promotion_kind,
         convert_input_to_bool=convert_input_to_bool,
+        lowering_dict=lowering_dict,
     )
 
 
@@ -1460,55 +1420,54 @@ def clamp(a, min, max):
     return ops.maximum(min, ops.minimum(max, a))
 
 
-def should_not_sum(a, b, keepdims):
-    if not b:
-        return False
-    for i in b:
-        if i < 0 or i >= len(a):
-            return False
-        if a[i] != 1:
-            return False
-
-    unique_indices = reversed(b)
-    if not keepdims:
-        for i in unique_indices:
-            del a[i]
-        return a
-    return a
-
-def make_reduction(reduction_type: ReductionType, override_return_dtype=None):
-    def inner(x, axis=None, keepdims=False, *, dtype=None):
-        if dtype is not None:
-            x = to_dtype(x, dtype)
-        if axis and axis[-1] < 0:
-            offset = len(x.get_size())
-            axis = [ax + offset for ax in axis]
-            axis = sorted(axis)
+def make_reduction(
+    reduction_type: ReductionType,
+    override_return_dtype=None,
+    *,
+    strict_reduction: bool = False,
+) -> Callable[..., TensorBox]:
+    def inner(x, axis=None, keepdims=False, *, dtype=None) -> TensorBox:
         kwargs = _make_reduction_inner(
             x,
             axis=axis,
             keepdims=keepdims,
             dtype=dtype,
             override_return_dtype=override_return_dtype,
+            reduction_type=reduction_type,
         )
-        new_size = should_not_sum(x.get_size().copy(), axis, keepdims)
-        if new_size:
-            node_name = f'reshape_{next(node_id)}'
-            input_graphs = fetch_graphs([x, new_size])
+        if strict_reduction:
+            kwargs.update(
+                compat_reduction_create_kwargs(Reduction.create, reduction_type, strict_reduction)
+            )
+
+        # Mirror the IR in the traced graph, including singleton reductions.
+        if reduction_type in ("sum", "max", "min") and all(
+            size == 1 for size in kwargs["reduction_ranges"]
+        ):
+            node_name = f"reshape_{next(node_id)}"
+            if dtype is not None:
+                x = to_dtype(x, dtype)
+            input_graphs = fetch_graphs([x, kwargs["ranges"]])
             new_graph = merge_traced_graphs(input_graphs, aten.reshape, node_name)
         else:
-            node_name = f'reduction_{next(node_id)}'
-            input_graphs = fetch_graphs([x, axis if axis is not None else list(range(len(x.get_size())))])
+            node_name = f"reduction_{next(node_id)}"
+            input_graphs = fetch_graphs([x, _validate_reduction_axis(x, axis)])
             reduction_kwargs = {"keepdim": keepdims}
             if dtype is not None:
                 reduction_kwargs["dtype"] = dtype
-            new_graph = merge_traced_graphs(input_graphs, reduction_type_to_aten_fn[reduction_type],
-                                            node_name, **reduction_kwargs)
-        result = Reduction.create(reduction_type=reduction_type,
-                                  input_node=x,
-                                  node_name=node_name,
-                                  traced_graph=new_graph,
-                                  **kwargs)
+            new_graph = merge_traced_graphs(
+                input_graphs,
+                reduction_type_to_aten_fn[reduction_type],
+                node_name,
+                **reduction_kwargs,
+            )
+        result = Reduction.create(
+            reduction_type=reduction_type,
+            input_node=x,
+            node_name=node_name,
+            traced_graph=new_graph,
+            **kwargs,
+        )
         if isinstance(
             result.data.data,  # type: ignore[attr-defined]
             Reduction,

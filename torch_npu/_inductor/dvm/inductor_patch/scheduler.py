@@ -11,7 +11,6 @@ import functools
 import itertools
 from typing import (
     Dict,
-    List,
     Set,
     Union,
     Optional,
@@ -30,6 +29,7 @@ from torch._inductor.scheduler import (
     SchedulerNode,
     BaseSchedulerNode,
     FusedSchedulerNode,
+    GroupedSchedulerNode,
     NopKernelSchedulerNode,
     ExternKernelSchedulerNode,
     OutputNode,
@@ -332,8 +332,8 @@ def npu_can_fuse_vertical(
     return True
 
 
-def _npu_get_unmet_dep_nodes(self, snode: BaseSchedulerNode) -> List[BaseSchedulerNode]:
-    unmet_deps = set()
+def _npu_get_unmet_dep_nodes(self, snode: BaseSchedulerNode) -> list[BaseSchedulerNode]:
+    unmet_deps: OrderedSet[str] = OrderedSet()
     if isinstance(
         snode,
         (
@@ -341,13 +341,16 @@ def _npu_get_unmet_dep_nodes(self, snode: BaseSchedulerNode) -> List[BaseSchedul
             ExternKernelSchedulerNode,
             NopKernelSchedulerNode,
             FusedSchedulerNode,
+            GroupedSchedulerNode,
         ),
     ):
         for dep in snode.unmet_dependencies:
-            unmet_deps.add(dep.name)
+            # External inputs of traced graphs have no defining scheduler node.
+            if dep.name in self.name_to_buf:
+                unmet_deps.add(dep.name)
     else:
         raise RuntimeError(
             f"get_unmet_dep_nodes is not implemented for {type(snode)}."
         )
-    unmet_dep_ops = (self.name_to_buf[dep].defining_op for dep in unmet_deps if dep in self.name_to_buf)
-    return list({self.name_to_fused_node[n.get_name()] for n in unmet_dep_ops})
+    unmet_dep_ops = (self.name_to_buf[dep].defining_op_name() for dep in unmet_deps)
+    return list(OrderedSet(self.name_to_fused_node[n] for n in unmet_dep_ops))
