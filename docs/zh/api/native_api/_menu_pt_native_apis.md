@@ -164,9 +164,7 @@
   - [Type Info](./pytorch_2-14-0/Type-Info.md)
   - [torch.\_\_config\_\_](./pytorch_2-14-0/torch-__config__.md)
   - [torch.\_\_future\_\_](./pytorch_2-14-0/torch-__future__.md)
-  <!-- npu="910b,A3" id14 -->
   - [torch.\_logging](./pytorch_2-14-0/torch-_logging.md)
-  <!-- end id14 -->
   - [Serialization semantics](./pytorch_2-14-0/Serialization-semantics.md)
 
 - [PyTorch 2.13.0版本](./pytorch_2-13-0/PyTorch-2-13-0.md)
@@ -248,9 +246,7 @@
   - [Type Info](./pytorch_2-13-0/Type-Info.md)
   - [torch.\_\_config\_\_](./pytorch_2-13-0/torch-__config__.md)
   - [torch.\_\_future\_\_](./pytorch_2-13-0/torch-__future__.md)
-  <!-- npu="910b,A3" id13 -->
   - [torch.\_logging](./pytorch_2-13-0/torch-_logging.md)
-  <!-- end id13 -->
   - [Serialization semantics](./pytorch_2-13-0/Serialization-semantics.md)
 
 - [PyTorch 2.12.0版本](./pytorch_2-12-0/PyTorch-2-12-0.md)
@@ -332,9 +328,7 @@
   - [Named Tensors](./pytorch_2-12-0/Named-Tensors.md)
   - [torch.\_\_config\_\_](./pytorch_2-12-0/torch-__config__.md)
   - [torch.\_\_future\_\_](./pytorch_2-12-0/torch-__future__.md)
-  <!-- npu="910b,A3" id12 -->
   - [torch.\_logging](./pytorch_2-12-0/torch-_logging.md)
-  <!-- end id12 -->
   - [Serialization semantics](./pytorch_2-12-0/Serialization-semantics.md)
 
 - [PyTorch 2.11.0版本](./pytorch_2-11-0/PyTorch-2-11-0.md)
@@ -414,9 +408,7 @@
   - [Named Tensors](./pytorch_2-11-0/Named-Tensors.md)
   - [torch.\_\_config\_\_](./pytorch_2-11-0/torch-__config__.md)
   - [torch.\_\_future\_\_](./pytorch_2-11-0/torch-__future__.md)
-  <!-- npu="910b,A3" id11 -->
   - [torch.\_logging](./pytorch_2-11-0/torch-_logging.md)
-  <!-- end id11 -->
   - [Serialization semantics](./pytorch_2-11-0/Serialization-semantics.md)
 
 - [PyTorch 2.10.0版本](./pytorch_2-10-0/PyTorch-2-10-0.md)
@@ -497,9 +489,7 @@
   - [Named Tensors](./pytorch_2-10-0/Named-Tensors.md)
   - [torch.\_\_config\_\_](./pytorch_2-10-0/torch-__config__.md)
   - [torch.\_\_future\_\_](./pytorch_2-10-0/torch-__future__.md)
-  <!-- npu="910b,A3" id10 -->
   - [torch.\_logging](./pytorch_2-10-0/torch-_logging.md)
-  <!-- end id10 -->
   - [Serialization semantics](./pytorch_2-10-0/Serialization-semantics.md)
 
 - [确定性计算API支持清单](deterministic_computing_apis.md)

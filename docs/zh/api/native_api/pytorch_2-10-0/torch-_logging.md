@@ -13,7 +13,6 @@
 
 </div>
 
-<!-- npu="910b,A3" id4 -->
 ### torch.\_logging.set\_logs
 
 <div style="margin-left: 2em">
@@ -28,7 +27,8 @@
 <!-- npu="A3" id2 -->
 - <term>Atlas A3训练系列产品</term>：支持
 <!-- end id2 -->
+<!-- npu="950" id5 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id5 -->
 
 </div>
-
-<!-- end id4 -->

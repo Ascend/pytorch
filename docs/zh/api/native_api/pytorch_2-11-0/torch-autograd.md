@@ -333,7 +333,6 @@
 
 </div>
 
-<!-- npu="910b,A3" id252 -->
 ### torch.autograd.functional.vhp
 
 <div style="margin-left: 2em">
@@ -341,7 +340,6 @@
 **原生文档**：[torch.autograd.functional.vhp](https://pytorch.org/docs/2.11/generated/torch.autograd.functional.vhp.html)
 
 **产品支持情况**：
-<!-- end id252 -->
 
 <!-- npu="910b" id67 -->
 - <term>Atlas A2训练系列产品</term>：支持
@@ -349,12 +347,13 @@
 <!-- npu="A3" id68 -->
 - <term>Atlas A3训练系列产品</term>：支持
 <!-- end id68 -->
+<!-- npu="950" id533 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id533 -->
 
-<!-- npu="910b,A3" id253 -->
 **限制与说明**： `inputs`仅支持fp32
 
 </div>
-<!-- end id253 -->
 
 ### torch.autograd.functional.hvp
 

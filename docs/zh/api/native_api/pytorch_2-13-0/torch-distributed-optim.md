@@ -275,7 +275,6 @@
 
 </div>
 
-<!-- npu="910b,A3" id53 -->
 <a class="method_anchor" id="torch_distributed_optim_ZeroRedundancyOptimizer_step"></a>
 
 > <font size="3">step()</font>
@@ -285,7 +284,6 @@
 **原生文档**：[torch.distributed.optim.ZeroRedundancyOptimizer.step](https://pytorch.org/docs/2.13/distributed.optim.html#torch.distributed.optim.ZeroRedundancyOptimizer.step)
 
 **产品支持情况**：
-<!-- end id53 -->
 
 <!-- npu="910b" id43 -->
 - <term>Atlas A2训练系列产品</term>：支持
@@ -293,9 +291,10 @@
 <!-- npu="A3" id44 -->
 - <term>Atlas A3训练系列产品</term>：支持
 <!-- end id44 -->
+<!-- npu="950" id59 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id59 -->
 
-<!-- npu="910b,A3" id54 -->
 </div>
-<!-- end id54 -->
 
 </div>

@@ -93,7 +93,6 @@
 
 </div>
 
-<!-- npu="910b,A3" id31 -->
 ### torch.utils.cpp_extension.load
 
 <div style="margin-left: 2em">
@@ -101,7 +100,6 @@
 **原生文档**：[torch.utils.cpp_extension.load](https://pytorch.org/docs/2.14/cpp_extension.html#torch.utils.cpp_extension.load)
 
 **产品支持情况**：
-<!-- end id31 -->
 
 <!-- npu="910b" id10 -->
 - <term>Atlas A2训练系列产品</term>：支持
@@ -109,10 +107,11 @@
 <!-- npu="A3" id11 -->
 - <term>Atlas A3训练系列产品</term>：支持
 <!-- end id11 -->
+<!-- npu="950" id33 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id33 -->
 
-<!-- npu="910b,A3" id32 -->
 </div>
-<!-- end id32 -->
 
 ### torch.utils.cpp_extension.load_inline
 

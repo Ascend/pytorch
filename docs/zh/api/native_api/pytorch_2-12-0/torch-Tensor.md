@@ -41,7 +41,6 @@
 - <term>Atlas A3训练系列产品</term>：支持
 <!-- end id2 -->
 
-<!-- npu="910b,A3" id1415 -->
 <a class="method_anchor" id="torch_Tensor_T"></a>
 
 > <font size="3">T</font>
@@ -51,7 +50,6 @@
 **原生文档**：[Tensor.T](https://pytorch.org/docs/2.12/tensors.html#torch.Tensor.T)
 
 **产品支持情况**：
-<!-- end id1415 -->
 
 <!-- npu="910b" id4 -->
 - <term>Atlas A2训练系列产品</term>：支持
@@ -59,12 +57,13 @@
 <!-- npu="A3" id5 -->
 - <term>Atlas A3训练系列产品</term>：支持
 <!-- end id5 -->
+<!-- npu="950" id1631 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id1631 -->
 
-<!-- npu="910b,A3" id1416 -->
 **限制与说明**： `self`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool，complex64，complex128
 
 </div>
-<!-- end id1416 -->
 
 <a class="method_anchor" id="torch_Tensor_H"></a>
 
@@ -1409,10 +1408,12 @@
 - <term>Atlas A3训练系列产品</term>：支持
 <!-- end id97 -->
 <!-- npu="950" id98 -->
-- <term>Ascend 950DT系列产品</term>：支持
+- <term>Ascend 950DT系列产品</term>：不支持
 <!-- end id98 -->
 
+<!-- npu="910b,A3" id1635 -->
 **限制与说明**： `self`仅支持fp16，fp32
+<!-- end id1635 -->
 
 </div>
 
@@ -10982,12 +10983,12 @@
 - <term>Atlas A3训练系列产品</term>：支持
 <!-- end id1200 -->
 <!-- npu="950" id1201 -->
-- <term>Ascend 950DT系列产品</term>：不支持
+- <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1201 -->
 
-**限制与说明**：
-
-- Atlas A2训练系列产品、Atlas A3训练系列产品：该接口可读取张量视图的逻辑步长；`torch.eq`处理部分非连续输入时，输出的存储布局与原生PyTorch不一致，相关输出步长传播场景暂不支持。
+<!-- npu="910b,A3" id1633 -->
+**限制与说明**：在<term>Atlas A2训练系列产品</term>/<term>Atlas A3训练系列产品</term>上，该接口可读取张量视图的逻辑步长。`torch.eq`处理部分非连续输入时，输出的存储布局与原生PyTorch不一致，相关输出步长传播场景暂不支持。
+<!-- end id1633 -->
 
 </div>
 
@@ -11159,7 +11160,6 @@
 
 </div>
 
-<!-- npu="910b,A3" id1423 -->
 <a class="method_anchor" id="torch_Tensor_t"></a>
 
 > <font size="3">t()</font>
@@ -11169,7 +11169,6 @@
 **原生文档**：[Tensor.t](https://pytorch.org/docs/2.12/generated/torch.Tensor.t.html)
 
 **产品支持情况**：
-<!-- end id1423 -->
 
 <!-- npu="910b" id1223 -->
 - <term>Atlas A2训练系列产品</term>：支持
@@ -11177,12 +11176,13 @@
 <!-- npu="A3" id1224 -->
 - <term>Atlas A3训练系列产品</term>：支持
 <!-- end id1224 -->
+<!-- npu="950" id1632 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id1632 -->
 
-<!-- npu="910b,A3" id1424 -->
 **限制与说明**： `self`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，complex64，complex128
 
 </div>
-<!-- end id1424 -->
 
 <a class="method_anchor" id="torch_Tensor_t_"></a>
 

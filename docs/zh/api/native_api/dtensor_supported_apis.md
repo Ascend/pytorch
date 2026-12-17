@@ -30,6 +30,7 @@
 | Tensor.div                                |
 | Tensor.div\_                              |
 | Tensor.eq                                 |
+| Tensor.exp                                |
 | Tensor.exponential\_                      |
 | Tensor.fill\_                             |
 | Tensor.flatten                            |
@@ -40,6 +41,7 @@
 | Tensor.index\_select                      |
 | Tensor.isnan                              |
 | Tensor.le                                 |
+| Tensor.log                                |
 | Tensor.log2                               |
 | Tensor.logical\_and\_                     |
 | Tensor.logical\_not                       |
@@ -62,6 +64,7 @@
 | Tensor.repeat                             |
 | Tensor.reshape                            |
 | Tensor.rsqrt                              |
+| Tensor.scatter                            |
 | Tensor.scatter\_                          |
 | Tensor.scatter\_add                       |
 | Tensor.sigmoid                            |
@@ -74,6 +77,7 @@
 | Tensor.sub                                |
 | Tensor.sub\_                              |
 | Tensor.sum                                |
+| Tensor.t                                  |
 | Tensor.to                                 |
 | Tensor.topk                               |
 | Tensor.transpose                          |
