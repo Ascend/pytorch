@@ -66,6 +66,13 @@ def _is_codegen_graph_partition_subgraph(wrapper) -> bool:
 class _NPUKernelCodegenMixin:
     # This mixin must appear before the PyTorch wrapper base in the MRO so NPU
     # hooks run first, then cooperative super() continues into the base wrapper.
+
+    @classmethod
+    def _get_triton_info_kernel_cls(cls):
+        from torch_npu._inductor.codegen.triton import NPUTritonKernel
+
+        return NPUTritonKernel
+
     # generate numel expr for range_tree_node
     def generate_node_numel_expr(self, kernel_name: str, node, numel_expr):
         expr = f"{kernel_name}_{node.name}_numel"
@@ -368,13 +375,6 @@ class NPUPythonWrapperCodeGen(_NPUKernelCodegenMixin, PythonWrapperCodegen):
         self.writeline(
             f"    {legacy_kernel_name}.run({legacy_args_text}, stream={stream})"
         )
-
-
-    @classmethod
-    def _get_triton_info_kernel_cls(cls):
-        from torch_npu._inductor.codegen.triton import NPUTritonKernel
-
-        return NPUTritonKernel
 
     @staticmethod
     def create(
