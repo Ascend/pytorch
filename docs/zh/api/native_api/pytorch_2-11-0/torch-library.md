@@ -223,9 +223,9 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id3 -->
 
+<!-- npu="910b,A3,950" id50 -->
 <a class="method_anchor" id="torch_library_Library_define"></a>
 
-<!-- npu="910b,A3,950" id50 -->
 > <font size="3">define()</font>
 
 <div style="margin-left: 2em">
@@ -249,9 +249,9 @@
 </div>
 <!-- end id51 -->
 
+<!-- npu="910b,A3" id48 -->
 <a class="method_anchor" id="torch_library_Library_fallback"></a>
 
-<!-- npu="910b,A3" id48 -->
 > <font size="3">fallback()</font>
 
 <div style="margin-left: 2em">
@@ -272,9 +272,9 @@
 </div>
 <!-- end id49 -->
 
+<!-- npu="910b,A3,950" id46 -->
 <a class="method_anchor" id="torch_library_Library_impl"></a>
 
-<!-- npu="910b,A3,950" id46 -->
 > <font size="3">impl()</font>
 
 <div style="margin-left: 2em">

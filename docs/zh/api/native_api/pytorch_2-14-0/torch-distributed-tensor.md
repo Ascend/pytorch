@@ -375,6 +375,8 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id24 -->
 
+<a class="method_anchor" id="torch_distributed_tensor_debug_CommDebugMode_generate_json_dump"></a>
+
 > <font size="3">generate_json_dump()</font>
 
 <div style="margin-left: 2em">
