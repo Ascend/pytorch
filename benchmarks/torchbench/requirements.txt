@@ -5,6 +5,7 @@ gym
 opencv-python-headless
 
 # 深度学习与NLP
+# torchvision==0.28.0 对应 PyTorch 2.13；使用更高版本 PyTorch 时请安装对应高版本 torchvision（如 2.16 -> 0.30.x）
 torchvision==0.28.0
 transformers==4.57.1
 timm
@@ -32,7 +33,8 @@ python-doctr==1.0.1
 rapidfuzz==3.14.5
 einops==0.8.2
 higher==0.2.1
-opacus==1.1.2
+# 仅 opacus_cifar10 使用；对齐上游 TorchBench 区间（>=1.5.4 触发 pytorch#154446 BackwardHookFunction inplace 报错）
+opacus>=1.1.2,<1.5.4
 pycocotools==2.0.11
 expecttest==0.3.0
 requests==2.34.2

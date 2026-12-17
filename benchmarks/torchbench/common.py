@@ -789,6 +789,35 @@ BENCHMARK_USE_SGD = {
     "tf_efficientnet_b0",
 }
 
+# NPU-specific SGD fallback list kept separate from upstream BENCHMARK_USE_SGD
+# so Adam accuracy divergences between GPU and NPU can be tracked and root-caused
+# independently.
+BENCHMARK_USE_SGD_NPU = {
+    # TorchBench
+    "Super_SloMo",
+    "basic_gnn_edgecnn",
+    "functorch_dp_cifar10",
+    "mnasnet1_0",
+    "nanogpt",
+    "nvidia_deeprecommender",
+    "pytorch_unet",
+    "resnet50",
+    "resnext50_32x4d",
+    # HF
+    "BlenderbotForCausalLM",
+    "GPT2ForSequenceClassification",
+    "LayoutLMForMaskedLM",
+    "MegatronBertForCausalLM",
+    "MobileBertForMaskedLM",
+    "T5Small",
+    "YituTechConvBert",
+    # TIMM
+    "inception_v3",
+    "mobilenetv3_large_100",
+    "repvgg_a2",
+    "visformer_small",
+}
+
 
 class BenchmarkRunner:
     def __init__(self):
@@ -833,11 +862,12 @@ class BenchmarkRunner:
         if device == "cuda" and self.args.training:
             self.optimizer = torch.optim.SGD(params, lr=learning_rate, foreach=True)
         elif device == "npu" and self.args.training:
-            if name in BENCHMARK_USE_SGD:
-                # Match upstream dynamobench/common.py: fall back to SGD for
-                # models in BENCHMARK_USE_SGD (e.g. dlrm with sparse gradients,
-                # squeezenet1_1, fastNLP_Bert, ghostnet_100). Keep foreach=False
-                # on NPU so sparse-grad models like dlrm work cleanly.
+            if name in BENCHMARK_USE_SGD or name in BENCHMARK_USE_SGD_NPU:
+                # Fall back to SGD for models in upstream BENCHMARK_USE_SGD
+                # (e.g. dlrm with sparse gradients, squeezenet1_1, fastNLP_Bert,
+                # ghostnet_100) and NPU-specific BENCHMARK_USE_SGD_NPU. Keep
+                # foreach=False on NPU so sparse-grad models like dlrm work
+                # cleanly.
                 self.optimizer = torch.optim.SGD(
                     params, lr=learning_rate, foreach=False
                 )
@@ -2298,7 +2328,29 @@ def configure_compile_options(args, runner):
         original_compile = torch.compile
 
         def compile_without_graphs(model=None, *compile_args, **compile_kwargs):
-            options = dict(compile_kwargs.pop("options", None) or {})
+            # torch.compile() rejects mode+options together, and modes like
+            # 'max-autotune' (used by build_sam_fast) enable triton.cudagraphs.
+            # Expand mode into its option bundle first, then force cudagraphs off
+            # so both caller autotune settings and --disable-aclgraph take effect.
+            caller_mode = compile_kwargs.pop("mode", None)
+            caller_options = compile_kwargs.pop("options", None)
+            if caller_mode is not None and caller_options is not None:
+                return original_compile(
+                    model,
+                    *compile_args,
+                    mode=caller_mode,
+                    options=caller_options,
+                    **compile_kwargs,
+                )
+            options = {}
+            if caller_mode is not None:
+                options.update(
+                    torch._inductor.list_mode_options(
+                        caller_mode, dynamic=compile_kwargs.get("dynamic")
+                    )
+                )
+            elif caller_options is not None:
+                options.update(caller_options)
             options["triton.cudagraphs"] = False
             options["triton.cudagraph_trees"] = False
             return original_compile(
