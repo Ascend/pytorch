@@ -200,6 +200,18 @@ def sanitize_nodeid_for_filename(nodeid: str) -> str:
     return safe_name or "unknown_case"
 
 
+def _now_wall_clock() -> str:
+    """
+    Current wall-clock time, '%Y-%m-%d %H:%M:%S'.
+
+    Used for the case-log correlation fields (Worker PID / Worker Started /
+    Killed At) so a case log can be aligned directly with host-side evidence
+    such as CANN plog files (plog/debug/device-N/device-<PID>_<ts>.log, whose
+    names carry the worker PID and a second-level wall-clock timestamp).
+    """
+    return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+
 def save_case_log(
     report_dir: Path,
     shard: int,
@@ -214,6 +226,9 @@ def save_case_log(
     command: str,
     npu_device_id: Optional[int] = None,
     filename_suffix: str = "",
+    worker_pid: Optional[int] = None,
+    worker_started: Optional[str] = None,
+    killed_at: Optional[str] = None,
 ) -> Path:
     """
     Save complete execution log for all test cases.
@@ -225,6 +240,11 @@ def save_case_log(
 
     filename_suffix appends to the base filename so parent-side crash logs
     never overwrite a log the worker itself already wrote for the case.
+
+    worker_pid / worker_started / killed_at are optional correlation fields:
+    which worker process ran the case (matches the PID in CANN plog file
+    names), when that worker attempt started, and when the parent detected
+    the death/timeout. Lines are omitted when the value is unknown.
 
     Returns:
         Path to the saved log file
@@ -256,6 +276,12 @@ def save_case_log(
     ]
     if npu_device_id is not None:
         content_lines.append(f"NPU Device: {npu_device_id}")
+    if worker_pid is not None:
+        content_lines.append(f"Worker PID: {worker_pid}")
+    if worker_started:
+        content_lines.append(f"Worker Started: {worker_started}")
+    if killed_at:
+        content_lines.append(f"Killed At: {killed_at}")
     content_lines.extend([
         "=" * 80,
         "",
@@ -315,6 +341,7 @@ def _save_crash_case_log(
     message: str,
     worker_state: Dict,
     stack_dump: str = "",
+    killed_at: Optional[str] = None,
 ) -> None:
     """
     Write a case log for a case whose worker died or was killed mid-run.
@@ -326,6 +353,11 @@ def _save_crash_case_log(
       output, pytest fatal-signal dumps)
     - optionally the complete faulthandler all-thread stack dump that the
       parent requested via SIGUSR1 before killing a hung worker
+    - correlation fields for host-side log alignment: Worker PID and
+      Worker Started come from worker_state (recorded right after Popen,
+      so they always describe the attempt that just died), Killed At is
+      the wall-clock moment the caller detected the death/timeout
+      (defaults to now when the caller cannot provide it)
 
     Never overwrites an existing log: if the worker somehow already wrote
     one for this case (e.g. its JSON result line was lost in transport
@@ -372,6 +404,9 @@ def _save_crash_case_log(
         command="",
         npu_device_id=worker_state.get("device_id"),
         filename_suffix=filename_suffix,
+        worker_pid=worker_state.get("pid"),
+        worker_started=worker_state.get("started_at"),
+        killed_at=killed_at or _now_wall_clock(),
     )
 
 
@@ -1346,7 +1381,13 @@ def _record_circuit_break_results(
     which on this path has typically swallowed the worker's final JSON
     result line mid-line (the reason the unreported set never shrank) —
     is dumped next to the stack_dumps dir for root-cause analysis.
+
+    Every circuit-broken case also gets a crash case log (same
+    cases_logs format as the kill/timeout paths) so each victim's log
+    directly carries the worker PID, device and wall-clock window needed
+    to align it with host-side CANN plog evidence.
     """
+    cb_detected_at = _now_wall_clock()
     suspect = remaining_cases[0].nodeid if remaining_cases else "<none>"
     cb_message = (
         f"NPU fatal error restart circuit breaker: {fatal_no_progress} "
@@ -1367,6 +1408,9 @@ def _record_circuit_break_results(
                 noise_path.write_text(
                     f"[circuit breaker] {fatal_no_progress} no-progress "
                     f"exit-70 restarts; suspect case: {suspect}\n"
+                    f"[worker pid {worker_state.get('pid')}, started "
+                    f"{worker_state.get('started_at')}; breaker fired "
+                    f"{cb_detected_at}]\n"
                     f"[parent-side pipe capture: last {len(tail)} lines of "
                     f"worker stdout (fd1+fd2 merged)]\n"
                     + "\n".join(tail) + "\n",
@@ -1387,7 +1431,15 @@ def _record_circuit_break_results(
             "case_idx": task.case_idx,
             "circuit_breaker": True,
         }
+        # Record order: aggregate -> persist forensics to disk -> progress
+        # bookkeeping (same ordering discipline as the kill/timeout paths).
         result_aggregator.add_case_result(error_result)
+        if worker_state is not None:
+            _save_crash_case_log(
+                report_dir, shard, shard_type, task,
+                "error", 0.0, NPU_QUEUE_FATAL_EXIT_CODE, cb_message,
+                worker_state, killed_at=cb_detected_at,
+            )
         progress_tracker.mark_completed(task.nodeid, "error", 0.0)
 
     console.print(
@@ -1498,6 +1550,13 @@ def _execute_worker_batch(
                 "noise": deque(maxlen=NOISE_TAIL_LINES),
                 "lock": threading.Lock(),
                 "device_id": npu_device_id,
+                # Worker identity for crash-log/CANN-plog correlation (plog
+                # files are named device-<PID>_<ts>.log): the PID and spawn
+                # wall-clock of THIS attempt. worker_state is rebuilt after
+                # every Popen, so these always describe the current attempt
+                # even after a restart.
+                "pid": proc.pid,
+                "started_at": _now_wall_clock(),
             }
 
             # Late-binding guard: the reader must capture THIS attempt's
@@ -1586,10 +1645,20 @@ def _execute_worker_batch(
 
             idle_timeout = timeout + 30
             timeout_occurred = False
+            # Wall-clock moment the poll loop detected the worker's death or
+            # hang; stamped into the crash case log (Killed At) so it can be
+            # aligned with host-side evidence (CANN plog timestamps) without
+            # inferring the window from file mtimes.
+            detected_at = None
 
             while True:
                 returncode = proc.poll()
                 if returncode is not None:
+                    # Detection timestamp first: the cleanup below (group
+                    # kill + reader join) can take seconds, and the log
+                    # should record when the parent noticed, not when it
+                    # finished reaping.
+                    detected_at = _now_wall_clock()
                     # Worker gone (normal exit, os._exit, or coredump): any
                     # surviving process-group member is a leaked grandchild
                     # (compile workers, mp children) still holding the pipe
@@ -1611,6 +1680,7 @@ def _execute_worker_batch(
 
                 if monotonic() - worker_state["last_heartbeat"] > idle_timeout:
                     timeout_occurred = True
+                    detected_at = _now_wall_clock()
                     hung_duration = monotonic() - worker_state["last_heartbeat"]
                     # Recovery ordering is deliberate and MUST NOT start
                     # with console output: a wedged stdout (full pipe behind
@@ -1684,6 +1754,7 @@ def _execute_worker_batch(
                         report_dir, shard, shard_type, hung_case,
                         "timeout", hung_duration, -9, hang_msg, worker_state,
                         stack_dump=_read_worker_stack_dump(report_dir, batch_id),
+                        killed_at=detected_at,
                     )
                     progress_tracker.mark_completed(
                         hung_case.nodeid, "timeout", hung_duration
@@ -1772,6 +1843,7 @@ def _execute_worker_batch(
                     _save_crash_case_log(
                         report_dir, shard, shard_type, crashed_case,
                         "error", 0.0, returncode, crash_msg, worker_state,
+                        killed_at=detected_at,
                     )
                     progress_tracker.mark_completed(
                         crashed_case.nodeid, "error", 0.0
@@ -1915,6 +1987,9 @@ def _execute_worker_batch(
             # Kill first (a wedged stdout must not block cleanup), then
             # record, then notify. worker_state is only set after a
             # successful Popen, so proc is bound whenever it is not None.
+            # Capture the detection wall-clock first (non-blocking) so every
+            # crash case log below carries the same Killed At timestamp.
+            detected_at = _now_wall_clock()
             if worker_state is not None:
                 try:
                     os.killpg(proc.pid, signal.SIGKILL)
@@ -1938,6 +2013,7 @@ def _execute_worker_batch(
                         _save_crash_case_log(
                             report_dir, shard, shard_type, task,
                             "error", 0.0, 1, failure_msg, worker_state,
+                            killed_at=detected_at,
                         )
                     progress_tracker.mark_completed(task.nodeid, "error", 0.0)
             console.print(
@@ -1963,6 +2039,14 @@ def _worker_main(worker_input_file: str) -> None:
     prints one JSON line per case to stdout, writes batch_results file,
     then calls os._exit(0). Never returns.
     """
+    # Worker identity stamped into every per-case log this worker writes:
+    # the PID (matches the PID embedded in CANN plog file names,
+    # device-<PID>_<ts>.log) and the spawn wall-clock. Captured before the
+    # pytest import (which takes seconds) so the value stays close to the
+    # Popen moment the parent records for the same attempt.
+    worker_pid = os.getpid()
+    worker_started = _now_wall_clock()
+
     import time as time_mod
 
     import pytest
@@ -2126,6 +2210,8 @@ def _worker_main(worker_input_file: str) -> None:
                     returncode=returncode,
                     command=command_str,
                     npu_device_id=npu_device_id,
+                    worker_pid=worker_pid,
+                    worker_started=worker_started,
                 )
                 case_result = {
                     "case_idx": case["case_idx"],
@@ -2163,6 +2249,8 @@ def _worker_main(worker_input_file: str) -> None:
             returncode=returncode,
             command=command_str,
             npu_device_id=npu_device_id,
+            worker_pid=worker_pid,
+            worker_started=worker_started,
         )
 
         case_result = {
