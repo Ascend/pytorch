@@ -174,6 +174,7 @@ class Repository : public NPUQueueBase {
   int efd_empty;
   c10::DeviceIndex device_idx;
   std::string error_msg;
+  mutable std::mutex error_msg_mutex_;
 
  private:
   sring_idx read_idx;
