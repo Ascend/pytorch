@@ -449,6 +449,13 @@ def _load_backend():
     from .fx_passes.overlap_scheduling import patch_overlap_scheduling
 
     patch_overlap_scheduling()
+    # The c10d wait pass is only needed where collectives stay in the TE
+    # lowering fallback list (make_fallback); triton/dvm route them through
+    # upstream comm_lowering which already models the async wait.
+    if backend == "triton_experimental":
+        from .fx_passes.c10d_wait import patch_c10d_wait_pass
+
+        patch_c10d_wait_pass()
     # Invalidate cached decompositions after loading the selected backend.
     from torch._inductor.decomposition import fast_random_decomps
     fast_random_decomps.cache_clear()
