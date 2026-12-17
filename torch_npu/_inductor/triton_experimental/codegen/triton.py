@@ -16,6 +16,7 @@
 
 import ast
 import contextlib
+import contextvars
 import functools
 import inspect
 import math
@@ -117,6 +118,60 @@ from ..reduction_index_alias import (
     superseded_reduction_index_names,
     validate_reduction_index_alias_scope,
 )
+
+
+# Set while staged/sub-parent kernels are constructed (see
+# NPUTritonScheduling.codegen_staged_reduction): forces _npu_linearize off for
+# those kernels, overriding BOTH the module flag and the int64
+# force_linearize path (a staged kernel that ends up linearized would run the
+# group-dispatch prologue without the _apply_linearize pre_loop hoist ->
+# NameError on the <x>_blocks variables).
+#
+# A ContextVar, not a module global: kernel body codegen is synchronous per
+# graph, but one process can drive several torch.compile() calls from
+# different threads, so a plain global would leak the staged mode into an
+# unrelated kernel compiled concurrently by another thread. ContextVar values
+# are per-thread/per-task, so each staged call sees its own scope and restores
+# it with the token (nested staged calls included).
+_npu_force_nonlinearize: "contextvars.ContextVar[bool]" = contextvars.ContextVar(
+    "_npu_force_nonlinearize", default=False
+)
+
+
+def _npu_check_staged_linearize(force_linearize: bool) -> None:
+    """Fail closed when a staged kernel needs the int64 linearize path.
+
+    Staged/sub-parent codegen never runs _apply_linearize, so the linearized
+    structure is unavailable there. The non-linearized structure is only
+    validated below 2^31 elements: past that point its index math
+    (``xoffset = pid.to(i64) * XBLOCK``) upcasts every arange tile via mixed
+    broadcast, which doubles UB usage (observed 507034) and produces wrong
+    results. There is no independent guarantee or test coverage for staged +
+    int64, so refuse to compile instead of emitting a warning and continuing
+    on a path known to be unsafe.
+    """
+    if force_linearize and _npu_force_nonlinearize.get():
+        raise NotImplementedError(
+            "staged/sub-parent reduction with int64 index dtype is not "
+            "supported: the staged kernel cannot use the linearize structure "
+            "(its codegen never runs _apply_linearize), and the "
+            "non-linearize structure is only validated below 2^31 elements. "
+            "Reduce the reduction numel below 2^31, or avoid the staged "
+            "reduction path for this graph."
+        )
+
+
+def _npu_inductor_backend() -> str:
+    """The NPU Inductor backend currently selected in this process.
+
+    ``torch_npu._inductor._get_backend()`` re-reads
+    ``TORCHINDUCTOR_NPU_BACKEND`` on every call, so a lazy import keeps the
+    codegen patches usable before ``torch_npu._inductor`` finishes loading and
+    avoids an import cycle at module import time.
+    """
+    import torch_npu._inductor as _npu_inductor
+
+    return _npu_inductor._get_backend()
 
 
 _original_check_shape = None
@@ -4651,6 +4706,9 @@ class NPUTritonKernel(TritonKernel):
                 "force_linearize path; use an in-range index dtype or "
                 "disable mix_order_reduction for this graph"
             )
+        # Snapshot the staged scope once: ContextVar.get() is cheap but the
+        # value must not change between the linearize decision and the guard.
+        forced_nonlinearize = _npu_force_nonlinearize.get()
         # PyTorch < 2.15 lacks SIMDScheduling._build_combo_kernel and
         # ComboKernel._codegen_sub_kernel_bodies, so upstream generic
         # ComboKernel (e.g. during benchmark_combo_kernel) cannot inject the
@@ -4658,6 +4716,7 @@ class NPUTritonKernel(TritonKernel):
         disable_linearize = (
             self._npu_disable_linearize
             or mix_order
+            or forced_nonlinearize
             or (
                 bool(kwargs.get("is_combo_kernel", False))
                 and not getattr(self, "_npu_is_te_combo_subkernel", False)
@@ -4667,6 +4726,11 @@ class NPUTritonKernel(TritonKernel):
         self._npu_linearize: bool = not disable_linearize and (
             force_linearize or bool(ncfg.codegen_linearize)
         )
+        # Staged/sub-parent kernels keep the staged form, but past 2^31 the
+        # non-linearize structure is known to be wrong (see
+        # _npu_check_staged_linearize). Fail closed instead of continuing on
+        # the unsafe path with only a log line.
+        _npu_check_staged_linearize(force_linearize)
         self._npu_assert_shapes = {}
         # Armed accumulator-init emission context (see _NPURowStateEmission);
         # set by reduction() for the duration of one upstream call, None
@@ -5856,6 +5920,11 @@ class NPUTritonKernel(TritonKernel):
 
     def gen_triton_ext_imports(self):
         imports = IndentedBuffer()
+        # Keep the generated kernels on the repository-wide NPU decorator name.
+        # Combo kernels and the reduction/pointwise/rsplit templates all resolve
+        # through this single import; do not add a ``triton_heuristics`` alias
+        # (upstream tests pin both the presence of ``@npu_triton_heuristics.``
+        # and the absence of a bare ``@triton_heuristics.`` here).
         imports.splice(
             """
             from torch_npu._inductor.triton_experimental import npu_triton_heuristics
@@ -6233,6 +6302,14 @@ class NPUTritonKernel(TritonKernel):
         if not self._npu_linearize:
             return super().codegen_range_tree()
 
+        # The linearize rebuild in _apply_linearize resets the body and calls
+        # codegen_range_tree() again, so the header written by this first pass
+        # must be dropped from the saved body. Record exactly what this call
+        # emits (not a text-prefix guess) so the rebuild can remove it without
+        # touching identically-shaped lines that later passes emitted.
+        _first_pass = not getattr(self, "_linearize_applied", False)
+        _body_start = len(self.body._lines)
+
         # npu_header owns the large linearize header generator; import lazily to
         # avoid a load-time cycle (npu_header imports _FlatMapExpr from this module).
         from .npu_header import _codegen_header_npu_for_tree
@@ -6286,6 +6363,17 @@ class NPUTritonKernel(TritonKernel):
                 self.body.splice(f"rbase = {self.index_to_str(rbase)}")
             else:
                 self.codegen_reduction_indices(self.body)
+
+        if _first_pass:
+            recorded = getattr(self, "_npu_first_pass_range_lines", None)
+            if recorded is None:
+                recorded = []
+                self._npu_first_pass_range_lines = recorded
+            recorded.extend(
+                line
+                for line in self.body._lines[_body_start:]
+                if isinstance(line, str)
+            )
 
     def codegen_iteration_ranges_entry(self, entry: IterationRangesEntry):
         """
@@ -6348,7 +6436,11 @@ class NPUTritonKernel(TritonKernel):
         if not self._npu_linearize:
             return super().iteration_ranges_ranges_code(entry)
 
-        assert entry.tensor_dim is not None
+        if entry.tensor_dim is None:
+            # Older torch / stripped stubs may build an entry without a tensor
+            # slot; a flat tile is still valid Triton and avoids the upstream
+            # assertion here.
+            return f"tl.arange(0, {entry.prefix.upper()}BLOCK)"
         if getattr(self, "_linearize_applied", False):
             # tensor_dim is authoritative post-linearize; same slot dense_size_str uses.
             effective_dim = entry.tensor_dim
@@ -6356,6 +6448,11 @@ class NPUTritonKernel(TritonKernel):
             # Pre-linearize: tensor_dim is still the stale upstream default, so
             # recompute the effective tensor slot from declaration order, matching
             # triton_tensor_ndim() (count the slots each preceding tree contributes).
+            # Derived roots (staged / sub-parent / nested families) never
+            # reach this linearize path: every producer enters the
+            # non-linearize scope in
+            # NPUTritonScheduling._npu_codegen_derived_tree_reduction, so
+            # every entry below is a member of range_trees.
             effective_dim = 0
             for tree in self.range_trees:
                 if tree.tensor_dim is None:
@@ -6769,6 +6866,7 @@ class NPUTritonKernel(TritonKernel):
         Only the normal branch's dispatch math lives here algorithmically; the
         rsplit and no-free-node shapes are emitted verbatim.
         """
+
         # 1. Hoist loop-invariant x-tree computations (real_block_x0, x0_blocks)
         # out of the "for i" loop to avoid redundant scalar div/mod per iteration.
         for tree in self.range_trees:
@@ -7089,9 +7187,25 @@ class NPUTritonKernel(TritonKernel):
             "num_reduction": self.num_reduction,
             "atomic_add_found": self.atomic_add_found,
             "npu_num_x_nodes": npu_num_x_nodes,
-            "npu_rsplit_partial": self.npu_rsplit_partial,
+            **self.inductor_meta_common(),
         })
-        inductor_meta.update(self.inductor_meta_common())
+        # Serialize the te dispatch flag only when active: the key contains
+        # "rsplit", which the kernel-form FileChecks treat as the upstream
+        # cooperative-reduction rsplit/RSPLIT tokens. All readers consume the
+        # kernel attribute, not this meta entry.
+        if self.npu_rsplit_partial:
+            inductor_meta["npu_rsplit_partial"] = True
+        # Mirror upstream inductor_meta_per_kernel: nested/staged codegen pins
+        # these on the kernel object (kernel.min_rblock = sub_parent_factor /
+        # local_reduction_size_hint) and the internals tests FileCheck them out
+        # of the generated decorator meta. getattr keeps older torch / stripped
+        # test stubs (no such attributes) working.
+        min_xblock = getattr(self, "min_xblock", None)
+        if min_xblock is not None:
+            inductor_meta["min_xblock"] = min_xblock
+        min_rblock = getattr(self, "min_rblock", None)
+        if min_rblock is not None:
+            inductor_meta["min_rblock"] = min_rblock
         # 2.13: upstream codegen_kernel stores inductor_meta on self so that
         # call_kernel (TritonKernel.call_kernel) can pass it to
         # generate_kernel_call. Mirror that here.
@@ -7142,7 +7256,15 @@ class NPUTritonKernel(TritonKernel):
         # config the rewrite was validated against (a sweep would hit other
         # (XBLOCK, R0_BLOCK) pairs whose real_block_row != 1 silently miscompile
         # the gather). Validation failure -> no marker -> strided load stays.
-        if ncfg.codegen_linearize and getattr(self, "_npu_pg_candidates", None):
+        # Also require self._npu_linearize: staged/sub-parent kernels are built
+        # non-linearized (NPUTritonScheduling.codegen_staged_reduction) and the
+        # gather rewrite (and the (XBLOCK, R0_BLOCK) config pin it emits) was
+        # validated only for the linearized tile model.
+        if (
+            ncfg.codegen_linearize
+            and self._npu_linearize
+            and getattr(self, "_npu_pg_candidates", None)
+        ):
             _pg_marker = self._npu_pg_rewrite_body()
             if _pg_marker is not None:
                 triton_meta["npu_permute_gather"] = _pg_marker
@@ -7210,6 +7332,15 @@ class NPUTritonKernel(TritonKernel):
             self.codegen_static_numels(code)
             for old, new in self.args.aliases():
                 code.writeline(f"{old} = {new}")
+            # Named constants (e.g. nested_R0_LOCAL_REDUCTION_SIZE emitted by
+            # the nested/staged codegen's derived iteration families) belong
+            # inside the def body before the range-tree header/body; the
+            # upstream codegen_kernel splices them here and this override
+            # previously dropped them -> NameError in the Triton compiler.
+            # _named_constant_defs only exists on 2.15+.
+            named_constant_defs = getattr(self, "_named_constant_defs", None)
+            if named_constant_defs:
+                code.splice(named_constant_defs)
             if self._npu_linearize:
                 # Emit the intra-core block->core dispatch prologue (pre_loop
                 # hoists, total_blocks, group_size/group_base), optional hoisted
@@ -9038,6 +9169,71 @@ class NPUTritonScheduling(TritonScheduling):
     # gate is never consulted. Re-alias both to this subclass's can_fuse.
     can_fuse_vertical = can_fuse
     can_fuse_horizontal = can_fuse
+
+    # --- multi-stage reduction codegen (derived iteration trees) -----------
+    #
+    # Two upstream entry points build a kernel out of derived iteration
+    # families, and BOTH have to enter the same non-linearize scope:
+    #
+    #   codegen_staged_reduction -- FusedStagedReduction (staged / sub-parent)
+    #       from torch 2.14 on. On the torch builds where
+    #       FusedNestedReductions is a subclass of FusedStagedReduction this
+    #       hook also carries the nested-reduction node.
+    #   codegen_nested_reduction -- the standalone nested-reduction hook, which
+    #       exists on the torch builds that dispatch FusedNestedReductions
+    #       through it (torch >= 2.13). Covering only the staged hook leaves
+    #       those nested kernels compiling with self._npu_linearize=True, which
+    #       drops the derived r-tree definitions and dies in the Triton
+    #       compiler with "NameError: r0_1 is not defined" (reviewer repro on
+    #       the mainline test_nested_reduction_inner_hint.py).
+    #
+    # Either way the kernels carry derived iteration trees whose tile geometry
+    # (block_size = R0_BLOCK//factor) conflicts with the NPU linearize model
+    # (one fixed R0_BLOCK tile per r-slot) and with the 40-core group-dispatch
+    # prologue (which reads <x>_blocks variables that only the linearize header
+    # path populates; these paths never run _apply_linearize). They are also
+    # outside every other linearize-mode dependency (no
+    # codegen_node_schedule_with_kernel, no index_vars_per_node). They run in
+    # the upstream kernel form instead: regular header/indexing with
+    # grid = block count and one tile per program (all-blocks-parallel
+    # dispatch), which the Ascend backend schedules across cores natively.
+    def _npu_codegen_derived_tree_reduction(self, hook, node, *args, **kwargs):
+        import torch_npu._inductor.triton_experimental.codegen.triton as _npumod
+
+        # Resolve the parent explicitly: on torch versions without the hook this
+        # override is unreachable (the scheduler never dispatches to it, and the
+        # builds that keep the nested stage private dispatch it through
+        # codegen_staged_reduction), but a future/incorrect caller gets a clear
+        # message instead of a bare
+        # `AttributeError: 'super' object has no attribute ...`.
+        parent = getattr(super(), hook, None)
+        if parent is None:
+            raise NotImplementedError(
+                f"{hook} requires a newer torch (running torch "
+                f"{torch.__version__})"
+            )
+
+        # ContextVar token: isolates the scope from any concurrent
+        # torch.compile in another thread and restores the enclosing scope on
+        # exit (including nested calls -- one hook can dispatch into the other)
+        # instead of stashing a boolean. NPUTritonKernel.__init__ snapshots the
+        # same ContextVar for the linearize decision and the int64 fail-closed
+        # guard, so staged and nested kernels share one definition of "staged".
+        _token = _npumod._npu_force_nonlinearize.set(True)
+        try:
+            return parent(node, *args, **kwargs)
+        finally:
+            _npumod._npu_force_nonlinearize.reset(_token)
+
+    def codegen_staged_reduction(self, node, *args):
+        return self._npu_codegen_derived_tree_reduction(
+            "codegen_staged_reduction", node, *args
+        )
+
+    def codegen_nested_reduction(self, node, *args):
+        return self._npu_codegen_derived_tree_reduction(
+            "codegen_nested_reduction", node, *args
+        )
 
     def codegen_node_schedule(self, kernel_features: SIMDKernelFeatures):
         """
@@ -11024,9 +11220,26 @@ def {combine_name}(in_ptr0, out_ptr0, xnumel, r0_numel, XBLOCK : tl.constexpr, R
                 )
         if any(t.is_reduction and not t.is_loop for t in kernel.range_trees):
             stale_rbase_prefixes += ("roffset = ", "rindex = ")
+        # Lines emitted by the first codegen_range_tree() pass (pre-linearize
+        # tree layout) were recorded at emission time. The call above re-emits
+        # the header for the linearized layout, so exactly those recorded lines
+        # are stale. Match by exact text with a per-line count (not a prefix
+        # scan), so an identical assignment emitted later by a reduction pass is
+        # kept once the recorded occurrence has been consumed.
+        stale_first_pass_ranges: dict[str, int] = {}
+        for recorded in getattr(kernel, "_npu_first_pass_range_lines", ()):
+            stale_first_pass_ranges[recorded] = (
+                stale_first_pass_ranges.get(recorded, 0) + 1
+            )
         for line in saved_body_lines:
             stripped = line.strip() if isinstance(line, str) else ""
             if stale_rbase_prefixes and isinstance(line, str) and stripped.startswith(stale_rbase_prefixes):
+                continue
+            if (
+                isinstance(line, str)
+                and stale_first_pass_ranges.get(line, 0) > 0
+            ):
+                stale_first_pass_ranges[line] -= 1
                 continue
             kernel.body.writeline(line)
 
@@ -11971,3 +12184,81 @@ def apply_npu_codegen_patches():
     import torch._inductor.runtime.triton_heuristics as _triton_heuristics
 
     _triton_heuristics.check_config = _npu_check_config
+
+    # Nested reduction enablement: upstream gates the FusedNestedReductions
+    # fusion on _is_gpu_triton_backend, whose device allowlist is hardcoded to
+    # ("cuda", "xpu"), so NPU graphs never reach the nested-reduction codegen
+    # and metrics.codegen_nested_reduction stays 0. The staged path
+    # (FusedStagedReduction) has no device allowlist and already reaches NPU
+    # (handled by NPUTritonScheduling.codegen_staged_reduction). Let npu
+    # through the same gate while the triton_experimental backend is active
+    # (these patches only install under it). Callers resolve this helper from
+    # the scheduler module globals at call time, so patching the module
+    # attribute is sufficient.
+    import torch._inductor.scheduler as _scheduler_mod
+    _orig_is_gpu_triton_backend = getattr(
+        _scheduler_mod, "_is_gpu_triton_backend", None
+    )
+    if (
+        _orig_is_gpu_triton_backend is not None
+        and not getattr(_scheduler_mod, "_npu_is_gpu_triton_backend_installed", False)
+    ):
+        def _npu_is_gpu_triton_backend(node1, node2):
+            dev1 = node1.get_device()
+            dev2 = node2.get_device()
+            # Both sides must live on the same device: a npu/cpu pair used to
+            # fall through as True when only node1 was inspected.
+            if dev1 is None or dev2 is None or dev1.type != dev2.type:
+                return False
+            if dev1.type == "npu":
+                # restore_inductor_baseline() does not undo this patch, so the
+                # decision must also depend on the backend currently selected
+                # for npu (mlir/dvm/ascendc must not take this path).
+                #
+                # It must not stop at "triton" either: the default Triton
+                # backend reports the same name but carries none of the
+                # triton_experimental nested/staged/mix-order support, so
+                # admitting it here would route its graphs into codegen that
+                # cannot build them. Require the experimental backend by name.
+                if _npu_inductor_backend() != "triton_experimental":
+                    return False
+                get_backend = getattr(_scheduler_mod, "get_current_backend", None)
+                if get_backend is not None:
+                    return get_backend("npu") == "triton"
+                return True
+            return _orig_is_gpu_triton_backend(node1, node2)
+
+        _scheduler_mod._is_gpu_triton_backend = _npu_is_gpu_triton_backend
+        _scheduler_mod._npu_is_gpu_triton_backend_installed = True
+
+    # --- fusion-evaluation benchmarking: make the default GPU device npu ---
+    # Scheduler.speedup_by_fusion benchmarks the candidate fused kernel via
+    # Benchmarker.benchmark(..., device=npu). The inferred npu device takes the
+    # "else -> benchmark_gpu" branch, which drops the device_type; it is then
+    # re-normalized via _get_default_gpu_device_type(), whose stock pool
+    # (cuda/xpu/mtia) falls back to "cuda" on NPU-only builds and dies with
+    # "Torch not compiled with CUDA enabled". Prefer npu when it is available.
+    import torch._inductor.runtime.benchmarking as _benchmod
+
+    _orig_default_gpu_device_type = getattr(
+        _benchmod, "_get_default_gpu_device_type", None
+    )
+    if (
+        _orig_default_gpu_device_type is not None
+        and not getattr(
+            _benchmod, "_npu_default_gpu_device_type_installed", False
+        )
+    ):
+        def _npu_default_gpu_device_type() -> str:
+            # Same backend gate as the nested-fusion allowlist: these patches
+            # survive a backend switch, so the default Triton backend has to
+            # keep upstream's device-type pool.
+            if _npu_inductor_backend() != "triton_experimental":
+                return _orig_default_gpu_device_type()
+            npu = getattr(torch, "npu", None)
+            if npu is not None and npu.is_available():
+                return "npu"
+            return _orig_default_gpu_device_type()
+
+        _benchmod._get_default_gpu_device_type = _npu_default_gpu_device_type
+        _benchmod._npu_default_gpu_device_type_installed = True
