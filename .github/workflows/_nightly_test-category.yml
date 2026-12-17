@@ -155,6 +155,16 @@ on:
           Per-round retry concurrency, comma-separated (e.g. '8,1' = round 1
           with 8 workers, round 2 serial); 'auto' resolves to the NPU device
           count. Default '1' = strictly serial (the historical behavior).
+      resmon_interval:
+        required: false
+        type: string
+        default: '0'
+        description: >-
+          Forwarded to the shard runner as --resmon-interval: opt-in host
+          resource sampling (seconds; '0' = off, the default). When >0 the
+          runner appends one line per interval to test-reports/resmon.log
+          (meminfo, kernel oom_kill counter, cgroup memory, PSI, per-worker
+          RSS) and the Package step gzips it into the test-reports artifact.
       wheels_obs_endpoint:
         required: false
         type: string
@@ -486,6 +496,7 @@ jobs:
             --max-workers ${{ inputs.max_workers }} \
             --timeout 500 \
             --device-env "${{ inputs.device_env }}" \
+            --resmon-interval ${{ inputs.resmon_interval || '0' }} \
             --verbose \
             2>&1 | tee /tmp/test_${{ inputs.category }}_${{ matrix.shard }}.log
 
@@ -605,6 +616,13 @@ jobs:
       - name: Package test reports
         if: always()
         run: |
+          # Opt-in resource monitor output (only present when the shard
+          # runner was started with --resmon-interval > 0).
+          if [ -f "test-reports/resmon.log" ]; then
+            gzip -f test-reports/resmon.log
+            echo "Resource monitor log compressed: $(ls -lh test-reports/resmon.log.gz)"
+          fi
+
           if [ -d "test-reports/junit_xmls" ]; then
             echo "=== Compressing junit XMLs ==="
             XML_COUNT=$(find test-reports/junit_xmls -type f -name "*.xml" | wc -l)

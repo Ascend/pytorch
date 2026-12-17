@@ -212,6 +212,198 @@ def _now_wall_clock() -> str:
     return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
 
+# ==============================================================================
+# Resource Monitor (opt-in host-side sampling, --resmon-interval)
+# ==============================================================================
+#
+# Opt-in daemon thread (--resmon-interval N, default 0 = off) that appends
+# one line of host / cgroup memory + live-worker RSS state to
+# <report_dir>/resmon.log every N seconds. When the host OOM killer (or a
+# cgroup memory limit) starts SIGKILLing worker processes, the sampler's
+# timeline shows whether /proc/vmstat oom_kill incremented, how close the
+# job's cgroup was to its limit, and each worker's RSS right before it
+# died — directly joinable with the crash case logs (Worker PID / Killed
+# At) on PID and timestamp. All reads are best-effort: missing files (PSI
+# unsupported, cgroup v1/v2 layout differences, dead workers) simply omit
+# that field, and the thread never lets an error reach the main flow.
+# Cost: ~1 ms of procfs reads per tick; a 5h shard at 30s ticks gzips to
+# roughly 50 KB and rides the existing test-reports artifact.
+
+try:
+    _PAGE_SIZE = os.sysconf("SC_PAGESIZE")
+except (ValueError, OSError):
+    _PAGE_SIZE = 4096
+
+
+def _read_text(path) -> Optional[str]:
+    """Best-effort small-file read; None when unreadable."""
+    try:
+        with open(path, "r", encoding="utf-8", errors="ignore") as fh:
+            return fh.read().strip()
+    except OSError:
+        return None
+
+
+def _cgroup_memory_fields() -> Optional[str]:
+    """
+    One compact 'cg_...' sample of this job's memory cgroup, or None.
+
+    cgroup v2 first (memory.current / memory.max / memory.events' oom
+    counter), resolved via /proc/self cgroup's unified line; falls back to
+    the cgroup-namespace root view, then to cgroup v1 files.
+    """
+    root = Path("/sys/fs/cgroup")
+    try:
+        with open("/proc/self/cgroup", "r", encoding="utf-8") as fh:
+            for line in fh:
+                seg = line.strip().split(":", 2)
+                if len(seg) == 3 and seg[0] == "0" and seg[2]:
+                    root = Path("/sys/fs/cgroup") / seg[2].lstrip("/")
+                    break
+    except OSError:
+        pass
+    current = _read_text(root / "memory.current")
+    if current is not None:
+        limit = _read_text(root / "memory.max") or "?"
+        oom = "?"
+        events = _read_text(root / "memory.events")
+        if events:
+            for ln in events.splitlines():
+                if ln.startswith("oom "):
+                    oom = ln.split()[1]
+                    break
+        return f"cg_v2={current}/{limit} cg_oom={oom}"
+    current = _read_text("/sys/fs/cgroup/memory/memory.usage_in_bytes")
+    if current is not None:
+        limit = _read_text("/sys/fs/cgroup/memory/memory.limit_in_bytes") or "?"
+        oom = "?"
+        control = _read_text("/sys/fs/cgroup/memory/memory.oom_control")
+        if control:
+            for ln in control.splitlines():
+                if ln.startswith("oom_kill "):
+                    oom = ln.split()[1]
+                    break
+        return f"cg_v1={current}/{limit} cg_oom={oom}"
+    return None
+
+
+def _build_resource_sample(worker_registry: Optional[Dict]) -> str:
+    """One resmon.log line: timestamp + host mem + oom_kill + cgroup + PSI + worker RSS."""
+    parts = [_now_wall_clock()]
+
+    mem_av = mem_tot = None
+    try:
+        with open("/proc/meminfo", "r", encoding="utf-8") as fh:
+            for ln in fh:
+                if ln.startswith("MemAvailable:"):
+                    mem_av = ln.split()[1]
+                elif ln.startswith("MemTotal:"):
+                    mem_tot = ln.split()[1]
+    except OSError:
+        pass
+    if mem_av is not None:
+        parts.append(f"mem_av={mem_av}kB mem_tot={mem_tot or '?'}kB")
+
+    try:
+        with open("/proc/vmstat", "r", encoding="utf-8") as fh:
+            for ln in fh:
+                if ln.startswith("oom_kill "):
+                    parts.append(f"oom_kill={ln.split()[1]}")
+                    break
+    except OSError:
+        pass
+
+    cg = _cgroup_memory_fields()
+    if cg:
+        parts.append(cg)
+
+    psi = _read_text("/proc/pressure/memory")
+    if psi:
+        some = full = None
+        for ln in psi.splitlines():
+            fields = ln.split()
+            if len(fields) >= 2 and "=" in fields[1]:
+                values = dict(
+                    f.split("=", 1) for f in fields[1:] if "=" in f
+                )
+                if fields[0] == "some":
+                    some = f"{values.get('avg10', '?')}/{values.get('avg60', '?')}"
+                elif fields[0] == "full":
+                    full = values.get("avg10", "?")
+        if some is not None:
+            parts.append(f"psi=some:{some} full:{full or '?'}")
+
+    live = 0
+    if worker_registry is not None:
+        with worker_registry["lock"]:
+            pids = list(worker_registry["pids"])
+        rss = []
+        for pid in pids:
+            statm = _read_text(f"/proc/{pid}/statm")
+            if statm is None:
+                # Process is gone: prune so the registry stays live-only.
+                with worker_registry["lock"]:
+                    worker_registry["pids"].pop(pid, None)
+                continue
+            try:
+                rss_mb = int(statm.split()[1]) * _PAGE_SIZE // (1024 * 1024)
+            except (ValueError, IndexError):
+                continue
+            rss.append((pid, rss_mb))
+        live = len(rss)
+        if rss:
+            rss.sort(key=lambda item: -item[1])
+            parts.append(
+                f"workers={live} rss_sum={sum(mb for _, mb in rss)}MB"
+            )
+            parts.append(
+                "rss=" + ",".join(f"{pid}:{mb}MB" for pid, mb in rss)
+            )
+    if live == 0:
+        parts.append("workers=0")
+    return " ".join(parts)
+
+
+def _resource_monitor_loop(
+    report_dir: Path,
+    interval: int,
+    stop_event: "threading.Event",
+    worker_registry: Optional[Dict],
+) -> None:
+    log_path = report_dir / "resmon.log"
+    while not stop_event.wait(interval):
+        try:
+            line = _build_resource_sample(worker_registry)
+            if line:
+                with open(log_path, "a", encoding="utf-8") as fh:
+                    fh.write(line + "\n")
+        except Exception:
+            # Forensics must never break the run.
+            pass
+
+
+def _start_resource_monitor(
+    report_dir: Path,
+    interval: int,
+    worker_registry: Optional[Dict],
+):
+    """
+    Start the opt-in sampler. Returns (stop_event, thread); both None when
+    the interval is 0 (disabled, the default).
+    """
+    if interval <= 0:
+        return None, None
+    stop_event = threading.Event()
+    thread = threading.Thread(
+        target=_resource_monitor_loop,
+        args=(report_dir, interval, stop_event, worker_registry),
+        daemon=True,
+        name="resmon",
+    )
+    thread.start()
+    return stop_event, thread
+
+
 def save_case_log(
     report_dir: Path,
     shard: int,
@@ -942,6 +1134,7 @@ def run_tests_with_tasks_concurrent(
     result_module,
     quick_test: Optional[int] = None,
     console: Optional[NonBlockingConsole] = None,
+    resmon_interval: int = 0,
 ) -> Tuple[int, float, List[Dict]]:
     """
     Execute pre-collected test cases with concurrent per-case isolation.
@@ -965,6 +1158,9 @@ def run_tests_with_tasks_concurrent(
             (and leaked to the process lifetime) when not supplied; callers
             that want the end-of-run stdout health check should create one,
             pass it here, and use finish() on it afterwards.
+        resmon_interval: opt-in host resource sampler interval in seconds
+            (0 = off, the default). When >0, one line per interval is
+            appended to <report_dir>/resmon.log (see _start_resource_monitor).
 
     Returns:
         Tuple of (worst_returncode, duration, cases_list_sorted)
@@ -1069,6 +1265,17 @@ def run_tests_with_tasks_concurrent(
             "command": f"pytest.main(['{task.nodeid}', '--junitxml=...'])",
         })
 
+    # Live worker PID registry shared with the opt-in resmon sampler
+    # (dead PIDs are pruned lazily by the sampler, see _build_resource_sample).
+    worker_registry = {"pids": {}, "lock": threading.Lock()}
+    resmon_stop, resmon_thread = _start_resource_monitor(
+        report_dir, resmon_interval, worker_registry)
+    if resmon_stop is not None:
+        console.print(
+            f"Resource monitor: sampling every {resmon_interval}s into "
+            f"resmon.log"
+        )
+
     # Execute batches via ThreadPoolExecutor
     with ThreadPoolExecutor(max_workers=max_workers) as executor:
         futures = []
@@ -1095,6 +1302,7 @@ def run_tests_with_tasks_concurrent(
                 progress_tracker,
                 log_queue,
                 console,
+                worker_registry,
             )
             futures.append((future, batch_id))
 
@@ -1108,6 +1316,11 @@ def run_tests_with_tasks_concurrent(
     # Stop the stall watchdog and log thread
     stall_stop.set()
     stall_thread.join(timeout=2)
+    # Stop the opt-in resource sampler (daemon: dies with the process even
+    # if this join is skipped on an exceptional path).
+    if resmon_stop is not None:
+        resmon_stop.set()
+        resmon_thread.join(timeout=5)
 
     elapsed = monotonic() - start
     summary = result_aggregator.get_summary()
@@ -1464,6 +1677,7 @@ def _execute_worker_batch(
     progress_tracker: ProgressTracker,
     log_queue: Queue,
     console: NonBlockingConsole,
+    worker_registry: Optional[Dict] = None,
 ) -> None:
     """
     Execute one batch in a worker subprocess using pytest.main().
@@ -1474,6 +1688,11 @@ def _execute_worker_batch(
     marked as error/timeout and a new worker is started for the remaining
     cases. Every case gets exactly one execution chance.
     Never raises — all errors become case_result entries in the aggregator.
+
+    worker_registry: optional shared {pids: {}, lock: Lock()} dict owned by
+        run_tests_with_tasks_concurrent; live worker PIDs are registered
+        here so the opt-in resmon sampler can report their RSS (ignored
+        when None, e.g. external reusers of this function).
     """
     script_path = Path(__file__).resolve()
     batch_input_file = report_dir / f"batch_input_{batch_id}.json"
@@ -1558,6 +1777,12 @@ def _execute_worker_batch(
                 "pid": proc.pid,
                 "started_at": _now_wall_clock(),
             }
+            # Live-PID registry for the opt-in resmon sampler (RSS lines).
+            # Dead PIDs are pruned lazily by the sampler itself, so no
+            # unregister hook is needed on the many exit paths here.
+            if worker_registry is not None:
+                with worker_registry["lock"]:
+                    worker_registry["pids"][proc.pid] = npu_device_id
 
             # Late-binding guard: the reader must capture THIS attempt's
             # objects BY VALUE. A plain closure shares the enclosing cells,
@@ -2483,6 +2708,17 @@ def parse_args():
     parser.add_argument("--verbose", "-v", action="store_true", help="Verbose output")
     parser.add_argument("--quick-test", type=int, default=None, help="Quick test mode: execute only N cases for fast verification (default: None, run all cases)")
     parser.add_argument(
+        "--resmon-interval",
+        type=int,
+        default=0,
+        help="Opt-in host resource sampling interval in seconds (default: 0 = off). "
+             "When >0, appends one line per interval to <report-dir>/resmon.log: "
+             "/proc/meminfo, the kernel oom_kill counter, this job's cgroup "
+             "memory stats, memory PSI and the RSS of every live worker. "
+             "~1 ms of procfs reads per tick; a 5h shard at 30s ticks gzips "
+             "to ~50 KB and rides the test-reports artifact.",
+    )
+    parser.add_argument(
         "--device-env",
         default="privateuse1",
         help="Comma-separated device types exported as "
@@ -2656,6 +2892,7 @@ def main():
                 result_module,
                 None,  # quick_test already applied above
                 console=console,
+                resmon_interval=args.resmon_interval,
             )
             info["per_case_isolation"] = True
             info["concurrent_workers"] = effective_workers
@@ -2806,6 +3043,7 @@ def main():
                 result_module,
                 args.quick_test,
                 console=console,
+                resmon_interval=args.resmon_interval,
             )
             info["execution_mode"] = "serial" if effective_workers == 1 else "concurrent"
             info["concurrent_workers"] = effective_workers

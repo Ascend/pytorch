@@ -193,6 +193,14 @@ on:
           Forwarded to every test-category shard job: per-round retry
           concurrency, comma-separated; 'auto' resolves to the NPU device
           count. Default '1' = strictly serial.
+      resmon_interval:
+        required: false
+        type: string
+        default: '0'
+        description: >-
+          Forwarded to every test-category shard job: opt-in host resource
+          sampling interval in seconds ('0' = off, the default). See the
+          shard runner's --resmon-interval.
       wheels_obs_endpoint:
         required: false
         type: string
@@ -278,6 +286,7 @@ jobs:
       retry_attempts: ${{ inputs.retry_attempts }}
       retry_only_list: ${{ inputs.retry_only_list }}
       retry_max_workers: ${{ inputs.retry_max_workers }}
+      resmon_interval: ${{ inputs.resmon_interval }}
       wheels_obs_endpoint: ${{ inputs.wheels_obs_endpoint }}
       wheels_obs_bucket: ${{ inputs.wheels_obs_bucket }}
 

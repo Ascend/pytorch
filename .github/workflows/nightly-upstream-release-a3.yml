@@ -124,6 +124,19 @@ on:
         required: false
         default: false
         type: boolean
+      resmon_interval:
+        description: >-
+          Opt-in host resource sampling for every test shard (seconds;
+          '0' = off, the default). When >0 the shard runner writes
+          test-reports/resmon.log (meminfo, kernel oom_kill counter,
+          cgroup memory, PSI, per-worker RSS) which rides the
+          test-reports artifacts — used to attribute host-side OOM
+          kills; crash case logs carry Worker PID / Killed At to join
+          on. 30 is the recommended value when investigating SIGKILL
+          storms on the fed-8 pool.
+        required: false
+        default: '0'
+        type: string
 
 permissions:
   id-token: write
@@ -185,6 +198,7 @@ jobs:
       # Same dedicated Guiyang wheels bucket as the build job above.
       wheels_obs_endpoint: 'obs.cn-southwest-2.myhuaweicloud.com'
       wheels_obs_bucket: 'pytorch-torchnpu/7day-cache'
+      resmon_interval: ${{ inputs.resmon_interval }}
       # Case-level whitelist for the 2.16 line: a fresh 2.16 baseline
       # list (privateuse1_npu_passed_testcases_a3_216.json), NOT a copy
       # of the 215 whitelist — prune it independently so 2.16 failures
