@@ -137,6 +137,18 @@ on:
         required: false
         default: '0'
         type: string
+      case_whitelist_override:
+        description: >-
+          Optional repo-relative path to a case-level whitelist JSON/YAML
+          (flat nodeid array). When set, the collect phase intersects with
+          THIS list instead of the full 216 baseline whitelist — the run
+          executes exactly the listed cases in the same 216-line
+          environment (same build, wheels, image, runner pool). Use it to
+          re-verify a specific case set (e.g. a run's error victims);
+          leave empty for the normal full whitelist run.
+        required: false
+        default: ''
+        type: string
 
 permissions:
   id-token: write
@@ -207,6 +219,8 @@ jobs:
       # starts failing, remove its nodeid from the whitelist file (and
       # commit) instead of maintaining skip lists — same model as the PR
       # gate (receive-trigger.yml).
+      # 覆盖入口：case_whitelist_override 非空时改传该文件（用例集验证），
+      # 空则维持 216 基线白名单。与下面的 disable 开关正交。
       # 白名单开关：默认（false）传 216 基线白名单，只执行白名单集；
       # 显式 true 传空串 → collect 链路不过滤 → 真全量执行（两种模式都
       # 不挂 skip list）。负向命名 + `!= true` 是刻意的 fail-safe：任何
@@ -214,7 +228,7 @@ jobs:
       # 重新引入 schedule/push 触发（inputs 上下文为空），行为退回当前
       # 基线而不是静默全量。正向 `inputs.x && 'path' || ''` 写法在这种
       # 场景会静默关掉白名单，勿改回。
-      case_whitelist: ${{ inputs.disable_case_whitelist != true && '.github/config/privateuse1_npu_passed_testcases_a3_216.json' || '' }}
+      case_whitelist: ${{ inputs.disable_case_whitelist != true && (inputs.case_whitelist_override || '.github/config/privateuse1_npu_passed_testcases_a3_216.json') || '' }}
       # Opt-in serial retry for failed/error/timeout cases (same
       # mechanism as the PR gate): transient NPU/infra flakes get up to 3
       # isolated rounds before their failure is finalized, so the report
