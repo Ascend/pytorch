@@ -539,6 +539,31 @@ class TestGraphPartitionNPU(GraphPartitionTestBase):
 class TestGraphPartitionE2E(GraphPartitionTestBase):
     """End-to-end graph partition coverage for current PyTorch versions."""
 
+    @config.patch("graph_partition", True)
+    def test_graph_partition_user_triton_kernel(self):
+        import triton
+        import triton.language as tl
+
+        @triton.jit
+        def add_one(x_ptr, out_ptr, BLOCK: tl.constexpr):
+            offsets = tl.arange(0, BLOCK)
+            tl.store(out_ptr + offsets, tl.load(x_ptr + offsets) + 1)
+
+        def f(x):
+            out = torch.empty_like(x)
+            add_one[(1,)](x, out, BLOCK=128)
+            return out.cpu()
+
+        x = torch.randn(128, device="npu")
+        compiled_f = torch.compile(f, mode="reduce-overhead", fullgraph=True)
+        result, code = run_and_get_code(compiled_f, x)
+        self.assertEqual(result, (x + 1).cpu())
+        self.assertEqual(get_num_partitions(code), 1)
+        # A compile worker executes the kernel source without the wrapper's imports.
+        FileCheck().check("async_compile.triton(").check(
+            "from torch_npu._inductor.runtime import triton_heuristics"
+        ).check("@triton_heuristics.user_autotune(").run(code[0])
+
     @runIfVersion(min="2.14")
     @unittest.skipUnless(
         KERNEL_FREE_CUDAGRAPH_SUPPORTED,
