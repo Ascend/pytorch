@@ -1669,6 +1669,17 @@ def patch_algorithm_selector() -> None:
             )
             return selected_choice.output_node(), selected_choice
 
+        # Upstream AlgorithmSelectorCache.__call__ short-circuits deterministic
+        # mode before precompiling or benchmarking anything. This selector is a
+        # wholesale replacement of that method, so it has to restore the same
+        # contract. Place it after NPU's "first compilable" path: that path only
+        # compiles choices in a fixed order (no on-device timing), and flex
+        # attention relies on it to skip benchmarking. A lone CATLASS choice
+        # still needs autotuning to retrieve its workspace size.
+        if config.deterministic and len(choices) > 1:
+            choice = self.pick_deterministic_choice(choices)
+            return choice.output_node(), choice
+
         if return_multi_template and (config.max_autotune or config.max_autotune_gemm):
             catlass_kernels = [
                 c for c in choices if isinstance(c, CATLASSTemplateCaller)
