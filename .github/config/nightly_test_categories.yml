@@ -117,7 +117,7 @@ categories:
       - test/distributed
 
   graph:
-    workers: 32
+    workers: 16
     execution: concurrent
     # runner: linux-aarch64-a3-800i-8-cn12-001
     runner: linux-aarch64-a3-800i-pytorch-fed-8

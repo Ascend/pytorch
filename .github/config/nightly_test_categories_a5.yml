@@ -109,7 +109,7 @@ categories:
       - test/distributed
 
   graph:
-    workers: 32
+    workers: 16
     execution: concurrent
     runner: linux-amd64-a5-8
     paths:
