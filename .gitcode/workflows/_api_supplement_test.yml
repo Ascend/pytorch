@@ -57,13 +57,16 @@ on:
         required: true
         type: string
       # 调度标签: 与 self-hosted 组成 runs-on 数组(GitCode 无法把逗号字符串/fromJSON 解析成多标签,
-      # 空标签会导致匹配失败; 上游同形态见 _nightly_test_job.yml)
-      #   ARM: nightly / npu=1
-      #   A5 : default / A5=1
+      # 空标签会导致匹配失败)
+      #   ARM: nightly / npu=1 / npu=1（第三槽重复 npu=1）
+      #   A5 : default / x86 / A5=1
       RUNNER_LABEL_1:
         required: true
         type: string
       RUNNER_LABEL_2:
+        required: true
+        type: string
+      RUNNER_LABEL_3:
         required: true
         type: string
       # PyTorch wheel 架构 (aarch64 | x86_64)
@@ -82,7 +85,7 @@ jobs:
   supplement:
     name: supplement
     select: selected_by_default
-    runs-on: [ self-hosted, "${{ inputs.RUNNER_LABEL_1 }}", "${{ inputs.RUNNER_LABEL_2 }}" ]
+    runs-on: [ self-hosted, "${{ inputs.RUNNER_LABEL_1 }}", "${{ inputs.RUNNER_LABEL_2 }}", "${{ inputs.RUNNER_LABEL_3 }}" ]
     timeout-minutes: 360
     env:
       # 与常规 Nightly 测试任务保持一致, 指定国内镜像; 默认 PyPI 在部分机器网络上会长时间卡住

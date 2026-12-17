@@ -173,9 +173,10 @@ stages:
           PYTORCH_BRANCH: ${{ env.PYTORCH_BRANCH }}
           NIGHTLY_DATE: ${{ jobs.resolve.outputs.nightly_date }}
           CONTAINER_OPTIONS: ${{ env.CONTAINER_OPTS_NPU }}
-          # 上游 A2 测试池标签: nightly + npu=1 (见 _nightly_test_job.yml)
+          # 上游 A2 测试池标签: nightly + npu=1 (第三槽重复 npu=1)
           RUNNER_LABEL_1: nightly
           RUNNER_LABEL_2: npu=1
+          RUNNER_LABEL_3: npu=1
           TORCH_ARCH: aarch64
           DOCKER_IMAGE: ${{ env.DOCKER_BASE_IMAGE }}
           WHEEL_ARTIFACT_NAME: torch-npu-wheel-aarch64
@@ -195,9 +196,10 @@ stages:
           PYTORCH_BRANCH: ${{ env.PYTORCH_BRANCH }}
           NIGHTLY_DATE: ${{ jobs.resolve.outputs.nightly_date }}
           CONTAINER_OPTIONS: ${{ env.CONTAINER_OPTS_NPU }}
-          # 上游 A5 测试池标签: default + A5=1
+          # A5 测试池标签: default + x86 + A5=1
           RUNNER_LABEL_1: default
-          RUNNER_LABEL_2: A5=1
+          RUNNER_LABEL_2: x86
+          RUNNER_LABEL_3: A5=1
           TORCH_ARCH: x86_64
           DOCKER_IMAGE: ${{ env.DOCKER_BASE_IMAGE_A5 }}
           WHEEL_ARTIFACT_NAME: torch-npu-wheel-x86_64
