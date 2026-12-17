@@ -25,7 +25,7 @@ permissions:
 env:
   WINDOW: "3"              # 最近 N 次成功 nightly（滑动窗口平均，对齐上游 N=3）
   THRESHOLD: "60"          # 慢用例耗时阈值（秒）
-  PASS_RATE: "0.95"        # run 级通过率门槛
+  PASS_RATE: "0.60"        # run 级通过率门槛（实测 nightly 通过率约 68.75%，0.95 过高会误杀正常 run）
   TARGET_BRANCH: "master"                    # nightly 目标分支
   NIGHTLY_WORKFLOW: "Torch NPU Test Nightly" # nightly 流水线名称（筛选 run）
 
@@ -173,7 +173,7 @@ stages:
                 --metrics-root metrics \
                 --output test/slow_tests.json \
                 --threshold "${THRESHOLD:-60}" \
-                --pass-rate "${PASS_RATE:-0.95}" \
+                --pass-rate "${PASS_RATE:-0.6}" \
                 --window "${WINDOW:-3}"
 
           - name: Create MR if changed

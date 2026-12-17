@@ -28,7 +28,7 @@ Usage::
     python update_slow_tests.py \
         --metrics-root metrics \
         --output test/slow_tests.json \
-        --threshold 60 --pass-rate 0.95 --window 3
+        --threshold 60 --pass-rate 0.6 --window 3
 
 ``metrics-root`` layout (produced by ``weekly-slow-tests-update.yml`` after downloading
 the ``test-case-results`` artifact of the last N successful nightly runs)::
@@ -163,7 +163,7 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--metrics-root", required=True, help="Directory with run_*/shard_*_cases.json")
     p.add_argument("--output", required=True, help="Output path for slow_tests.json")
     p.add_argument("--threshold", type=float, default=60.0, help="Min avg duration in seconds (default 60)")
-    p.add_argument("--pass-rate", type=float, default=0.95, help="Min run pass rate to keep a run (default 0.95)")
+    p.add_argument("--pass-rate", type=float, default=0.6, help="Min run pass rate to keep a run (default 0.6)")
     p.add_argument("--window", type=int, default=3, help="Expected number of runs (informational)")
     return p.parse_args()
 
