@@ -27,50 +27,6 @@
 
 </div>
 
-### torch._foreach_pow
-
-<div style="margin-left: 2em">
-
-**产品支持情况**：
-
-<!-- npu="910b" id4 -->
-- <term>Atlas A2训练系列产品</term>：支持
-<!-- end id4 -->
-<!-- npu="A3" id5 -->
-- <term>Atlas A3训练系列产品</term>：支持
-<!-- end id5 -->
-<!-- npu="950" id6 -->
-- <term>Ascend 950DT系列产品</term>：支持
-<!-- end id6 -->
-
-**限制与说明**：
-
-- 支持bf16、fp16、fp32、int32。
-
-</div>
-
-### torch.\_foreach_pow\_
-
-<div style="margin-left: 2em">
-
-**产品支持情况**：
-
-<!-- npu="910b" id7 -->
-- <term>Atlas A2训练系列产品</term>：支持
-<!-- end id7 -->
-<!-- npu="A3" id8 -->
-- <term>Atlas A3训练系列产品</term>：支持
-<!-- end id8 -->
-<!-- npu="950" id9 -->
-- <term>Ascend 950DT系列产品</term>：支持
-<!-- end id9 -->
-
-**限制与说明**：
-
-- 支持bf16、fp16、fp32、int32。
-
-</div>
-
 ### torch._foreach_tanh
 
 <div style="margin-left: 2em">
