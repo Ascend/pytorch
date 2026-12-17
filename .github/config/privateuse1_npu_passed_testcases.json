@@ -333,7 +333,6 @@
   "test/test_autograd.py::TestAutogradDeviceTypeNPU::test_checkpoint_compile_no_recompile_npu",
   "test/test_autograd.py::TestAutogradDeviceTypeNPU::test_checkpoint_device_context_fn_npu",
   "test/test_autograd.py::TestAutogradDeviceTypeNPU::test_checkpoint_graph_execution_group_npu",
-  "test/test_autograd.py::TestAutogradDeviceTypeNPU::test_checkpointing_non_reentrant_autocast_npu",
   "test/test_autograd.py::TestAutogradDeviceTypeNPU::test_checkpointing_without_reentrant_dataparallel_npu",
   "test/test_autograd.py::TestAutogradDeviceTypeNPU::test_checkpointing_without_reentrant_with_block_mask_npu",
   "test/test_autograd.py::TestAutogradDeviceTypeNPU::test_complex_scalar_backward_npu",
