@@ -134,24 +134,17 @@ LOWERING_FALLBACK_NAMES = frozenset(
         "_c10d_functional.reduce_scatter_tensor_out",
 
         # aten
-        "aten.__and__.bool",
-        "aten.__and__.int",
         "aten.__ilshift__.Scalar",
         "aten.__ilshift__.Tensor",
         "aten.__irshift__",
         "aten.__ixor__",
         "aten.__lshift__.Tensor",
-        "aten.__lshift__.Tensor_out",
         "aten.__lshift__.int",
-        "aten.__or__.bool",
-        "aten.__or__.int",
         "aten.__rshift__",
-        "aten.__xor__",
         "aten._adaptive_avg_pool2d.default",
         "aten._adaptive_avg_pool2d.out",
         "aten._adaptive_avg_pool2d_backward.out",
         "aten._adaptive_avg_pool3d.out",
-        "aten._adaptive_avg_pool3d_backward.out",
         "aten._addmm_activation.out",
         "aten._amp_update_scale_.default",
         "aten._cdist_forward.out",
@@ -248,21 +241,16 @@ LOWERING_FALLBACK_NAMES = frozenset(
         "aten.argmax",
         "aten.argmin",
         "aten.avg_pool2d",
-        "aten.avg_pool3d",
         "aten.baddbmm",
         "aten.bernoulli.p",
         "aten.bernoulli_.Tensor",
         "aten.bernoulli_.float",
-        "aten.bitwise_left_shift.Scalar_Tensor_out",
         "aten.bitwise_left_shift.Tensor",
-        "aten.bitwise_left_shift.Tensor_out",
         "aten.bitwise_left_shift_.Tensor",
         "aten.bitwise_left_shift_.Tensor_Scalar",
         "aten.bitwise_not_.default",
         "aten.bitwise_right_shift",
-        "aten.bitwise_right_shift_",
         "aten.bitwise_xor",
-        "aten.bitwise_xor_",
         "aten.broadcast_tensors.default",
         "aten.bucketize.Tensor",
         "aten.cholesky_inverse.out",
@@ -353,7 +341,6 @@ LOWERING_FALLBACK_NAMES = frozenset(
         "aten.max_pool2d_with_indices_backward.default",
         "aten.max_pool2d_with_indices_backward.grad_input",
         "aten.max_pool3d_with_indices",
-        "aten.max_pool3d_with_indices_backward.grad_input",
         "aten.median.dim",
         "aten.miopen_rnn.default",
         "aten.miopen_rnn.out",
@@ -401,8 +388,6 @@ LOWERING_FALLBACK_NAMES = frozenset(
         "aten.randperm.out",
         "aten.relu_.default",
         "aten.replication_pad1d_backward.grad_input",
-        "aten.replication_pad2d_backward.default",
-        "aten.replication_pad2d_backward.grad_input",
         "aten.resize_.default",
         "aten.resize_as_.default",
         "aten.scatter.reduce",
@@ -499,7 +484,6 @@ LOWERING_FALLBACK_NAMES = frozenset(
         # inductor
 
         # prims
-        "prims._low_memory_max_pool_offsets_to_indices",
         "prims._make_token.default",
         "prims._sink_tokens.default",
         "prims.abs.default",
@@ -507,6 +491,9 @@ LOWERING_FALLBACK_NAMES = frozenset(
         "prims.atan2.default",
         "prims.bessel_j0.default",
         "prims.bessel_j1.default",
+        # restored 2026-12-04 (rmch P1): prims.bitwise_xor removed without the
+        # i64 exemption truncates high bits; waits for !50750 prims.bitwise_*
+        # exemption before releasing.
         "prims.bitwise_xor",
         "prims.ceil.default",
         "prims.digamma.default",
@@ -544,7 +531,6 @@ LOWERING_FALLBACK_NAMES = frozenset(
         "prims.sqrt.default",
         "prims.sub.default",
         "prims.var",
-        "prims.xor_sum",
         "prims.zeta",
 
         # rngprims
@@ -562,6 +548,8 @@ LOWERING_PRECISION_FALLBACK_NAMES = frozenset(
     {
         # aten
         "aten.__lshift__.Scalar",
+        "aten.__lshift__.Tensor_out",
+        "aten.__xor__.Tensor",
         "aten._convolution.default",
         "aten._convolution.deprecated",
         "aten._foreach_abs.default",
@@ -609,6 +597,9 @@ LOWERING_PRECISION_FALLBACK_NAMES = frozenset(
         "aten.avg_pool3d_backward.grad_input",
         "aten.bitwise_left_shift.Scalar_Tensor",
         "aten.bitwise_left_shift.Tensor_Scalar",
+        "aten.bitwise_left_shift.Tensor_out",
+        "aten.bitwise_right_shift_.Tensor",
+        "aten.bitwise_xor_.Tensor",
         "aten.constant_pad_nd.default",
         "aten.ldexp.Tensor",
         "aten.scatter.value",
