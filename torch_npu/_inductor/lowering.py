@@ -62,6 +62,7 @@ from torch._inductor.utils import sympy_product, is_pointwise_use
 from torch._prims_common import (
     is_float_dtype,
     is_integer_dtype,
+    is_boolean_dtype,
     get_computation_dtype,
     ELEMENTWISE_TYPE_PROMOTION_KIND,
     Number
@@ -341,6 +342,30 @@ def _npu_fractional_max_pool(
         )
         return result, indices
 
+def _can_use_int32_cumsum(x, axis, dtype):
+    if (
+        not is_ascend950
+        or x.get_device().type != "npu"
+        or dtype != torch.int64
+        or len(x.get_size()) == 0
+    ):
+        return False
+
+    # Bound every partial sum, including the most negative input value.
+    max_abs = {
+        torch.bool: 1,
+        torch.int8: 1 << 7,
+        torch.int16: 1 << 15,
+    }.get(x.get_dtype())
+    if max_abs is None:
+        return False
+
+    max_scan_size = torch.iinfo(torch.int32).max // max_abs
+    axis = _validate_dim_pt(x, axis)
+    sz = x.get_size()[axis]
+    return V.graph.sizevars.statically_known_leq(sz, max_scan_size)
+
+
 def _register_npu_inductor_fallbacks():
     @register_lowering(aten.contiguous.default, type_promotion_kind=None)
     def contiguous(x, *, memory_format=torch.contiguous_format):
@@ -369,6 +394,20 @@ def _register_npu_inductor_fallbacks():
         # Keep the Pointwise copy fusible while enforcing its output layout.
         copied = clone_pt(x, memory_format=torch.contiguous_format)
         return ir.ExternKernel.require_contiguous(copied)
+
+    @register_lowering(aten.cumsum.default, type_promotion_kind=None)
+    def cumsum(x, axis=None, dtype=None):
+        if dtype is None and (
+            is_integer_dtype(x.get_dtype()) or is_boolean_dtype(x.get_dtype())
+        ):
+            dtype = torch.int64
+
+        if _can_use_int32_cumsum(x, axis, dtype):
+            # Keep the scan and its intermediate storage narrow, while allowing
+            # the final int64 conversion to fuse into the consumer.
+            result = lowering.cumsum(x, axis=axis, dtype=torch.int32)
+            return to_dtype(result, torch.int64)
+        return lowering.cumsum(x, axis=axis, dtype=dtype)
 
 
     env_fallback_list = enable_full_lowering_fallback
