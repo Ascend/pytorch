@@ -22,6 +22,7 @@ from torch._inductor.utils import (
 from torch._inductor.virtualized import V
 from torch._inductor.kernel.mm_common import (
     _is_static_problem,
+    acc_type,
     mm_args,
 )
 from torch._inductor.kernel import bmm as inductor_bmm
@@ -49,6 +50,7 @@ from .mm_common import (
     MMAD_K_FRACTAL,
     MMAD_M_FRACTAL,
     get_num_cube_cores,
+    use_shared_bmm,
 )
 
 
@@ -1739,6 +1741,193 @@ _GATE_BLOCK_N = 128
 _LONG_K = 8192
 
 
+@SymbolicGridFn
+def _shared_bmm_grid(b, m, n, meta, *, cdiv):
+    tiles = cdiv(m, meta["BLOCK_M"]) * cdiv(n, meta["BLOCK_N"])
+    return (tiles, cdiv(b, meta["BLOCK_Q"]), 1)
+
+
+# Shared A folds the batch into columns of B. Each K step uses A once for
+# BLOCK_Q products, keeping the same FP32 accumulator up to the final store.
+_SHARED_A_TEMPLATE = """{{def_kernel("A", "B")}}
+    P: tl.constexpr = {{size("A", 0)}}
+    M: tl.constexpr = {{size("A", 1)}}
+    K: tl.constexpr = {{size("A", 2)}}
+    N: tl.constexpr = {{size("B", 2)}}
+    pid = tl.program_id(0).to(INDEX_DTYPE)
+    q = tl.program_id(1).to(INDEX_DTYPE) * BLOCK_Q + tl.arange(0, BLOCK_Q)
+    grid_n = tl.cdiv(N, BLOCK_N)
+    m = (pid // grid_n) * BLOCK_M + tl.arange(0, BLOCK_M)
+    n = (pid % grid_n) * BLOCK_N + tl.arange(0, BLOCK_N)
+    acc = tl.zeros((BLOCK_M, BLOCK_Q * BLOCK_N), dtype=ACC_TYPE)
+    for start in range(0, K, BLOCK_K):
+        k = start + tl.arange(0, BLOCK_K).to(INDEX_DTYPE)
+        a_ptr = A + m[:, None] * {{stride("A", 1)}} + k[None, :] * {{stride("A", 2)}}
+        if M % BLOCK_M == 0 and K % BLOCK_K == 0:
+            a = tl.load(a_ptr)
+        else:
+            a = tl.load(a_ptr, (m[:, None] < M) & (k[None, :] < K), other=0.)
+        b_ptr = (B + q[:, None, None] * {{stride("B", 0)}} + k[None, :, None] * {{stride("B", 1)}}
+                 + n[None, None, :] * {{stride("B", 2)}})
+        if P % BLOCK_Q == 0 and K % BLOCK_K == 0 and N % BLOCK_N == 0:
+            b = tl.load(b_ptr)
+        else:
+            valid = (q[:, None, None] < P) & (k[None, :, None] < K) & (n[None, None, :] < N)
+            b = tl.load(b_ptr, valid, other=0.)
+{% if BLOCK_N == 1 %}
+        # Drop the unit axis so Cube can fold the transpose into the dot.
+        b = tl.reshape(b, (BLOCK_Q, BLOCK_K))
+        b = tl.trans(b)
+{% else %}
+        # Move K first so [Q, K, N] from the T2-style load packs into [K, Q*N].
+        b = tl.permute(b, (1, 0, 2))
+        b = tl.reshape(b, (BLOCK_K, BLOCK_Q * BLOCK_N))
+{% endif %}
+        acc = tl.dot(a, b, acc=acc{% if ALLOW_HF32 %}, input_precision="tf32"{% endif %}, out_dtype=ACC_TYPE)
+
+{% if OUT_DTYPE != ACC_TYPE %}
+    # Round the 2D BMM result before reshaping it for the store.
+    acc = acc.to(OUT_DTYPE)
+{% if npu_has_fused_epilogue() %}
+    # Run the fused epilogue in the accumulation dtype.
+    acc = acc.to(ACC_TYPE)
+{% endif %}
+{% endif %}
+
+    acc = tl.reshape(acc, (BLOCK_M, BLOCK_Q, BLOCK_N))
+    idx_m = m[:, None, None]
+    idx_q = q[None, :, None]
+    idx_n = n[None, None, :]
+    if P % BLOCK_Q == 0 and M % BLOCK_M == 0 and N % BLOCK_N == 0:
+        mask = None
+    else:
+        mask = (idx_q < P) & (idx_m < M) & (idx_n < N)
+    {{store_output(("idx_q", "idx_m", "idx_n"), "acc", "mask",
+                   val_shape=("BLOCK_M", "BLOCK_Q", "BLOCK_N"))}}
+"""
+
+
+# Shared B stacks the rows of A for one [Q*M, K] @ [K, N] dot.
+_SHARED_B_TEMPLATE = """{{def_kernel("A", "B")}}
+    P: tl.constexpr = {{size("A", 0)}}
+    M: tl.constexpr = {{size("A", 1)}}
+    K: tl.constexpr = {{size("A", 2)}}
+    N: tl.constexpr = {{size("B", 2)}}
+    pid = tl.program_id(0).to(INDEX_DTYPE)
+    q = tl.program_id(1).to(INDEX_DTYPE) * BLOCK_Q + tl.arange(0, BLOCK_Q)
+    grid_n = tl.cdiv(N, BLOCK_N)
+    m = (pid // grid_n) * BLOCK_M + tl.arange(0, BLOCK_M)
+    n = (pid % grid_n) * BLOCK_N + tl.arange(0, BLOCK_N)
+    acc = tl.zeros((BLOCK_Q * BLOCK_M, BLOCK_N), dtype=ACC_TYPE)
+    for start in range(0, K, BLOCK_K):
+        k = start + tl.arange(0, BLOCK_K).to(INDEX_DTYPE)
+        a_ptr = (A + q[:, None, None] * {{stride("A", 0)}} + m[None, :, None] * {{stride("A", 1)}}
+                 + k[None, None, :] * {{stride("A", 2)}})
+        if P % BLOCK_Q == 0 and M % BLOCK_M == 0 and K % BLOCK_K == 0:
+            a = tl.load(a_ptr)
+        else:
+            valid = (q[:, None, None] < P) & (m[None, :, None] < M) & (k[None, None, :] < K)
+            a = tl.load(a_ptr, valid, other=0.)
+        a = tl.reshape(a, (BLOCK_Q * BLOCK_M, BLOCK_K))
+        b_ptr = B + k[:, None] * {{stride("B", 1)}} + n[None, :] * {{stride("B", 2)}}
+        if N % BLOCK_N == 0 and K % BLOCK_K == 0:
+            b = tl.load(b_ptr)
+        else:
+            b = tl.load(b_ptr, (k[:, None] < K) & (n[None, :] < N), other=0.)
+        acc = tl.dot(a, b, acc=acc{% if ALLOW_HF32 %}, input_precision="tf32"{% endif %}, out_dtype=ACC_TYPE)
+
+{% if npu_has_fused_epilogue() and OUT_DTYPE != ACC_TYPE %}
+    # The epilogue consumes the BMM result after its output dtype rounding.
+    acc = acc.to(OUT_DTYPE).to(ACC_TYPE)
+{% endif %}
+
+    acc = tl.reshape(acc, (BLOCK_Q, BLOCK_M, BLOCK_N))
+    idx_q = q[:, None, None]
+    idx_m = m[None, :, None]
+    idx_n = n[None, None, :]
+    if P % BLOCK_Q == 0 and M % BLOCK_M == 0 and N % BLOCK_N == 0:
+        mask = None
+    else:
+        mask = (idx_q < P) & (idx_m < M) & (idx_n < N)
+    {{store_output(("idx_q", "idx_m", "idx_n"), "acc", "mask",
+                   val_shape=("BLOCK_Q", "BLOCK_M", "BLOCK_N"))}}
+"""
+
+
+npu_bmm_shared_a_template = _WideIndexNPUTritonTemplate(
+    name="npu_bmm_shared_a",
+    grid=_shared_bmm_grid,
+    source=_SHARED_A_TEMPLATE,
+    compile_options=_BMM_COMPILE_OPTIONS,
+)
+npu_bmm_shared_b_template = _WideIndexNPUTritonTemplate(
+    name="npu_bmm_shared_b",
+    grid=_shared_bmm_grid,
+    source=_SHARED_B_TEMPLATE,
+    compile_options=_BMM_COMPILE_OPTIONS,
+)
+
+
+def _shared_bmm_configs(mat1, mat2, *, shared_a):
+    """Tile the shared matrix's free axis and pack the other axis across batches."""
+    try:
+        _, m, k = map(int, mat1.get_size())
+        n = int(mat2.get_size()[2])
+    except TypeError:
+        return
+
+    extent, other = (n, m) if shared_a else (m, n)
+    height = 1 << (extent - 1).bit_length()
+    width = max(MMAD_M_FRACTAL, 1 << (other - 1).bit_length())
+    elem_bytes = _elem_bytes(mat1.get_dtype())
+    seen = set()
+    for packed, limit in itertools.product((64, 32, 128, 256), (128, 64)):
+        block = min(height, packed // 2)
+        block_q = packed // block
+        free = min(width, limit)
+        block_m, block_n = (free, block) if shared_a else (block, free)
+        if (block_m, block_n, block_q) in seen:
+            continue
+        seen.add((block_m, block_n, block_q))
+        rows, cols = (free, packed) if shared_a else (packed, free)
+        block_k = _k_step(rows, cols, k, elem_bytes)
+        if not block_k:
+            continue
+        yield dict(BLOCK_M=block_m, BLOCK_N=block_n, BLOCK_K=block_k, BLOCK_Q=block_q)
+
+
+def _try_shared_bmm(choices, mat1, mat2, layout, shared_a, shared_b, use_triton) -> None:
+    batch, m, k = mat1.get_size()
+    n = mat2.get_size()[2]
+    if (
+        mat1.get_dtype() != mat2.get_dtype()
+        or mat1.get_dtype() not in (torch.float16, torch.bfloat16, torch.float32)
+        or 0 in (m, n, k)
+    ):
+        return
+
+    def add_choices(template, configs):
+        for config in configs:
+            template.maybe_append_choice(
+                choices,
+                input_nodes=(mat1, mat2),
+                layout=layout,
+                num_stages=2,
+                num_warps=4,
+                ACC_TYPE=acc_type(mat1.get_dtype()),
+                ALLOW_HF32=matmul.allow_hf32,
+                OUT_DTYPE=triton_type(layout.dtype),
+                **config,
+            )
+
+    if use_triton and V.graph.sizevars.statically_known_gt(k, 1):
+        known = V.graph.sizevars.statically_known_true
+        if shared_a and use_shared_bmm(batch, n, m, known):
+            add_choices(npu_bmm_shared_a_template, _shared_bmm_configs(mat1, mat2, shared_a=True))
+        if shared_b and use_shared_bmm(batch, m, n, known):
+            add_choices(npu_bmm_shared_b_template, _shared_bmm_configs(mat1, mat2, shared_a=False))
+
+
 def _carries_batch(node) -> bool:
     """Whether this operand has a batch of its own, rather than one matrix
     broadcast across one.
@@ -2139,7 +2328,7 @@ def is_batch_stride_largest_or_zero(mat1, mat2, layout) -> bool:
 
 def _register_npu_inductor_bmm():
     @L.register_lowering(aten.bmm)
-    def tuned_bmm(mat1, mat2, *, layout=None):
+    def tuned_bmm(mat1, mat2, out_dtype=None, *, layout=None):
         if all(x.get_device().type == "cpu" for x in [mat1, mat2]):
             # decompose to small ops when memory bound
             if mat1.get_size()[1] == 1 or mat2.get_size()[2] == 1:
@@ -2176,11 +2365,33 @@ def _register_npu_inductor_bmm():
             if is_valid_to_require_contiguous(mat2):
                 meta_mat2 = V.graph.current_node.args[1]
                 mat2 = may_require_contiguous(mat2, meta_mat2)
-        m, n, k, layout, mat1, mat2 = mm_args(mat1, mat2, layout=layout)
+
+        default_layout = layout is None
+        m, n, k, layout, mat1, mat2 = mm_args(
+            mat1, mat2, layout=layout, out_dtype=out_dtype
+        )
 
         static_shape, is_nonzero = _is_static_problem(layout)
         use_triton = is_nonzero and use_triton_template(layout)
-        degenerate = use_triton and _degenerate_axis(mat1, mat2)
+        choices = []
+        sizevars = V.graph.sizevars
+        # As in upstream BMM, check the batch stride after mm_args. It
+        # may have packed a strided view into a dense, non-shared input.
+        if (
+            default_layout
+            and mat1.get_device().type == "npu"
+            and sizevars.statically_known_gt(mat1.get_size()[0], 1)
+        ):
+            shared_a = sizevars.statically_known_equals(mat1.get_stride()[0], 0)
+            shared_b = sizevars.statically_known_equals(mat2.get_stride()[0], 0)
+            if shared_a or shared_b:
+                _try_shared_bmm(
+                    choices, mat1, mat2, layout, shared_a, shared_b, use_triton
+                )
+
+        # A shared candidate competes with ordinary BMM and ATen, even
+        # for singleton dimensions. A miss retains the existing NPU rule.
+        degenerate = not choices and use_triton and _degenerate_axis(mat1, mat2)
 
         # A degenerate bmm is decomposed into an outer product plus reduction
         # only where that is both profitable and in tolerance; see
@@ -2191,13 +2402,18 @@ def _register_npu_inductor_bmm():
             mat2 = L.unsqueeze(ir.TensorBox.create(mat2), 1)
             return L.sum_(L.mul(mat1, mat2), axis=2)
 
+        def bind_aten_bmm():
+            # bmm.out requires the input dtype even when the output buffer is FP32.
+            if layout.dtype == mat1.get_dtype():
+                return aten_bmm.bind((mat1, mat2), layout)
+            return inductor_bmm.aten_bmm_dtype.bind(
+                (mat1, mat2), layout, out_dtype=layout.dtype
+            )
+
         # Prefer a fusible Cube template for singleton-output dot products.
         # The common fallback below still handles shapes without a template.
-        choices = (
-            [aten_bmm.bind((mat1, mat2), layout)]
-            if not degenerate and use_aten_gemm_kernels()
-            else []
-        )
+        if not degenerate and use_aten_gemm_kernels():
+            choices.append(bind_aten_bmm())
 
         batch_stride_largest_or_zero = is_batch_stride_largest_or_zero(mat1, mat2, layout)
         is_contiguous_input = False
@@ -2259,6 +2475,6 @@ def _register_npu_inductor_bmm():
 
         if len(choices) == 0:
             log.warning("No choices for GEMM, using ATen backend as fallback")
-            choices.append(aten_bmm.bind((mat1, mat2), layout))
+            choices.append(bind_aten_bmm())
 
         return autotune_select_algorithm("bmm", choices, [mat1, mat2], layout)

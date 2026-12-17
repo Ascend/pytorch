@@ -76,6 +76,19 @@ def get_num_cube_cores():
     return config.num_cube_core
 
 
+def use_shared_bmm(batch, packed_dim, other_dim, known):
+    """Check the same profitability bounds in AOT (SymInt) and lowering (SymPy)."""
+    # Pack columns for shared A and rows for shared B. Keep the upstream
+    # batch floor and require a batch-dominant axis to amortize packing.
+    # Even with perfect packing, fewer than one fractal of useful output
+    # per core leaves too little work to displace a fusible mul/sum.
+    return (
+        known(batch >= 64)
+        and known(batch >= 4 * packed_dim)
+        and known(batch * packed_dim * other_dim >= get_num_cube_cores() * MMAD_M_FRACTAL * MMAD_K_FRACTAL)
+    )
+
+
 def dtype_to_bytes(dtype):
     return _DTYPE_BYTES.get(dtype, 0)
 

@@ -5,11 +5,11 @@ from typing import Optional, Tuple
 import torch
 import torch._ops
 from torch import Tensor
-from torch._inductor import decomposition as inductor_decomp
+from torch._inductor import config as inductor_config, decomposition as inductor_decomp
 from torch._inductor.decomposition import decompositions, register_decomposition
 from torch._C import DispatchKey
 from torch._decomp import remove_decompositions
-from torch._inductor.utils import sympy_product
+from torch._inductor.utils import _use_autotune_backend, sympy_product
 import torch.nn.functional as F
 from . import config as npu_config
 from .lowering_common import add_overload
@@ -89,6 +89,41 @@ def _can_fold_padded_matmul_input(tensor):
             return False
         expected_stride = stride * size
     return True
+
+
+def _bmm_triton(self, batch2, out_dtype=None):
+    from torch.fx.experimental.symbolic_shapes import statically_known_true
+    from .kernel.mm_common import use_shared_bmm
+
+    # Inspect strides before pw_cast_for_opmath can turn an expanded operand
+    # into a dense cast. Defer the GPU mul/sum rule so Cube can reuse
+    # the weight across batches if mm_args preserves the zero stride.
+    if (
+        self.device.type == "npu"
+        and self.ndim == batch2.ndim == 3
+        and self.dtype == batch2.dtype
+        and self.dtype in (torch.float16, torch.bfloat16, torch.float32)
+        and statically_known_true(self.size(0) > 1)
+    ):
+        batch, m, k = self.shape
+        n = batch2.size(2)
+        shared_a = statically_known_true(self.stride(0) == 0)
+        shared_b = statically_known_true(batch2.stride(0) == 0)
+        if (
+            inductor_config.max_autotune
+            and _use_autotune_backend("TRITON")
+            and statically_known_true(k > 1)
+            and (
+                (shared_a and use_shared_bmm(batch, n, m, statically_known_true))
+                or (shared_b and use_shared_bmm(batch, m, n, statically_known_true))
+            )
+        ):
+            return NotImplemented
+        # PyTorch 2.10's opmath wrapper infers the result dtype from the
+        # inputs. Preserve an explicit FP32 result on the upstream path.
+        if out_dtype == torch.float32 and (shared_a or shared_b):
+            self, batch2 = self.float(), batch2.float()
+    return inductor_decomp.bmm(self, batch2, out_dtype=out_dtype)
 
 
 def _matmul_triton(self, other):
@@ -239,6 +274,8 @@ def _register_triton_decompositions():
             if not allow_embedding_dense_backward_lowering
             else []
         ),
+        aten.bmm.default,
+        aten.bmm.dtype,
         aten.matmul.default,
         aten.matmul_backward.default,
     ]
@@ -314,6 +351,7 @@ def _register_triton_decompositions():
                 result = x * sigmoid_z
                 return result
 
+        register_decomposition([aten.bmm.default, aten.bmm.dtype])(_bmm_triton)
         register_decomposition([aten.matmul.default])(_matmul_triton)
         register_decomposition([aten.matmul_backward.default])(_matmul_backward_inductor)
 

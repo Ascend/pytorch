@@ -1,5 +1,7 @@
 import sympy
 import torch
+from torch._inductor import config
+from torch._inductor.utils import run_and_get_code
 from torch.testing._internal.common_utils import run_tests
 from unittest import mock
 
@@ -18,6 +20,7 @@ from torch_npu._inductor.kernel.mm_common import (
     MMAD_K_FRACTAL,
     MMAD_M_FRACTAL,
     get_num_cube_cores,
+    use_shared_bmm,
 )
 
 from testutils import TestUtils
@@ -270,6 +273,226 @@ class TestNpuBmmKernelHelpers(TestUtils):
                               (bmm_kernel.npu_bmm_batched_grid, {"N_GROUP": 7})]:
             expected = next(iter(meta.values()))
             self.assertEqual(_call_grid(grid_fn, 4, 64, 64, meta, cdiv=_cdiv), (expected, 1, 1))
+
+
+class TestSharedBmm(TestUtils):
+    def test_shared_bmm_bounds(self):
+        with mock.patch("torch_npu._inductor.kernel.mm_common.get_num_cube_cores", return_value=28):
+            self.assertFalse(use_shared_bmm(63, 1, 256, bool))
+            self.assertTrue(use_shared_bmm(64, 1, 256, bool))
+            self.assertFalse(use_shared_bmm(127, 32, 64, bool))
+            self.assertTrue(use_shared_bmm(128, 32, 64, bool))
+            self.assertFalse(use_shared_bmm(64, 1, 16, bool))
+
+    def _check(self, fn, a, b, route="tl.dot("):
+        torch._dynamo.reset()
+        expected = fn(a, b)
+
+        def select_shared(name, choices, inputs, layout, **kwargs):
+            # Exercise the shared DSL independently of benchmark noise, but
+            # check that all enabled implementations enter the same selector.
+            self.assertEqual(name, "bmm")
+            self.assertEqual(tuple(layout.size), tuple(expected.shape))
+            self.assertTrue(any("npu_triton_bmm" in c.name for c in choices))
+            if "ATEN" in config.max_autotune_gemm_backends:
+                self.assertTrue(any(c.name in ("bmm", "bmm_dtype") for c in choices))
+            shared = []
+            for side, operand in zip(("a", "b"), inputs):
+                candidates = [c for c in choices if f"npu_bmm_shared_{side}" in c.name]
+                if operand.get_stride()[0] == 0:
+                    self.assertGreaterEqual(len({c.description for c in candidates}), 2)
+                    shared.extend(candidates)
+                else:
+                    self.assertFalse(candidates)
+            self.assertTrue(shared)
+            return shared[0].output_node()
+
+        selector = select_shared if route == "tl.dot(" else bmm_kernel.autotune_select_algorithm
+        with mock.patch.object(bmm_kernel, "autotune_select_algorithm", selector):
+            actual, sources = run_and_get_code(
+                torch.compile(fn, fullgraph=True, dynamic=False), a, b
+            )
+        self.assertEqual(actual, expected, atol=1e-3, rtol=1e-3)
+        self.assertEqual(actual.dtype, expected.dtype)
+        self.assertEqual(actual.stride(), expected.stride())
+        code = "\n".join(sources)
+        self.assertIn(route, code)
+        self.assertNotIn("extern_kernels.mm", code)
+        if route == "tl.sum(":
+            self.assertNotIn("extern_kernels.bmm", code)
+            self.assertNotIn("tl.dot(", code)
+        else:
+            self.assertNotIn("tl.sum(", code)
+        if route == "tl.dot(":
+            self.assertIn("BLOCK_Q", code)
+            self.assertNotIn("rm % M", code)
+            self.assertNotIn("rn % N", code)
+            self.assertNotIn("tl.minimum(rq", code)
+            self.assertIn("tl.dot(a, b, acc=acc", code)
+            self.assertNotIn("extern_kernels.bmm", code)
+            if a.stride(0) == 0 and b.size(2) == 1:
+                self.assertIn("b = tl.reshape(b, (BLOCK_Q, BLOCK_K))", code)
+                self.assertIn("b = tl.trans(b)", code)
+                self.assertNotIn("tl.permute(b,", code)
+                if actual.dtype in (torch.float16, torch.bfloat16):
+                    self.assertLess(code.index("acc = acc.to(OUT_DTYPE)"), code.index("acc = tl.reshape("))
+        return actual
+
+    @staticmethod
+    def _input(*size):
+        return torch.randn(size, device="npu", dtype=torch.float16) * 0.05
+
+    @config.patch(coordinate_descent_tuning=True, max_autotune=True,
+                  max_autotune_gemm_backends="ATEN,TRITON", force_disable_caches=True)
+    def test_shared_views_use_dot(self):
+        def computed_weight(x, w):
+            return torch.bmm(x, (w + 0.25).expand(x.size(0), -1, -1))
+
+        # Dense, offset and transposed views must offer shared candidates.
+        w = self._input(32, 48)
+        self._check(torch.bmm, self._input(514, 1, 32)[1:], w.expand(513, -1, -1))
+        self._check(torch.bmm, self._input(513, 3, 32), self._input(48, 32).t().expand(513, -1, -1))
+        self._check(computed_weight, self._input(513, 1, 32), w)
+        self._check(torch.bmm, w.t().expand(63, -1, -1), self._input(63, 32, 1), "tl.sum(")
+        self._check(torch.bmm, w.t().expand(513, -1, -1), self._input(513, 32, 1))
+        self._check(torch.bmm, self._input(5, 32).expand(513, -1, -1), w.expand(513, -1, -1))
+
+    @config.patch(coordinate_descent_tuning=True, max_autotune=True,
+                  max_autotune_gemm_backends="ATEN,TRITON", force_disable_caches=True)
+    def test_unprofitable_shared_bmm_preserves_decomposition(self):
+        # Enough output for Cube, but batch is small relative to the packed
+        # axis. Transposing the product also swaps the two sharing directions.
+        a = self._input(1, 1, 64).expand(64, -1, -1)
+        b = self._input(64, 64, 256)
+        self._check(torch.bmm, a, b, "tl.sum(")
+        self._check(torch.bmm, b.transpose(1, 2), a.transpose(1, 2), "tl.sum(")
+
+    @config.patch(coordinate_descent_tuning=True, max_autotune=True,
+                  max_autotune_gemm_backends="TRITON", force_disable_caches=True)
+    def test_shared_affine_loads_and_epilogue(self):
+        def projection(a, b):
+            return torch.relu(torch.bmm(a, b) + b[:, :1, :])
+
+        w = self._input(64, 128)
+        x = self._input(513, 8, 128)
+        self._check(projection, w.expand(513, -1, -1), self._input(513, 128, 1))
+        self._check(projection, w.expand(513, -1, -1), x.transpose(1, 2))
+        self._check(torch.bmm, x, w.t().expand(513, -1, -1))
+
+    @config.patch(coordinate_descent_tuning=True, force_disable_caches=True)
+    def test_shared_bmm_requires_triton_autotune(self):
+        x = self._input(513, 1, 32)
+        w = self._input(32, 48).expand(513, -1, -1)
+
+        def fp32(a, b):
+            return torch.bmm(a, b, out_dtype=torch.float32)
+
+        # Both shapes qualify for shared tiles. With either gate off, the
+        # reduction must happen in AOT, before shared lowering runs.
+        with mock.patch.object(bmm_kernel, "_try_shared_bmm", wraps=bmm_kernel._try_shared_bmm) as shared:
+            for enabled, backends in ((False, "ATEN,TRITON"), (True, "ATEN")):
+                with config.patch(max_autotune=enabled, max_autotune_gemm_backends=backends):
+                    self._check(torch.bmm, x, w, "tl.sum(")
+                    self._check(fp32, w.transpose(1, 2), x.transpose(1, 2), "tl.sum(")
+            shared.assert_not_called()
+
+    @config.patch(coordinate_descent_tuning=True, max_autotune=False,
+                  max_autotune_gemm=False, force_disable_caches=True)
+    def test_shared_fallback_matches_gpu_decomposition(self):
+        def fp32(a, b):
+            return torch.bmm(a, b, out_dtype=torch.float32)
+
+        x = self._input(41, 1, 32)
+        w = self._input(32, 48).expand(41, -1, -1)
+        for a, b in ((x, w), (w.transpose(1, 2), x.transpose(1, 2))):
+            self._check(torch.bmm, a, b, "tl.sum(")
+            self._check(fp32, a, b, "tl.sum(")
+        # Neither sharing nor K=1 is sufficient when both M and N exceed one.
+        matrix = self._input(41, 3, 32)
+        self._check(torch.bmm, matrix, w, "extern_kernels.bmm(")
+        self._check(fp32, matrix, w, "extern_kernels.bmm_dtype(")
+        self._check(torch.bmm, self._input(41, 3, 1), self._input(1, 48).expand(41, -1, -1),
+                    "extern_kernels.bmm(")
+        with config.patch(coordinate_descent_tuning=False):
+            self._check(torch.bmm, x, w, "extern_kernels.bmm(")
+            self._check(fp32, x, w, "extern_kernels.bmm_dtype(")
+        # Same shape without batch sharing keeps the upstream reduction.
+        self._check(torch.bmm, x, self._input(41, 32, 48), "tl.sum(")
+
+    @config.patch(max_autotune=False, max_autotune_gemm=False, force_disable_caches=True)
+    def test_matrix_axis_broadcast_is_not_shared(self):
+        def projection(x, w):
+            # Each batch has its own weight. Only the column axis is broadcast.
+            return torch.bmm(x, (w + 0.25).expand(-1, -1, 48))
+
+        with mock.patch.object(bmm_kernel, "_try_shared_bmm", return_value=None) as shared:
+            self._check(projection, self._input(41, 3, 32), self._input(41, 32, 1),
+                        "extern_kernels.bmm(")
+            shared.assert_not_called()
+
+    @config.patch(coordinate_descent_tuning=True, max_autotune=True,
+                  max_autotune_gemm_backends="ATEN,TRITON", force_disable_caches=True)
+    def test_shared_transpose_with_fusible_consumer(self):
+        def projection(x, w):
+            b = (w + 0.25).expand(x.size(0), -1, -1).transpose(1, 2)
+            return (torch.bmm(x, b) + 0.125).relu()
+
+        # A miss can use the upstream M/N rule or the original NPU rule
+        # for a short K with a fusible consumer.
+        x = torch.randn(513, 1, 64, device="npu", dtype=torch.float32)
+        w = torch.randn(48, 64, device="npu", dtype=torch.float32)
+        self._check(projection, x, w)
+        with mock.patch.object(bmm_kernel.npu_bmm_shared_b_template, "maybe_append_choice"):
+            # Without a fusible consumer only the delayed upstream rule can reduce.
+            self._check(torch.bmm, x, w.t().expand(x.size(0), -1, -1), "tl.sum(")
+            self._check(projection, x, w, "tl.sum(")
+            with config.patch(coordinate_descent_tuning=False):
+                self._check(projection, x, w, "tl.sum(")
+
+    @config.patch(coordinate_descent_tuning=True, max_autotune=True,
+                  max_autotune_gemm_backends="ATEN,TRITON", force_disable_caches=True)
+    def test_shared_bmm_accumulation(self):
+        # Products at K positions 0, 512 and 513 are 2**24, -2**24 and -1.
+        # Reducing the second half independently loses the final -1 in FP32.
+        x = torch.ones(512, 1, 1024, device="npu", dtype=torch.float32)
+        w = torch.zeros(1024, 64, device="npu", dtype=torch.float32)
+        x[:, :, 0] = x[:, :, 512] = 4096
+        w[0], w[512], w[513] = 4096, -4096, -1
+        b = w.expand(512, -1, -1)
+        for lhs, rhs in ((x, b), (b.transpose(1, 2), x.transpose(1, 2))):
+            y = self._check(torch.bmm, lhs, rhs)
+            self.assertEqual(y, -torch.ones_like(y), atol=0, rtol=0)
+
+    @config.patch(coordinate_descent_tuning=True, max_autotune=True,
+                  max_autotune_gemm_backends="TRITON", force_disable_caches=True)
+    def test_shared_views_use_strided_dot(self):
+        for a, b in (
+            (self._input(513, 4, 32)[:, :3], self._input(32, 48).expand(513, -1, -1)),
+            (self._input(48, 32).expand(641, -1, -1), self._input(641, 33, 1)[:, :32]),
+            # Both output axes are non-singleton. Also exercise all three tails.
+            (self._input(19, 33).expand(641, -1, -1), self._input(641, 33, 9)),
+            # Pack transposed B tiles along N.
+            (self._input(19, 32).expand(641, -1, -1), self._input(641, 8, 32).transpose(1, 2)),
+            # Multiple M and N tiles plus a partial batch group.
+            (self._input(137, 35).expand(641, -1, -1), self._input(641, 35, 73)),
+        ):
+            with self.subTest(shape=(a.shape, b.shape)):
+                self._check(torch.bmm, a, b)
+        # mm_args packs a weight with no unit stride, so the regular BMM handles it.
+        w = self._input(32, 96)[:, ::2].expand(513, -1, -1)
+        self._check(torch.bmm, self._input(513, 1, 32), w, "tl.dot(a, b, acc=acc")
+
+    @config.patch(coordinate_descent_tuning=True, max_autotune=True,
+                  max_autotune_gemm_backends="TRITON", force_disable_caches=True)
+    def test_shared_bmm_out_dtype(self):
+        def fp32(a, b):
+            return torch.bmm(a, b, out_dtype=torch.float32)
+
+        # Keep the 256 x 256 projection, with a smaller batch for the eager reference.
+        self._check(fp32, self._input(128, 1, 256), self._input(256, 256).expand(128, -1, -1))
+        w = self._input(32, 48).expand(513, -1, -1)
+        self._check(fp32, self._input(513, 1, 32), w)
+        self._check(fp32, self._input(513, 4, 32)[:, :3], w)
 
 
 if __name__ == "__main__":
