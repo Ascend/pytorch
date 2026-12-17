@@ -1,0 +1,80 @@
+name: PyTorch MM Beta Self-Test
+
+on:
+  workflow_dispatch:
+
+env:
+  SWR_REGISTRY: "swr.cn-north-4.myhuaweicloud.com"
+  SWR_ORG: "atlas-ci"
+  NIGHTLY_IMAGE_NAME: "torch-npu-nightly"
+
+stages:
+  stage_prepare:
+    name: Generate image tag
+    jobs:
+      Prepare_image:
+        runs-on: [self-hosted, buildkitTest]
+        outputs:
+          registry: ${{ steps.image.outputs.registry }}
+          image_repository: ${{ steps.image.outputs.image_repository }}
+          image_tag: ${{ steps.image.outputs.image_tag }}
+          image_label: ${{ steps.image.outputs.image_label }}
+        steps:
+          - name: Resolve image reference for this run
+            id: image
+            env:
+              RUN_ID: ${{ atomgit.workflow_run_id }}
+            run: |
+              set -eu
+              if [ "$RUN_ID" != "$(printf '%s' "$RUN_ID" | tr -d '\r\n')" ] ||
+                 ! printf '%s\n' "$RUN_ID" | grep -Eq '^[A-Za-z0-9_-]{1,64}$'; then
+                printf '%s\n' 'GitCode workflow_run_id is missing or invalid.' >&2
+                exit 1
+              fi
+              timestamp="$(TZ=Asia/Shanghai date +%Y%m%d%H%M%S)"
+              image_tag="mm-${timestamp}-${RUN_ID}"
+              image_repository="${SWR_ORG:?}/${NIGHTLY_IMAGE_NAME:?}"
+              image_label="${SWR_REGISTRY:?}/${image_repository}:${image_tag}"
+              printf '%s\n' \
+                "registry=$SWR_REGISTRY" \
+                "image_repository=$image_repository" \
+                "image_tag=$image_tag" \
+                "image_label=$image_label" >> "$ATOMGIT_OUTPUT"
+              printf 'Image: %s\n' "$image_label"
+
+  stage_build:
+    name: Build and push image
+    jobs:
+      Build_image:
+        permissions:
+          repository: read
+          id-token: write
+        uses: pipelineascode/buildkit-dev/.gitcode/workflows/reusable-build-image.yml@v1.0.1
+        with:
+          dockerfile_url: https://gitcode.com/Ascend/pytest-infra/blob/main/resources/dockerfile/Dockerfile.mindspeed_mm
+          harbor_registry: ${{ jobs.Prepare_image.outputs.registry }}
+          harbor_image: ${{ jobs.Prepare_image.outputs.image_repository }}
+          harbor_tag: ${{ jobs.Prepare_image.outputs.image_tag }}
+          oidc_account_id: '0d336831568090260fd5c01450729240'
+          region: cn-north-4
+          provider_name: pta_swr_nightly
+          audience: pta_swr_nightly
+          agency_name: pta_swr_nightly
+          duration_seconds: '3600'
+          runner_label: buildkitTest
+          target_platforms: linux/arm64
+          build_context: resources/dockerfile
+
+  stage_smoke:
+    name: PT smoke test
+    jobs:
+      Nightly_smoke:
+        permissions:
+          repository: read
+          id-token: write
+        uses: .gitcode/workflows/nightly_smoke.yml
+        with:
+          testcase_config_file: resources/pytest_mindspeed_mm_PT.ini
+          image_label: ${{ jobs.Prepare_image.outputs.image_label }}
+          artifact_name_prefix: "PT-"
+          archive_log_dir: "/tmp/pytest-orch/workspace/${{ jobs.Prepare_image.outputs.image_tag }}"
