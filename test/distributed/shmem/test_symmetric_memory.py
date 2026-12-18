@@ -52,6 +52,17 @@ class NPUSymmetricMemoryTest(MultiProcessTestCase):
         )
         self.group_name = dist.group.WORLD.group_name
 
+    @skipIf(CURRENT_VERSION < (2, 16), "symmetric memory group_name requires PyTorch >= 2.16")
+    def test_handle_group_name(self) -> None:
+        """A handle reports the group it was rendezvoused on."""
+        self._init_process()
+        group = dist.new_group(list(range(self.world_size)))
+        t = symm_mem.empty(64, device=self.device)
+        world = symm_mem.rendezvous(t, group=dist.group.WORLD)
+        other = symm_mem.rendezvous(t, group=group)
+        self.assertEqual(world.group_name, dist.group.WORLD.group_name)
+        self.assertEqual(other.group_name, group.group_name)
+
     def test_barrier(self) -> None:
         self._init_process()
         numel = 64

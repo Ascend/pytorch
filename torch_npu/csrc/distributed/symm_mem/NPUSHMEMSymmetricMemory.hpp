@@ -8,6 +8,7 @@
 #include <utility>
 #include <c10/core/Allocator.h>
 #include <torch/csrc/distributed/c10d/symm_mem/SymmetricMemory.hpp>
+#include "torch_npu/csrc/_compat/version.h"
 #include "torch_npu/csrc/distributed/symm_mem/NPUSHMEMInterface.h"
 #include "torch_npu/csrc/logging/LogContext.h"
 
@@ -67,6 +68,13 @@ class NPUSHMEMSymmetricMemory : public SymmetricMemory {
   void wait_signal(int src_rank, int channel, size_t timeout_ms) override;
 
   int get_rank() override;
+#if TORCH_NPU_VERSION_GE(2, 16)
+  // COMPAT(>= 2.16): SymmetricMemory gained get_group_name() in PyTorch 2.16.
+  // CAN REMOVE guard when MIN_SUPPORTED >= (2, 16).
+  std::string get_group_name() override {
+    return group_name_;
+  }
+#endif
   int get_world_size() override;
   c10::Device get_device() override;
 

@@ -50,10 +50,11 @@
 
 ### 缓冲区视图与信号同步接口
 
-通过`hdl = symm_mem.rendezvous(tensor, group=dist.group.WORLD)`获取句柄后，可使用以下接口获取对端内存视图并在NPU流上进行跨rank同步。其中`rank`、`dst_rank`、`src_rank`均为句柄所属通信组内的rank编号（取值范围`[0, hdl.world_size)`，超出范围时会出现报错）：
+通过`hdl = symm_mem.rendezvous(tensor, group=dist.group.WORLD)`获取句柄后，可使用以下接口查询进程组名称、获取对端内存视图并在NPU流上进行跨rank同步。其中`rank`、`dst_rank`、`src_rank`均为句柄所属通信组内的rank编号（取值范围`[0, hdl.world_size)`，超出范围时会出现报错）：
 
 | 接口 | 说明 |
 | --- | --- |
+| `hdl.group_name` | 只读字符串属性，返回调用`symm_mem.rendezvous`建立映射时使用的进程组名称。同一张量在不同进程组中建立映射时，各句柄分别返回对应的组名。仅PyTorch 2.16.0及以上版本支持该属性。 |
 | `hdl.get_buffer(rank, sizes, dtype, storage_offset=0)` | 返回指向组内指定`rank`对称数据缓冲区的`Tensor`视图，对该`Tensor`的读写会直接访问`rank`的对称内存。`sizes`为视图形状，`dtype`为数据类型，`storage_offset`为按`dtype`元素个数计的起始偏移（默认为`0`）。 |
 | `hdl.get_signal_pad(rank, sizes=[], dtype=None, storage_offset=0)` | 返回指向组内指定`rank`信号区的`Tensor`视图。`dtype`默认为`torch.uint32`；`sizes`为空时返回覆盖整块信号区的一维视图，`storage_offset`按元素个数计。 |
 | `hdl.put_signal(dst_rank, channel=0, timeout_ms=0)` | 在当前NPU流上向`dst_rank`发送信号：等待同流前序写入完成后，将`dst_rank`信号区中对应槽位从`0`原子置为`1`；若该槽位仍为`1`（上一条信号尚未被`dst_rank`等待处理），则在设备侧轮询等待直至槽位变为`0`。 |
