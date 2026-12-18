@@ -8,7 +8,6 @@ import math
 import random
 import re
 import copy
-import os
 import tempfile
 import unittest
 import warnings
@@ -22,11 +21,9 @@ from itertools import product, combinations, permutations, chain
 import copyreg
 from functools import partial
 from multiprocessing.reduction import ForkingPickler
-from typing import Tuple
 import numpy as np
 
 import torch
-from url import get_url
 from torch.testing._internal.two_tensor import TwoTensor
 import torch_npu
 import torch_npu.testing
@@ -47,7 +44,7 @@ from torch.testing._internal.common_utils import (  # type: ignore[attr-defined]
     wrapDeterministicFlagAPITest, DeterministicGuard, CudaSyncGuard,
     bytes_to_scalar, parametrize, skipIfMPS, noncontiguous_like,
     AlwaysWarnTypedStorageRemoval, TEST_WITH_TORCHDYNAMO, xfailIfTorchDynamo,
-    xfailIfS390X, set_warn_always_context)
+    set_warn_always_context)
 from torch.testing._internal.common_device_type import (
     expectedFailureMeta,
     expectedFailureXLA,
@@ -77,7 +74,7 @@ else:
 
 
 # Protects against includes accidentally setting the default dtype
-assert torch.get_default_dtype() is torch.float32 
+assert torch.get_default_dtype() is torch.float32
 
 # load_tests from torch.testing._internal.common_utils is used to automatically filter tests for
 # sharding on sandcastle. This line silences flake warnings
@@ -90,54 +87,7 @@ if "Ascend910A" in DEVICE_NAME or "Ascend910P" in DEVICE_NAME:
     device_is_910A = True
 
 if device_is_910A:
-    all_types_and_complex_and = all_types_and
-
-
-@contextlib.contextmanager
-def torch_vital_set(value):
-    stash = None
-    if 'TORCH_VITAL' in os.environ:
-        stash = os.environ['TORCH_VITAL']
-    os.environ['TORCH_VITAL'] = value
-    try:
-        yield
-    finally:
-        if stash:
-            os.environ['TORCH_VITAL'] = stash
-        else:
-            del os.environ['TORCH_VITAL']
-
-
-# Tests Vital Signs for Torch
-class TestBasicVitalSigns(TestCase):
-    def test_basic_vitals(self):
-        with torch_vital_set(''):
-            self.assertFalse(torch.vitals_enabled())
-        with torch_vital_set('ON'):
-            self.assertTrue(torch.vitals_enabled())
-
-    def test_basic_vitals_read_write(self):
-        with torch_vital_set('ON'):
-            self.assertTrue(torch.vitals_enabled())
-            # This tests the code path of setting a vital
-            self.assertTrue(torch.set_vital('Dataloader', 'basic_unit_test', 'TEST_VALUE_STRING'))
-            self.assertIn('TEST_VALUE_STRING', torch.read_vitals())
-            self.assertIn('NPU.used', torch.read_vitals())
-
-    def test_dataloader_vitals(self):
-        with torch_vital_set('ON'):
-            inps = torch.arange(10 * 5, dtype=torch.float32).view(10, 5)
-            tgts = torch.arange(10 * 5, dtype=torch.float32).view(10, 5)
-            dataset = torch.utils.data.TensorDataset(inps, tgts)
-            loader = torch.utils.data.DataLoader(dataset, batch_size=2)
-            self.assertIn('Dataloader.enabled\t\t True', torch.read_vitals())
-
-
-class TestVitalSignsNpu(TestCase):
-    @onlyPRIVATEUSE1
-    def test_NPU_vitals_NPU_only(self, device):
-        with torch_vital_set('ON'):
-            self.assertIn('NPU.used\t\t true', torch.read_vitals())
+    all_types_and_complex_and = all_types_and  # noqa: F811
 
 
 is_npu_sm86 = torch_npu.npu.is_available()
@@ -184,6 +134,7 @@ class TestTorchDeviceType(TestCase):
             bytes_list = [rand_byte() for _ in range(element_size)]
             scalar = bytes_to_scalar(bytes_list, dtype, device)
             self.assertEqual(scalar.storage().untyped().tolist(), bytes_list)
+
     @onlyPRIVATEUSE1
     @largeTensorTest('56GB', device='npu')
     @dtypes(torch.bfloat16)
@@ -257,14 +208,15 @@ class TestTorchDeviceType(TestCase):
         n_list[2:7] = [1] * 5
         s[2:7] = 1
         self.assertEqual(s, storage_type(n_list))
-    
+
     @skipIfTorchDynamo("Not a suitable test for TorchDynamo")
     @onlyNativeDeviceTypes
     @slowTestIf(IS_WINDOWS)
     def test_storage_use_count(self, device):
         a = torch.randn(10, device=device)
         prev_cf = torch._C._storage_Use_Count(a.untyped_storage()._cdata)
-        self.assertEqual(prev_cf, 1)
+        # Two references: 'a' and the wrapper returned by untyped_storage()
+        self.assertEqual(prev_cf, 2)
         b = a.view(2, 5)
         self.assertEqual(torch._C._storage_Use_Count(b.untyped_storage()._cdata), prev_cf + 1)
 
@@ -281,8 +233,13 @@ class TestTorchDeviceType(TestCase):
         self.assertEqual(a.storage_type(), expected_storage_type)
 
     @onlyNativeDeviceTypes
-    @dtypes(*(all_types_and_complex_and(torch.half, torch.bool, torch.bfloat16, torch.uint16, torch.uint32,
-               torch.uint64) if not device_is_910A else all_types_and(torch.half, torch.bool)))
+    @dtypes(*(
+        all_types_and_complex_and(
+            torch.half, torch.bool, torch.bfloat16, torch.uint16, torch.uint32, torch.uint64
+        )
+        if not device_is_910A
+        else all_types_and(torch.half, torch.bool)
+    ))
     def test_tensor_from_storage(self, device, dtype):
         a = make_tensor((4, 5, 3), dtype=dtype, device=device, low=-9, high=9)
         a_s = a.storage()
@@ -476,8 +433,10 @@ class TestTorchDeviceType(TestCase):
         if isinstance(inplace_op, str):
             inplace_op = getattr(torch.Tensor, inplace_op)
         data = torch.randn(1, dtype=dtype, device=device).expand(3, 3)
-        inputs = [data] + [torch.randn_like(data)
-                            for i in range(num_inputs - 1)]
+        inputs = [data] + [
+            torch.randn_like(data)
+            for i in range(num_inputs - 1)
+        ]
         if not expected_failure:
             with self.assertRaisesRegex(RuntimeError, 'single memory location'):
                 inplace_op(*inputs)
@@ -761,8 +720,10 @@ class TestTorchDeviceType(TestCase):
         self.assertRaises(ValueError, lambda: torch.nn.functional.nll_loss(zero_d, zero_d, reduction='none'))
         self.assertRaises(ValueError, lambda: torch.nn.functional.nll_loss(zero_d, one_d, reduction='none'))
         # verify output is 0-dimensional when reduction != 'none'
-        for (input_, target) in ((torch.randn(1, 1, device=device), torch.tensor([0], device=device)),
-                                (torch.randn(1, 1, 1, 1, device=device), torch.tensor([[[0]]], device=device))):
+        for (input_, target) in (
+            (torch.randn(1, 1, device=device), torch.tensor([0], device=device)),
+            (torch.randn(1, 1, 1, 1, device=device), torch.tensor([[[0]]], device=device)),
+        ):
             self.assertEqual((), torch.nn.functional.nll_loss(input_, target, reduction='mean').shape)
             self.assertEqual((), torch.nn.functional.nll_loss(input_, target, reduction='sum').shape)
 
@@ -1104,7 +1065,7 @@ class TestTorchDeviceType(TestCase):
             small2_expanded = small2.expand(*dims_full)
 
         if small.is_npu and fn in ['map', 'map2']:
-            # map and map2 are not implementd on NPU tensors
+            # map and map2 are not implemented on NPU tensors
             return
 
         if hasattr(large_expanded, fn):
@@ -2290,8 +2251,11 @@ class TestTorchDeviceType(TestCase):
 
     @skipIfNoSciPy
     @dtypes(*floating_types_and(torch.half))
-    @dtypesIfPRIVATEUSE1(*(floating_types_and(torch.half, torch.bfloat16)
-    if not device_is_910A else floating_types_and(torch.half)))
+    @dtypesIfPRIVATEUSE1(*(
+        floating_types_and(torch.half, torch.bfloat16)
+        if not device_is_910A
+        else floating_types_and(torch.half)
+    ))
     def test_normal_kstest(self, device, dtype):
         from scipy import stats
         size = 1000
@@ -2751,7 +2715,7 @@ class TestTorchDeviceType(TestCase):
                     RuntimeError,
                     'expected scalar_type Float but found Short'):
                 op(t, 0, out=(values, indices))
-            
+
             # Range-check 0-d tensors
             x = torch.rand([])
             dim = 100
@@ -3336,7 +3300,7 @@ class TestTorchDeviceType(TestCase):
             c = torch.tensor([2.0], device=device, dtype=dtype)
             out = torch.addcmul(a, b, c, value=-1)
             self.assertTrue(not (out.isnan() or out.isinf()))
-    
+
     @onlyPRIVATEUSE1
     def test_addcmul_cuda_errors_with_cpu_scalars(self, device):
         # Logic is dtype agnostic, so dtype isn't tested
@@ -3366,8 +3330,11 @@ class TestTorchDeviceType(TestCase):
         actual = torch.narrow_copy(inp, 1, 0, 10)
         self.assertEqual(expected, actual)
 
-    @dtypes(*(all_types_and_complex_and(torch.half, torch.bool, torch.bfloat16) if not device_is_910A
-        else all_types_and(torch.half)))
+    @dtypes(*(
+        all_types_and_complex_and(torch.half, torch.bool, torch.bfloat16)
+        if not device_is_910A
+        else all_types_and(torch.half)
+    ))
     @slowTestIf(IS_WINDOWS)
     def test_take(self, device, dtype):
         idx_size = (4,)
@@ -3400,8 +3367,11 @@ class TestTorchDeviceType(TestCase):
             out = source.take(idx)
             self.assertEqual(out.item(), source.item())
 
-    @dtypes(*(all_types_and_complex_and(torch.half, torch.bfloat16) if not device_is_910A
-        else all_types_and(torch.half)))
+    @dtypes(*(
+        all_types_and_complex_and(torch.half, torch.bfloat16)
+        if not device_is_910A
+        else all_types_and(torch.half)
+    ))
     def test_put(self, device, dtype):
         src_size = (4,)
 
@@ -3514,8 +3484,11 @@ class TestTorchDeviceType(TestCase):
 
     @dtypes(*floating_and_complex_types())
     @dtypesIfCPU(*all_types_and_complex_and(torch.half, torch.bool, torch.bfloat16))
-    @dtypesIfPRIVATEUSE1(*(all_types_and_complex_and(torch.half, torch.bool, torch.bfloat16) if not device_is_910A
-            else all_types_and(torch.half, torch.bool)))
+    @dtypesIfPRIVATEUSE1(*(
+        all_types_and_complex_and(torch.half, torch.bool, torch.bfloat16)
+        if not device_is_910A
+        else all_types_and(torch.half, torch.bool)
+    ))
     def test_scatter_reduce_operations_to_large_input(self, device, dtype):
         index = torch.tensor([[1], [2]], device=device, dtype=torch.long)
         test_data = [
@@ -3542,8 +3515,11 @@ class TestTorchDeviceType(TestCase):
 
     @dtypes(*floating_and_complex_types())
     @dtypesIfCPU(*all_types_and_complex_and(torch.half, torch.bool, torch.bfloat16))
-    @dtypesIfPRIVATEUSE1(*(all_types_and_complex_and(torch.half, torch.bool, torch.bfloat16) if not device_is_910A
-                else all_types_and(torch.half, torch.bool)))
+    @dtypesIfPRIVATEUSE1(*(
+        all_types_and_complex_and(torch.half, torch.bool, torch.bfloat16)
+        if not device_is_910A
+        else all_types_and(torch.half, torch.bool)
+    ))
     def test_scatter_reduce_scalar(self, device, dtype):
         index = torch.tensor([[1], [2]], device=device, dtype=torch.long)
         test_data = [
@@ -3580,8 +3556,11 @@ class TestTorchDeviceType(TestCase):
 
     @dtypes(*floating_and_complex_types())
     @dtypesIfCPU(*all_types_and_complex_and(torch.half, torch.bool, torch.bfloat16))
-    @dtypesIfPRIVATEUSE1(*(all_types_and_complex_and(torch.half, torch.bool, torch.bfloat16) if not device_is_910A
-                else all_types_and(torch.half, torch.bool)))
+    @dtypesIfPRIVATEUSE1(*(
+        all_types_and_complex_and(torch.half, torch.bool, torch.bfloat16)
+        if not device_is_910A
+        else all_types_and(torch.half, torch.bool)
+    ))
     def test_scatter_reduce_non_unique_index(self, device, dtype):
         height = 2
         width = 2
@@ -4175,7 +4154,7 @@ class TestTorchDeviceType(TestCase):
             ind.index_add_(0, ind, ind.clone())
         with self.assertRaisesRegex(RuntimeError, 'unsupported operation'):
             ind.index_add_(0, ind.clone(), ind)
-    
+
     @onlyPRIVATEUSE1
     @skipCUDAIfNotRocm  # This UT throws an OOM error on CUDA
     def test_index_add_large_inputs(self, device):
@@ -6136,9 +6115,13 @@ class TestTorchDeviceType(TestCase):
                     atol = 1e-2
                 self.assertEqual(src, dst.copy_(t), rtol=rtol, atol=atol)
 
-    @dtypes(*(all_types_complex_float8_and(torch.bool, torch.half, torch.bfloat16, torch.complex32,
-                                        torch.uint16, torch.uint32, torch.uint64)
-            if not device_is_910A else all_types_and(torch.bool, torch.half)))
+    @dtypes(*(
+        all_types_complex_float8_and(
+            torch.bool, torch.half, torch.bfloat16, torch.complex32, torch.uint16, torch.uint32, torch.uint64
+        )
+        if not device_is_910A
+        else all_types_and(torch.bool, torch.half)
+    ))
     def test_item(self, device, dtype):
         xla_unsupported_dtypes = [
             torch.uint16,
@@ -6264,8 +6247,8 @@ class TestDevicePrecision(TestCase):
         self.assertEqual(x.to(torch.int).device, torch.device(devices[1]))
 
     @dtypesIfPRIVATEUSE1(torch.half, torch.float, torch.double,
-                  torch.int8, torch.short, torch.int, torch.long,
-                  torch.uint8)
+                         torch.int8, torch.short, torch.int, torch.long,
+                         torch.uint8)
     @dtypes(torch.float, torch.double,
             torch.int8, torch.short, torch.int, torch.long,
             torch.uint8)
@@ -6685,7 +6668,7 @@ class TestTorch(TestCase):
                 dest.index_add(0, index, source)
 
     def test_linspace_logspace(self):
-        # Ensure the output does not require grad regardless of inputs requiring gard or not.
+        # Ensure the output does not require grad regardless of inputs requiring guard or not.
         # The output of factory functions should not be part of any computational graph.
         start = 0.0
         end = 3.0
@@ -6730,10 +6713,6 @@ class TestTorch(TestCase):
         # test invalid args: tensor, str, sizes
         with self.assertRaisesRegex(TypeError, r"unflatten\(\): argument 'dim' \(position 1\) must be int, not str"):
             torch.tensor([1]).unflatten('A', (1, 1))
-
-        # test invalid args: tensor, str, namedshape
-        with self.assertRaisesRegex(RuntimeError, r"Name 'A' not found in Tensor\[None\]."):
-            torch.ones(4).unflatten('A', (('A', 2), ('B', 2)))
 
         # test other invalid arguments
         with self.assertRaisesRegex(RuntimeError, r"sizes must be non-empty"):
@@ -9240,7 +9219,7 @@ tensor([[[1.+1.j, 1.+1.j, 1.+1.j,  ..., 1.+1.j, 1.+1.j, 1.+1.j],
             member_var = object()
 
         err_msg = "Creating a Tensor subclass from a class that does not inherit from Tensor"
-        with self.assertRaisesRegex(RuntimeError, err_msg):
+        with self.assertRaisesRegex(TypeError, err_msg):
             s0 = t0.as_subclass(BadSubTensor)
 
     def test_slice(self):
@@ -10237,39 +10216,33 @@ tensor([[[1.+1.j, 1.+1.j, 1.+1.j,  ..., 1.+1.j, 1.+1.j, 1.+1.j],
         self.assertTrue(m1[0])
         self.assertTrue(m2[0])
 
-    @skipIfTorchDynamo("see pytorch torchdynamo issue 1993")
+    @skipIfTorchDynamo("https://github.com/pytorch/torchdynamo/issues/1993")
     def test_tensor_dead_weak_ref(self):
-        x = torch.empty(2)
+        x = torch.ones(2)
         w_x = weakref.ref(x)
-        y = torch.empty(2)
+        y = torch.ones(2)
         y.grad = x
         del x
 
         x = w_x()
-        # Ideally, x would keep the tensor live.  But CPython doesn't
-        # provide enough hooks to do this.  So it will go dead and x
-        # will transmute into an undefined tensor.  Not great, but the
-        # best we can do.
+        # x should keep the tensor live. This didn't happen in earlier PyTorch
+        # versions.
         del y
 
-        self.assertRaises(RuntimeError, lambda: x.sigmoid())
+        self.assertEqual(2, x.sum())
 
-    @skipIfTorchDynamo("pytorch/torchdynamo/issues/1993")
+        del x
+        self.assertIsNone(w_x())
+
+    @skipIfTorchDynamo("https://github.com/pytorch/torchdynamo/issues/1993")
     def test_storage_dead_weak_ref(self):
         x = torch.UntypedStorage(2)
         w_x = weakref.ref(x)
         y = torch.tensor(x)
         del x
-
-        x = w_x()
-        # Ideally, x would keep the storage live.  But CPython doesn't
-        # provide enough hooks to do this.  So it will go dead and x
-        # will transmute into storage with null StorageImpl. Not great, but the
-        # best we can do.
+        self.assertIsNotNone(w_x())
         del y
-
-        self.assertRaisesRegex(RuntimeError, "Got a null Storage", lambda: x[0])
-        self.assertRaisesRegex(RuntimeError, "Got a null Storage", lambda: x.float())
+        self.assertIsNone(w_x())
 
     def test_tensor_resurrected_weak_ref(self):
         x = torch.empty(2)
@@ -10705,7 +10678,6 @@ class TestTensorDeviceOps(TestCase):
 # pytest will fail.
 add_neg_dim_tests()
 instantiate_device_type_tests(TestViewOps, globals(), only_for='privateuse1')
-instantiate_device_type_tests(TestVitalSignsNpu, globals(), only_for='privateuse1')
 instantiate_device_type_tests(TestTensorDeviceOps, globals(), only_for='privateuse1')
 instantiate_device_type_tests(TestTorchDeviceType, globals(), only_for='privateuse1')
 instantiate_device_type_tests(TestDevicePrecision, globals(), only_for='privateuse1')

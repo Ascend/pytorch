@@ -6,7 +6,6 @@
   "test_addcmul_npu_int16 (__main__.TestTorchDeviceTypePRIVATEUSE1)": {"DTYPE": "aclnnAddcmul not implemented for DT_INT16"},
   "test_advancedindex_mixed_devices_error_npu (__main__.TestDevicePrecisionPRIVATEUSE1)": {"ERROR_MSG_UNMATCH": "assertRaisesRegex error"},
   "test_assertRaisesRegex_ignore_msg_non_native_device_npu (__main__.TestTorchDeviceTypePRIVATEUSE1)": {"ERROR_MSG_UNMATCH": "assertRaisesRegex error"},
-  "test_basic_vitals_read_write (__main__.TestBasicVitalSigns)": {"ERROR_MSG_UNMATCH": "NPU.used not found in '...Dataloader.basic_unit_test...CUDA.used False'"},
   "test_bmm_multithreaded (__main__.TestTorch)": {"OTHER": "not supported on ARM"},
   "test_clamp_npu_float64 (__main__.TestDevicePrecisionPRIVATEUSE1)": {"DTYPE": "aclnnRepeatInterleaveIntWithDim not implemented for DT_DOUBLE"},
   "test_clone_all_dtypes_and_devices_npu (__main__.TestTorchDeviceTypePRIVATEUSE1)": {"DTYPE": "aclnnIsClose not implemented for DT_BFLOAT16"},

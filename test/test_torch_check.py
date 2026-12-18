@@ -69,9 +69,10 @@ class TestCheckIsSize(TestCase):
         self.assertIn("custom error msg", str(cm.exception))
 
     def test_message_format_string(self):
-        """message must be a callable; passing a non-callable raises TypeError."""
-        with self.assertRaises(TypeError):
+        """A string message is used as the error message when the check fails."""
+        with self.assertRaises(RuntimeError) as cm:
             torch._check_is_size(-1, message="size must be non-negative")
+        self.assertIn("size must be non-negative", str(cm.exception))
 
     def test_raises_for_non_int_type(self):
         with self.assertRaises(TypeError):
