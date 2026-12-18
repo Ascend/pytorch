@@ -237,5 +237,24 @@ class TestShardedGradScaler(TestCase):
             self.assertTrue(self.float_close(scaler.get_scale(), init_scale * (growth_factor ** (step + 1))))
 
 
+class TestShardedGradScalerCPUOffload(TestCase):
+    def test_unscale_cpu_grads_after_overflow(self):
+        # Keep both scalars on CPU so this test only exercises CPU unscaling.
+        scaler = NpuShardedGradScaler(device="npu", init_scale=2.0)
+        inv_scale = torch.tensor([0.5])
+        found_inf = torch.zeros(1)
+        param = torch.zeros(4)
+        param.grad = torch.tensor([2.0, 4.0, 8.0, float("inf")])
+        later = torch.zeros(1)
+        later.grad = torch.tensor([6.0])
+        opt = torch.optim.SGD([param, later], lr=1.0)
+
+        flags = scaler._unscale_grads_(opt, inv_scale, found_inf)
+
+        self.assertEqual(flags[torch.device("cpu")].item(), 1.0)
+        self.assertEqual(param.grad[:3], torch.tensor([1.0, 2.0, 4.0]))
+        self.assertEqual(later.grad.item(), 3.0)
+
+
 if __name__ == "__main__":
     run_tests()

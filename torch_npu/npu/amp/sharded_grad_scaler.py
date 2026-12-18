@@ -1,4 +1,3 @@
-import logging
 from collections import abc, defaultdict
 from typing import Dict, List, Optional, Union
 
@@ -11,9 +10,6 @@ from torch_npu.npu.amp.grad_scaler import _MultiDeviceReplicator, GradScaler, Op
 from torch_npu.utils._error_code import ErrCode, pta_error
 
 __all__ = []
-
-
-log = logging.getLogger(__name__)
 
 
 def _refresh_per_optimizer_state():
@@ -183,34 +179,6 @@ class _ShardedGradScaler(GradScaler):
 
         return apply_scale(outputs)  # type: ignore[return-value]
 
-    def _foreach_non_finite_check_and_unscale_cpu_(
-            self, grads: List, found_inf: torch.Tensor, inv_scale: torch.Tensor
-    ) -> None:
-        if len(grads) == 0:
-            return
-        if inv_scale.numel() != 1:
-            raise ValueError("inv_scale must be a 1-element tensor." + pta_error(ErrCode.VALUE))
-        if found_inf.numel() != 1:
-            raise ValueError("found_inf must be a 1-element tensor." + pta_error(ErrCode.VALUE))
-
-        for grad in grads:
-            if grad.device.type != "cpu":
-                log.error(
-                    "tensor device is %s but was expected to be ``cpu``",
-                    grad.device,
-                )
-                raise ValueError(
-                    "Gradients were found on a non-CPU device when"
-                    " expected to be on CPU." + pta_error(ErrCode.VALUE)
-                )
-            # Grad here were offloaded from npu, so we need to check overflow on npu
-            # NB: We don't use torch.isnan or torch.isinf here because it maybe not supported on npu.
-            if npu_check_overflow(grad) is True:
-                found_inf.data = torch.tensor([1.0])
-                break
-            else:
-                grad.data *= inv_scale.item()
-
     def _unscale_grads_(
             self,
             optimizer: SGD,
@@ -253,18 +221,21 @@ class _ShardedGradScaler(GradScaler):
 
             for device, per_dtype_grads in per_device_and_dtype_grads.items():
                 for grads in per_dtype_grads.values():
+                    device_found_inf = per_device_found_inf.get(device)
+                    # Upstream CPU AMP cannot detect an NPU overflow that saturates
+                    # to a finite value. Keep the NPU overflow check after CPU offload.
                     if grads[0].device.type == "cpu":
-                        self._foreach_non_finite_check_and_unscale_cpu_(
-                            grads,
-                            per_device_found_inf.get(device),
-                            per_device_inv_scale.get(device),
-                        )
-                    else:
-                        torch._amp_foreach_non_finite_check_and_unscale_(
-                            grads,
-                            per_device_found_inf.get(device),
-                            per_device_inv_scale.get(device),
-                        )
+                        for grad in grads:
+                            if npu_check_overflow(grad):
+                                device_found_inf.fill_(1.0)
+                                break
+
+                    # Always unscale the full group, even after detecting overflow.
+                    torch._amp_foreach_non_finite_check_and_unscale_(
+                        grads,
+                        device_found_inf,
+                        per_device_inv_scale.get(device),
+                    )
         # There exist contexts (e.g. w/ `use_orig_params=True`) wherein some
         # ranks may have no (non-zero sized) parameter shards, necessitating the
         # initialization of `per_device_found_inf._per_device_tensors` here
