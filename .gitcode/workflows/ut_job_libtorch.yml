@@ -113,6 +113,13 @@ jobs:
           echo ${PATH}
           echo "------------------------------------------------------------------------------------"
 
+          export TORCH_DEVICE_BACKEND_AUTOLOAD=0
+
+          torch_libs_dir=$(python"${{ steps.resolve_pyver.outputs.py_version }}" -c 'import torch, os; print(os.path.realpath(os.path.join(os.path.dirname(torch.__file__), "..", "torch.libs")))')
+          if [ -d "${torch_libs_dir}" ]; then
+            export LDFLAGS="${LDFLAGS} -L${torch_libs_dir} -Wl,-rpath-link,${torch_libs_dir}"
+          fi
+
           cd ci
           bash libtorch_resnet.sh python"${{ steps.resolve_pyver.outputs.py_version }}"
 
