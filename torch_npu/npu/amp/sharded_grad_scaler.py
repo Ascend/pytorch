@@ -24,6 +24,14 @@ def _is_supported_device(tensor: torch.Tensor):
     return tensor.is_npu or tensor.device.type in ("cpu")
 
 
+def _infer_default_device() -> str:
+    # Let registration errors propagate. MPS does not support collectives.
+    accel = torch.accelerator.current_accelerator(check_available=True)
+    if accel is None or accel.type == "mps":
+        return "npu"
+    return accel.type
+
+
 class _GeneralMultiDeviceReplicator(_MultiDeviceReplicator):
     """
     Lazily serves tensor to request device. This class extends
@@ -72,8 +80,10 @@ class _ShardedGradScaler(GradScaler):
     See :class:`GradScaler` for explanation of scaling/unscaling and more use cases.
 
     Args:
-        device (str, optional, default="npu"): target device used to synchronize CPU offloaded
-            inf/nan checks across ranks.
+        device (str, optional, default=None): target device used to synchronize CPU offloaded
+            inf/nan checks across ranks. If omitted or ``None``, use the available accelerator.
+            Fall back to ``"npu"`` if none is available, the accelerator is MPS, or scaling
+            is disabled. Disabled scalers do not probe the accelerator.
         init_scale (float, optional, default=2.**16):  Initial scale factor.
         growth_factor (float, optional, default=2.0):  Factor by which the scale is multiplied during
             :meth:`update` if no inf/NaN gradients occur for ``growth_interval`` consecutive iterations.
@@ -90,7 +100,7 @@ class _ShardedGradScaler(GradScaler):
 
     def __init__(
             self,
-            device: str = "npu",
+            device: Optional[str] = None,
             init_scale: float = 2.0 ** 16,
             backoff_factor: float = 0.5,
             growth_factor: float = 2.0,
@@ -98,6 +108,8 @@ class _ShardedGradScaler(GradScaler):
             enabled: bool = True,
             process_group: Optional[ProcessGroup] = dist.group.WORLD,
     ):
+        if device is None:
+            device = _infer_default_device() if enabled else "npu"
         super().__init__(
             init_scale=init_scale,
             backoff_factor=backoff_factor,
