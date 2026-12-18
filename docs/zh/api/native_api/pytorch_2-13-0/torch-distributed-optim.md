@@ -117,9 +117,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id21 -->
 
-**限制与说明**：
-
-- 不支持NPU融合优化器对象
+**限制与说明**：不支持NPU融合优化器对象。
 
 <a class="method_anchor" id="torch_distributed_optim_ZeroRedundancyOptimizer_add_param_group"></a>
 

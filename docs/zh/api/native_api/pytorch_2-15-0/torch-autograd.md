@@ -964,9 +964,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id120 -->
 
-**限制与说明**：
-
-- 采集NPU上的profiling数据时，`use_device`需设置为`"npu"`。以下示例使用`use_kineto=False`。
+**限制与说明**：采集NPU上的profiling数据时，`use_device`需设置为`"npu"`。以下示例使用`use_kineto=False`。
 
 例如：
 
