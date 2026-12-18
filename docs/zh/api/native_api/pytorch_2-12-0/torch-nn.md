@@ -3,8 +3,8 @@
 > [!NOTE]
 >
 > - 若API标注有“限制与说明”，表示该API在昇腾NPU上的支持度和原生版本存在差异，请务必查阅具体说明，以确保适配昇腾NPU平台。
-> - 本支持清单的范围以[PyTorch社区文档](https://pytorch.org/docs/2.12/)为准，社区文档中未列出的接口不在本清单范围内；已在社区文档中存在但未收录于本清单的API尚未验证，请谨慎使用，我们将在验证完成后更新文档。
-> - 产品支持范围说明：文档中仅提供已验证的产品信息，未经过验证产品暂不纳入。
+> - 本支持清单的范围以[PyTorch原生文档](https://pytorch.org/docs/2.12/)为准，原生文档中未列出的API不在本清单范围内；已在原生文档中存在但未收录于本清单的API尚未验证，请谨慎使用，我们将在验证完成后更新文档。
+> - 产品支持范围说明：本文档仅列出已验证的产品。
 > - 目录下罗列的模块和原生文档一致，对于模块的相关说明请查看原生文档[LINK](https://pytorch.org/docs/2.12/nn.html)。
 
 <div style="border:1px solid #d1d5da;margin:10px 0;padding:16px 20px;background-color:#f3f4f5;border-radius:.25rem">
@@ -422,7 +422,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id54 -->
 
-**限制与说明**： `self`仅支持fp16，fp32
+**限制与说明**：`self`仅支持fp16、fp32。
 
 </div>
 
@@ -558,7 +558,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id72 -->
 
-**限制与说明**： `self`仅支持fp16，fp32
+**限制与说明**：`self`仅支持fp16、fp32。
 
 </div>
 
@@ -1176,7 +1176,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id153 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，int64
+**限制与说明**：`self`仅支持fp16、fp32、int64。
 
 </div>
 
@@ -1200,7 +1200,7 @@
 - <term>Ascend 950DT系列产品</term>：不支持
 <!-- end id156 -->
 
-**限制与说明**： NPU形式名称为`torch.nn.Module.npu`
+**限制与说明**：NPU形式名称为`torch.nn.Module.npu`。
 
 </div>
 
@@ -2014,7 +2014,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id273 -->
 
-**限制与说明**： `input`仅支持fp16，fp32
+**限制与说明**：`input`仅支持fp16、fp32。
 
 </div>
 
@@ -2038,7 +2038,7 @@
 
 **限制与说明**：
 
-- `input`仅支持bf16，fp16，fp32
+- `input`仅支持bf16、fp16、fp32。
 
 <!-- npu="910b" id277 -->
 - <term>Atlas A2训练系列产品</term>，默认场景下，如果频繁触发编译，建议手动设置`torch.npu.config.allow_internal_format`为False，控制入参不开启内部格式，避免在线编译，例如：
@@ -2069,7 +2069,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id280 -->
 
-**限制与说明**： `input`仅支持bf16，fp16，fp32
+**限制与说明**：`input`仅支持bf16、fp16、fp32。
 
 </div>
 
@@ -2091,7 +2091,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id283 -->
 
-**限制与说明**：`input`仅支持fp32
+**限制与说明**：`input`仅支持fp32。
 
 </div>
 
@@ -2115,10 +2115,10 @@
 
 **限制与说明**：
 
-- `input`仅支持fp16，fp32
+- `input`仅支持fp16、fp32。
 
 <!-- npu="910b" id287 -->
-- <term>Atlas A2训练系列产品</term>，需手动设置`torch.npu.config.allow_internal_format`为False，才可支持3维输入
+- <term>Atlas A2训练系列产品</term>，需手动设置`torch.npu.config.allow_internal_format`为False，才可支持3维输入。
 <!-- end id287 -->
 
 </div>
@@ -2141,7 +2141,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id290 -->
 
-**限制与说明**： `input`仅支持bf16，fp16，fp32
+**限制与说明**：`input`仅支持bf16、fp16、fp32。
 
 </div>
 
@@ -2163,7 +2163,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id293 -->
 
-**限制与说明**： `input`仅支持fp16，fp32
+**限制与说明**：`input`仅支持fp16、fp32。
 
 <a class="method_anchor" id="torch_nn_LazyConv1d_cls_to_become"></a>
 
@@ -2207,7 +2207,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id299 -->
 
-**限制与说明**： `input`仅支持fp16，fp32
+**限制与说明**：`input`仅支持fp16、fp32。
 
 <a class="method_anchor" id="torch_nn_LazyConv2d_cls_to_become"></a>
 
@@ -2293,7 +2293,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id308 -->
 
-**限制与说明**： `input`仅支持fp16
+**限制与说明**：`input`仅支持fp16。
 
 <a class="method_anchor" id="torch_nn_LazyConvTranspose1d_cls_to_become"></a>
 
@@ -2337,7 +2337,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id314 -->
 
-**限制与说明**： `input`仅支持fp16，fp32
+**限制与说明**：`input`仅支持fp16、fp32。
 
 <a class="method_anchor" id="torch_nn_LazyConvTranspose2d_cls_to_become"></a>
 
@@ -2423,7 +2423,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id323 -->
 
-**限制与说明**： `input`仅支持bf16，fp16，fp32
+**限制与说明**：`input`仅支持bf16、fp16、fp32。
 
 </div>
 
@@ -2445,7 +2445,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id326 -->
 
-**限制与说明**： `input`仅支持fp16
+**限制与说明**：`input`仅支持fp16。
 
 </div>
 
@@ -2491,8 +2491,8 @@
 
 **限制与说明**：
 
-- `input`仅支持bf16，fp16，fp32
-- 通过设置`torch_npu.npu.use_compatible_impl(True)`，保证与PyTorch同名接口在内存一致性上对齐，例如：
+- `input`仅支持bf16、fp16、fp32。
+- 通过设置`torch_npu.npu.use_compatible_impl(True)`，保证与PyTorch同名API在内存一致性上对齐，例如：
 
   ```python
   import torch_npu
@@ -2545,7 +2545,7 @@
 
 **限制与说明**：
 
-- `input`仅支持fp16，fp32
+- `input`仅支持fp16、fp32。
 
 <!-- npu="950" id1155 -->
 - 在<term>Ascend 950DT系列产品</term>上，输入包含重复索引时，计算结果与GPU实现及<term>Atlas A2训练系列产品</term>/<term>Atlas A3训练系列产品</term>可能存在精度差异。
@@ -2571,7 +2571,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id341 -->
 
-**限制与说明**： `input`仅支持fp16，fp32
+**限制与说明**：`input`仅支持fp16、fp32。
 
 </div>
 
@@ -2613,7 +2613,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id347 -->
 
-**限制与说明**： `input`仅支持bf16，fp16，fp32
+**限制与说明**：`input`仅支持bf16、fp16、fp32。
 
 </div>
 
@@ -2635,7 +2635,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id350 -->
 
-**限制与说明**： `input`仅支持bf16，fp16，fp32
+**限制与说明**：`input`仅支持bf16、fp16、fp32。
 
 </div>
 
@@ -2717,7 +2717,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id356 -->
 
-**限制与说明**： `input`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`input`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -2739,7 +2739,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id359 -->
 
-**限制与说明**： `input`仅支持fp16，fp32，int16，int32，int64，bool
+**限制与说明**：`input`仅支持fp16、fp32、int16、int32、int64、bool。
 
 </div>
 
@@ -2821,7 +2821,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id368 -->
 
-**限制与说明**：`input`仅支持fp32，fp64
+**限制与说明**：`input`仅支持fp32、fp64。
 
 </div>
 
@@ -2843,7 +2843,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id371 -->
 
-**限制与说明**： `input`仅支持fp16，fp32
+**限制与说明**：`input`仅支持fp16、fp32。
 
 </div>
 
@@ -2865,7 +2865,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id374 -->
 
-**限制与说明**： `input`仅支持fp16，fp32
+**限制与说明**：`input`仅支持fp16、fp32。
 
 </div>
 
@@ -2887,7 +2887,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id377 -->
 
-**限制与说明**： `input`仅支持bf16，fp16，fp32
+**限制与说明**：`input`仅支持bf16、fp16、fp32。
 
 </div>
 
@@ -2911,7 +2911,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id380 -->
 
-**限制与说明**： `input`仅支持fp16，fp32
+**限制与说明**：`input`仅支持fp16、fp32。
 
 </div>
 
@@ -2933,7 +2933,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id383 -->
 
-**限制与说明**： `input`仅支持fp16，fp32
+**限制与说明**：`input`仅支持fp16、fp32。
 
 </div>
 
@@ -2975,7 +2975,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id389 -->
 
-**限制与说明**： `input`仅支持fp16，fp32，complex64，complex128
+**限制与说明**：`input`仅支持fp16、fp32、complex64、complex128。
 
 </div>
 
@@ -2997,7 +2997,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id392 -->
 
-**限制与说明**： `input`仅支持fp16，fp32，complex64，complex128
+**限制与说明**：`input`仅支持fp16、fp32、complex64、complex128。
 
 </div>
 
@@ -3041,8 +3041,8 @@
 
 **限制与说明**：
 
-- `input`仅支持bf16，fp16，fp32，fp64，complex64，complex128
-- 支持2-3维
+- `input`仅支持bf16、fp16、fp32、fp64、complex64、complex128。
+- 支持2-3维。
 
 </div>
 
@@ -3064,7 +3064,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id401 -->
 
-**限制与说明**： 可能回退至CPU执行
+**限制与说明**：可能回退至CPU执行。
 
 </div>
 
@@ -3088,8 +3088,8 @@
 
 **限制与说明**：
 
-- `input`仅支持bf16，fp16，fp32，fp64，complex64，complex128
-- 支持5-6维
+- `input`仅支持bf16、fp16、fp32、fp64、complex64、complex128。
+- 支持5-6维。
 
 </div>
 
@@ -3113,8 +3113,8 @@
 
 **限制与说明**：
 
-- `input`仅支持int8，bool
-- 在输入`x`为六维以上时可能会出现性能下降问题
+- `input`仅支持int8、bool。
+- 在输入`x`为六维以上时可能会出现性能下降问题。
 
 </div>
 
@@ -3138,8 +3138,8 @@
 
 **限制与说明**：
 
-- `input`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool，complex64，complex128
-- 在输入`x`为六维以上时可能会出现性能下降问题
+- `input`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool、complex64、complex128。
+- 在输入`x`为六维以上时可能会出现性能下降问题。
 
 </div>
 
@@ -3163,8 +3163,8 @@
 
 **限制与说明**：
 
-- `input`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool，complex64，complex128
-- 在输入`x`为六维以上时可能会出现性能下降问题
+- `input`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool、complex64、complex128。
+- 在输入`x`为六维以上时可能会出现性能下降问题。
 
 </div>
 
@@ -3248,7 +3248,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id416 -->
 
-**限制与说明**： `input`仅支持bf16，fp16，fp32，fp64
+**限制与说明**：`input`仅支持bf16、fp16、fp32、fp64。
 
 </div>
 
@@ -3272,8 +3272,8 @@
 
 **限制与说明**：
 
-- `input`仅支持fp16，fp32
-- 可能回退至CPU执行
+- `input`仅支持fp16、fp32。
+- 可能回退至CPU执行。
 
 </div>
 
@@ -3297,8 +3297,8 @@
 
 **限制与说明**：
 
-- `input`仅支持fp16，fp32，int32
-- 可能回退至CPU执行
+- `input`仅支持fp16、fp32、int32。
+- 可能回退至CPU执行。
 
 </div>
 
@@ -3320,7 +3320,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id425 -->
 
-**限制与说明**： `input`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64
+**限制与说明**：`input`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64。
 
 </div>
 
@@ -3342,7 +3342,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id428 -->
 
-**限制与说明**： `input`仅支持fp16，fp32
+**限制与说明**：`input`仅支持fp16、fp32。
 
 </div>
 
@@ -3364,7 +3364,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id431 -->
 
-**限制与说明**： `input`仅支持bf16，fp16，fp32，fp64
+**限制与说明**：`input`仅支持bf16、fp16、fp32、fp64。
 
 </div>
 
@@ -3386,7 +3386,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id434 -->
 
-**限制与说明**： `input`仅支持fp16，fp32
+**限制与说明**：`input`仅支持fp16、fp32。
 
 </div>
 
@@ -3410,7 +3410,7 @@
 
 **限制与说明**：
 
-- `query`、`key`、`value`仅支持bf16，fp16，fp32
+- `query`、`key`、`value`仅支持bf16、fp16、fp32。
 
 <!-- npu="950" id1156 -->
 - 在<term>Ascend 950DT系列产品</term>上，使用默认高性能实现时，`fp32`或`complex64`输入的计算结果与GPU实现及<term>Atlas A2训练系列产品</term>/<term>Atlas A3训练系列产品</term>可能存在精度差异。可将`cube_math_type`设为`4`，切换至高精度模式以对齐精度，但性能会降低。
@@ -3436,7 +3436,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id440 -->
 
-**限制与说明**： `query`、`key`、`value`仅支持bf16，fp16，fp32
+**限制与说明**：`query`、`key`、`value`仅支持bf16、fp16、fp32。
 
 </div>
 
@@ -3460,7 +3460,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id443 -->
 
-**限制与说明**：`input`仅支持fp32
+**限制与说明**：`input`仅支持fp32。
 
 </div>
 
@@ -3482,7 +3482,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id446 -->
 
-**限制与说明**： `input`仅支持bf16，fp16，fp32，uint8，int8，int32，int64
+**限制与说明**：`input`仅支持bf16、fp16、fp32、uint8、int8、int32、int64。
 
 </div>
 
@@ -3504,7 +3504,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id449 -->
 
-**限制与说明**： `input`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64
+**限制与说明**：`input`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64。
 
 </div>
 
@@ -3546,7 +3546,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id455 -->
 
-**限制与说明**： `input`仅支持fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`input`仅支持fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -3568,7 +3568,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id458 -->
 
-**限制与说明**： `input`仅支持fp16，fp32
+**限制与说明**：`input`仅支持fp16、fp32。
 
 </div>
 
@@ -3592,8 +3592,8 @@
 
 **限制与说明**：
 
-- `input`仅支持bf16，fp16，fp32
-- `approximate`参数仅支持设置为`tanh`
+- `input`仅支持bf16、fp16、fp32。
+- `approximate`参数仅支持设置为`tanh`。
 
 <!-- npu="950" id1023 -->
 - 在<term>Ascend 950DT系列产品</term>上，默认近似算法与上游PyTorch一致，与<term>Atlas A2训练系列产品</term>/<term>Atlas A3训练系列产品</term>不同，返回结果可能不完全一致。
@@ -3619,7 +3619,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id464 -->
 
-**限制与说明**： `input`仅支持bf16，fp16，fp32，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`input`仅支持bf16、fp16、fp32、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -3641,7 +3641,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id467 -->
 
-**限制与说明**： `input`仅支持bf16，fp16，fp32
+**限制与说明**：`input`仅支持bf16、fp16、fp32。
 
 </div>
 
@@ -3663,7 +3663,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id470 -->
 
-**限制与说明**： `input`仅支持fp16，fp32
+**限制与说明**：`input`仅支持fp16、fp32。
 
 </div>
 
@@ -3685,7 +3685,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id473 -->
 
-**限制与说明**： `input`仅支持bf16，fp16，fp32
+**限制与说明**：`input`仅支持bf16、fp16、fp32。
 
 </div>
 
@@ -3707,7 +3707,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id476 -->
 
-**限制与说明**： `input`仅支持bf16，fp16，fp32
+**限制与说明**：`input`仅支持bf16、fp16、fp32。
 
 </div>
 
@@ -3729,7 +3729,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id479 -->
 
-**限制与说明**： `input`仅支持bf16，fp16，fp32，uint8，int8，int16，int32，int64
+**限制与说明**：`input`仅支持bf16、fp16、fp32、uint8、int8、int16、int32、int64。
 
 </div>
 
@@ -3751,7 +3751,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id482 -->
 
-**限制与说明**： `input`仅支持bf16，fp16，fp32，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`input`仅支持bf16、fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -3775,8 +3775,8 @@
 
 **限制与说明**：
 
-- `input`仅支持fp16，fp32，uint8，int8，int16，int32，int64
-- 可能回退至CPU执行
+- `input`仅支持fp16、fp32、uint8、int8、int16、int32、int64。
+- 可能回退至CPU执行。
 
 </div>
 
@@ -3798,7 +3798,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id488 -->
 
-**限制与说明**： `input`仅支持fp16，fp32，uint8，int8，int16，int32，int64
+**限制与说明**：`input`仅支持fp16、fp32、uint8、int8、int16、int32、int64。
 
 </div>
 
@@ -3820,7 +3820,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id491 -->
 
-**限制与说明**： `input`仅支持fp16，fp32
+**限制与说明**：`input`仅支持fp16、fp32。
 
 </div>
 
@@ -3844,7 +3844,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id494 -->
 
-**限制与说明**： `input`仅支持bf16，fp16，fp32
+**限制与说明**：`input`仅支持bf16、fp16、fp32。
 
 </div>
 
@@ -3866,7 +3866,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id497 -->
 
-**限制与说明**： `input`仅支持bf16，fp16，fp32，fp64
+**限制与说明**：`input`仅支持bf16、fp16、fp32、fp64。
 
 </div>
 
@@ -3888,7 +3888,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id500 -->
 
-**限制与说明**： `input`仅支持bf16，fp16，fp32
+**限制与说明**：`input`仅支持bf16、fp16、fp32。
 
 </div>
 
@@ -3910,7 +3910,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id503 -->
 
-**限制与说明**： `input`仅支持bf16，fp16，fp32
+**限制与说明**：`input`仅支持bf16、fp16、fp32。
 
 </div>
 
@@ -3998,7 +3998,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id515 -->
 
-**限制与说明**： `input`仅支持fp16，fp32
+**限制与说明**：`input`仅支持fp16、fp32。
 
 </div>
 
@@ -4020,7 +4020,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id518 -->
 
-**限制与说明**： `input`仅支持fp16，fp32
+**限制与说明**：`input`仅支持fp16、fp32。
 
 </div>
 
@@ -4042,7 +4042,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id521 -->
 
-**限制与说明**： `input`仅支持fp16，fp32
+**限制与说明**：`input`仅支持fp16、fp32。
 
 </div>
 
@@ -4192,10 +4192,10 @@
 
 **限制与说明**：
 
-- `input`仅支持fp32
-- `eps`参数需大于0
-- 不支持`jit_compile=True`的场景
-- 该API仅支持2维及以上的输入`input`。该API反向传播时，要求输入维度为4维、`num_groups`能被32整除、通道数（通道维度的大小）能被`10 * num_groups`整除
+- `input`仅支持fp32。
+- `eps`参数需大于0。
+- 不支持`jit_compile=True`的场景。
+- 该API仅支持2维及以上的输入`input`。该API反向传播时，要求输入维度为4维、`num_groups`能被32整除、通道数（通道维度的大小）能被`10 * num_groups`整除。
 
 </div>
 
@@ -4217,7 +4217,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id536 -->
 
-**限制与说明**： `input`仅支持fp16，fp32
+**限制与说明**：`input`仅支持fp16、fp32。
 
 <a class="method_anchor" id="torch_nn_SyncBatchNorm_convert_sync_batchnorm"></a>
 
@@ -4449,8 +4449,8 @@
 
 **限制与说明**：
 
-- `input`仅支持bf16，fp16，fp32
-- 通过`torch_npu.npu.use_compatible_impl(True)`，设置该接口从`aclnnLayerNorm`算子切换为`aclnnFastLayerNorm`算子，保证与PyTorch同名接口在内存一致性上对齐，例如：
+- `input`仅支持bf16、fp16、fp32。
+- 通过`torch_npu.npu.use_compatible_impl(True)`，设置该API从`aclnnLayerNorm`算子切换为`aclnnFastLayerNorm`算子，保证与PyTorch同名API在内存一致性上对齐，例如：
 
   ```python
   import torch_npu
@@ -4627,10 +4627,10 @@
 
 **限制与说明**：
 
-- `input`仅支持fp32
-- 不支持`proj_size`参数
-- 不支持`dropout`参数
-- `input`不支持2维
+- `input`仅支持fp32。
+- 不支持`proj_size`参数。
+- 不支持`dropout`参数。
+- `input`不支持2维。
 
 </div>
 
@@ -4655,8 +4655,8 @@
 <!-- npu="910b,A3" id1158 -->
 **限制与说明**：
 
-- 不支持`dropout`参数
-- 不支持变长序列输入
+- 不支持`dropout`参数。
+- 不支持变长序列输入。
 <!-- end id1158 -->
 
 </div>
@@ -4723,7 +4723,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id575 -->
 
-**限制与说明**： `input`仅支持fp16，fp32
+**限制与说明**：`input`仅支持fp16、fp32。
 
 </div>
 
@@ -4747,7 +4747,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id578 -->
 
-**限制与说明**： `src`、`tgt`仅支持fp16，fp32
+**限制与说明**：`src`、`tgt`仅支持fp16、fp32。
 
 <a class="method_anchor" id="torch_nn_Transformer_forward"></a>
 
@@ -4833,7 +4833,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id587 -->
 
-**限制与说明**：`src`仅支持fp32
+**限制与说明**：`src`仅支持fp32。
 
 <!-- npu="950" id1025 -->
 - 在<term>Ascend 950DT系列产品</term>上，使用默认高性能实现时，`fp32`或`complex64`输入的计算结果与GPU实现及<term>Atlas A2训练系列产品</term>/<term>Atlas A3训练系列产品</term>可能存在精度差异。可将`cube_math_type`设为`4`，切换至高精度模式以对齐精度，但性能会降低。
@@ -4967,7 +4967,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id602 -->
 
-**限制与说明**：`input`仅支持fp32
+**限制与说明**：`input`仅支持fp32。
 
 </div>
 
@@ -4991,7 +4991,7 @@
 
 **限制与说明**：
 
-- `input`仅支持fp16，fp32
+- `input`仅支持fp16、fp32。
 
 <!-- npu="950" id1026 -->
 - 在<term>Ascend 950DT系列产品</term>上，使用默认高性能实现时，`fp32`或`complex64`输入的计算结果与GPU实现及<term>Atlas A2训练系列产品</term>/<term>Atlas A3训练系列产品</term>可能存在精度差异。可将`cube_math_type`设为`4`，切换至高精度模式以对齐精度，但性能会降低。
@@ -5017,7 +5017,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id608 -->
 
-**限制与说明**： `input1`、`input2`仅支持bf16，fp16，fp32
+**限制与说明**：`input1`、`input2`仅支持bf16、fp16、fp32。
 
 </div>
 
@@ -5039,7 +5039,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id611 -->
 
-**限制与说明**： `input`仅支持fp16，fp32
+**限制与说明**：`input`仅支持fp16、fp32。
 
 <a class="method_anchor" id="torch_nn_LazyLinear_cls_to_become"></a>
 
@@ -5085,7 +5085,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id617 -->
 
-**限制与说明**： `input`仅支持bf16，fp16，fp32
+**限制与说明**：`input`仅支持bf16、fp16、fp32。
 
 </div>
 
@@ -5127,7 +5127,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id620 -->
 
-**限制与说明**： `input`仅支持fp16，fp32，int64，bool
+**限制与说明**：`input`仅支持fp16、fp32、int64、bool。
 
 </div>
 
@@ -5169,7 +5169,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id623 -->
 
-**限制与说明**： `input`仅支持fp16，fp32
+**限制与说明**：`input`仅支持fp16、fp32。
 
 </div>
 
@@ -5191,7 +5191,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id626 -->
 
-**限制与说明**： `input`仅支持fp16，fp32
+**限制与说明**：`input`仅支持fp16、fp32。
 
 </div>
 
@@ -5217,8 +5217,8 @@
 
 **限制与说明**：
 
-- `input`仅支持int32，int64
-- 属性`max_norm`仅支持非负值，不支持nan
+- `input`仅支持int32、int64。
+- 属性`max_norm`仅支持非负值，不支持nan。
 
 <a class="method_anchor" id="torch_nn_Embedding_from_pretrained"></a>
 
@@ -5264,8 +5264,8 @@
 
 **限制与说明**：
 
-- `input`仅支持int32，int64
-- 仅支持`max_norm`大于等于0
+- `input`仅支持int32、int64。
+- 仅支持`max_norm`大于等于0。
 
 <a class="method_anchor" id="torch_nn_EmbeddingBag_forward"></a>
 
@@ -5287,7 +5287,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id638 -->
 
-**限制与说明**： `input`、`offsets`仅支持int32，int64
+**限制与说明**：`input`、`offsets`仅支持int32、int64。
 
 </div>
 
@@ -5335,7 +5335,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1045 -->
 
-**限制与说明**：`x1` 和 `x2` 支持bf16、fp16、fp32，若其中一个输入为整数类型，另一个须为上述浮点类型。
+**限制与说明**：`x1`和`x2`支持bf16、fp16、fp32，若其中一个输入为整数类型，另一个须为上述浮点类型。
 
 </div>
 
@@ -5357,7 +5357,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1069 -->
 
-**限制与说明**：`x1` 和 `x2` 相减并加上 `eps` 后，结果的数据类型须为bf16、fp16或fp32。
+**限制与说明**：`x1`和`x2`相减并加上`eps`后，结果的数据类型须为bf16、fp16或fp32。
 
 </div>
 
@@ -5381,7 +5381,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id644 -->
 
-**限制与说明**： `input`仅支持fp16，fp32，int64
+**限制与说明**：`input`仅支持fp16、fp32、int64。
 
 </div>
 
@@ -5403,7 +5403,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id647 -->
 
-**限制与说明**： `input`仅支持fp16，fp32
+**限制与说明**：`input`仅支持fp16、fp32。
 
 </div>
 
@@ -5425,7 +5425,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id650 -->
 
-**限制与说明**： `input`仅支持fp16，fp32
+**限制与说明**：`input`仅支持fp16、fp32。
 
 </div>
 
@@ -5449,8 +5449,8 @@
 
 **限制与说明**：
 
-- `log_probs`仅支持fp32，fp64
-- 不支持`log_probs` 2D输入
+- `log_probs`仅支持fp32、fp64。
+- 不支持`log_probs` 2D输入。
 
 </div>
 
@@ -5474,8 +5474,8 @@
 
 **限制与说明**：
 
-- `input`仅支持fp16，fp32
-- `target`中的每个元素值应大于等于0且小于`input`的类别数
+- `input`仅支持fp16、fp32。
+- `target`中的每个元素值应大于等于0且小于`input`的类别数。
 
 </div>
 
@@ -5497,7 +5497,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id659 -->
 
-**限制与说明**： `input`仅支持bf16，fp16，fp32，int64
+**限制与说明**：`input`仅支持bf16、fp16、fp32、int64。
 
 </div>
 
@@ -5519,7 +5519,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id662 -->
 
-**限制与说明**： `input`仅支持bf16，fp16，fp32，int16，int32，int64
+**限制与说明**：`input`仅支持bf16、fp16、fp32、int16、int32、int64。
 
 </div>
 
@@ -5543,8 +5543,8 @@
 
 **限制与说明**：
 
-- `input`仅支持bf16，fp16，fp32
-- 当前`log_target`参数仅支持False
+- `input`仅支持bf16、fp16、fp32。
+- 当前`log_target`参数仅支持False。
 
 </div>
 
@@ -5566,7 +5566,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id668 -->
 
-**限制与说明**： `input`仅支持fp16，fp32
+**限制与说明**：`input`仅支持fp16、fp32。
 
 </div>
 
@@ -5590,8 +5590,8 @@
 
 **限制与说明**：
 
-- `input`仅支持bf16，fp16，fp32
-- 入参`target`不支持反向计算
+- `input`仅支持bf16、fp16、fp32。
+- 入参`target`不支持反向计算。
 
 </div>
 
@@ -5613,7 +5613,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id674 -->
 
-**限制与说明**： `input1`、`input2`、`target`仅支持bf16，fp16，fp32，int8，int32，int64
+**限制与说明**：`input1`、`input2`、`target`仅支持bf16、fp16、fp32、int8、int32、int64。
 
 </div>
 
@@ -5635,7 +5635,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id677 -->
 
-**限制与说明**： `input`仅支持bf16，fp16，fp32，uint8，int8，int16，int32，int64
+**限制与说明**：`input`仅支持bf16、fp16、fp32、uint8、int8、int16、int32、int64。
 
 </div>
 
@@ -5679,9 +5679,9 @@
 
 **限制与说明**：
 
-- `input`仅支持fp32，fp64
-- `target`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool
-- 可能回退至CPU执行
+- `input`仅支持fp32、fp64。
+- `target`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool。
+- 可能回退至CPU执行。
 
 </div>
 
@@ -5703,7 +5703,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id686 -->
 
-**限制与说明**： `input`仅支持bf16，fp16，fp32
+**限制与说明**：`input`仅支持bf16、fp16、fp32。
 
 </div>
 
@@ -5745,7 +5745,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id689 -->
 
-**限制与说明**： `input`仅支持fp16，fp32
+**限制与说明**：`input`仅支持fp16、fp32。
 
 </div>
 
@@ -5789,9 +5789,9 @@
 
 **限制与说明**：
 
-- `input`仅支持fp32，fp64
-- `target`仅支持int64
-- 可能回退至CPU执行
+- `input`仅支持fp32、fp64。
+- `target`仅支持int64。
+- 可能回退至CPU执行。
 
 </div>
 
@@ -5815,8 +5815,8 @@
 
 **限制与说明**：
 
-- `anchor`、`positive`、`negative`仅支持fp16，fp32，uint8，int8，int16，int32，int64
-- 可能回退至CPU执行
+- `anchor`、`positive`、`negative`仅支持fp16、fp32、uint8、int8、int16、int32、int64。
+- 可能回退至CPU执行。
 
 </div>
 
@@ -5838,7 +5838,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id701 -->
 
-**限制与说明**： `anchor`仅支持bf16，fp16，fp32
+**限制与说明**：`anchor`仅支持bf16、fp16、fp32。
 
 </div>
 
@@ -5862,7 +5862,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id704 -->
 
-**限制与说明**： `input`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`input`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -5884,7 +5884,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id707 -->
 
-**限制与说明**： `input`仅支持fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`input`仅支持fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -5908,7 +5908,7 @@
 
 **限制与说明**：
 
-- `input`仅支持bf16，fp16，fp32，fp64
+- `input`仅支持bf16、fp16、fp32、fp64。
 
 <!-- npu="950" id1028 -->
 - 在<term>Ascend 950DT系列产品</term>上，不支持`double`数据类型。
@@ -5936,8 +5936,8 @@
 
 **限制与说明**：
 
-- `input`仅支持fp16，fp32，uint8
-- 可能回退至CPU执行
+- `input`仅支持fp16、fp32、uint8。
+- 可能回退至CPU执行。
 
 </div>
 
@@ -5961,7 +5961,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id716 -->
 
-**限制与说明**： `input`仅支持bf16，fp16，fp32，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`input`仅支持bf16、fp16、fp32、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -6115,7 +6115,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id737 -->
 
-**限制与说明**： `input`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`input`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -6157,7 +6157,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id743 -->
 
-**限制与说明**： `input`仅支持bf16，fp16，fp32
+**限制与说明**：`input`仅支持bf16、fp16、fp32。
 
 </div>
 
@@ -6239,7 +6239,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id746 -->
 
-**限制与说明**： `vec`仅支持bf16，fp16，fp32，fp64，complex64
+**限制与说明**：`vec`仅支持bf16、fp16、fp32、fp64、complex64。
 
 </div>
 
@@ -6731,7 +6731,7 @@
 
 **原生文档**：[torch.nn.utils.prune.Identity](https://pytorch.org/docs/2.12/generated/torch.nn.utils.prune.Identity_class.html#torch.nn.utils.prune.Identity)
 
-**限制与说明**：`input`仅支持fp32
+**限制与说明**：`input`仅支持fp32。
 
 <a class="method_anchor" id="torch_nn_utils_prune_Identity_apply"></a>
 
@@ -6841,7 +6841,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id818 -->
 
-**限制与说明**：`input`仅支持fp32
+**限制与说明**：`input`仅支持fp32。
 
 <a class="method_anchor" id="torch_nn_utils_prune_RandomUnstructured_apply"></a>
 
@@ -6951,7 +6951,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id833 -->
 
-**限制与说明**：`input`仅支持fp32
+**限制与说明**：`input`仅支持fp32。
 
 <a class="method_anchor" id="torch_nn_utils_prune_L1Unstructured_apply"></a>
 
@@ -7061,7 +7061,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id848 -->
 
-**限制与说明**：`input`仅支持fp32
+**限制与说明**：`input`仅支持fp32。
 
 <a class="method_anchor" id="torch_nn_utils_prune_RandomStructured_apply"></a>
 
@@ -7193,7 +7193,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id866 -->
 
-**限制与说明**：`input`仅支持fp32
+**限制与说明**：`input`仅支持fp32。
 
 <a class="method_anchor" id="torch_nn_utils_prune_LnStructured_apply"></a>
 
@@ -7325,7 +7325,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id884 -->
 
-**限制与说明**： `input`仅支持int64
+**限制与说明**：`input`仅支持int64。
 
 <a class="method_anchor" id="torch_nn_utils_prune_CustomFromMask_apply"></a>
 
@@ -7347,7 +7347,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id887 -->
 
-**限制与说明**： `self`仅支持int64
+**限制与说明**：`self`仅支持int64。
 
 </div>
 
@@ -7557,7 +7557,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id917 -->
 
-**限制与说明**： `input`仅支持int64
+**限制与说明**：`input`仅支持int64。
 
 </div>
 
@@ -7822,7 +7822,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id953 -->
 
-**限制与说明**：`input`仅支持fp32，int64
+**限制与说明**：`input`仅支持fp32、int64。
 
 <a class="method_anchor" id="torch_nn_utils_rnn_PackedSequence_batch_sizes"></a>
 
@@ -8082,7 +8082,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id989 -->
 
-**限制与说明**： `sequences`仅支持fp16，fp32
+**限制与说明**：`sequences`仅支持fp16、fp32。
 
 </div>
 
@@ -8184,7 +8184,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1001 -->
 
-**限制与说明**： `input`仅支持bf16，fp16，fp32，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`input`仅支持bf16、fp16、fp32、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -8206,7 +8206,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1004 -->
 
-**限制与说明**： `input`仅支持fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`input`仅支持fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool。
 
 <a class="method_anchor" id="torch_nn_modules_flatten_Unflatten_NamedShape"></a>
 
