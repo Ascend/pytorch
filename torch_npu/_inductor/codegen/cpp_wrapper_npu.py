@@ -515,13 +515,19 @@ class DeferredNpuTritonCallWrapper(DeferredTritonCallWrapper):
         enable_simt = npu_config.is_ascend950 and (
             "simt" in params.get("parallel_mode", "") or params.get("is_pure_simt", False)
         )
-        # FixedGrid is a user-defined static grid: the kernel is compiled for
-        # the grid it declares, so clamping it launches too few blocks.
-        enable_auto_blockify = (
-            not params.get("has_auto_blockify_blacklist_op", False)
-            and triton_support_auto_blockify()
-            and params["inductor_meta"].get("grid_type") != "FixedGrid"
-        )
+        # The clamp must mirror the compiler's auto_blockify decision. FixedGrid
+        # is not an exemption by itself: Triton-Ascend still auto-blockifies
+        # UDTK kernels unless the kernel was blacklisted or uses a persistent
+        # grid cap. Prefer the compiled metadata; fall back to the legacy
+        # predicate for older Triton-Ascend builds without the field.
+        auto_blockify_enabled = params.get("auto_blockify_enabled")
+        if isinstance(auto_blockify_enabled, bool):
+            enable_auto_blockify = auto_blockify_enabled
+        else:
+            enable_auto_blockify = (
+                not params.get("has_auto_blockify_blacklist_op", False)
+                and triton_support_auto_blockify()
+            )
         args_decl = wrapper.generate_args_decl(
             prefix,
             call_args,

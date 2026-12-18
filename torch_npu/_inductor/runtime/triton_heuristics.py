@@ -1366,6 +1366,9 @@ class NPUCachingAutotuner(CachingAutotuner):
             "has_auto_blockify_blacklist_op": _metadata_value(
                 input_launcher.bin.metadata, "has_auto_blockify_blacklist_op", False
             ),
+            "auto_blockify_enabled": _metadata_value(
+                input_launcher.bin.metadata, "auto_blockify_enabled", None
+            ),
             "lock_num": _get_sync_block_lock_num(input_launcher.bin.metadata),
             "sync_block_lock_layout": _get_sync_block_lock_layout(
                 input_launcher.bin.metadata
@@ -2624,6 +2627,7 @@ class NPUSymbolicGroupedAutotuner(NPUCachingAutotuner):
             ),
             "shared_mem_dynamic_size": _metadata_value(metadata, "shared_mem_dynamic_size", 0),
             "has_auto_blockify_blacklist_op": _metadata_value(metadata, "has_auto_blockify_blacklist_op", False),
+            "auto_blockify_enabled": _metadata_value(metadata, "auto_blockify_enabled", None),
             "lock_num": _get_sync_block_lock_num(metadata),
             "sync_block_lock_layout": _get_sync_block_lock_layout(metadata),
             "auto_tile_and_bind_subblock": bool(
