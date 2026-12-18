@@ -22,6 +22,14 @@
 
 对称内存窗口大小可通过`pg_options.hccl_config`中的`hccl_sym_win_max_mem_size_per_rank`配置，具体操作请参见[通过pg_options配置HCCL通信域参数](../parameter_configuration/setting_HCCL_communicator_parameter.md)。
 
+> [!NOTE]
+>
+> **HCCL对称内存池的跨流使用说明**：
+>
+> - 对称性要求：从HCCL对称内存池分配的内存必须在各rank之间保持对称。请勿对从该内存池分配的张量调用`torch.Tensor.record_stream`。张量释放后，缓存分配器须等待所记录的流完成对该张量的操作，方可复用对应内存块；由于各rank的完成时机可能不同，缓存命中与未命中的判定结果也会存在差异。内存池注册后，若仅部分rank因缓存未命中而申请新的内存段，则仅这些rank会触发对称内存窗口注册，可能导致各rank的注册顺序不一致。
+> - 推荐做法：不应使用`record_stream`，而应保留对该张量的引用，直至所有使用该张量的流执行完毕；或在提交全部相关操作后、释放该张量前，调用`torch.npu.Stream.wait_stream`，使原始分配流依次等待其他流上已提交的相关操作完成。
+> - 适用范围：对内部记录流使用情况的操作，同样适用上述约束。HCCL点对点通信（含异步与批量形式）可能在发送或接收操作中记录通信流。当要求各rank之间的内存分配决策完全一致时，请勿将该内存池中的张量传入HCCL后端的`send`、`recv`、`isend`、`irecv`或`batch_isend_irecv`接口。
+
 ## 使用样例
 
 以下示例采用单机多进程、每个进程使用一张NPU的方式，在内存池上执行AllReduce。将代码保存为`hccl_mem_pool_example.py`：
