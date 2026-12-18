@@ -1,6 +1,7 @@
 ﻿#!/usr/bin/env python3
 import os
 
+import torch
 from sympy import Integer
 
 from torch._inductor import config
@@ -101,6 +102,21 @@ def num_splits(
         num_dynamic_reduction = sum(1 for r in reduction_ranges if not _is_static(r))
         if num_dynamic_reduction == 1:
             return ReductionHint.INNER, 1
+        if (
+            reduction_type in ("max", "min")
+            and device.type == "npu"
+            and dst_dtype in (torch.float16, torch.bfloat16, torch.float32)
+            and src_dtype == dst_dtype
+            and all(size == 1 for size in ranges)
+            and not num_dynamic_reduction
+            and _is_static(reduction_numel)
+            and reduction_numel >= (1 << 22)
+            and os.getenv("TORCHINDUCTOR_NPU_BACKEND") == "triton_experimental"
+        ):
+            from torch_npu._inductor.triton_experimental import config as npu_config
+
+            if npu_config.rsplit_outer:
+                return ReductionHint.INNER, 1024
         split = inner_reduction_splits(reduction_ranges)
         return ReductionHint.INNER, split
     return ReductionHint.DEFAULT, 1
