@@ -2,6 +2,14 @@ import os
 import torch
 import torchvision
 
+# Temporary compatibility with pytorch/pytorch#203621.
+if hasattr(torch.jit, 'trace'):
+    from torch.jit import load, save, script, trace
+else:
+    from torch.jit._script import script
+    from torch.jit._serialization import load, save
+    from torch.jit._trace import trace
+
 from torch_npu.testing.testcase import TestCase, run_tests
 
 
@@ -13,15 +21,15 @@ class TestJitTrace(TestCase):
 
         output = model(example_input)
 
-        resnet_model = torch.jit.trace(model, example_input)
-        torch.jit.save(resnet_model, 'resnet_model.pt')
+        resnet_model = trace(model, example_input)
+        save(resnet_model, 'resnet_model.pt')
         assert os.path.isfile('./resnet_model.pt')
 
-        trace_model = torch.jit.load('./resnet_model.pt')
+        trace_model = load('./resnet_model.pt')
         trace_output = trace_model(example_input)
         self.assertRtolEqual(trace_output, output)
 
-        script_model = torch.jit.script(model)
+        script_model = script(model)
         script_output = script_model(example_input)
         self.assertRtolEqual(script_output, output)
 
