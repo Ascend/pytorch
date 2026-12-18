@@ -137,6 +137,28 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributed_tensor_DTensor_device_mesh"></a>
+
+> <font size="3">device_mesh</font>
+
+<div style="margin-left: 2em">
+
+**原生文档**：[torch.distributed.tensor.DTensor.device_mesh](https://pytorch.org/docs/2.10/distributed.tensor.html#torch.distributed.tensor.DTensor.device_mesh)
+
+**产品支持情况**：
+
+<!-- npu="910b" id2021 -->
+- <term>Atlas A2训练系列产品</term>：支持
+<!-- end id2021 -->
+<!-- npu="A3" id2022 -->
+- <term>Atlas A3训练系列产品</term>：支持
+<!-- end id2022 -->
+<!-- npu="950" id2023 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id2023 -->
+
+</div>
+
 <!-- npu="910b,A3" id43 -->
 <a class="method_anchor" id="torch_distributed_tensor_DTensor_placements"></a>
 
@@ -204,7 +226,6 @@
 
 </div>
 
-<!-- npu="950" id51 -->
 ### <code><i>class</i></code> torch.distributed.tensor.placement\_types.Partial
 
 <div style="margin-left: 2em">
@@ -213,13 +234,40 @@
 
 **产品支持情况**：
 
-<!-- npu="950" id50 -->
+<!-- npu="910b" id2018 -->
+- <term>Atlas A2训练系列产品</term>：支持
+<!-- end id2018 -->
+<!-- npu="A3" id2019 -->
+- <term>Atlas A3训练系列产品</term>：支持
+<!-- end id2019 -->
+<!-- npu="950" id2020 -->
 - <term>Ascend 950DT系列产品</term>：支持
-<!-- end id50 -->
+<!-- end id2020 -->
+
+<a class="method_anchor" id="torch_distributed_tensor_placement_types_Partial_reduce_op"></a>
+
+> <font size="3">reduce_op</font>
+
+<div style="margin-left: 2em">
+
+**原生文档**：[torch.distributed.tensor.placement_types.Partial.reduce_op](https://pytorch.org/docs/2.10/distributed.tensor.html#torch.distributed.tensor.placement_types.Partial)
+
+**产品支持情况**：
+
+<!-- npu="910b" id2012 -->
+- <term>Atlas A2训练系列产品</term>：支持
+<!-- end id2012 -->
+<!-- npu="A3" id2013 -->
+- <term>Atlas A3训练系列产品</term>：支持
+<!-- end id2013 -->
+<!-- npu="950" id2014 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id2014 -->
 
 </div>
 
-<!-- end id51 -->
+</div>
+
 
 ### <code><i>class</i></code> torch.distributed.tensor.placement_types.Placement
 
@@ -238,6 +286,28 @@
 <!-- npu="950" id15 -->
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id15 -->
+
+<a class="method_anchor" id="torch_distributed_tensor_placement_types_Placement_is_partial"></a>
+
+> <font size="3">is_partial()</font>
+
+<div style="margin-left: 2em">
+
+**原生文档**：[torch.distributed.tensor.placement_types.Placement.is_partial](https://pytorch.org/docs/2.10/distributed.tensor.html#torch.distributed.tensor.placement_types.Placement.is_partial)
+
+**产品支持情况**：
+
+<!-- npu="910b" id2024 -->
+- <term>Atlas A2训练系列产品</term>：支持
+<!-- end id2024 -->
+<!-- npu="A3" id2025 -->
+- <term>Atlas A3训练系列产品</term>：支持
+<!-- end id2025 -->
+<!-- npu="950" id2026 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id2026 -->
+
+</div>
 
 <a class="method_anchor" id="torch_distributed_tensor_placement_types_Placement_is_replicate"></a>
 
@@ -490,6 +560,28 @@
 - 不支持`pse`、`padding_mask`、`prefix`、`actual_seq_qlen`、`actual_seq_kvlen`、`sink`和非因果注意力掩码。
 - 启用负载均衡（load balance）时，必须使用因果注意力。
 - 暂不支持通过`torch.compile`编译为计算图。
+
+</div>
+
+### torch.distributed.tensor.experimental.local_map
+
+<div style="margin-left: 2em">
+
+**原生文档**：[torch.distributed.tensor.experimental.local_map](https://pytorch.org/docs/2.10/distributed.tensor.html#torch.distributed.tensor.experimental.local_map)
+
+**产品支持情况**：
+
+<!-- npu="910b" id2015 -->
+- <term>Atlas A2训练系列产品</term>：支持
+<!-- end id2015 -->
+<!-- npu="A3" id2016 -->
+- <term>Atlas A3训练系列产品</term>：支持
+<!-- end id2016 -->
+<!-- npu="950" id2017 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id2017 -->
+
+**限制与说明**：实验性API，用于在本地分片（torch.Tensor）与DTensor之间做转换封装，不涉及具体算子实现；其分片/还原语义与社区一致。
 
 </div>
 
