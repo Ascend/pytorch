@@ -304,6 +304,11 @@ class TritonCppWrapperNpu(CppWrapperNpu):
     def create(is_subgraph, subgraph_name, parent_wrapper, partition_signatures=None):
         return TritonCppWrapperNpu()
 
+    def write_kernel_autotune_defs_header(self) -> None:
+        super().write_kernel_autotune_defs_header()
+        # Workspace allocation uses this name in the separate tuning module.
+        self.kernel_autotune_defs.writeline("from torch import empty_strided")
+
     @classmethod
     def _get_triton_info_kernel_cls(cls):
         from .triton import NPUTritonKernel

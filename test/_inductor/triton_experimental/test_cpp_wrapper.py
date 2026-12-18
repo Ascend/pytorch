@@ -70,6 +70,22 @@ class TestTritonCppWrapper(unittest.TestCase):
             ):
                 TritonCppWrapperNpu()
 
+    def test_cpp_wrapper_autotune_workspace_allocator(self):
+        from torch_npu._inductor.codegen.cpp_wrapper_npu import CppWrapperNpu
+        from torch_npu._inductor.triton_experimental.codegen.cpp_wrapper import (
+            TritonCppWrapperNpu,
+        )
+
+        wrapper = object.__new__(TritonCppWrapperNpu)
+        wrapper.kernel_autotune_defs = _Buffer()
+        with mock.patch.object(CppWrapperNpu, "write_kernel_autotune_defs_header") as base_header:
+            wrapper.write_kernel_autotune_defs_header()
+        base_header.assert_called_once_with()
+        code = wrapper.kernel_autotune_defs.text()
+        scope = {}
+        exec(code + "\nworkspace = empty_strided((4,), (1,), device='cpu')", scope)
+        self.assertEqual(scope["workspace"].shape, (4,))
+
     def test_torchbench_enables_compile_time_autotune_for_cpp_wrapper(self):
         import importlib.util
         import os
