@@ -44,6 +44,16 @@ class _GeneralMultiDeviceReplicator(_MultiDeviceReplicator):
         self.master = master_tensor
         self._per_device_tensors: Dict[torch.device, torch.Tensor] = {}
 
+    def get(self, device: torch.device) -> torch.Tensor:
+        replica = self._per_device_tensors.get(device)
+        if replica is None:
+            # CPU unscale reads inv_scale and updates found_inf immediately.
+            replica = self.master.to(
+                device=device, non_blocking=device.type != "cpu", copy=True
+            )
+            self._per_device_tensors[device] = replica
+        return replica
+
 
 class _ShardedGradScaler(GradScaler):
     """

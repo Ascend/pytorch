@@ -94,6 +94,28 @@ class MyModule(torch.nn.Module):
         return self.fc(x)
 
 
+class TestShardedGradScalerCopy(TestCase):
+    def test_cpu_replicas_use_blocking_copies(self):
+        from unittest.mock import patch
+
+        # Check both NPU-to-CPU copies without relying on the stream timing.
+        scaler = NpuShardedGradScaler(device="npu", init_scale=2.0)
+        inv_scale = torch.full((1,), 0.5, device="npu")
+        found_inf = torch.zeros(1, device="npu")
+        param = torch.zeros(4)
+        param.grad = torch.tensor([2.0, 4.0, 8.0, float("inf")])
+        opt = torch.optim.SGD([param], lr=1.0)
+        cpu = torch.device("cpu")
+
+        with patch.object(inv_scale, "to", wraps=inv_scale.to) as copy_scale, \
+                patch.object(found_inf, "to", wraps=found_inf.to) as copy_flag:
+            flags = scaler._unscale_grads_(opt, inv_scale, found_inf)
+
+        copy_scale.assert_called_once_with(device=cpu, non_blocking=False, copy=True)
+        copy_flag.assert_called_once_with(device=cpu, non_blocking=False, copy=True)
+        self.assertEqual(flags[cpu].item(), 1.0)
+
+
 class TestShardedGradScaler(TestCase):
     MAIN_PROCESS_RANK = -1
 
