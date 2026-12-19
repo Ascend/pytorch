@@ -41074,7 +41074,6 @@
   "test/test_mkldnn.py::TestMkldnnDevicePRIVATEUSE1::test_unsupported_npu",
   "test/test_multigpu.py::TestMultiGPUDevicePRIVATEUSE1::test_accelerator_synchronize_npu",
   "test/test_multigpu.py::TestMultiGPUDevicePRIVATEUSE1::test_load_nonexistent_device_npu",
-  "test/test_multigpu.py::TestMultiGPUDevicePRIVATEUSE1::test_memory_stats_npu",
   "test/test_multiprocessing.py::TestMultiprocessingDevicePRIVATEUSE1::test_device_bad_call_npu",
   "test/test_multiprocessing.py::TestMultiprocessingDevicePRIVATEUSE1::test_empty_tensor_sharing_npu_float32",
   "test/test_multiprocessing.py::TestMultiprocessingDevicePRIVATEUSE1::test_empty_tensor_sharing_npu_int64",
