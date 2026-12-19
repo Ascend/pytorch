@@ -283,17 +283,13 @@ class TestDVMFlexAttention(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stdout)
         self.assertIn("DVM_TRITON_FLEX_ATTENTION_OK", proc.stdout)
 
-    # Re-enable once the FlexAttention Triton issues are fixed.
-    @unittest.skip(
-        "DVM FlexAttention has no compilable choices in the current DVM backend"
-    )
     def test_compile_time_autotune_excludes_dvm_and_fx_fallback(self):
         script = textwrap.dedent(
             r"""
-            import ast
             import math
             import os
             import sys
+            from unittest import mock
 
             import torch
             import torch_npu
@@ -382,9 +378,10 @@ class TestDVMFlexAttention(unittest.TestCase):
                 return output, gradients
 
 
-            (actual, actual_gradients), codes = run_and_get_code(
-                run_compiled, *inputs
-            )
+            with mock.patch("torch._inductor.codegen.wrapper.trace_structured") as trace:
+                (actual, actual_gradients), codes = run_and_get_code(
+                    run_compiled, *inputs
+                )
             reference_inputs = [
                 tensor.detach().clone().requires_grad_(True) for tensor in inputs
             ]
@@ -414,10 +411,14 @@ class TestDVMFlexAttention(unittest.TestCase):
             assert "async_compile.triton(" in code, code
             assert "@triton.jit" in code, code
             assert "dvm_fused" in code, code
-            for source in codes:
-                tuning_code = ast.get_docstring(ast.parse(source), clean=False)
-                assert tuning_code is not None, source
-                assert "Compile-time auto-tuning block:" in tuning_code
+            tuning_blocks = [
+                call.kwargs["payload_fn"]()
+                for call in trace.call_args_list
+                if call.args == ("artifact",)
+                and call.kwargs["metadata_fn"]()["name"] == "inductor_autotune_at_compile_time_code"
+            ]
+            assert tuning_blocks
+            for tuning_code in tuning_blocks:
                 assert "@dvm.kernel" not in tuning_code
                 assert "async_compile.import_fx(" not in tuning_code
                 assert "async_compile.triton(" in tuning_code

@@ -331,9 +331,7 @@ def _patch_expandview_create(cls, x, new_size, traced_graph=None, node_name=None
         for stride, size in zip(old_layout.stride, old_layout.size):
             new_stride.append(
                 stride
-                if not V.graph.sizevars.shape_env.evaluate_expr(
-                    sympy.Eq(size, 1), size_oblivious=True
-                )
+                if not V.graph.sizevars.is_size_one_or_false(size)
                 else sympy.Integer(0)
             )
         new_layout = ir.FixedLayout(

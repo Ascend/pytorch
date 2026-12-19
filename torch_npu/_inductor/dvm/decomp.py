@@ -44,6 +44,7 @@ decomps_to_exclude_npu = [
     aten._native_batch_norm_legit,
     aten._native_batch_norm_legit_functional,
     aten._native_batch_norm_legit_no_training,
+    aten._trilinear,
     aten.batch_norm_backward,
     aten.convolution_backward,
     aten.embedding,

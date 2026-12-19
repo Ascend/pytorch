@@ -998,7 +998,8 @@ make_fallback(aten._cdist_forward)  # p=2 should be feasible
 make_fallback(aten._cdist_backward)
 
 # 2) Medium
-make_fallback(aten._trilinear)
+# PyTorch 2.16 registers a global decomposition that DVM excludes.
+make_fallback(aten._trilinear, warn=False)
 
 
 # 3) Difficult

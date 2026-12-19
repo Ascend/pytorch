@@ -35,6 +35,8 @@ def _initialize_dvm():
     if dvm_config.online_acc_comp:
         config.fx_graph_cache = False
 
+    from torch_npu._inductor.dvm.inductor_patch import lowering as shared_lowering
+
     _register_dvm_decompositions()
     disable_implicit_decomposition()
     AotAutograd.__call__ = wrap_aot_autograd(AotAutograd.__call__)
@@ -58,7 +60,6 @@ def _initialize_dvm():
 
     from torch_npu._inductor.lowering_patch import apply_lowering_patch
 
-    from torch_npu._inductor.dvm.inductor_patch import lowering as shared_lowering
     from torch_npu._inductor.dvm.inductor_patch.ir import apply_ir_patch
     from torch_npu._inductor.dvm.inductor_patch.scheduler import _patch_scheduler
 

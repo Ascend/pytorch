@@ -1,11 +1,9 @@
 # Owner(s): ["module: tests"]
-import ast
 import os
 import subprocess
 import sys
 import tempfile
 import textwrap
-import unittest
 from unittest import mock
 
 import torch
@@ -146,7 +144,6 @@ class Int64PointwiseFusionModel(torch.nn.Module):
 
 
 class TestDvmByMlir(TestCase):
-    @unittest.skip("currently not passing")
     @parametrize("autotune", [False, True])
     @parametrize("dynamic", [False, True])
     @parametrize("fallback", [False, True])
@@ -175,6 +172,7 @@ class TestDvmByMlir(TestCase):
                 "triton.autotune_at_compile_time": autotune,
                 "force_disable_caches": True,
             }),
+            mock.patch("torch._inductor.codegen.wrapper.trace_structured") as trace,
             mock.patch.object(
                 mlir_fusion, "_is_node_supported_by_dvm_rule", side_effect=support_rule
             ),
@@ -188,13 +186,16 @@ class TestDvmByMlir(TestCase):
 
         code = "\n".join(codes)
         self.assertIn("async_compile.import_fx(" if fallback else "@dvm.kernel", code)
-        if autotune:
-            for source in codes:
-                tuning_code = ast.get_docstring(ast.parse(source), clean=False)
-                self.assertIsNotNone(tuning_code)
-                self.assertIn("Compile-time auto-tuning block:", tuning_code)
-                self.assertNotIn("@dvm.kernel", tuning_code)
-                self.assertNotIn("async_compile.import_fx(", tuning_code)
+        tuning_blocks = [
+            call.kwargs["payload_fn"]()
+            for call in trace.call_args_list
+            if call.args == ("artifact",)
+            and call.kwargs["metadata_fn"]()["name"] == "inductor_autotune_at_compile_time_code"
+        ]
+        self.assertEqual(bool(tuning_blocks), autotune)
+        for tuning_code in tuning_blocks:
+            self.assertNotIn("@dvm.kernel", tuning_code)
+            self.assertNotIn("async_compile.import_fx(", tuning_code)
 
     def _run_and_get_code_with_dvm(
         self, model, *args, dynamic=False, options=None, run_count=1
