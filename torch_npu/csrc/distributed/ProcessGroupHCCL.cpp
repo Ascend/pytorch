@@ -3443,6 +3443,7 @@ static void _hcclMemFree(void* ptr, size_t size, int device, aclrtStream stream)
 }
 
 std::shared_ptr<c10::Allocator> ProcessGroupHCCL::getMemAllocator() {
+#ifndef BUILD_LIBTORCH
   // The CANN version gate belongs to the HCCL mem allocator itself, not to
   // Backend::supportsTensorAlloc(), which asks whether allocateTensor() is
   // implemented (it is not, so the base class answer stays false).
@@ -3452,6 +3453,10 @@ std::shared_ptr<c10::Allocator> ProcessGroupHCCL::getMemAllocator() {
   static std::shared_ptr<c10_npu::NPUCachingAllocator::NPUAllocator> hcclMemAllocator =
       torch::npu::NPUPluggableAllocator::createCustomAllocator(_hcclMemAlloc, _hcclMemFree);
   return hcclMemAllocator;
+#else
+  TORCH_CHECK(
+      false, "HCCL mem allocator is not supported when BUILD_LIBTORCH is enabled.", DIST_ERROR(ErrCode::NOT_SUPPORT));
+#endif
 }
 
 void ProcessGroupHCCL::registerMemPool(c10_npu::MemPool* pool, bool symm) {

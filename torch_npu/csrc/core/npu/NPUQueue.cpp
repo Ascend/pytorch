@@ -836,10 +836,12 @@ void Repository::ClearQueue() {
 }
 
 void Repository::SetQueueErrMsg(const char* errmsg) {
-  error_msg = std::string(errmsg);
+  std::lock_guard<std::mutex> lock(error_msg_mutex_);
+  error_msg = (errmsg != nullptr) ? std::string(errmsg) : std::string();
 }
 
 std::string Repository::GetQueueErrMsg() {
+  std::lock_guard<std::mutex> lock(error_msg_mutex_);
   return error_msg;
 }
 
