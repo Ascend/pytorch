@@ -16,16 +16,16 @@
 
 ---
 
-## 0. 摘要（TL;DR）
+## 0. 摘要
 
-**问题**：torch_npu 与上游 PyTorch 的「语义一致性」目前靠**黑盒数值对拍 + 已知差异白名单**兜底：声明面（schema / 注册位置）没有静态门禁，运行时语义（dispatch/meta/fake/view/out/inplace/元信息）没有专项看护，PR 门禁「拦轻活、放重活」，缺口以静默 CPU 回退或静默元信息偏差的形式存在。
+**问题**：torch_npu 与上游 PyTorch 的「语义一致性」目前靠**黑盒数值对拍 + 已知差异豁免清单**兜底：声明面（schema / 注册位置）没有静态门禁，运行时语义（dispatch/meta/fake/view/out/inplace/元信息）没有专项看护，PR 门禁「拦轻活、放重活」，缺口以静默 CPU 回退或静默元信息偏差的形式存在。
 
-**提案**：建立 **「三定律 × 五层 × 三层门禁」** 的看护体系，并在 `test/npu_guard/` 落地：
+**提案**：建立 **「一致性判据 × 五层 × 三层门禁」** 的看护体系，并在 `test/npu_guard/` 实现：
 
-- **三定律**：声明一致（schema / 注册位置 / 重载 / 别名标注）× 实现一致（dispatch 路径 / 选路 / fallback 可枚举）× 观测一致（数值 / 张量元信息 / 异常 / 别名 / 资源）。
+- **一致性判据**：声明一致（schema / 注册位置 / 重载 / 别名标注）× 实现一致（dispatch 路径 / 选路 / fallback 可枚举）× 观测一致（数值 / 张量元信息 / 异常 / 别名 / 资源）。
 - **五层**：L1 场景 → L2 模块 → L3 接口/Schema → L4 运行时语义 → L5 算子实现；纵向对齐 S0~S7 与六个断点 D0~D5（入口解析 → Keyset → 查表 → 包装再分发 → 后端选路 → kernel 内语义）。
-- **差异感知**：上游快照 + 当前 NPU 声明 + 运行时观测三方对账，差异按「维度 / 类别 / 严重度 / 静默性」分类；**基线快照 + 带 `reason_code/owner/expiry` 的豁免 + 棘轮规则**（新差异必红、过期必红、修复必须删豁免）。
-- **执行验证**：静态门禁（PR 阻断，无 torch/NPU 依赖，秒级）→ 运行时契约（Nightly 观察 2 周后升 PR）→ 风险探针（opt-in）→ 场景 golden / 全量套件（Release 签字）。
+- **差异感知**：上游快照 + 当前 NPU 声明 + 运行时观测三方对账，差异按「维度 / 类别 / 严重度 / 是否静默」分类；**基线快照 + 带 `reason_code/owner/expiry` 的豁免 + 只减不增规则**（新差异必红、过期必红、修复必须删豁免）。
+- **执行验证**：静态门禁（PR 阻断，无 torch/NPU 依赖，秒级）→ 运行时契约（Nightly 观察 2 周后升 PR）→ 探针（可选，opt-in）→ 场景 golden / 全量套件（Release 签字）。
 - **本轮原型**：`test/npu_guard/`（静态 18 方法 + 运行时 19 方法）、基线快照（2,598 重载 / 1,561 基名）、注册 5 分类基线（534/112/635/146/134）、152 条 schema 差异豁免、280 条回退/缺失豁免；已接入 PR core（+3 文件）。
 
 **一句话**：把「一致性」从一次性分析，变成**可执行、可追溯、只减不增的门禁**。
@@ -70,14 +70,14 @@
 ### 2.1 目标
 
 - G1：**声明一致**可在 PR 阶段阻断（schema / 注册位置 / 基线完整性）。
-- G2：**差异可感知**：每次上游升级、每次注册变更、每次运行时偏差，都能产出可定位到 `op/layer/dimension/category` 的 DiffFinding，并带负责人与处置路径。
+- G2：**差异可感知**：每次上游升级、每次注册变更、每次运行时偏差，都能产出可定位到 `op/layer/dimension/category` 的 DiffItem，并带负责人与处置路径。
 - G3：**执行可验证**：静态（秒级）+ 运行时（NPU）+ 场景（golden）三层执行，证据可复现、报告可归档。
 - G4：**豁免可收敛**：所有已知差异带 `reason_code/owner/expiry`，新差异零容忍、过期必处理、修复必删条目。
-- G5：**渐进落地**：不新建流水线、不阻塞现有发布；用 3 处最小 CI 改动接入，运行时先 Nightly 观察再升 PR。
+- G5：**渐进实施**：不新建流水线、不阻塞现有发布；用 3 处最小 CI 改动接入，运行时先 Nightly 观察再升 PR。
 
 ### 2.2 非目标（本 RFC）
 
-- 不重写所有上游测试；不追求 OpInfo 561×26 全量绿灯（放入 Phase 3/4）。
+- 不重写所有上游测试；不追求 OpInfo 561×26 全量绿灯（作为后续工作）。
 - 不改变现有算子实现路线与 CANN 能力规划（只做差异路由与登记）。
 - 不解决性能回归基准（单独的性能门禁在后续 RFC）。
 - 不引入外部依赖（静态门禁仅用 Python 标准库；不依赖 pyyaml/torch）。
@@ -94,24 +94,27 @@
 | **观测一致（Observed）** | 同一入口在 NPU 与 CPU golden 上可观测行为一致（数值 / 元信息 / 异常 / 别名 / 资源） |
 | **L1~L5** | 场景 / 模块 / 接口·Schema / 运行时语义 / 算子实现（见 §4） |
 | **D0~D5** | 六个断点：入口解析 / Keyset / 查表 / 包装再分发 / 后端选路 / kernel 内语义 |
-| **DiffFinding** | 一条差异：`op + layer + dimension + category + detail + severity + silent + route + allowlist_key` |
+| **差异项（DiffItem）** | 一条差异记录：`op + layer + dimension + category + detail + severity + silent + route + allowlist_key` |
 | **Allowlist** | 已接受的差异/回退清单，每条带 `reason_code / owner / expiry` |
-| **棘轮（Ratchet）** | 新差异/回退不登记即红；过期即红；修复后不删条目即红（stale） |
+| **只减不增规则** | 新差异/回退不登记即红；过期即红；修复后不删条目即红（stale） |
+| **白名单 / 豁免清单（allowlist）** | 同一概念：已接受的差异/回退清单（与既有 `unsupported_ops_info_base.yaml` 白名单机制同类）；本文统一用「豁免清单」 |
+| **探针（probe）** | 可选（opt-in）的运行时检查，用于观测已知差异；默认不纳入 PR 阻断 |
+| **CPU golden** | CPU 侧参考结果（元信息/数值/异常），运行时对拍的期望来源 |
 | **静默（silent）** | 不抛错、结果 device/数值正确但语义偏离（如 stride 错、out= 被改 format、fallback） |
 | **口径** | 同一指标必须写明统计单元与来源；本 RFC 的 5 分类与 152 条差异见 §6.6 说明 |
 
 ---
 
-## 4. 看护分层（Guard Layering）
+## 4. 看护分层
 
-### 4.1 五层 × 三定律
+### 4.1 五层 × 一致性判据
 
 | 层 | 看护对象 | 声明一致（静态） | 实现一致（动态） | 观测一致（动态对拍） |
 |---|---|---|---|---|
 | **L1 场景** | 训练/推理/编译/分布式/导出/量化 | 场景清单 + 场景→API→算子映射 | 场景 trace 的 API/Key/kernel/fallback 序列 ⊆ 允许集 | 场景 golden（数值摘要 + 元信息指纹） |
 | **L2 模块** | `nn.Module` / `optim` / 序列化 / DataLoader | 导出面、模块↔接口映射 | forward 路径快照 | 输出元信息、参数 format、`state_dict` 往返 |
 | **L3 接口/Schema** | 公开 API + aten schema + 注册位置 | **schema diff、注册位置 5 分类、签名基线** | overload 命中一致性 | API 契约（返回形态/异常/out/inplace/关键字传参） |
-| **L4 运行时语义** | DispatchKey、meta/fake、view/alias、out/inplace、dtype/autocast、determinism、fallback、元信息/format | 允许路径集合、fallback 白名单、autocast/determinism 声明表 | **dispatch 观察、SchemaCheckMode、fallback 枚举、小算子拼接序列** | **元信息 CPU golden 对拍、meta/fake 推导、数值/异常/别名** |
+| **L4 运行时语义** | DispatchKey、meta/fake、view/alias、out/inplace、dtype/autocast、determinism、fallback、元信息/format | 允许路径集合、fallback 豁免清单、autocast/determinism 声明表 | **dispatch 观察、SchemaCheckMode、fallback 枚举、小算子拼接序列** | **元信息 CPU golden 对拍、meta/fake 推导、数值/异常/别名** |
 | **L5 算子实现** | op_plugin 选路与实现 | 算子↔实现↔测试映射、路线标记（acl_op/op_api/ATB/DVM） | 实际选路、`DO_COMPATIBILITY` 回落、多 SoC 分桶 | OpInfo 数值/梯度、`format_list`、dtype 能力矩阵、隐式拷贝/同步计数 |
 
 ### 4.2 纵向链路：六个断点（D0~D5）
@@ -122,10 +125,10 @@
 | D1 Keyset | S3 | Autograd/Autocast/ADInplaceOrView/PrivateUse1 组合 | `VariableFallbackKernel.cpp`、`AutoCastOps.cpp` | dispatch dump | `test_dispatch` 表 + PrivateUse1（后续） |
 | D2 查表 | S4 | 命中 kernel / composite 拆解 / fallback | 注册表 | kernel 名 + fallback 标记 | SchemaCheckMode + fallback 探针 |
 | D3 包装再分发 | S5 | lazy_fusion / jit / base_format | `torchnpugen/gen.py` | 二次 dispatch 记录 | TorchDispatchMode 观察 |
-| D4 后端选路 | S6 | aclnn / 旧 ACL / ATB / DVM；版本回落 | acl_op/op_api 标记、实现目录 | ACL op 名 / 版本 | 允许路径集（Phase 2） |
+| D4 后端选路 | S6 | aclnn / 旧 ACL / ATB / DVM；版本回落 | acl_op/op_api 标记、实现目录 | ACL op 名 / 版本 | 允许路径集（后续） |
 | D5 kernel 内语义 | S6 | format、隐式 contiguous、隐式同步、determinism | 832 处元信息改写点；288 处 item/cpu | format 探针、event 时序、内存增量 | 元信息对拍 + 探针 |
 
-**读法**：D0~D2 是「声明→实现」的翻译层（静态为主），D3~D5 是「实现→硬件」的落地层（动态为主）。现有资产集中在 D5 的数值对拍；本 RFC 把 D2~D5 的语义面补齐。
+**读法**：D0~D2 是「声明→实现」的翻译层（静态为主），D3~D5 是「实现→硬件」的执行层（动态为主）。现有资产集中在 D5 的数值对拍；本 RFC 把 D2~D5 的语义面补齐。
 
 ### 4.3 UML 图 1：分层看护模型
 
@@ -145,7 +148,7 @@ flowchart TB
   end
   subgraph L4["L4 运行时语义层：DispatchKey / meta·fake / view / out·inplace / dtype / fallback"]
     direction LR
-    L4D["声明：允许路径集 / fallback 白名单"] --- L4R["实现：dispatch 观察 / SchemaCheckMode"] --- L4O["观测：元信息 / meta·fake / 数值 / 别名"]
+    L4D["声明：允许路径集 / fallback 豁免清单"] --- L4R["实现：dispatch 观察 / SchemaCheckMode"] --- L4O["观测：元信息 / meta·fake / 数值 / 别名"]
   end
   subgraph L5["L5 算子实现层：op_plugin 选路与实现"]
     direction LR
@@ -157,7 +160,7 @@ flowchart TB
   GATE3["Release：L1/L2 场景 golden + 豁免签字"] -.-> L5
 ```
 
-**文字说明**：五层自上而下是「从用户可感知的工作负载到底层 kernel」的分解；每层都按三定律拆成声明/实现/观测三列。门禁按阶段落位：PR 只阻断 L3 的声明面与基线完整性（快、无硬件依赖）；L4/L5 运行时验证先 Nightly 观察；L1/L2 与全面 OpInfo 在 Release 阶段签字。
+**文字说明**：五层自上而下是「从用户可感知的工作负载到底层 kernel」的分解；每层都按声明/实现/观测三列拆开。门禁按阶段落位：PR 只阻断 L3 的声明面与基线完整性（快、无硬件依赖）；L4/L5 运行时验证先 Nightly 观察；L1/L2 与全面 OpInfo 在 Release 阶段签字。
 
 ---
 
@@ -180,7 +183,7 @@ flowchart LR
     ST["static/<br/>test_static_schema / registration / integrity"]
     RTC["runtime/<br/>metainfo / schema_check / dispatch / meta_fake"]
     PRB["runtime/test_runtime_probes.py<br/>opt-in 探针"]
-    REP["GateResult / RuntimeReport<br/>（退出码 + 报告）"]
+    REP["GateResult / ValidationReport<br/>（退出码 + 报告）"]
   end
   subgraph CI["CI 通道"]
     PR["PR core（阻断）"]
@@ -204,7 +207,7 @@ flowchart LR
   REP --> REL
 ```
 
-**文字说明**：上游快照是只读事实源；`gen_baselines.py` 离线生成快照与豁免；`static/` 只读 yaml + 基线（不依赖 torch/NPU）；`runtime/` 驱动真实 NPU 并与 CPU golden/上游 schema 对拍；结果统一为 `GateResult`/`RuntimeReport`，分别喂给 PR 阻断、Nightly 观察与 Release 签字。
+**文字说明**：上游快照是只读事实源；`gen_baselines.py` 离线生成快照与豁免；`static/` 只读 yaml + 基线（不依赖 torch/NPU）；`runtime/` 驱动真实 NPU 并与 CPU golden/上游 schema 对拍；结果统一为 `GateResult`/`ValidationReport`，分别喂给 PR 阻断、Nightly 观察与 Release 签字。
 
 ### 5.2 UML 图 3：数据模型类图
 
@@ -242,7 +245,7 @@ classDiagram
     fallback
     missing
   }
-  class DiffFinding {
+  class DiffItem {
     +string op
     +string layer
     +string dimension
@@ -269,29 +272,29 @@ classDiagram
   }
   class GateResult {
     +bool passed
-    +DiffFinding[] new_findings
-    +DiffFinding[] stale_allowlist
+    +DiffItem[] new_items
+    +DiffItem[] stale_allowlist
     +string[] expired
   }
-  class RuntimeReport {
+  class ValidationReport {
     +string run_id
     +string env
     +string baseline_id
-    +DiffFinding[] findings
+    +DiffItem[] items
     +string verdict
   }
   UpstreamSnapshot "1" *-- "many" SchemaRecord : ops
   SchemaRecord "1" *-- "many" ParamSpec : params
   RegistrationBaseline "1" *-- "many" RegistrationClass : classes
   GatePolicy --> GateResult : evaluates
-  GateResult --> DiffFinding : contains
-  DiffFinding --> AllowlistEntry : matched-by
-  RuntimeReport --> DiffFinding : contains
+  GateResult --> DiffItem : contains
+  DiffItem --> AllowlistEntry : matched-by
+  ValidationReport --> DiffItem : contains
 ```
 
-**文字说明**：`UpstreamSnapshot` 由 `native_functions.yaml` 生成（含 yaml sha256 指纹）；`RegistrationBaseline` 保存 5 分类基线；`DiffFinding` 是声明/实现/观测三类差异的统一表示；`AllowlistEntry` 通过 key 匹配 finding；`GatePolicy` 决定严格模式/棘轮/到期检查；`GateResult` 驱动 PR 阻断；`RuntimeReport` 携带环境维度（torch/torch_npu/CANN/SoC）供 Nightly 归档。
+**文字说明**：`UpstreamSnapshot` 由 `native_functions.yaml` 生成（含 yaml sha256 指纹）；`RegistrationBaseline` 保存 5 分类基线；`DiffItem` 是声明/实现/观测三类差异的统一表示；`AllowlistEntry` 通过 key 匹配 finding；`GatePolicy` 决定严格模式/只减不增/到期检查；`GateResult` 驱动 PR 阻断；`ValidationReport` 携带环境维度（torch/torch_npu/CANN/SoC）供 Nightly 归档。
 
-### 5.3 原型落点（`test/npu_guard/`）
+### 5.3 原型文件结构（`test/npu_guard/`）
 
 | 文件 | 作用 | 阶段 |
 |---|---|---|
@@ -312,11 +315,11 @@ classDiagram
 
 ---
 
-## 6. 差异感知（Difference Awareness）
+## 6. 差异感知
 
 目标：**任何偏离都能被发现、被分类、被路由、被记录、被收敛**。
 
-### 6.1 差异来源（事实源）
+### 6.1 差异来源
 
 | 来源 | 内容 | 采集方式 |
 |---|---|---|
@@ -329,11 +332,11 @@ classDiagram
 
 ### 6.2 差异维度与分类
 
-| 维度 | 检测 | 类别（category） | 静默性 | 严重度 | 默认路由 |
+| 维度 | 检测 | 类别（category） | 是否静默 | 严重度 | 默认路由 |
 |---|---|---|---|---|---|
 | **声明·schema** | matched overload 参数/返回/别名对比 | `param_name` / `type` / `default` / `symint` / `alias` / `params` / `return` | 可能静默（关键字传参/动态形状） | P0/P1 | 修复 yaml 或登记豁免 |
 | **声明·注册位置** | 5 分类对比基线 + 新上游算子覆盖 | `same→fallback` / `→missing` / `plugin→composite` / 新 `fallback·missing` | 静默（fallback）或硬错（missing） | P0/P1 | 补注册/补 kernel/声明不支持 |
-| **实现·dispatch** | TorchDispatchMode/允许路径集 | 缺失 op、隐藏 `_to_copy`、额外路径、fallback 命中 | 静默（fallback） | P0 | 注册/修正路径/白名单 |
+| **实现·dispatch** | TorchDispatchMode/允许路径集 | 缺失 op、隐藏 `_to_copy`、额外路径、fallback 命中 | 静默（fallback） | P0 | 注册/修正路径/豁免清单 |
 | **实现·选路** | 实际 aclnn/ACL/ATB/DVM vs 声明 | 声明-实现不一致、回边、版本回落 | 多为性能/行为漂移 | P1/P2 | 修正 yaml 标记或实现 |
 | **观测·元信息** | CPU golden 对拍 | stride / contiguity / offset / is_view / memory_format / npu_format / version | 静默 | P0 | 修复 kernel/胶水；或 DP 声明 |
 | **观测·meta/fake** | FakeTensorMode / meta-vs-eager | 形状/stride 推导错、fake 失败、meta 缺失 | 图模式静默或报错 | P0/P1 | 补 meta / register_fake |
@@ -351,7 +354,7 @@ flowchart TD
   B --> C2["注册差异：5 分类对比基线"]
   B --> C3["实现差异：dispatch / 选路 / fallback"]
   B --> C4["观测差异：元信息 / meta·fake / 数值 / 异常"]
-  C1 --> D["汇总 DiffFinding（layer / dimension / category / severity / silent）"]
+  C1 --> D["汇总 DiffItem（layer / dimension / category / severity / silent）"]
   C2 --> D
   C3 --> D
   C4 --> D
@@ -359,7 +362,7 @@ flowchart TD
   E -- "否（已登记）" --> F["维持豁免 / 计入存量"]
   E -- "是" --> G{"严重度与路由"}
   G -- "P0 声明破坏 / 静默错" --> H["PR 阻断（static gate）"]
-  G -- "运行时偏差" --> I["Nightly 报告 + 责任线 triage"]
+  G -- "运行时偏差" --> I["Nightly 报告 + 责任线分析"]
   G -- "CANN 能力缺失" --> J["CANN 确认 / 需求单"]
   G -- "平台专属 / 不适用" --> K["显式声明不支持 + 原因码"]
   I --> L["登记豁免（reason_code / owner / expiry）"]
@@ -369,12 +372,12 @@ flowchart TD
   K --> M
   M --> N["复测：static / runtime / probes"]
   N --> O["删除豁免 / 刷新基线"]
-  O --> P["PR 合并 / 周报 KPI"]
+  O --> P["PR 合并 / 周报统计"]
 ```
 
-**文字说明**：输入统一规范化后按 4 个维度并行 diff，汇总为 `DiffFinding`；已登记差异维持豁免，新增/回退按严重度路由到 PR 阻断、Nightly triage、CANN 需求或「显式不支持」；修复必须复测并删除豁免，最后进入基线刷新与 KPI。
+**文字说明**：输入统一规范化后按 4 个维度并行 diff，汇总为 `DiffItem`；已登记差异维持豁免，新增/回退按严重度路由到 PR 阻断、Nightly 分析、CANN 需求或「显式不支持」；修复必须复测并删除豁免，最后进入基线刷新与周报统计。
 
-### 6.4 豁免与棘轮机制
+### 6.4 豁免与只减不增规则
 
 豁免条目 schema（`baselines/known_*.json`）：
 
@@ -405,7 +408,7 @@ flowchart TD
 | `PLATFORM-UNSUPPORTED` | 平台专属（如 nested/mkldnn/philox/IO/私有量化），显式声明不支持 |
 | `ENV-SOC` / `ENV-CANN` | 依赖环境的差异 |
 
-**棘轮规则**（`GatePolicy`）：
+**门禁规则**（`GatePolicy`）：
 
 1. 新 schema 差异不在 `known_schema_diffs` → **红**；
 2. 新 `fallback`/`missing` 不在 `known_registration_exceptions` → **红**；
@@ -418,7 +421,7 @@ flowchart TD
 ```mermaid
 stateDiagram-v2
   [*] --> Detected: 新差异 / 回退
-  Detected --> Triaging: 生成 DiffFinding
+  Detected --> Triaging: 生成 DiffItem
   Triaging --> Blocked: P0/P1 且进入 PR 门禁
   Triaging --> Allowlisted: 存量/低优，登记 reason/owner/expiry
   Triaging --> NeedCANN: 需要 CANN 接口确认/实现
@@ -439,7 +442,7 @@ stateDiagram-v2
 
 **文字说明**：状态机保证每条差异有唯一归属：要么被修复并从豁免中移除，要么被显式判定为不支持并留原因码，要么带到期日地豁免；到期后自动升级为阻断，防止「跳过即永久」。
 
-### 6.6 口径与对账（重要）
+### 6.6 口径与对账
 
 | 指标 | 本 RFC 口径 | 与其他口径的关系 |
 |---|---|---|
@@ -462,22 +465,22 @@ stateDiagram-v2
 | 元信息/format/view | 元信息与测试线 | 修 kernel/胶水；补用例 |
 | meta/fake | 编译/图模式线 | 补 meta/register_fake；同步上游套件 |
 | CANN 能力 | 平台/接口团队 | 5 direct 接入；19 compose；94 确认；41 声明 |
-| 场景/CI | 场景与 CI 线 | 场景 golden、门禁灰度、豁免到期 |
+| 场景/CI | 场景与 CI 线 | 场景 golden、门禁启用、豁免到期 |
 
 ---
 
-## 7. 执行验证（Execution Validation）
+## 7. 执行验证
 
 ### 7.1 四类执行
 
 | 执行类 | 何时 | 环境 | 判据（Oracle） | 耗时预算 | 阻断 |
 |---|---|---|---|---|---|
-| **E1 静态验证** | 每次 PR / push | 无 torch / 无 NPU | 上游快照 + 基线 + 豁免 | 秒级（<1s/文件） | ✅ PR 阻断 |
-| **E2 运行时契约** | Nightly（稳定后升 PR） | torch_npu + NPU | CPU golden 元信息、上游 schema、期望路径 | 分钟级 | 先观察，后阻断 |
-| **E3 风险探针** | Nightly（opt-in） | torch_npu + NPU | 已知风险断言（out= 身份/format、NZ alias、strict fallback） | 分钟级 | 仅报告 |
-| **E4 全量/场景** | Nightly / Release | NPU 多卡/多 SoC | 上游同步套件、OpInfo、场景 golden | 小时级 | Release 签字 |
+| **静态验证** | 每次 PR / push | 无 torch / 无 NPU | 上游快照 + 基线 + 豁免 | 秒级（<1s/文件） | ✅ PR 阻断 |
+| **运行时契约验证** | Nightly（稳定后升 PR） | torch_npu + NPU | CPU golden 元信息、上游 schema、期望路径 | 分钟级 | 先观察，后阻断 |
+| **探针（可选）** | Nightly（opt-in） | torch_npu + NPU | 已知问题断言（out= 身份/format、NZ alias、strict fallback） | 分钟级 | 仅报告 |
+| **全量回归 / 场景验证** | Nightly / Release | NPU 多卡/多 SoC | 上游同步套件、OpInfo、场景 golden | 小时级 | Release 签字 |
 
-### 7.2 UML 图 6：PR 门禁时序图（E1）
+### 7.2 UML 图 6：PR 门禁时序图
 
 ```mermaid
 sequenceDiagram
@@ -511,7 +514,7 @@ sequenceDiagram
 
 **文字说明**：PR 的改动文件经 `CoreTestStrategy` 映射为 core 用例集合（`test/npu` + `npu_guard/static`）；`run_test.py` 以子进程执行每个静态测试；静态测试解析仓内 `op_plugin`/`npu_native` yaml，与提交的上游快照/基线/豁免比对；任何新差异、回退、过期或 stale 豁免都会以非零退出阻断合并。
 
-### 7.3 UML 图 7：Nightly 运行时验证时序图（E2/E3）
+### 7.3 UML 图 7：Nightly 运行时验证时序图
 
 ```mermaid
 sequenceDiagram
@@ -532,7 +535,7 @@ sequenceDiagram
   RT->>RT: 对拍 metainfo / schema_check / dispatch / meta-fake
   alt 发现差异
     RT->>REP: 写入 findings（layer / dimension / op / severity / route）
-    REP->>OWN: 周报 / triage
+    REP->>OWN: 周报 / 分析处理
     OWN-->>RT: 登记豁免或修复
   else 全绿
     RT->>REP: 记录 green streak（连续 2 周 -> 建议升 PR）
@@ -571,32 +574,38 @@ sequenceDiagram
 
 ### 7.5 证据、报告与可观测性
 
-- **报告形式**：每次运行输出 `GateResult`（PR）或 `RuntimeReport`（Nightly），包含 `run_id / env{torch, torch_npu, cann, soc} / baseline{sha} / findings[] / summary / verdict`。
+- **报告形式**：每次运行输出 `GateResult`（PR）或 `ValidationReport`（Nightly），包含 `run_id / env{torch, torch_npu, cann, soc} / baseline{sha} / findings[]（差异项列表） / summary / verdict`。
 - **finding 字段**：`op, layer, dimension, category, detail, severity, silent, route, allowlist_key`。
-- **归档**：CI artifacts 保存报告与基线 sha；Nightly 保留历史 trend 用于 KPI。
+- **归档**：CI artifacts 保存报告与基线 sha；Nightly 保留历史趋势用于统计。
 - **周报**：新增/关闭/过期豁免数；green streak；TOP 差异维度；CANN 待确认清单进度。
 - **可复现**：所有命令在 README 给出（`python test/npu_guard/static/...`、`gen_baselines.py --upstream-root ...`）；报告可本地重放。
 
-### 7.6 误报控制与灰度
+### 7.6 误报控制与门禁启用
 
 - **上线即观察**：运行时契约先进 Nightly 观察 2 周；误报率 <5% 且无 override 才升 PR。
-- **灰度状态机**（见 §7.7 图 9）：Proposal → Observe → SoftBlock（可 override）→ Block → Release；持续噪声可 Retire。
+- **门禁启用流程**（见 §7.7 图 9）：提议 → 观察 → 软阻断（可 override）→ 硬阻断 → 发布冻结；持续误报可停用。
 - **MUST_MATCH 核心清单**：37 个高频算子（add/sub/mul/div/mm/matmul/bmm/relu/sigmoid/tanh/softmax/layer_norm/conv2d/linear/…）强制 schema 零差异。
 - **豁免到期与 stale**：默认严格；`NPU_GUARD_STRICT_ALLOWLIST=0` 可在迁移期降级。
 - **FP 处理**：误报时优先修断言或加 allowlist（带 expiry）；不得静默跳过（skip 必须带原因与到期）。
 
-### 7.7 UML 图 9：门禁灰度状态机
+### 7.7 UML 图 9：门禁启用流程状态机
 
 ```mermaid
 stateDiagram-v2
-  [*] --> Proposal: 新断言/RFC 评审
+  state "提议" as Proposal
+  state "观察" as Observe
+  state "软阻断" as SoftBlock
+  state "硬阻断" as Block
+  state "发布冻结" as Release
+  state "停用" as Retired
+  [*] --> Proposal: 新断言 / RFC 评审
   Proposal --> Observe: 合入 Nightly（仅报告）
   Observe --> SoftBlock: 连续 2 周通过 且 误报 < 5%
   SoftBlock --> Block: 再观察 2 周（override <= 3 次）
   Block --> Release: 冻结为 Release 基线
   Observe --> Retired: 误报 > 20% 或 override 频繁
   SoftBlock --> Retired: 长期 override
-  Block --> Observe: 出现环境问题（降级）
+  Block --> Observe: 出现环境问题（回退）
   Retired --> [*]
 ```
 
@@ -617,70 +626,20 @@ stateDiagram-v2
 
 ---
 
-## 8. 落地计划
-
-| 阶段 | 内容 | 出口标准 | 主要责任线 |
-|---|---|---|---|
-| **Phase 1（本 RFC + 原型）** | `test/npu_guard/` 静态 3 门禁 + 运行时 4 契约 + 1 探针；基线/豁免；3 处 CI 接入 | 静态 18/18 通过；PR core 包含 guard static；基线/豁免闭合 | 一致性看护专项组 + CI 线 |
-| **Phase 2（1~2 周）** | NPU CI 跑 runtime 2 周；metainfo/schema_check 升 PR；54 API/171 路径基线化为允许路径集；接入 dispatch 观察断言 | 运行时 4 文件连续 2 周全绿；允许路径集上线 | 元信息/测试线、算子适配线 |
-| **Phase 3（1~2 月）** | 同步上游 `test_meta.py`(105)/`test_fake_tensor.py`(310)/`test_python_dispatch.py`(116) 并私有设备实例化；`test_dispatch` 补 PrivateUse1 表；meta 注册迁 `aten::`（或补 aten meta 桥接） | 套件在 NPU 上实例化；meta 缺口 82（37 真缺）有结论 | 编译/图模式线、算子适配线 |
-| **Phase 4（季度）** | OpInfo 全量（561×26）与豁免收敛；L1 场景 trace/golden；L2 模块契约；Release 签字与豁免余额 | OpInfo 绿率提升；豁免只减不增；场景 golden 9/9 | 场景线、CI 线、Release 经理 |
-| **持续** | 周度豁免清理；上游升级刷新；KPI 周报 | `known_schema_diffs` 152→≤30；豁免 280 年降 50% | 全体 |
-
-### 8.1 KPI
-
-| KPI | 现状 | 目标 |
-|---|---|---|
-| PR 静态门禁 | 18 方法，阻断 | 保持；误报 <5% |
-| `known_schema_diffs` | 152 | ≤30（先清参数名 68 / SymInt 66） |
-| 回退/缺失豁免 | 280 | 年降 50%；到期清零或续期 |
-| 运行时契约 | 19 方法（未真机） | 2 周内全绿 → 升 PR |
-| OpInfo 全绿率 | 3/509（0.6%） | Phase 4 目标 ≥80% |
-| 场景 golden | 0 | 9/9 |
-
----
-
-## 9. 风险与缓解
-
-| 风险 | 影响 | 缓解 |
-|---|---|---|
-| 上游快照与真实上游版本漂移 | 误报/漏报 | 记录 `native_functions_sha256`；每次升级按 §7.4 刷新；升级前先观察 |
-| 豁免清单膨胀（只增不减） | 门禁退化 | 棘轮：stale 必红；到期必红；KPI 追踪；owner 续期需说明 |
-| 运行时资产未在真机验证 | 首日红灯/误报 | 先 Nightly 观察 2 周；探针 opt-in；失败先 triage 再决定豁免 |
-| 环境（SoC/CANN）差异导致基线不可比 | 结论不稳 | 报告带 env；Phase 2 起按 env 分桶；条件豁免 |
-| yaml 解析器覆盖不全（多行签名/注释/版本门） | 误报 | 规范化 + 核心算子 MUST_MATCH 自检 + 基线 sha256；后续可引入原生 yaml 解析（需评估依赖） |
-| 静态门禁只覆盖 L3，给人「已守全部」错觉 | 认知偏差 | RFC 明确门禁矩阵与阶段；Nightly 报告持续展示 L4/L5 缺口 |
-| 上游测试照搬后大量失败 | 人力消耗 | 先 NL 观察、按 37 真缺 / 高优算子逐个收敛；`unsupported_ops_info_base.yaml` 作为过渡 |
-| CI 时长/资源增加 | 影响开发体验 | 静态门禁秒级；运行时只在 Nightly；分片/超时策略 |
-
----
-
-## 10. 备选方案
-
-| 方案 | 做法 | 优点 | 缺点 | 结论 |
-|---|---|---|---|---|
-| A 照搬上游测试 | 直接把 `test_meta.py`/`test_fake_tensor.py` 等放进 PR | 复用社区 | NPU 缺 meta/实例化差异；PR 红灯多；无法区分存量/新增 | 仅作 Phase 3 输入，不作门禁 |
-| B 纯黑盒数值对拍 | 只做 CPU vs NPU 数值对拍 | 简单 | 抓不到静默元信息/别名/fallback；漏过期/性能 | 否（现有资产正是这个） |
-| C 纯静态 lint | 只做 yaml diff/lint | 快、稳 | 抓不到运行时语义（dispatch/meta/元信息） | 否（仅 L3 一部分） |
-| D 纯 Nightly 报告 | 全部放 nightly 不阻断 | 不误伤 PR | PR 持续引入漂移；报告无人看 | 否 |
-| **E 本 RFC：分层 + 差异感知 + 分级执行** | 静态 PR 阻断 + 运行时灰度 + 探针 + 基线与豁免棘轮 | 快/稳平衡；可追溯；可收敛 | 需要维护基线与豁免 | **采纳** |
-
----
-
-## 11. 未决问题（请评审）
+## 8. 未决问题
 
 1. 是否同意把 `rfcs/` 作为本仓库 RFC 目录并采用轻量流程（见 `rfcs/README.md`）？
-2. PR 阻断范围是否仅限 L3 静态（schema/注册位置/基线完整性），运行时按 Nightly→PR 灰度？
+2. PR 阻断范围是否仅限 L3 静态（schema/注册位置/基线完整性），运行时按 Nightly→PR 逐步启用？
 3. 豁免默认 `expiry` 设为 6 个月是否合适？续期由谁审批（OWNERS / 模块维护者）？
 4. 上游快照是否严格跟随 `torch` 版本 pin（2.17.0 线），并每季度刷新一次？
-5. 运行时基线是否在 Phase 2 就引入 `(SoC, CANN, torch_npu)` 分桶，还是 Phase 3？
+5. 运行时基线是否在首期就引入 `(SoC, CANN, torch_npu)` 分桶，还是后续再引入？
 6. L1 场景 golden / L2 模块契约由哪个团队维护、覆盖率目标如何定？
 7. 与现有 `unsupported_ops_info_base.yaml`、`torch_npu_schema.json`、`test_unsupported_test_cases` 的关系：是否合并为统一豁免 schema（`reason_code/owner/expiry`）？
 8. `90+` 个「待 CANN 确认」算子是否由本 RFC 的差异路由统一跟踪（CANN 需求单/状态回填）？
 
 ---
 
-## 12. 参考
+## 9. 参考
 
 - 上游 PyTorch 2.17.0a0：`aten/src/ATen/native/native_functions.yaml`、`test/test_dispatch.py`、`test/test_schema_check.py`、`test/test_meta.py`、`test/test_fake_tensor.py`、`test/test_python_dispatch.py`、`test/test_ops.py`、`torch/testing/_internal/opinfo/core.py`
 - 上游 CI：`.github/workflows/{pull,trunk,periodic}.yml`、`.ci/pytorch/test.sh`、`test/run_test.py`、`.lintrunner.toml`
@@ -690,9 +649,9 @@ stateDiagram-v2
 
 ---
 
-## 13. 附录
+## 10. 附录
 
-### 13.1 原型实测（本机，无 torch/NPU）
+### 10.1 原型实测（本机，无 torch/NPU）
 
 - `py_compile`：CI 3 文件 + guard 8 测试 + 2 工具全部通过；
 - 静态测试：18/18 通过（schema 5、registration 6、integrity 7），<0.2s/文件；
@@ -700,7 +659,7 @@ stateDiagram-v2
 - CI 选择模拟：`load_core_ut` 118 文件（115 test/npu + 3 guard static）；`CoreTestStrategy` 命中 118；`--npu_core=yes/no` 边界正确；
 - 基线：上游 2,598 重载 / 1,561 基名；注册 5 分类 534/112/635/146/134；schema 差异 152 条；豁免 152 + 280。
 
-### 13.2 运行命令
+### 10.2 运行命令
 
 ```bash
 # 静态门禁（无 torch / 无 NPU）
@@ -714,7 +673,7 @@ python test/npu_guard/runtime/test_runtime_schema_check.py -v
 python test/npu_guard/runtime/test_runtime_dispatch.py -v
 python test/npu_guard/runtime/test_runtime_meta_fake.py -v
 
-# 风险探针（opt-in）
+# 探针（可选，opt-in）
 NPU_GUARD_PROBES=1 python test/npu_guard/runtime/test_runtime_probes.py -v
 
 # 走仓内 runner（与 CI 一致）
@@ -725,7 +684,7 @@ cd test && python run_test.py -v -i npu_guard
 python test/npu_guard/gen_baselines.py --upstream-root <pytorch-main>
 ```
 
-### 13.3 示例报告结构
+### 10.3 示例报告结构
 
 ```json
 {
@@ -751,11 +710,11 @@ python test/npu_guard/gen_baselines.py --upstream-root <pytorch-main>
 }
 ```
 
-### 13.4 RFC 评审清单
+### 10.4 RFC 评审清单
 
-- [ ] 分层（L1~L5）与判据（三定律）是否合理、可执行？
+- [ ] 分层（L1~L5）与判据（声明/实现/观测）是否合理、可执行？
 - [ ] 差异感知的维度/分类/严重度/路由是否完整？
-- [ ] 基线 + 豁免 + 棘轮机制是否能防止「静默漂移」？
-- [ ] 执行验证的分级（PR / Nightly / 探针 / Release）与灰度是否可接受？
-- [ ] 原型落点（`test/npu_guard/`）与 CI 3 处改动是否可合入？
-- [ ] 未决问题（§11）是否有明确决议？
+- [ ] 基线 + 豁免 + 只减不增规则是否能防止「静默漂移」？
+- [ ] 执行验证的分级（PR / Nightly / 探针 / Release）与门禁启用流程是否可接受？
+- [ ] 原型文件结构（`test/npu_guard/`）与 CI 3 处改动是否可合入？
+- [ ] 未决问题（§8）是否有明确决议？
