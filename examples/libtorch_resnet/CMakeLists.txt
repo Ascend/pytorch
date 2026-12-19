@@ -11,4 +11,4 @@ add_executable(libtorch_resnet libtorch_resnet.cpp)
 target_link_libraries(libtorch_resnet "${TORCH_LIBRARIES}")
 target_link_libraries(libtorch_resnet "${TORCH_NPU_LIBRARIES}")
 
-set_property(TARGET libtorch_resnet PROPERTY CXX_STANDARD 17)
+set_property(TARGET libtorch_resnet PROPERTY CXX_STANDARD 20)
