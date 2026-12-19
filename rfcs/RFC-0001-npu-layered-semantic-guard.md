@@ -45,14 +45,15 @@
 | matched overload 签名差异 | 152 条 / 104 算子：参数名 68、SymInt 66、别名 8、参数个数 4、类型 4、默认值 2 |
 | 回退面 | 注册分类：仅回退 146 + 缺失 134；运行时清单复核：295 静默回退 + 84 硬失败（口径见 §6.6） |
 | 元信息改写点 | 832 处 / 约 490 个文件（468 处连续化 + 288 处隐式同步） |
-| 社区五个运行时插桩套件 | 上游 600 个方法；NPU 仓内仅 198 个（dispatch 32、fake 156、python_dispatch 10；meta / schema_check / proxy_tensor 缺失） |
+| 社区五个运行时插桩套件 | 上游 600 个方法；NPU 仓内**本地副本**仅 198 个（dispatch 32、fake 156、python_dispatch 10；meta / schema_check / proxy_tensor 本地缺失） |
+| 社区套件在 NPU 的实际信号 | nightly 已出现 `test/test_meta.py`（#7020）与 `test/test_ops.py::TestFakeTensorNPU`（#7018）失败单（2026-12）：套件会在 NPU 上执行，但不稳、且未形成 PR 门禁 |
 | 上游 CI 规模 | 164 个 workflow、69 个 linter、49,276 个 `def test_` 方法；OpInfo 约 561 算子 × 26 项检查 |
 
 ### 1.2 四个结构性问题
 
 1. **声明面漂移不可见**：`op_plugin_functions.yaml` / `npu_native_functions.yaml` 与上游 `native_functions.yaml` 没有 diff 门禁；参数名、`SymInt`、别名标注的漂移要到用户报障或关键字传参 TypeError 才暴露。
 2. **静默降级没有信号**：未注册的算子走 `TORCH_LIBRARY_IMPL(_, PrivateUse1, m).fallback(npu_cpu_fallback)`，结果 device 仍是 `npu`、数值正确，只 warn 一次；failed/missing 与 fallback 的差别用户无感。
-3. **运行时语义是空洞**：社区 `test_dispatch` / `test_schema_check` / `test_meta` / `test_fake_tensor` / `test_python_dispatch` 是白盒抓手，NPU 侧要么缺套件、要么只有旧版裁剪副本、要么 PR 不跑。
+3. **运行时语义是空洞**：社区 `test_dispatch` / `test_schema_check` / `test_meta` / `test_fake_tensor` / `test_python_dispatch` 是白盒抓手，NPU 侧要么缺本地套件、要么只有旧版裁剪副本、要么 PR 不跑；nightly 已出现 `test_meta.py`（#7020）与 `test_ops.py::TestFakeTensorNPU`（#7018）失败单，说明「跑了但不稳，且没有 PR 门禁」。
 4. **门禁「拦轻活、放重活」**：PR 上游用例通道 `set +e` 不阻断；nightly 全量 `sys.exit(0)` 永不红；OpInfo 驱动套件被 `SLOW_TEST_BLOCKLIST` 挡在 PR 之外；已知差异登记（4 份清单、7 类错误码仅 31 条）没有 owner/到期。
 
 ### 1.3 为什么不能只照搬上游测试
