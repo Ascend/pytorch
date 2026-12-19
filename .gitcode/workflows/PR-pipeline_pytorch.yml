@@ -740,7 +740,7 @@ stages:
           repository: read
           id-token: write
         name: UT_distributed_213
-        if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && (jobs.check_distribution.outputs.need_distribution == 'yes' || jobs.precise_select.outputs.precise_distributed == 'yes') && env.target_branch == 'master' && jobs.get_count.outputs.distributed213 > '0' }}
+        if : ${{ (jobs.check_distribution.outputs.need_distribution == 'yes' || jobs.precise_select.outputs.precise_distributed == 'yes') && env.target_branch == 'master' && jobs.get_count.outputs.distributed213 > '0' }}
         uses: .gitcode/workflows/ut_job_distributed.yml
         with:
           torch_branch: '2.13.0'
