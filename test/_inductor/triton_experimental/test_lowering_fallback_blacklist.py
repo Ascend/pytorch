@@ -456,17 +456,27 @@ class TestLoweringFallbackBlacklist(TestCase):
     def test_registration(self):
         from torch._inductor.fx_passes.control_dependencies import control_deps
 
-        def expected_call(op):
+        def expected_call(op, decompositions):
+            # Only expected registrations reach this helper. A packet entry
+            # forces fallback even when Inductor already decomposes this overload.
+            if op in decompositions:
+                return mock.call(op, override_decomp=True)
             # warn=False is passed only when PyTorch's global registry alone
             # has a decomposition for the op.
             return mock.call(op, warn=False) if get_decompositions([op]) else mock.call(op)
 
         packet, explicit = aten.logical_and, torch.ops.npu._npu_dropout.default
+        # Each case supplies lowering keys, blacklist names, active decompositions,
+        # explicit fallbacks and the expected registration order.
         cases = [
             ((packet,), {str(packet.default)}, {}, (), [packet.default]),
             ((packet, packet.default), {str(packet.default)}, {}, (), [packet.default]),
             # A packet entry resolves to its overloads; each is registered once.
             ((packet, packet.default), {str(packet)}, {}, (),
+             [packet.default, packet.out]),
+            # Both cases below have an active decomposition for default.
+            # Selecting the packet overrides it. Selecting default alone keeps it.
+            ((packet, packet.default), {str(packet)}, {packet.default: object()}, (),
              [packet.default, packet.out]),
             ((packet, packet.default), {str(packet.default)}, {packet.default: object()}, (), []),
             ((aten.hypot, aten.hypot.default), set(), {}, (), []),
@@ -484,10 +494,33 @@ class TestLoweringFallbackBlacklist(TestCase):
                     stack.enter_context(mock.patch.object(lowering, name, value))
                 stack.enter_context(mock.patch.object(policy, "LOWERING_FALLBACK_NAMES", names))
                 lowering._register_npu_inductor_fallbacks()
-                calls.assert_has_calls([expected_call(op) for op in expected])
+                # Check the arguments as well as the targets: skipping the CI
+                # warning (warn=False) cannot override an active decomposition.
+                calls.assert_has_calls([expected_call(op, decompositions) for op in expected])
                 self.assertEqual(calls.call_count, len(expected))
                 self.assertEqual(recorded, expected)
                 self.assertEqual(registered, original)
+
+    def test_activation_completes_under_ci(self):
+        # Activate the real backend under CI=1 without hardcoding ops (#6411).
+        code = (
+            "import torch, torch_npu; "
+            "from torch_npu.utils._dynamo import register_inductor_npu; "
+            "register_inductor_npu()"
+        )
+        env = dict(
+            os.environ,
+            TORCHINDUCTOR_NPU_BACKEND="triton_experimental",
+            CI="1",
+        )
+        proc = subprocess.run(
+            [sys.executable, "-c", code],
+            capture_output=True,
+            text=True,
+            timeout=120,
+            env=env,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
 
     def test_precision_guard(self):
         op, blocked = prims.acos.default, aten.add_.Tensor
