@@ -6,6 +6,9 @@ on:
       need_inductor:
         description: "是否需要执行inductor测试用例"
         value: ${{ jobs.inductor.outputs.need_inductor }}
+      force_inductor:
+        description: "是否手动触发compile_inductor强制执行inductor全量用例"
+        value: ${{ jobs.inductor.outputs.force_inductor }}
 
 jobs:
   inductor:
@@ -16,6 +19,7 @@ jobs:
       image: swr.cn-north-4.myhuaweicloud.com/pytorch_images_x86/pytorchx86:v_03
     outputs:
       need_inductor: ${{ steps.check_inductor.outputs.need_inductor }}
+      force_inductor: ${{ steps.check_inductor.outputs.force_inductor }}
     steps:
       - name: download modify_files.txt
         uses: download-artifact
@@ -29,6 +33,7 @@ jobs:
           echo "comment_body:${{ atomgit.event.comment.body }}" || echo "comment_body is empty"
           cat modify_files.txt
           need_inductor="no"
+          force_inductor="no"
           if [ ! -f modify_files.txt ]; then
               echo "check modify file exception!" >&2
           elif echo "${{ atomgit.event.pull_request.base.ref }}" | grep -qE 'v2\.(12|13|14)\.0'; then
@@ -36,13 +41,16 @@ jobs:
               need_inductor="no"
           elif [[ "${{ atomgit.event.comment.body }}" == *"compile_inductor"* ]]; then
               need_inductor="yes"
+              force_inductor="yes"
           else
               while IFS= read -r modify_file; do
-                  if echo "$modify_file" | grep -q -E '_inductor|/interface'; then
+                  if echo "$modify_file" | grep -q -E '^torch_npu/(_inductor/|.*/interface/)'; then
                       need_inductor="yes"
                       break
                   fi
               done < modify_files.txt
           fi
           echo "need_inductor=${need_inductor}" >> "$ATOMGIT_OUTPUT"
+          echo "force_inductor=${force_inductor}" >> "$ATOMGIT_OUTPUT"
           echo "need_inductor=${need_inductor}"
+          echo "force_inductor=${force_inductor}"

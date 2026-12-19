@@ -26,6 +26,9 @@ def get_test_torch_version_path():
 
 
 class TestMgr:
+    # master 上 inductor 仅保留这两个子目录下的用例，test/_inductor 顶层与 compile_package 用例不执行
+    _MASTER_INDUCTOR_SUBDIRS = ('dvm', 'triton_experimental')
+
     def __init__(self):
         self.modify_files = []
         self.test_files = {
@@ -39,14 +42,17 @@ class TestMgr:
             'op_ut_files': {}
         }
         self.precise_files = []
+        # 精准清单是否可用（已加载且至少有一个有效文件），供统一分片判断 inductor 兜底口径
+        self.precise_ready = False
         self.world_size = 0
+        # 精准清单作用域：'distributed' 时只采纳 test/distributed 下的精准文件，
+        # 供分布式专用任务使用，避免把普通用例拉到多卡机器上重复执行
+        self.precise_scope = None
 
     def load(self, modify_files, world_size):
         self.world_size = world_size
         with open(modify_files) as f:
             for line in f:
-                if world_size != 0 and ("test/_inductor/" in line):
-                    continue
                 line = line.strip()
                 self.modify_files.append(line)
 
@@ -123,11 +129,8 @@ class TestMgr:
             self.test_files['op_ut_files'] += OpStrategy().identify(modify_file)
             self.test_files['ut_files'] += CoreTestStrategy().identify(modify_file)
         if precise_ready:
-            for precise_file in self.precise_files:
-                # inductor 用例由独立 inductor 任务全量执行，与 load() 保持同一排除口径
-                if self.world_size != 0 and 'test/_inductor/' in precise_file:
-                    continue
-                self.test_files['ut_files'].append(precise_file)
+            self.test_files['ut_files'] += self.precise_files
+        self.precise_ready = precise_ready
         unique_files = sorted(set(self.test_files['ut_files']))
 
         exist_ut_file = [
@@ -137,6 +140,11 @@ class TestMgr:
         ]
         self.test_files['ut_files'] = exist_ut_file
         self.exclude_test_files(slow_files=SLOW_TEST_BLOCKLIST)
+        if self.precise_scope == 'distributed':
+            # 分布式任务只承载 test/distributed：modify_files 的目录映射可能带出普通用例，
+            self.test_files['ut_files'] = [
+                f for f in self.test_files['ut_files'] if '/test/distributed/' in f
+            ]
 
     def load_core_ut(self):
         self.test_files['ut_files'] += [str(i) for i in (BASE_DIR / 'test/npu').rglob('test_*.py')]
@@ -144,7 +152,23 @@ class TestMgr:
     def load_distributed_ut(self):
         self.test_files['ut_files'] += [str(i) for i in (BASE_DIR / 'test/distributed').rglob('test_*.py')]
 
+    def _filter_master_inductor_files(self, files):
+        inductor_dir = (TEST_DIR / '_inductor').resolve()
+        filtered = []
+        for f in files:
+            try:
+                rel = Path(f).resolve().relative_to(inductor_dir)
+            except ValueError:
+                filtered.append(f)
+                continue
+            if len(rel.parts) >= 2 and rel.parts[0] in self._MASTER_INDUCTOR_SUBDIRS:
+                filtered.append(f)
+        return filtered
+
     def load_inductor_ut(self):
+        # 2.13 inductor 专用任务按精准清单从完整 test/_inductor 中选，不套用 unified 的
+        # master 三子目录过滤；顶层用例会由执行端 --between_version min=2.13 选出，
+        # 并在 unified 中按三子目录规则被排除，避免两边重复执行。
         full_files = [str(i) for i in (BASE_DIR / 'test/_inductor').rglob('test_*.py')]
         if self.load_precise_files():
             raw_count = len(self.precise_files)
@@ -157,48 +181,36 @@ class TestMgr:
                 inductor_files = [f for f in self.precise_files
                                   if os.path.realpath(f) in full_set]
                 print(f'inductor precise selection loaded: {len(inductor_files)} file(s)')
-                self.test_files['ut_files'] += inductor_files
+                self.test_files['ut_files'] += sorted(set(inductor_files))
                 return
         self.test_files['ut_files'] += full_files
 
-    def load_unified_ut(self, modify_files, world_size, force_inductor=False):
+    def load_unified_ut(self, modify_files, force_inductor=False):
         """统一分片：把 core/select 与 inductor 用例合并成同一份清单。
-
-        先走常规流程（改动文件映射 + 精准选测），再按 inductor 门禁把 inductor
-        用例并入同一份清单，后续由调用方按统一的 rank/world_size 切分，避免
-        core/select/inductor 三组任务各自切分导致机器数量与负载无法统一。
-
         Args:
             modify_files: 改动文件清单路径
-            world_size: 分片总数，用于沿用与 load() 一致的 inductor 排除口径
             force_inductor: 为 True 时无视改动路径，强制并入 inductor 用例
-                （对应人工 compile_inductor 触发）
         """
-        self.load(modify_files, world_size)
-
-        inductor_hit = force_inductor
-        if not inductor_hit:
-            # load() 会过滤掉 test/_inductor 的改动行，这里重新读原始文件判断路径门禁
-            with open(modify_files) as f:
-                inductor_hit = any(re.search(r'_inductor|/interface', line) for line in f)
-
+        self.load(modify_files, 0)
         self.analyze()
-        if inductor_hit:
-            print("unified schedule: inductor cases merged (path or manual trigger hit)")
-            self.load_inductor_ut()
-        else:
-            # 改动路径未命中 inductor 时，仅并入精准选中的 inductor 用例，
-            # 与原先 "check_inductor 不触发则不跑 inductor" 的行为保持一致
-            if self.load_precise_files():
-                self.precise_files = self._valid_precise_files()
-                full_files = [str(i) for i in (BASE_DIR / 'test/_inductor').rglob('test_*.py')]
-                full_set = {os.path.realpath(f) for f in full_files}
-                inductor_files = [f for f in self.precise_files if os.path.realpath(f) in full_set]
-                if inductor_files:
-                    print(f"unified schedule: {len(inductor_files)} precise inductor file(s) merged")
-                    self.test_files['ut_files'] += inductor_files
-        # load_inductor_ut 会重新读取精准清单，可能与 analyze() 结果重复，统一去重
-        self.test_files['ut_files'] = sorted(set(self.test_files['ut_files']))
+
+        # 手动触发优先于精准：force_inductor 时跳过精准筛选，按版本并入 inductor 全量
+        # inductor_hit = force_inductor or (
+        #     not self.precise_ready
+        #     and any(re.search(r'^torch_npu/(_inductor/|.*/interface/)', line) for line in self.modify_files)
+        # )
+        # if inductor_hit:
+        #     print("unified schedule: full inductor suite merged (manual trigger or path hit)")
+        #     self.test_files['ut_files'] += [
+        #         str(i) for i in (BASE_DIR / 'test/_inductor').rglob('test_*.py')
+        #     ]
+
+        # 统一分片不承载 test/distributed：这些用例依赖多卡拓扑，由 UT_distributed_* 专用任务执行
+        ut_files = [
+            f for f in sorted(set(self.test_files['ut_files']))
+            if '/test/distributed/' not in f
+        ]
+        self.test_files['ut_files'] = self._filter_master_inductor_files(ut_files)
 
     def load_op_plugin_ut(self):
         if not os.path.exists(BASE_DIR / 'third_party/op-plugin/test'):

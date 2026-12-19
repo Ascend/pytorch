@@ -240,6 +240,49 @@ def split_by_time(test_files, timedata, rank, world_size):
     return result
 
 
+def _load_time_data(time_data_file):
+    """加载历史耗时数据；不可用时返回空字典，所有文件回退到默认耗时。"""
+    timedata = load_and_validate_time_data(time_data_file)
+    if timedata is None:
+        # 耗时数据未生效时所有文件按默认耗时估算，任务数会恒为下限，需重点排查
+        print(f"***** WARNING: time data not loaded from {time_data_file}, "
+              f"all files fall back to default {DEFAULT_FILE_TIME}s")
+        return {}
+    print(f"***** time data loaded: {len(timedata)} entries from {time_data_file}")
+    return timedata
+
+
+def _sum_total_time(entries, timedata):
+    """按文件累计预估总耗时，缺耗时数据的文件回退到默认文件耗时。
+
+    返回 (总耗时, 缺耗时数据的 key 列表)，用于诊断 key 与 time_data.json 是否匹配。
+    """
+    total = 0.0
+    missing_keys = []
+    for ut_type, ut_file in entries:
+        key = get_test_key(ut_file, ut_type)
+        time_data = timedata.get(key)
+        if time_data and isinstance(time_data.get('total_time'), (int, float)):
+            total += time_data['total_time']
+        else:
+            total += DEFAULT_FILE_TIME
+            missing_keys.append(key)
+    return total, missing_keys
+
+
+def _print_missing_time(label, entries, missing_keys):
+    """打印缺耗时数据的文件 key，便于核对 key 与统计口径是否一致。"""
+    if not missing_keys:
+        return
+    print(f"***** {label}: {len(missing_keys)}/{len(entries)} files "
+          f"without time data, fall back to default {DEFAULT_FILE_TIME}s:")
+    # 清单可能很长（如 --all 全量），截断打印避免刷屏
+    for key in missing_keys[:20]:
+        print(f"      {key}")
+    if len(missing_keys) > 20:
+        print(f"      ... and {len(missing_keys) - 20} more")
+
+
 def estimate_core_select_tasks(test_files, time_data_file, task_time_slot=TASK_TIME_SLOT):
     """预生成 core/select 用例清单，并估算各自总执行时长与建议任务数。
 
@@ -275,46 +318,14 @@ def estimate_core_select_tasks(test_files, time_data_file, task_time_slot=TASK_T
             else:
                 select_entries.append(entry)
 
-    # 加载历史耗时数据；加载失败（文件不存在/格式非法）时返回 None，按无数据处理
-    timedata = load_and_validate_time_data(time_data_file)
-    if timedata is None:
-        # 耗时数据未生效时所有文件按默认耗时估算，任务数会恒为下限，需重点排查
-        print(f"***** WARNING: time data not loaded from {time_data_file}, "
-              f"all files fall back to default {DEFAULT_FILE_TIME}s")
-        timedata = {}
-    else:
-        print(f"***** time data loaded: {len(timedata)} entries from {time_data_file}")
+    timedata = _load_time_data(time_data_file)
 
-    def _sum_total_time(entries):
-        """按文件累计预估总耗时，缺耗时数据的文件回退到默认文件耗时。
-
-        返回 (总耗时, 缺耗时数据的 key 列表)，用于诊断 key 与 time_data.json 是否匹配。
-        """
-        total = 0.0
-        missing_keys = []
-        for ut_type, ut_file in entries:
-            key = get_test_key(ut_file, ut_type)
-            time_data = timedata.get(key)
-            if time_data and isinstance(time_data.get('total_time'), (int, float)):
-                total += time_data['total_time']
-            else:
-                total += DEFAULT_FILE_TIME
-                missing_keys.append(key)
-        return total, missing_keys
-
-    core_total, core_missing = _sum_total_time(core_entries)
-    select_total, select_missing = _sum_total_time(select_entries)
+    core_total, core_missing = _sum_total_time(core_entries, timedata)
+    select_total, select_missing = _sum_total_time(select_entries, timedata)
     for group_name, entries, missing in (
             ('core', core_entries, core_missing),
             ('select', select_entries, select_missing)):
-        if missing:
-            print(f"***** {group_name}: {len(missing)}/{len(entries)} files "
-                  f"without time data, fall back to default {DEFAULT_FILE_TIME}s:")
-            # 清单可能很长（如 --all 全量），截断打印避免刷屏
-            for key in missing[:20]:
-                print(f"      {key}")
-            if len(missing) > 20:
-                print(f"      ... and {len(missing) - 20} more")
+        _print_missing_time(group_name, entries, missing)
 
     # 空清单对应 0 个任务，避免空跑；非空清单按总时长向上取整到时间槽，且至少有 1 个任务
     core_count = max(1, math.ceil(core_total / task_time_slot)) if core_entries else 0
@@ -358,31 +369,9 @@ def estimate_total_tasks(test_files, time_data_file, task_time_slot=TASK_TIME_SL
                for ut_type, files in test_files.items()
                for ut_file in files]
 
-    timedata = load_and_validate_time_data(time_data_file)
-    if timedata is None:
-        print(f"***** WARNING: time data not loaded from {time_data_file}, "
-              f"all files fall back to default {DEFAULT_FILE_TIME}s")
-        timedata = {}
-    else:
-        print(f"***** time data loaded: {len(timedata)} entries from {time_data_file}")
-
-    total_time = 0.0
-    missing_keys = []
-    for ut_type, ut_file in entries:
-        key = get_test_key(ut_file, ut_type)
-        time_data = timedata.get(key)
-        if time_data and isinstance(time_data.get('total_time'), (int, float)):
-            total_time += time_data['total_time']
-        else:
-            total_time += DEFAULT_FILE_TIME
-            missing_keys.append(key)
-    if missing_keys:
-        print(f"***** {label}: {len(missing_keys)}/{len(entries)} files "
-              f"without time data, fall back to default {DEFAULT_FILE_TIME}s:")
-        for key in missing_keys[:20]:
-            print(f"      {key}")
-        if len(missing_keys) > 20:
-            print(f"      ... and {len(missing_keys) - 20} more")
+    timedata = _load_time_data(time_data_file)
+    total_time, missing_keys = _sum_total_time(entries, timedata)
+    _print_missing_time(label, entries, missing_keys)
 
     if not entries:
         task_count = 0

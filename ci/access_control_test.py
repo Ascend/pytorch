@@ -260,11 +260,40 @@ def exec_ut(files, test_classes=None):
     return ret_status
 
 
+def apply_between_version(test_mgr, between_version):
+    """按 --between_version 收敛清单；未指定时按 (None, None) 过滤，
+    即剔除带版本装饰器的文件，与执行端口径保持一致。"""
+    if between_version:
+        ci_min, ci_max = parse_between_version(between_version)
+    else:
+        ci_min, ci_max = None, None
+    test_mgr.filter_by_version(ci_min, ci_max)
+
+
+def write_task_plan(plans):
+    """写出 task_plan.json（{输出键: 任务数}），供流水线读取机器数量。"""
+    with open(str(BASE_DIR / 'task_plan.json'), 'w', encoding='utf-8') as f:
+        json.dump(plans, f, indent=2)
+
+
+def dump_task_plan(label, key, plan, max_tasks):
+    """打印估算结果并写出 task_plan.json，供流水线读取机器数量。"""
+    print(f"***** {label} task plan: total={plan['task_count']} (max {max_tasks}), "
+          f"total_time={plan['total_time']}s, files({len(plan['files'])}):")
+    for ut_file in plan['files']:
+        print(f"      {ut_file}")
+    write_task_plan({key: plan['task_count']})
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description='Control needed ut cases')
     parser.add_argument('--all', action="store_true", help='Run all testcases')
     parser.add_argument('--distributed', action="store_true", help='Run distributed testcases')
     parser.add_argument('--inductor', action="store_true", help='Run inductor testcases')
+    parser.add_argument('--precise_scope', choices=['distributed'],
+                        help='Restrict precise selected files to the given scope')
+    parser.add_argument('--modify_files', default='modify_files.txt',
+                        help='Modify file list used to select testcases')
     parser.add_argument('--unified', action="store_true",
                         help='Run core/select/inductor testcases as one unified pool')
     parser.add_argument('--force_inductor', action="store_true",
@@ -291,8 +320,9 @@ if __name__ == "__main__":
     options = parser.parse_args()
     print(f"options: {options}")
     fetch_acl_headers()
-    cur_modify_files = str(BASE_DIR / 'modify_files.txt')
+    cur_modify_files = str(BASE_DIR / options.modify_files)
     test_mgr = TestMgr()
+    test_mgr.precise_scope = options.precise_scope
 
     if options.all:
         test_mgr.load_all_ut(options.distributed, options.network_ops)
@@ -304,7 +334,7 @@ if __name__ == "__main__":
         test_mgr.load_inductor_ut()
     elif options.unified:
         if os.path.exists(cur_modify_files):
-            test_mgr.load_unified_ut(cur_modify_files, options.world_size,
+            test_mgr.load_unified_ut(cur_modify_files,
                                      force_inductor=options.force_inductor)
         else:
             test_mgr.load_core_ut()
@@ -321,42 +351,26 @@ if __name__ == "__main__":
     if options.estimate_tasks:
         time_data_file = str(BASE_DIR / (options.time_data or 'time_data.json'))
         if options.inductor:
-            # 版本化 inductor 组（如 2.13）同样使用固定机型，按真实清单估算需要几台：
-            # 先按 --between_version 收敛（与执行端一致），再累计耗时取整。时间数据必须
-            # 可用，否则会退化成默认 10s/文件而严重低估，这里直接失败让调用方走兜底值。
+            # 版本化 inductor 组（如 2.13）与 core/select 同机型，按真实清单估算需要几台。
+            # 时间数据必须可用，否则会退化成默认 10s/文件而严重低估，直接失败让调用方走兜底值。
             if load_and_validate_time_data(time_data_file) is None:
                 print(f"Error: time data {time_data_file} is required for inductor estimation")
                 sys.exit(1)
-            if options.between_version:
-                ci_min, ci_max = parse_between_version(options.between_version)
-            else:
-                ci_min, ci_max = None, None
-            test_mgr.filter_by_version(ci_min, ci_max)
-            inductor_plan = estimate_total_tasks(
-                test_mgr.get_test_files(), time_data_file, max_tasks=4, label="inductor",
-            )
-            inductor_task_count = inductor_plan['task_count']
-            print(f"***** Inductor task plan: total={inductor_task_count} (max 4), "
-                  f"total_time={inductor_plan['total_time']}s, "
-                  f"files({len(inductor_plan['files'])}):")
-            for ut_file in inductor_plan['files']:
-                print(f"      {ut_file}")
-            with open(str(BASE_DIR / 'task_plan.json'), 'w', encoding='utf-8') as f:
-                json.dump({'inductor': inductor_task_count}, f, indent=2)
+            apply_between_version(test_mgr, options.between_version)
+            dump_task_plan("Inductor", 'inductor', estimate_total_tasks(
+                test_mgr.get_test_files(), time_data_file, max_tasks=4, label="inductor"), 4)
+            sys.exit(0)
+        if options.precise_scope == 'distributed':
+            # 分布式专用任务：清单已按 scope 收敛为 test/distributed。版本化分组（如 2.13）
+            # 在执行端也会先按 --between_version 收敛，估算必须同口径，否则空清单仍占机器。
+            apply_between_version(test_mgr, options.between_version)
+            dump_task_plan("Distributed", 'distributed', estimate_total_tasks(
+                test_mgr.get_test_files(), time_data_file, max_tasks=4, label="distributed"), 4)
             sys.exit(0)
         if options.unified:
             # 统一分片：core/select/inductor 不再分类，按合并清单总耗时估算总数（上限 6）
-            unified_plan = estimate_total_tasks(
-                test_mgr.get_test_files(), time_data_file,
-            )
-            total_task_count = unified_plan['task_count']
-            print(f"***** Unified task plan: total={total_task_count} (max 6), "
-                  f"total_time={unified_plan['total_time']}s, "
-                  f"files({len(unified_plan['files'])}):")
-            for ut_file in unified_plan['files']:
-                print(f"      {ut_file}")
-            with open(str(BASE_DIR / 'task_plan.json'), 'w', encoding='utf-8') as f:
-                json.dump({'total': total_task_count}, f, indent=2)
+            dump_task_plan("Unified", 'total', estimate_total_tasks(
+                test_mgr.get_test_files(), time_data_file), 6)
             sys.exit(0)
         # 动态任务机制：按历史耗时估算 core/select 各自总时长，向上取整得到任务数 m/n，
         # 传给 CI 用于动态创建 core/select 任务（core=m, select=n），避免固定拆分导致的空跑。
@@ -375,8 +389,7 @@ if __name__ == "__main__":
                   f"files({len(group_info['files'])}):")
             for ut_file in group_info['files']:
                 print(f"      {ut_file}")
-        with open(str(BASE_DIR / 'task_plan.json'), 'w', encoding='utf-8') as f:
-            json.dump({'core': core_task_count, 'select': select_task_count}, f, indent=2)
+        write_task_plan({'core': core_task_count, 'select': select_task_count})
         sys.exit(0)
 
     if options.rank > 0 and options.world_size > 0:

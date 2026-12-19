@@ -372,6 +372,8 @@ stages:
         name: get_count
         if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' }}
         uses: .gitcode/workflows/get_count.yml
+        with:
+          force_inductor: ${{ jobs.check_inductor.outputs.force_inductor }}
 
   stage_4:
     name: UT
@@ -552,7 +554,7 @@ stages:
           TEST_RANK: "1"
           TEST_WORLD_SIZE: ${{ jobs.get_count.outputs.total }}
           UNIFIED: "yes"
-          FORCE_INDUCTOR: ${{ jobs.check_inductor.outputs.need_inductor }}
+          FORCE_INDUCTOR: ${{ jobs.check_inductor.outputs.force_inductor }}
 
       UT_unified_2:
         permissions:
@@ -567,7 +569,7 @@ stages:
           TEST_RANK: "2"
           TEST_WORLD_SIZE: ${{ jobs.get_count.outputs.total }}
           UNIFIED: "yes"
-          FORCE_INDUCTOR: ${{ jobs.check_inductor.outputs.need_inductor }}
+          FORCE_INDUCTOR: ${{ jobs.check_inductor.outputs.force_inductor }}
 
       UT_unified_3:
         permissions:
@@ -582,7 +584,7 @@ stages:
           TEST_RANK: "3"
           TEST_WORLD_SIZE: ${{ jobs.get_count.outputs.total }}
           UNIFIED: "yes"
-          FORCE_INDUCTOR: ${{ jobs.check_inductor.outputs.need_inductor }}
+          FORCE_INDUCTOR: ${{ jobs.check_inductor.outputs.force_inductor }}
 
       UT_unified_4:
         permissions:
@@ -597,7 +599,7 @@ stages:
           TEST_RANK: "4"
           TEST_WORLD_SIZE: ${{ jobs.get_count.outputs.total }}
           UNIFIED: "yes"
-          FORCE_INDUCTOR: ${{ jobs.check_inductor.outputs.need_inductor }}
+          FORCE_INDUCTOR: ${{ jobs.check_inductor.outputs.force_inductor }}
 
       UT_unified_5:
         permissions:
@@ -612,7 +614,7 @@ stages:
           TEST_RANK: "5"
           TEST_WORLD_SIZE: ${{ jobs.get_count.outputs.total }}
           UNIFIED: "yes"
-          FORCE_INDUCTOR: ${{ jobs.check_inductor.outputs.need_inductor }}
+          FORCE_INDUCTOR: ${{ jobs.check_inductor.outputs.force_inductor }}
 
       UT_unified_6:
         permissions:
@@ -627,7 +629,7 @@ stages:
           TEST_RANK: "6"
           TEST_WORLD_SIZE: ${{ jobs.get_count.outputs.total }}
           UNIFIED: "yes"
-          FORCE_INDUCTOR: ${{ jobs.check_inductor.outputs.need_inductor }}
+          FORCE_INDUCTOR: ${{ jobs.check_inductor.outputs.force_inductor }}
 
       UT_inductor_torch213_1:
         permissions:
@@ -686,59 +688,59 @@ stages:
           repository: read
           id-token: write
         name: UT_distributed_01
-        if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && jobs.check_distribution.outputs.need_distribution == 'yes' }}
+        if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && (jobs.check_distribution.outputs.need_distribution == 'yes' || jobs.precise_select.outputs.precise_distributed == 'yes') && jobs.get_count.outputs.distributed > '0' }}
         uses: .gitcode/workflows/ut_job_distributed.yml
         with:
           torch_branch: ${{ atomgit.event.pull_request.base.ref }}
           CP_DOCKER_IMG: ${{ jobs.img_select.outputs.img_arm_test }}
           TEST_RANK: "1"
-          TEST_WORLD_SIZE: "4"
+          TEST_WORLD_SIZE: ${{ jobs.get_count.outputs.distributed }}
 
       UT_distributed_02:
         permissions:
           repository: read
           id-token: write
         name: UT_distributed_02
-        if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && jobs.check_distribution.outputs.need_distribution == 'yes' }}
+        if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && (jobs.check_distribution.outputs.need_distribution == 'yes' || jobs.precise_select.outputs.precise_distributed == 'yes') && jobs.get_count.outputs.distributed > '1' }}
         uses: .gitcode/workflows/ut_job_distributed.yml
         with:
           torch_branch: ${{ atomgit.event.pull_request.base.ref }}
           CP_DOCKER_IMG: ${{ jobs.img_select.outputs.img_arm_test }}
           TEST_RANK: "2"
-          TEST_WORLD_SIZE: "4"
+          TEST_WORLD_SIZE: ${{ jobs.get_count.outputs.distributed }}
 
       UT_distributed_03:
         permissions:
           repository: read
           id-token: write
         name: UT_distributed_03
-        if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && jobs.check_distribution.outputs.need_distribution == 'yes' }}
+        if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && (jobs.check_distribution.outputs.need_distribution == 'yes' || jobs.precise_select.outputs.precise_distributed == 'yes') && jobs.get_count.outputs.distributed > '2' }}
         uses: .gitcode/workflows/ut_job_distributed.yml
         with:
           torch_branch: ${{ atomgit.event.pull_request.base.ref }}
           CP_DOCKER_IMG: ${{ jobs.img_select.outputs.img_arm_test }}
           TEST_RANK: "3"
-          TEST_WORLD_SIZE: "4"
+          TEST_WORLD_SIZE: ${{ jobs.get_count.outputs.distributed }}
 
       UT_distributed_04:
         permissions:
           repository: read
           id-token: write
         name: UT_distributed_04
-        if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && jobs.check_distribution.outputs.need_distribution == 'yes' }}
+        if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && (jobs.check_distribution.outputs.need_distribution == 'yes' || jobs.precise_select.outputs.precise_distributed == 'yes') && jobs.get_count.outputs.distributed > '3' }}
         uses: .gitcode/workflows/ut_job_distributed.yml
         with:
           torch_branch: ${{ atomgit.event.pull_request.base.ref }}
           CP_DOCKER_IMG: ${{ jobs.img_select.outputs.img_arm_test }}
           TEST_RANK: "4"
-          TEST_WORLD_SIZE: "4"
+          TEST_WORLD_SIZE: ${{ jobs.get_count.outputs.distributed }}
 
       UT_distributed_213:
         permissions:
           repository: read
           id-token: write
         name: UT_distributed_213
-        if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && jobs.check_distribution.outputs.need_distribution == 'yes' && env.target_branch == 'master' }}
+        if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && (jobs.check_distribution.outputs.need_distribution == 'yes' || jobs.precise_select.outputs.precise_distributed == 'yes') && env.target_branch == 'master' && jobs.get_count.outputs.distributed213 > '0' }}
         uses: .gitcode/workflows/ut_job_distributed.yml
         with:
           torch_branch: '2.13.0'

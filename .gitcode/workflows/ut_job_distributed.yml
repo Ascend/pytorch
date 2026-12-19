@@ -68,6 +68,14 @@ jobs:
           name: modify_files.txt
           path: ./
 
+      - name: download precise-selection artifact
+        if: ${{ atomgit.event.pull_request.base.ref == 'master' }}
+        continue-on-error: true
+        uses: download-artifact
+        with:
+          name: precise-selection
+          path: precise
+
       - name: install torch
         if: ${{ inputs.torch_branch == 'master' }}
         run: |
@@ -119,13 +127,17 @@ jobs:
           echo ${PATH}
           echo "------------------------------------------------------------------------------------"
           cd ${ATOMGIT_WORKSPACE}/ci
+          precise_scope_args=""
+          if [[ ${{ atomgit.event.pull_request.base.ref }} == 'master' ]]; then
+              precise_scope_args="--precise_scope=distributed"
+          fi
           if [[ ${{ atomgit.event.pull_request.base.ref }} == 'master' && ${{ inputs.torch_branch }} != 'master' ]]; then
               onetrack_branch=${{ inputs.torch_branch }}
               onetrack_branch=${onetrack_branch%.0}
               echo "onetrack_branch=${onetrack_branch}"
-              python"${{ steps.resolve_pyver.outputs.py_version }}" access_control_test.py --between_version="min=${onetrack_branch}" --rank=${{ env.TEST_RANK }} --world_size=${{ env.TEST_WORLD_SIZE }} 2>&1
+              python"${{ steps.resolve_pyver.outputs.py_version }}" access_control_test.py --between_version="min=${onetrack_branch}" --rank=${{ env.TEST_RANK }} --world_size=${{ env.TEST_WORLD_SIZE }} ${precise_scope_args} 2>&1
           else
-              python"${{ steps.resolve_pyver.outputs.py_version }}" access_control_test.py  --rank=${{ env.TEST_RANK }} --world_size=${{ env.TEST_WORLD_SIZE }} 2>&1
+              python"${{ steps.resolve_pyver.outputs.py_version }}" access_control_test.py  --rank=${{ env.TEST_RANK }} --world_size=${{ env.TEST_WORLD_SIZE }} ${precise_scope_args} 2>&1
           fi
 
           echo "upload_data=no" >> "$ATOMGIT_OUTPUT"

@@ -17,6 +17,11 @@ on:
           yes 表示选测清单包含 test/_inductor 用例，需要启动 inductor 任务；
           未选测 inductor 或精准选测失败时为 no
         value: ${{ jobs.precision-test.outputs.precise_inductor }}
+      precise_distributed:
+        description: >-
+          yes 表示选测清单包含 test/distributed 用例，需要启动分布式任务；
+          未选测到分布式用例或精准选测失败时为 no
+        value: ${{ jobs.precision-test.outputs.precise_distributed }}
 
 jobs:
   precision-test:
@@ -37,6 +42,7 @@ jobs:
       precise_files: ${{ steps.expose.outputs.files }}
       status: ${{ steps.package.outputs.status }}
       precise_inductor: ${{ steps.package.outputs.precise_inductor }}
+      precise_distributed: ${{ steps.package.outputs.precise_distributed }}
     steps:
       - name: Download the coverage data from OBS
         id: coverage
@@ -156,6 +162,13 @@ jobs:
             precise_inductor="yes"
           fi
           echo "precise_inductor=${precise_inductor}" >> "$ATOMGIT_OUTPUT"
+          # 统一分片排除了 test/distributed，分布式任务需要能由精准清单独自拉起
+          precise_distributed="no"
+          if [ "$(cat precise/status)" = "success" ] \
+              && grep -qE '(^|/)test/distributed/' precise/test_files.txt; then
+            precise_distributed="yes"
+          fi
+          echo "precise_distributed=${precise_distributed}" >> "$ATOMGIT_OUTPUT"
           echo "=== precise selection files ==="
           cat precise/test_files.txt
 
