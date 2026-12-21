@@ -83,7 +83,19 @@ PT_EXPORT {{kernel_call_signature}} {
         CATLASS_CHECK(status);
     }
     {
+#if defined(CATLASS_ARCH) && CATLASS_ARCH == 2201
+        // A zero address selects the adapter without cross-core synchronization setup.
+        void* syncAddr = nullptr;
+        const auto ret = aclrtGetHardwareSyncAddr(&syncAddr);
+        if (ret != ACL_SUCCESS || syncAddr == nullptr) {
+            std::cerr << "Failed to get a valid hardware sync address, aclError: " << ret << std::endl;
+            return -1;
+        }
+        const auto hardwareSyncAddr = reinterpret_cast<uint64_t>(syncAddr);
+        auto status = gemm_op(stream, aicCoreNum, hardwareSyncAddr);
+#else
         auto status = gemm_op(stream, aicCoreNum);
+#endif
         CATLASS_CHECK(status);
     }
 

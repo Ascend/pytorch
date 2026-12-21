@@ -19,6 +19,7 @@ from torch_npu._inductor.autotune_process import (
     ASCEND_VISIBLE_DEVICES,
     patch_tuning_process,
 )
+from torch_npu._inductor.codegen.catlass.gemm_template import CATLASS_TEMPLATE_1X
 
 
 class TestAutotuneProcessAdapter(TestCase):
@@ -128,6 +129,25 @@ class TestPatchIsGpu(TestCase):
             self.assertEqual(inductor_utils.get_gpu_type.cache_info().currsize, 0)
 
         self.assertEqual(inductor_utils.GPU_TYPES.count("npu"), 1)
+
+
+class TestCATLASSTemplateHardwareSync(TestCase):
+    @runIfVersion(min="2.13")
+    def test_catlass_template_passes_hardware_sync_addr(self):
+        guard = "#if defined(CATLASS_ARCH) && CATLASS_ARCH == 2201"
+        self.assertIn(guard, CATLASS_TEMPLATE_1X)
+        _, guarded = CATLASS_TEMPLATE_1X.split(guard, 1)
+        arch_2201, fallback = guarded.split("#else", 1)
+        launch = "gemm_op(stream, aicCoreNum, hardwareSyncAddr)"
+        self.assertIn(launch, arch_2201)
+        before_launch = arch_2201.split(launch, 1)[0]
+        self.assertIn("aclrtGetHardwareSyncAddr(&syncAddr)", before_launch)
+        self.assertRegex(
+            before_launch,
+            r"if \(ret != ACL_SUCCESS \|\| syncAddr == nullptr\)\s*\{[^{}]*return -1;",
+        )
+        self.assertIn("gemm_op(stream, aicCoreNum)", fallback.split("#endif", 1)[0])
+        self.assertEqual(CATLASS_TEMPLATE_1X.count("aclrtGetHardwareSyncAddr"), 1)
 
 
 if __name__ == "__main__":
