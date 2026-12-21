@@ -341,7 +341,7 @@ def meta__linalg_svd(
     return U, S, Vh
 
 
-@register_meta_npu(aten.index_put.default)
+@register_meta_npu(aten.index_put.default, avoid_fallback_flag=True)
 def meta_index_put_patch(self, indices, values, accumulate=False):
     return self.new_empty(self.shape)
 
