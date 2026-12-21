@@ -1,5 +1,28 @@
 # Owner(s): ["oncall: distributed"]
 
+
+# Copyright (c) 2026 Huawei Technologies Co., Ltd
+# All rights reserved.
+#
+# Licensed under the BSD 3-Clause License  (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+# https://opensource.org/licenses/BSD-3-Clause
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+"""
+Argument validation tests for torch.distributed.distributed_c10d._create_process_group_wrapper:
+1. Community cases only cover the wrapped ProcessGroup through nccl/xccl backends.
+2. This file validates the call signature and argument errors of the factory function;
+   HCCL behavior is covered by test_wrapper_forwards_hccl_methods (extendable).
+"""
+
 import os
 import sys
 from datetime import timedelta
@@ -20,6 +43,7 @@ from torch.testing._internal.common_distributed import (
     with_dist_debug_levels,
 )
 from torch.testing._internal.common_utils import (
+    TestCase,
     run_tests,
     TEST_WITH_DEV_DBG_ASAN,
 )
@@ -173,6 +197,45 @@ if not TEST_WITH_DEV_DBG_ASAN:
                 )
                 self.assertEqual(tensor.shape, torch.Size([1024]))
 
+
+    class TestCreatePGWrapperOnNPU(TestCase):
+        """
+        Argument validation tests for _create_process_group_wrapper.
+
+        Invalid arguments are rejected before any process group is created, so
+        these cases do not start collectives and run in the main test process.
+        """
+
+        def test_create_process_group_wrapper_callable(self):
+            self.assertTrue(callable(c10d._create_process_group_wrapper))
+
+        def test_create_process_group_wrapper_no_args(self):
+            with self.assertRaises(TypeError):
+                c10d._create_process_group_wrapper()
+
+        def test_create_process_group_wrapper_insufficient_args(self):
+            with self.assertRaises(TypeError):
+                c10d._create_process_group_wrapper(None)
+
+        def test_create_process_group_wrapper_rank_type_error(self):
+            # Pass a valid Store: the wrapper wraps it in a PrefixStore before
+            # validating rank/world_size, so store=None would fail on the store
+            # type and the rank argument would never be reached.
+            with self.assertRaises(TypeError) as ctx:
+                c10d._create_process_group_wrapper(
+                    None, "prefix", c10d.HashStore(), "zero", 1
+                )
+            # Only rank is invalid; world_size is still reported as the valid 1.
+            self.assertIn("'zero', 1", str(ctx.exception))
+
+        def test_create_process_group_wrapper_world_size_type_error(self):
+            # Here only world_size is invalid and rank stays a valid int, so the
+            # error is attributed to the world_size argument.
+            with self.assertRaises(TypeError) as ctx:
+                c10d._create_process_group_wrapper(
+                    None, "prefix", c10d.HashStore(), 0, "one"
+                )
+            self.assertIn("0, 'one'", str(ctx.exception))
 
 if __name__ == "__main__":
     assert not (torch.npu.is_initialized() or torch.xpu.is_initialized()), (
