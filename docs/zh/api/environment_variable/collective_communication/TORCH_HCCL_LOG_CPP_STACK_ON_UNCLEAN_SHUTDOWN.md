@@ -24,7 +24,9 @@
 开启心跳监控，并允许故障诊断时尝试采集C++栈：
 
 ```bash
+# 关闭阻塞等待，以使用Watchdog。
 export TORCH_HCCL_BLOCKING_WAIT=0
+# 启用HCCL心跳监控。
 export TORCH_HCCL_ENABLE_MONITORING=1
 export TORCH_HCCL_LOG_CPP_STACK_ON_UNCLEAN_SHUTDOWN=1
 ```

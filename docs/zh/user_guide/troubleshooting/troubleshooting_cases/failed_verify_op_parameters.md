@@ -6,7 +6,7 @@
 
 ```text
 Traceback (most recent call last):
-  File "/root/miniconda3/envs/pt2.1/lib/python3.8/site-packages/torch/testing/_internal/common_utils.py", line 2388, in wrapper
+  File ".../site-packages/torch/testing/_internal/common_utils.py", line 2388, in wrapper
     method(*args, **kwargs)
   File "npu/test_fault_mode.py", line 114, in test_param_verification
     torch.add(torch.rand(2), torch.rand(2).npu())

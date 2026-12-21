@@ -127,7 +127,8 @@ backward:
 - name：需要前反向绑定的算子接口，同op\_plugin\_functions.yaml中函数声明。
 - self和算子接口输入参数：定义入参的梯度计算方法，对于简单的可以直接用数学公式说明，对于复杂的通过底层实现的反向函数声明。
 - output_differentiability：定义输出的可微性，通过列表的方式定义多个输出中哪些是可微的。
-- result：算子接口的返回结果。
+- `non_differentiable`：标记无需计算梯度的输入。例如，`index: non_differentiable`表示不对`gather`的索引求导。
+- `result`：为单输出算子的返回值指定前向自动微分公式。例如，`result: auto_linear`表示算子对可微输入是线性的，代码生成器将可微输入替换为对应的切向量，再调用同一算子计算输出切向量。
 
 > [!NOTE]  
 > 所有版本的算子前反向绑定都在同一个derivatives.yaml里面，通过version字段来区分版本。

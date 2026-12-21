@@ -16,7 +16,9 @@
 ## 配置示例
 
 ```bash
+# 启用飞行记录器并将缓冲区容量设为2000条记录。
 export TORCH_FR_BUFFER_SIZE=2000
+# 为通信操作启用NPU计时事件，以便在记录中生成duration_ms。
 export TORCH_HCCL_ENABLE_TIMING=1
 ```
 

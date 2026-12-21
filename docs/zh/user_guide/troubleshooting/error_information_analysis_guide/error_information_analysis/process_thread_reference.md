@@ -82,7 +82,7 @@ cat /proc/<PID>/task/<TID>/comm
 pstree -p <PID>
 
 # 查看指定进程的直接子进程
-ps -ef --ppid <PID>
+ps -f --ppid <PID>
 
 # 查看 torchrun 启动的所有训练子进程
 pstree -p $(pgrep torchrun)

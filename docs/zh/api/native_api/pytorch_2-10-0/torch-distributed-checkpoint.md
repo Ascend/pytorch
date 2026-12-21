@@ -5,7 +5,7 @@
 > - 若API标注有“限制与说明”，表示该API在昇腾NPU上的支持度和原生版本存在差异，请务必查阅具体说明，以确保适配昇腾NPU平台。
 > - 本支持清单的范围以[PyTorch社区文档](https://pytorch.org/docs/2.10/)为准，社区文档中未列出的接口不在本清单范围内；已在社区文档中存在但未收录于本清单的API尚未验证，请谨慎使用，我们将在验证完成后更新文档。
 > - 产品支持范围说明：文档中仅提供已验证的产品信息，未经过验证产品暂不纳入。
-> - 目录下罗列的模块和原生文档一致，对于模块的相关说明请查看原生文档[LINK](https://pytorch.org/docs/2.10/distributed.checkpoint.html)。
+> - 目录下罗列的模块和原生文档一致，对于模块的相关说明请查看原生文档[torch.distributed.checkpoint](https://pytorch.org/docs/2.10/distributed.checkpoint.html)。
 
 <div style="border:1px solid #d1d5da;margin:10px 0;padding:16px 20px;background-color:#f3f4f5;border-radius:.25rem">
 <div style="margin: 8px 0"><font size="5"><b>目录</b></font></div>
@@ -368,9 +368,6 @@
 <!-- npu="A3" id224 -->
 - <term>Atlas A3训练系列产品</term>：支持
 <!-- end id224 -->
-<!-- npu="950" id225 -->
-- <term>Ascend 950DT系列产品</term>：未验证（A5无多卡环境）
-<!-- end id225 -->
 
 <a class="method_anchor" id="torch_distributed_checkpoint_staging_DefaultStager_close"></a>
 
@@ -388,9 +385,6 @@
 <!-- npu="A3" id227 -->
 - <term>Atlas A3训练系列产品</term>：支持
 <!-- end id227 -->
-<!-- npu="950" id228 -->
-- <term>Ascend 950DT系列产品</term>：未验证（A5无多卡环境）
-<!-- end id228 -->
 
 </div>
 
@@ -410,9 +404,6 @@
 <!-- npu="A3" id230 -->
 - <term>Atlas A3训练系列产品</term>：支持
 <!-- end id230 -->
-<!-- npu="950" id231 -->
-- <term>Ascend 950DT系列产品</term>：未验证（A5无多卡环境）
-<!-- end id231 -->
 
 </div>
 
@@ -432,9 +423,6 @@
 <!-- npu="A3" id233 -->
 - <term>Atlas A3训练系列产品</term>：支持
 <!-- end id233 -->
-<!-- npu="950" id234 -->
-- <term>Ascend 950DT系列产品</term>：未验证（A5无多卡环境）
-<!-- end id234 -->
 
 </div>
 

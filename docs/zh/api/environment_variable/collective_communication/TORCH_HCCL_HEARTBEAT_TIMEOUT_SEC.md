@@ -19,7 +19,9 @@
 按默认的600秒间隔检查Watchdog心跳：
 
 ```bash
+# 关闭阻塞等待，以使用Watchdog。
 export TORCH_HCCL_BLOCKING_WAIT=0
+# 启用HCCL心跳监控。
 export TORCH_HCCL_ENABLE_MONITORING=1
 export TORCH_HCCL_HEARTBEAT_TIMEOUT_SEC=600
 ```

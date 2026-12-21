@@ -29,11 +29,16 @@ Work长时间未完成时也可能触发提前采集。监控线程异步处理�
 在各rank启动前设置以下变量，按原有方式启动HCCL训练：
 
 ```bash
+# 限制新建文件和目录的默认访问权限，并创建转储目录。
 umask 077
 mkdir -p ./trace_dir
+# 关闭阻塞等待，以使用Watchdog。
 export TORCH_HCCL_BLOCKING_WAIT=0
+# 启用HCCL心跳监控。
 export TORCH_HCCL_ENABLE_MONITORING=1
+# 启用常规自动FR转储。
 export TORCH_HCCL_DUMP_ON_TIMEOUT=1
+# 启用飞行记录器并将缓冲区容量设为2000条记录。
 export TORCH_FR_BUFFER_SIZE=2000
 export TORCH_FR_DUMP_TEMP_FILE="$PWD/trace_dir/comm_lib_trace_rank_"
 ```

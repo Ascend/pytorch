@@ -91,7 +91,7 @@ WatchDog与训练代码运行在同一个进程中，不是独立的监控进程
 | [TORCH_HCCL_RETHROW_HCCL_ERRORS](../../api/environment_variable/collective_communication/TORCH_HCCL_RETHROW_HCCL_ERRORS.md) | 1 | WatchDog捕获标准异常后，是否继续重抛。设为0可抑制对应标准异常的重抛并结束WatchDog线程，但其他路径仍可能终止进程。|
 | [TORCH_HCCL_TEARDOWN_ON_TIMEOUT](../../api/environment_variable/collective_communication/TORCH_HCCL_TEARDOWN_ON_TIMEOUT.md) | 0 | 对异步错误处理模式1或3中经过Work超时处理的异常，允许在关闭一般重抛后仍重抛。 |
 | [TORCH_HCCL_PROPAGATE_ERROR](../../api/environment_variable/collective_communication/TORCH_HCCL_PROPAGATE_ERROR.md) | 0 | 通过进程组Store传播错误来源，并在远端设置`REMOTE_ERROR`状态。 |
-| [TORCH_HCCL_LOG_CPP_STACK_ON_UNCLEAN_SHUTDOWN](../../api/environment_variable/collective_communication/TORCH_HCCL_LOG_CPP_STACK_ON_UNCLEAN_SHUTDOWN.md) | 1 | monitor进入故障诊断时，在C++栈采集器已注册的条件下尝试输出当前C++线程栈。|
+| [TORCH_HCCL_LOG_CPP_STACK_ON_UNCLEAN_SHUTDOWN](../../api/environment_variable/collective_communication/TORCH_HCCL_LOG_CPP_STACK_ON_UNCLEAN_SHUTDOWN.md) | 1 | 心跳监控线程进入故障诊断时，在C++栈采集器已注册的条件下尝试输出当前C++线程栈。|
 
 通常保持默认重抛行为更便于错误及时暴露。关闭重抛用于有明确错误接管机制的排障或恢复流程，不应作为让故障训练继续运行的通用方法。
 
@@ -216,4 +216,3 @@ TORCH_HCCL_BLOCKING_WAIT=0 torchrun --standalone --nproc_per_node=2 watchdog_exa
 - 发生故障后，程序会尝试导出FR记录和调用栈。但如果设备接口、网络、Python线程或文件写入卡住，或者部分rank已经退出，可能无法保存完整信息，也可能延迟进程退出，因此不保证每个rank都有诊断文件。
 - 当`TORCH_HCCL_BLOCKING_WAIT=0`时，`Work.wait()`主要让当前NPU流上的后续操作等待通信完成，Python代码可能在通信完成前继续执行。如果需要明确等待设备完成，可调用`torch.npu.synchronize()`。
 - 请在启动训练前，为各rank配置好所需环境变量，不要依赖训练中途修改变量来改变已有进程组的行为。不同设备和CANN版本的支持情况，请查看对应版本文档。
-- 本文所述的WatchDog故障检测与诊断机制仅适用于TorchNPU 2.15及以上版本。

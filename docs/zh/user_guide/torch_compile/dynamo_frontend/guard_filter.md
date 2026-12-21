@@ -100,30 +100,34 @@ compiled = torch.compile(model, options={"guard_filter_fn": filter_dict_guards})
 
 示例2：过滤运行时状态guard
 
-对应表2中`GRAD_MODE`/`TORCH_FUNCTION_STATE`/`DEFAULT_DEVICE`等进程级配置类guard。适用于推理管线中交替切换`torch.no_grad()` / `torch.enable_grad()`的场景：
+本例使用没有可训练参数的ReLU模型，输入张量无需计算梯度。示例保持其他全局状态不变，过滤与梯度模式相关的`GRAD_MODE`和`GLOBAL_STATE`，并在两种梯度模式下检查编译结果。`GLOBAL_STATE`还会检查其他全局状态，若这些状态的变化可能影响计算结果，请保留相应的guard。
 
 ```python
 import torch
 import torch_npu
 
-_RUNTIME_STATE_GUARD_TYPES = frozenset({
-    "GRAD_MODE", "TORCH_FUNCTION_STATE", "GLOBAL_STATE",
-    "DEFAULT_DEVICE", "DETERMINISTIC_ALGORITHMS", "AUTOCAST_STATE",
-    "FSDP_TRAINING_STATE",
-})
 
 def filter_runtime_state_guards(entries):
-    return [entry.guard_type not in _RUNTIME_STATE_GUARD_TYPES for entry in entries]
+    return [entry.guard_type not in {"GRAD_MODE", "GLOBAL_STATE"} for entry in entries]
 
-model = MyModel().npu()  # 注意：此处MyModel仅为示例占位类，实际使用时需要替换为自定义的真实模型类
-compiled = torch.compile(model, options={"guard_filter_fn": filter_runtime_state_guards})
 
-# 切换grad mode不会触发重编译
-with torch.no_grad():
-    compiled(x)
-with torch.enable_grad():
-    compiled(x)  # 不会重编译
+model = torch.nn.ReLU().npu()
+x = torch.randn(2, 8, device="npu")
+compiled = torch.compile(
+    model,
+    backend="aot_eager",
+    options={"guard_filter_fn": filter_runtime_state_guards},
+)
+
+for enabled in (False, True):
+    with torch.set_grad_enabled(enabled):
+        expected = model(x)
+        actual = compiled(x)
+        torch.testing.assert_close(actual, expected)
+        assert actual.requires_grad == expected.requires_grad
 ```
+
+若断言均通过，说明示例在两种梯度模式下的输出和`requires_grad`均与未编译模型一致。如需确认是否发生重编译，请按下文“调试与验证”中的方法查看日志。
 
 示例3：组合多类guard过滤
 

@@ -35,8 +35,10 @@
         1. 配置编译参数，设置环境变量。
 
             ```shell
+            # 对C和C++启用ThinLTO，并指定LLD链接器。
             export CMAKE_C_FLAGS="-flto=thin -fuse-ld=lld"
             export CMAKE_CXX_FLAGS="-flto=thin -fuse-ld=lld"
+            # 选择Clang工具链，并在此构建示例中禁用XNNPACK。
             export CC=clang
             export CXX=clang++
             export USE_XNNPACK=0

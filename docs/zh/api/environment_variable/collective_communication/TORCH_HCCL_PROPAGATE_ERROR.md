@@ -21,7 +21,7 @@ Watchdog即使没有待处理Work，也可以在轮询中检查远端错误；�
 
 ## 配置示例
 
-在参与进程组的各rank启动前配置：
+示例将[TORCH_HCCL_BLOCKING_WAIT](./TORCH_HCCL_BLOCKING_WAIT.md)设为`0`，使HCCL进程组使用Watchdog处理和传播Work错误。在参与进程组的各rank启动前配置：
 
 ```bash
 export TORCH_HCCL_BLOCKING_WAIT=0

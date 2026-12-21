@@ -5,7 +5,7 @@
 通过此环境变量可配置`torch_npu.npu.get_device_capability()`的返回值，仅用于兼容原生PyTorch的`torch.cuda.get_device_capability()`接口，不代表NPU硬件实际能力。
 
 - 未配置时，`torch_npu.npu.get_device_capability()`返回值为`None`。
-- 配置时，`torch_npu.npu.get_device_capability()`返回值为环境变量`TORCH_NPU_DEVICE_CAPABILITY`的值，配置格式遵循major.minor，例如8.0、9.0。
+- 配置时，`torch_npu.npu.get_device_capability()`返回由环境变量解析得到的`(major, minor)`整数元组。配置格式为`major.minor`，两部分均为非负整数，例如`8.0`或`9.0`。无法解析时，接口发出告警并返回`None`。
 
 此环境变量默认为未配置。
 

@@ -2,7 +2,7 @@
 
 ## 功能描述
 
-在TorchNPU训练场景中，通过此环境变量可指定TorchNPU Profiler接口的dynamic_profile采集功能的profiler_config.json配置文件路径。
+在TorchNPU训练场景中，通过此环境变量可指定TorchNPU Profiler动态采集功能读取的`profiler_config.json`配置文件所在目录。默认未配置。训练脚本中也可以通过`dynamic_profile.init()`指定配置文件所在目录。
 
 ## 配置示例
 
@@ -22,7 +22,7 @@ export PROF_CONFIG_PATH="/path/to/profiler_config_path"
     ```python
     # 加载dynamic_profile模块
     from torch_npu.profiler import dynamic_profile as dp
-    # 设置Profiling配置文件的路径
+    # 指定Profiling配置文件所在目录
     dp.init("/path/to/profiler_config_path")
     #...
     for step in steps:

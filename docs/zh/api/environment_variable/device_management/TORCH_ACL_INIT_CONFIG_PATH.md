@@ -26,7 +26,9 @@ export TORCH_ACL_INIT_CONFIG_PATH=/path/to/custom_acl.json
 }
 ```
 
-`defaultDevice`配置用于设置默认计算设备，初始化阶段不会立即执行`set_device`操作，从而实现按需延迟执行`set_device`操作。
+`dump`是CANN的转储配置对象。示例将字符串`dump_scene`设为`lite_exception`，用于开启异常算子的简易转储。
+
+`defaultDevice`是默认设备配置对象。示例将`default_device`设为字符串`"0"`，表示按需延迟执行`set_device`时使用设备0。
 
 用户自定义配置文件时：
 

@@ -6,7 +6,7 @@
 
 ```output
 Traceback (most recent call last):
-  File "/home/HwHiAiUser/workspace/qwen2.5-Math-deepseek-R1.py", line 38, in <module>
+  File "/path/to/model.py", line 38, in <module>
     generated_ids = model.generate(
   File "/home/HwHiAiUser/.local/lib/python3.10/site-packages/torch/utils/_contextlib.py", line 115, in decorate_context
     return func(*args, **kwargs)

@@ -5,7 +5,7 @@
 > - 若API标注有“限制与说明”，表示该API在昇腾NPU上的支持度和原生版本存在差异，请务必查阅具体说明，以确保适配昇腾NPU平台。
 > - 本支持清单的范围以[PyTorch社区文档](https://pytorch.org/docs/2.11/)为准，社区文档中未列出的接口不在本清单范围内；已在社区文档中存在但未收录于本清单的API尚未验证，请谨慎使用，我们将在验证完成后更新文档。
 > - 产品支持范围说明：文档中仅提供已验证的产品信息，未经过验证的产品暂不纳入。
-> - 目录下罗列的模块和原生文档一致，对于模块的相关说明请查看原生文档[LINK](https://pytorch.org/docs/2.11/nn.functional.html)。
+> - 目录下罗列的模块和原生文档一致，对于模块的相关说明请查看原生文档[torch.nn.functional](https://pytorch.org/docs/2.11/nn.functional.html)。
 
 <div style="border:1px solid #d1d5da;margin:10px 0;padding:16px 20px;background-color:#f3f4f5;border-radius:.25rem">
 <div style="margin: 8px 0"><font size="5"><b>目录</b></font></div>
@@ -334,7 +334,12 @@
   torch_npu.npu.use_compatible_impl(True)
   ```
 
-- `return_indices`为True时，返回的`argmax`的数据类型为int32
+<!-- npu="910b,A3" id372 -->
+- 在<term>Atlas A2训练系列产品</term>和<term>Atlas A3训练系列产品</term>上，启用兼容模式且`return_indices=True`时，返回的`indices`的数据类型为`int32`。
+<!-- end id372 -->
+<!-- npu="950" id373 -->
+- 在<term>Ascend 950DT系列产品</term>上，`return_indices=True`时，返回的`indices`的数据类型为`int64`。
+<!-- end id373 -->
 
 </div>
 
@@ -367,10 +372,12 @@
   torch_npu.npu.use_compatible_impl(True)
   ```
 
-- `return_indices`为True时，返回的`argmax`的数据类型为int32
+<!-- npu="910b,A3" id374 -->
+- 在<term>Atlas A2训练系列产品</term>和<term>Atlas A3训练系列产品</term>上，启用兼容模式且`return_indices=True`时，返回的`indices`的数据类型为`int32`。
+<!-- end id374 -->
 
 <!-- npu="950" id313 -->
-- 在<term>Ascend 950DT系列产品</term>上，返回的`indices`与上游PyTorch对齐，与<term>Atlas A2训练系列产品</term>/<term>Atlas A3训练系列产品</term>的结果可能不完全一致。
+- 在<term>Ascend 950DT系列产品</term>上，`return_indices=True`时，返回的`indices`的数据类型为`int64`。索引值与原生PyTorch对齐，可能与<term>Atlas A2训练系列产品</term>和<term>Atlas A3训练系列产品</term>的结果不同。
 <!-- end id313 -->
 
 </div>
@@ -397,7 +404,7 @@
 
 - `input`仅支持bf16，fp16，fp32
 - `dilation`的值目前在NPU上仅支持设置为1或(1,1,1)
-- `return_indices`为True时，返回的`argmax`的数据类型为int32
+- `return_indices=True`时，返回的`indices`的数据类型为`int32`。
 
 </div>
 
@@ -730,7 +737,7 @@
   - `query`的目标序列长度`L`的取值范围为1~512K。
   - `key`和`value`的源序列长度`S`的取值范围为1~512K。
   - `query`和`key`的嵌入维度`E`的取值范围为1~512。
-  - 输入`value`的Ev：Embedding dimension of the value，必须与E相等
+  - 输入`value`的嵌入维度`Ev`必须与`E`相等。
   - 输入`attn_mask`：当前支持[N, 1, L, S]、[N, head_num, L, S]、[1, 1, L, S]、[L, S]，以及可广播到[N, head_num, L, S]的bool类型mask，例如[L, 1]、[1, S]、[1, 1]等排布方式
   - `is_causal=True`时，`attn_mask`必须为`None`。`is_causal=False`时，若传入`attn_mask`，其数据类型须为`bool`或与`query`一致的浮点类型。
   - 输入`query`、`key`、`value`的数据类型为bf16、fp16、fp32
@@ -2541,7 +2548,7 @@
 - 属性`mode`为constant时，`input`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool
 - 属性`mode`非constant时，`input`仅支持fp16，fp32，fp64
 - <term>Atlas A2训练系列产品</term>和<term>Atlas A3训练系列产品</term>：当 `mode="replicate"` 时，`pad` 中的各项必须为非负数。
-- 在输入`x`为六维以上时可能会出现性能下降
+- 在输入`input`为六维以上时可能会出现性能下降
 
 </div>
 

@@ -43,11 +43,16 @@ E10035: \[PID: _xxxxxx_\] _时间戳_  The \[--dynamic\_batch\_size\], \[--dynam
 
 查看Python调用栈中是否涉及原生框架报错信息，类似如下回显信息所示（以PyTorch 2.1.0为例），可单击[Link](https://github.com/pytorch/pytorch/issues)获取更多技术支持。
 
-```Python
+```python
 import torch
 t1 = torch.tensor([[1, 2], [3, 4]],dtype=torch.bfloat16)
 t2 = torch.tensor([2, 3],dtype=torch.bfloat16)
 torch.isin(t1, t2)
+```
+
+输出示例如下。
+
+```output
 Traceback (most recent call last):
   File "<stdin>", line 1, in <module>
 RuntimeError: Unsupported input type encountered for isin(): BFloat16

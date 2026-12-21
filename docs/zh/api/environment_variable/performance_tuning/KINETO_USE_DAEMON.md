@@ -4,6 +4,8 @@
 
 该环境变量用于在训练场景中设置是否通过msMonitor nputrace方式开启dynamic\_profile采集功能。
 
+未配置`PROF_CONFIG_PATH`和`MSMONITOR_USE_DAEMON`时，将`KINETO_USE_DAEMON`设为“1”可启用此采集方式。设为“0”或未配置时，此变量不启用该采集方式。
+
 ## 配置示例
 
 ```bash
@@ -20,7 +22,7 @@ export KINETO_USE_DAEMON=1
     ```python
     # 加载dynamic_profile模块
     from torch_npu.profiler import dynamic_profile as dp
-    # 设置Profiling配置文件的路径
+    # 指定Profiling配置文件所在目录
     dp.init("profiler_config_path")
     #...
     for step in steps:

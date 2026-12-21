@@ -11,7 +11,7 @@
 <!-- end id3 -->
 
 <!-- npu="A3,910b" id4 -->
-针对<term>Atlas A2训练系列产品</term>/<term>Atlas A3训练系列产品</term>，默认值为“1”（INF\_NAN模式），支持配置为“0”（饱和模式）。
+针对<term>Atlas A2训练系列产品</term>/<term>Atlas A3训练系列产品</term>，默认值为“1”（INF\_NAN模式），配置为“0”切换到饱和模式时，还需设置[INF_NAN_MODE_FORCE_DISABLE](INF_NAN_MODE_FORCE_DISABLE.md)为`1`。
 <!-- end id4 -->
 
 <!-- npu="950" id5 -->

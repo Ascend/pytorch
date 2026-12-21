@@ -32,8 +32,11 @@
 关闭一般重抛，但保留模式`SkipCleanUp`的Work超时重抛：
 
 ```bash
+# 选择SkipCleanUp模式，跳过通信器清理。
 export TORCH_HCCL_ASYNC_ERROR_HANDLING=3
+# 关闭Watchdog的一般异常重抛。
 export TORCH_HCCL_RETHROW_HCCL_ERRORS=0
+# 保留符合条件的Work超时异常重抛。
 export TORCH_HCCL_TEARDOWN_ON_TIMEOUT=1
 ```
 

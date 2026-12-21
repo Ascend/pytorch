@@ -8,7 +8,7 @@
 >
 > 从TorchNPU 26.2.0版本且PyTorch 2.10.0及以上版本开始，torch\_npu也支持通过[PYTORCH_ALLOC_CONF](PYTORCH_ALLOC_CONF.md)环境变量配置缓存分配器参数，配置方式、支持的参数和PYTORCH\_NPU\_ALLOC\_CONF相同，二者选其一配置即可，同时配置会报错并退出程序。建议优先使用PYTORCH\_ALLOC\_CONF环境变量配置缓存分配器行为。
 
-缓存分配器会根据申请内存的大小使用不同内存池，小于1MB使用小块内存池，反之使用大块内存池；虚拟内存特性下，大块内存池申请的物理内存粒度（segment\_size\_mb）默认为20MB，小块内存池默认为2MB（不可配置）；大模型场景下小块内存池内存使用通常较少，因此部分环境配置项（page\_size、segment\_size\_mb）只作用于大块内存池。
+缓存分配器会根据申请内存的大小使用不同内存池，小于等于1 MiB的申请使用小块内存池，大于1 MiB的申请使用大块内存池。启用虚拟内存特性时，大块内存池申请的物理内存粒度（segment\_size\_mb）默认为20 MiB，小块内存池为2 MiB（不可配置）。大模型场景下小块内存池内存使用通常较少，因此部分环境配置项（page\_size、segment\_size\_mb）只作用于大块内存池。
 
 可选参数：
 
@@ -18,7 +18,7 @@
 
 - garbage\_collection\_threshold:<value\>，垃圾回收阈值。
 
-    主动回收未使用的NPU内存块。在设置value阈值（例如0.8）后，如果NPU内存容量使用超过阈值（即分配给NPU应用程序的总内存的80%），缓存分配器将开始回收NPU内存块，优先释放最先申请和长时间未复用的内存块，避免释放积极复用的内存块。其中<value\>取值范围为\(0.0,1.0\)。默认不开启该功能。垃圾回收阈值需与内存因子配合使用，内存比例可通过 [torch.npu.set_per_process_memory_fraction](../../../developer_notes/memory_management/memory_resource_overview.md#原生pytorch内存功能复用) 设置。
+    主动回收未使用的NPU内存块。在设置value阈值（例如0.8）后，如果NPU内存容量使用超过阈值（即分配给NPU应用程序的总内存的80%），缓存分配器将开始回收NPU内存块，优先释放最先申请和长时间未复用的内存块，避免释放积极复用的内存块。其中<value\>取值范围为\(0.0,1.0\)。默认不开启该功能。垃圾回收阈值需与当前进程可使用的NPU内存比例配合使用，该比例可通过 [torch.npu.set_per_process_memory_fraction](../../../developer_notes/memory_management/memory_resource_overview.md#原生pytorch内存功能复用) 设置。
 
 - expandable\_segments:<value\>，开启内存池扩展段功能，即虚拟内存特性。
 
@@ -51,7 +51,7 @@
     - huge\_first：默认值。申请大页内存，内存申请粒度为2MB；大页内存不足时改用普通页内存。
     - huge\_only：仅申请大页内存，内存申请粒度为2MB；大页内存不足时申请失败。
     - normal\_only：仅申请普通页内存；普通页内存不足时申请失败。
-    - huge1g\_only：申请1GB大页内存。缓存分配器中大于1MB的申请（大块内存池）按1GB粒度对齐；小块内存池或不支持1GB大页的环境使用默认策略`huge_first`。该取值不控制虚拟内存分配。
+    - huge1g\_only：申请1GB大页内存。缓存分配器中大于1 MiB的申请（大块内存池）按1GB粒度对齐；小块内存池或不支持1GB大页的环境使用默认策略`huge_first`。该取值不控制虚拟内存分配。
     - high\_band\_width / low\_band\_width：从高带宽/低带宽物理内存申请内存，可与上述页大小策略组合（`huge1g_only`除外），例如`huge_first|high_band_width`。该选项在部分硬件上不生效，实际由驱动按硬件能力选择。
 
     > [!NOTE]
@@ -74,7 +74,7 @@
 
 - roundup\_power2\_divisions:<value\>或roundup\_power2\_divisions:\[<size1\>:<value1\>,<size2\>:<value2\>,...\]，将请求的分配大小向上舍入到最近的2的幂次分段，从而更高效地复用内存块。
 
-    不配置时分配大小会以512字节为单位向上对齐，这对较小的分配尺寸效果良好；对于较大的、尺寸相近的分配请求，这种策略可能效率低下。因为每个请求会被分配到不同大小的内存块中，导致这些内存块难以被复用，继而产生大量未被充分复用的内存块，浪费内存容量。
+    不配置时分配大小会以512字节为单位向上对齐，这对较小的分配尺寸效果良好；对于较大的、尺寸相近的分配请求，这种策略可能效率低下，因为每个请求会被分配到不同大小的内存块中，导致这些内存块难以被复用，继而产生大量未被充分复用的内存块，浪费内存容量。
 
     支持两种配置方式：
 
@@ -285,10 +285,10 @@ export PYTORCH_NPU_ALLOC_CONF="expandable_segments:False,mem_malloc_policy:huge_
     - <term>Ascend 950DT系列产品</term>
     <!-- end id22 -->
 - page\_size与控制内存申请粒度的其他配置同时设置时，生效的1GB页配置优先。`page_size`与`mem_malloc_policy`并存：仅在非虚拟内存场景下由显式配置的`mem_malloc_policy`优先；虚拟内存的页大小仍由`page_size`独立控制。以下粒度说明适用于`page_size:1g`生效时：
-    - 当申请内存大于1MB时：
+    - 当申请内存大于1 MiB时：
         - 若配置page\_size，内存申请粒度为1GB。
         - 若未配置page\_size，内存申请粒度为2MB。
-    - 当申请内存小于等于1MB时：配置page\_size也不生效，内存申请粒度为2MB。
+    - 当申请内存小于等于1 MiB时：配置page\_size也不生效，内存申请粒度为2MB。
 <!-- end id8 -->
 - pin_memory_expandable_segments特性要求TorchNPU 7.3.0及以上版本、Ascend HDK 25.5.0及以上版本、CANN商用8.5.0及以上版本使用。
 - pinned_use_background_threads特性要求在TorchNPU 26.0.0及以上版本且PyTorch 2.8.0及以上版本使用。

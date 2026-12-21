@@ -205,10 +205,10 @@
         2. 安装环境依赖。
     
             ```bash
-            pip install pyyaml
-            pip install setuptools
-            pip install auditwheel
-            pip install "nanobind>=2.9"
+            pip3 install pyyaml
+            pip3 install setuptools
+            pip3 install auditwheel
+            pip3 install "nanobind>=2.9"
             ```
 
             如果使用非root用户安装，需要在命令后加`--user`，例如：**pip3 install pyyaml --user**。

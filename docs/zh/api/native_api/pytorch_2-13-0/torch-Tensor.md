@@ -5,7 +5,7 @@
 > - 若API标注有“限制与说明”，表示该API在昇腾NPU上的支持度和原生版本存在差异，请务必查阅具体说明，以确保适配昇腾NPU平台。
 > - 本支持清单的范围以[PyTorch社区文档](https://pytorch.org/docs/2.13/)为准，社区文档中未列出的接口不在本清单范围内；已在社区文档中存在但未收录于本清单的API尚未验证，请谨慎使用，我们将在验证完成后更新文档。
 > - 产品支持范围说明：文档中仅提供已验证的产品信息，未经过验证产品暂不纳入。
-> - 目录下罗列的模块和原生文档一致，对于模块的相关说明请查看原生文档[LINK](https://pytorch.org/docs/2.13/tensors.html)。
+> - 目录下罗列的模块和原生文档一致，对于模块的相关说明请查看原生文档[torch.Tensor](https://pytorch.org/docs/2.13/tensors.html)。
 
 <div style="border:1px solid #d1d5da;margin:10px 0;padding:16px 20px;background-color:#f3f4f5;border-radius:.25rem">
 <div style="margin: 8px 0"><font size="5"><b>目录</b></font></div>
@@ -780,7 +780,7 @@
 
 <a class="method_anchor" id="torch_Tensor_device"></a>
 
-> <font size="3">device()</font>
+> <font size="3">device</font>
 
 <div style="margin-left: 2em">
 
@@ -802,7 +802,7 @@
 
 <a class="method_anchor" id="torch_Tensor_grad"></a>
 
-> <font size="3">grad()</font>
+> <font size="3">grad</font>
 
 <div style="margin-left: 2em">
 
@@ -826,7 +826,7 @@
 
 <a class="method_anchor" id="torch_Tensor_ndim"></a>
 
-> <font size="3">ndim()</font>
+> <font size="3">ndim</font>
 
 <div style="margin-left: 2em">
 
@@ -1026,7 +1026,7 @@
 
 <a class="method_anchor" id="torch_Tensor_real"></a>
 
-> <font size="3">real()</font>
+> <font size="3">real</font>
 
 <div style="margin-left: 2em">
 
@@ -1048,7 +1048,7 @@
 
 <a class="method_anchor" id="torch_Tensor_imag"></a>
 
-> <font size="3">imag()</font>
+> <font size="3">imag</font>
 
 <div style="margin-left: 2em">
 
@@ -1070,7 +1070,7 @@
 
 <a class="method_anchor" id="torch_Tensor_nbytes"></a>
 
-> <font size="3">nbytes()</font>
+> <font size="3">nbytes</font>
 
 <div style="margin-left: 2em">
 
@@ -1092,7 +1092,7 @@
 
 <a class="method_anchor" id="torch_Tensor_itemsize"></a>
 
-> <font size="3">itemsize()</font>
+> <font size="3">itemsize</font>
 
 <div style="margin-left: 2em">
 
@@ -2486,7 +2486,7 @@
 **限制与说明**：
 
 - `self`仅支持uint8，int8，int16，int32，int64
-- `weights`维度需与`input`维度一致
+- `weights`维度需与`self`维度一致
 
 </div>
 
@@ -4258,7 +4258,7 @@
 <!-- end id424 -->
 
 <!-- npu="950" id1384 -->
-**限制与说明**：在<term>Ascend 950DT系列产品</term>上，不支持`bool`，`uint8`，`int32`，`fp64`、`complex64`、`complex128`数据类型。
+**限制与说明**：在<term>Ascend 950DT系列产品</term>上，不支持`bool`、`uint8`、`int32`、`fp64`、`complex64`、`complex128`数据类型。
 <!-- end id1384 -->
 
 </div>
@@ -5302,7 +5302,7 @@
 **限制与说明**：
 
 - `self`仅支持fp16，fp32，int64
-- `index`维度需与`input`维度一致
+- `index`维度需与`self`维度一致
 
 <!-- npu="950,A3,910b" id554 -->
 - 在<term>Ascend 950DT系列产品</term>上，输入包含重复索引时，计算结果与GPU实现及<term>Atlas A2训练系列产品</term>/<term>Atlas A3训练系列产品</term>可能存在精度差异。
@@ -7938,7 +7938,7 @@
 **限制与说明**：
 
 - `self`仅支持bf16，fp16，fp32，uint8，int8，int16，int32，int64
-- `input`为bf16时，`dim`不取`input`轴值为1的维度
+- `self`为bf16时，`dim`不能指定`self`中大小为1的轴
 
 </div>
 
@@ -9816,7 +9816,7 @@
 
 **限制与说明**：
 
-- `tensor`、`index`、`src`参数不能为空且不能为scalar
+- `self`、`index`、`src`不能为空，且不能为标量。
 - 可能回退至CPU执行
 
 <!-- npu="950,A3,910b" id1070 -->
@@ -9931,7 +9931,7 @@
 
 <!-- npu="A3,910b" id1082 -->
 - 仅在<term>Atlas A2训练系列产品</term>/<term>Atlas A3训练系列产品</term>上，且同时满足以下条件时，启用NPU加速：
-  - `including_self`为True。
+  - `include_self`为`True`。
   - `reduce`为“sum”或“add”。
   - 输入数据类型为fp32。
 <!-- end id1082 -->
@@ -10464,7 +10464,7 @@
 
 <a class="method_anchor" id="torch_Tensor_shape"></a>
 
-> <font size="3">shape()</font>
+> <font size="3">shape</font>
 
 <div style="margin-left: 2em">
 
@@ -10821,7 +10821,7 @@
 **限制与说明**：
 
 - `self`仅支持bf16，fp16，fp32
-- `input`不支持标量`tensor`
+- `self`不支持标量`Tensor`
 - `correction`参数值不能超过int32的最大值
 
 </div>
@@ -11606,7 +11606,7 @@
 **限制与说明**：
 
 - `self`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64
-- 由于硬件差异，NPU `topk`索引结果与GPU/CPU不一致。当前NPU仅支持返回`sorted`为true的计算结果
+- 由于硬件差异，NPU `topk`索引结果与GPU/CPU不一致。当前NPU仅支持返回`sorted`为`True`的计算结果
 - 不支持标量`tensor`
 
 </div>

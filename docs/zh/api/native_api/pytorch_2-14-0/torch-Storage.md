@@ -6,7 +6,7 @@
 > - 若API标注有“限制与说明”，表示该API在昇腾NPU上的支持度和原生版本存在差异，请务必查阅具体说明，以确保适配昇腾NPU平台。
 > - 本支持清单的范围以[PyTorch社区文档](https://pytorch.org/docs/2.14/)为准，社区文档中未列出的接口不在本清单范围内；已在社区文档中存在但未收录于本清单的API尚未验证，请谨慎使用，我们将在验证完成后更新文档。
 > - 产品支持范围说明：文档中仅提供已验证的产品信息，未经过验证的产品暂不纳入。
-> - 目录下罗列的模块和原生文档一致，对于模块的相关说明请查看原生文档[LINK](https://pytorch.org/docs/2.14/storage.html)。
+> - 目录下罗列的模块和原生文档一致，对于模块的相关说明请查看原生文档[torch.Storage](https://pytorch.org/docs/2.14/storage.html)。
 
 <div style="border:1px solid #d1d5da;margin:10px 0;padding:16px 20px;background-color:#f3f4f5;border-radius:.25rem">
 <div style="margin: 8px 0"><font size="5"><b>目录</b></font></div>
@@ -290,7 +290,6 @@
 
 - 原生`cuda()`将目标设备指定为CUDA，不会将存储迁移到NPU；在未编译CUDA支持的PyTorch中调用会报错。
 - 将存储迁移到NPU时，请使用`storage.to(device=torch.device("npu:0"), non_blocking=...)`。
-- 本版本已在CANN 9.2.0、CPU版PyTorch环境下，使用Ascend910B3、Ascend910_9382和Ascend950PR_9579验证上述行为；显式NPU迁移对照通过。
 
 </div>
 
@@ -822,7 +821,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id126 -->
 
-**限制与说明**： 昇腾NPU上调用该接口返回自身；950 产品上实测 `is_shared()` 返回 True，不保证与CPU一致的跨进程共享内存语义。
+**限制与说明**：在NPU上调用`share_memory_()`返回存储对象自身。`is_shared()`的返回值不能作为跨进程共享行为与CPU一致的依据。
 
 </div>
 
@@ -2579,8 +2578,6 @@
 <!-- end id230 -->
 
 <!-- npu="910b,A3" id419 -->
-**限制与说明**： `self`仅支持uint8
-
 </div>
 <!-- end id419 -->
 

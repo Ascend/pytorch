@@ -2,7 +2,7 @@
 
 ## 功能描述
 
-通过此环境变量可控制TorchNPU已纳管的隐式CPU fallback路径是否允许执行。当NPU侧没有对应算子实现，或者算子的已纳管兼容路径需要在CPU上完成主要数值计算时，可通过该环境变量选择保持兼容执行或直接报错。
+通过此环境变量可控制TorchNPU已纳管的隐式CPU fallback路径是否允许执行。当NPU侧没有对应算子实现，或者算子的已纳管CPU fallback路径需要在CPU上完成主要数值计算时，可通过该环境变量选择保持兼容执行或直接报错。
 
 - 配置为“0”时，允许CPU fallback。未配置该环境变量时默认按“0”处理，以保持现有兼容行为。CPU fallback路径可将输入从NPU复制到CPU完成计算，再将结果复制回NPU；已配置告警的路径会打印fallback告警。
 - 配置为“1”时，禁止CPU fallback。算子在进入CPU主要计算前直接报错，错误信息中会包含算子名称和`TORCH_NPU_FALLBACK_CPU_DISABLE=1`，且不会打印“即将fallback到CPU”的告警。

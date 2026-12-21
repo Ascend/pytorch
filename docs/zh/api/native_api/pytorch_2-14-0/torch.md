@@ -5,7 +5,7 @@
 > - 若API标注有“限制与说明”，表示该API在昇腾NPU上的支持度和原生版本存在差异，请务必查阅具体说明，以确保适配昇腾NPU平台。
 > - 本支持清单的范围以[PyTorch社区文档](https://pytorch.org/docs/2.14/)为准，社区文档中未列出的接口不在本清单范围内；已在社区文档中存在但未收录于本清单的API尚未验证，请谨慎使用，我们将在验证完成后更新文档。
 > - 产品支持范围说明：文档中仅提供已验证的产品信息，未经过验证产品暂不纳入。
-> - 目录下罗列的模块和原生文档一致，对于模块的相关说明请查看原生文档[LINK](https://pytorch.org/docs/2.14/torch.html)。
+> - 目录下罗列的模块和原生文档一致，对于模块的相关说明请查看原生文档[torch](https://pytorch.org/docs/2.14/torch.html)。
 
 <div style="border:1px solid #d1d5da;margin:10px 0;padding:16px 20px;background-color:#f3f4f5;border-radius:.25rem">
 <div style="margin: 8px 0"><font size="5"><b>目录</b></font></div>
@@ -2790,7 +2790,7 @@
 **限制与说明**：
 
 - `input`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64
-- 遵循PyTorch社区规范，不再支持对bool类型数据进行处理。针对存量bool类型数据可以通过如下方案进行替换：如果需要输出全True，可以采用`torch.bernoulli(input, 1)`。如果需要输出均匀分布的bool类型，则采用`torch.bernoulli(input, 0.5)`
+- 如需生成与`input`形状相同的布尔张量，可使用`torch.ones_like(input, dtype=torch.bool)`生成全`True`的张量，或使用`torch.rand(input.shape, device=input.device) < 0.5`以相同概率生成`True`和`False`。
 
 <!-- npu="950" id1110 -->
 - 在<term>Ascend 950DT系列产品</term>上，随机数生成行为与GPU实现一致，生成结果与<term>Atlas A2训练系列产品</term>/<term>Atlas A3训练系列产品</term>不同。
@@ -10335,28 +10335,6 @@
 <!-- npu="950" id1201 -->
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1201 -->
-
-</div>
-
-## Control Flow
-
-### torch.cond
-
-<div style="margin-left: 2em">
-
-**原生文档**：[torch.cond](https://pytorch.org/docs/2.14/generated/torch.cond.html)
-
-**产品支持情况**：
-
-<!-- npu="910b" id1526 -->
-- <term>Atlas A2训练系列产品</term>：支持
-<!-- end id1526 -->
-<!-- npu="A3" id1527 -->
-- <term>Atlas A3训练系列产品</term>：支持
-<!-- end id1527 -->
-<!-- npu="950" id1528 -->
-- <term>Ascend 950DT系列产品</term>：支持
-<!-- end id1528 -->
 
 </div>
 

@@ -2,7 +2,7 @@
 
 > [!CAUTION]
 >
-> 该环境变量已废弃，建议使用[TORCH\_NPU\_WARNING\_DISABLE](TORCH_NPU_WARNING_DISABLE.md)替代。
+> 该环境变量已废弃，建议使用[TORCH\_NPU\_WARNING\_DISABLE](TORCH_NPU_WARNING_DISABLE.md)替代。两者同时配置时，优先读取新环境变量。
 
 ## 功能描述
 

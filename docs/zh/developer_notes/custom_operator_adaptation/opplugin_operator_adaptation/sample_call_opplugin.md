@@ -234,7 +234,7 @@
               self.assertRtolEqual(y_grad.cpu(), alpha * grad_output)
 
       if __name__ == "__main__":
-         run_tests()
+          run_tests()
        ```
 
    2. 执行命令如下验证新增算子功能是否正常：
@@ -246,14 +246,12 @@
       python test/test_custom_ops/test_npu_add_custom.py -v
       ```
 
-      打印输出如下，说明执行正确：
+      若两个用例均显示`ok`，且最终输出`OK`，则验证通过。以下为输出片段。
 
       ```output
       test_add_custom (__main__.TestCustomAdd) ... ok
       test_add_custom_backward (__main__.TestCustomAdd) ... ok
 
-      ----------------------------------------------------------------------
-      Ran 2 test in 1.199s
-
+      ...
       OK
       ```

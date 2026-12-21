@@ -15,10 +15,17 @@
 在启动训练进程前设置：
 
 ```bash
+# 创建FR数据文件的输出目录。
 mkdir -p ./trace_dir
+
+# 启用飞行记录器并将缓冲区容量设为2000条记录。
 export TORCH_FR_BUFFER_SIZE=2000
+# 启用HCCL心跳监控。
 export TORCH_HCCL_ENABLE_MONITORING=1
+# 同时启用常规自动转储。
 export TORCH_HCCL_DUMP_ON_TIMEOUT=1
+
+# 分别设置触发管道和FR数据文件的路径前缀。
 export TORCH_HCCL_DEBUG_INFO_PIPE_FILE="$PWD/fr_request_rank_"
 export TORCH_FR_DUMP_TEMP_FILE="$PWD/trace_dir/comm_lib_trace_rank_"
 ```

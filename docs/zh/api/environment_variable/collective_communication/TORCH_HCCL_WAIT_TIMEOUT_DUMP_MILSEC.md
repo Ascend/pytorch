@@ -25,9 +25,13 @@ Watchdog仅在监控与常规自动故障转储均开启时，为这条故障转
 将常规自动故障转储的等待时间设为默认的15000毫秒：
 
 ```bash
+# 关闭阻塞等待，以使用Watchdog。
 export TORCH_HCCL_BLOCKING_WAIT=0
+# 启用HCCL心跳监控。
 export TORCH_HCCL_ENABLE_MONITORING=1
+# 启用常规自动FR转储。
 export TORCH_HCCL_DUMP_ON_TIMEOUT=1
+# 启用飞行记录器并将缓冲区容量设为2000条记录。
 export TORCH_FR_BUFFER_SIZE=2000
 export TORCH_HCCL_WAIT_TIMEOUT_DUMP_MILSEC=15000
 ```

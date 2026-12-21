@@ -40,9 +40,11 @@ class SimpleMLP(nn.Module):
     def forward(self, x):
         return self.fc2(torch.relu(self.fc1(x)))
 
+# 将模型放到NPU上，并选择aot_eager后端。
 model = SimpleMLP().npu()
 compiled_model = torch.compile(model, backend="aot_eager")
 
+# 对32个样本执行前向计算，每个样本有128个输入特征。
 x = torch.randn(32, 128).npu()
-output = compiled_model(x)
+output = compiled_model(x)  # 形状为(32, 10)的NPU张量。
 ```

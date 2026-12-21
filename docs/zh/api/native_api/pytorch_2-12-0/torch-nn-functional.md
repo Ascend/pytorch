@@ -5,7 +5,7 @@
 > - 若API标注有“限制与说明”，表示该API在昇腾NPU上的支持度和原生版本存在差异，请务必查阅具体说明，以确保适配昇腾NPU平台。
 > - 本支持清单的范围以[PyTorch社区文档](https://pytorch.org/docs/2.12/)为准，社区文档中未列出的接口不在本清单范围内；已在社区文档中存在但未收录于本清单的API尚未验证，请谨慎使用，我们将在验证完成后更新文档。
 > - 产品支持范围说明：文档中仅提供已验证的产品信息，未经过验证产品暂不纳入。
-> - 目录下罗列的模块和原生文档一致，对于模块的相关说明请查看原生文档[LINK](https://pytorch.org/docs/2.12/nn.functional.html)。
+> - 目录下罗列的模块和原生文档一致，对于模块的相关说明请查看原生文档[torch.nn.functional](https://pytorch.org/docs/2.12/nn.functional.html)。
 
 <div style="border:1px solid #d1d5da;margin:10px 0;padding:16px 20px;background-color:#f3f4f5;border-radius:.25rem">
 <div style="margin: 8px 0"><font size="5"><b>目录</b></font></div>
@@ -337,7 +337,12 @@
   torch_npu.npu.use_compatible_impl(True)
   ```
 
-- `return_indices`为True时，返回的`argmax`的数据类型为int32
+<!-- npu="910b,A3" id374 -->
+- 在<term>Atlas A2训练系列产品</term>和<term>Atlas A3训练系列产品</term>上，启用兼容模式且`return_indices=True`时，返回的`indices`的数据类型为`int32`。
+<!-- end id374 -->
+<!-- npu="950" id375 -->
+- 在<term>Ascend 950DT系列产品</term>上，`return_indices=True`时，返回的`indices`的数据类型为`int64`。
+<!-- end id375 -->
 
 </div>
 
@@ -370,10 +375,12 @@
   torch_npu.npu.use_compatible_impl(True)
   ```
 
-- `return_indices`为True时，返回的`argmax`的数据类型为int32
+<!-- npu="910b,A3" id376 -->
+- 在<term>Atlas A2训练系列产品</term>和<term>Atlas A3训练系列产品</term>上，启用兼容模式且`return_indices=True`时，返回的`indices`的数据类型为`int32`。
+<!-- end id376 -->
 
 <!-- npu="950" id313 -->
-- 在<term>Ascend 950DT系列产品</term>上，返回的`indices`与上游PyTorch对齐，与<term>Atlas A2训练系列产品</term>/<term>Atlas A3训练系列产品</term>的结果可能不完全一致。
+- 在<term>Ascend 950DT系列产品</term>上，`return_indices=True`时，返回的`indices`的数据类型为`int64`。索引值与原生PyTorch对齐，可能与<term>Atlas A2训练系列产品</term>和<term>Atlas A3训练系列产品</term>的结果不同。
 <!-- end id313 -->
 
 </div>
@@ -400,7 +407,7 @@
 
 - `input`仅支持bf16，fp16，fp32
 - `dilation`的值目前在NPU上仅支持设置为1或(1,1,1)
-- `return_indices`为True时，返回的`argmax`的数据类型为int32
+- `return_indices=True`时，返回的`indices`的数据类型为`int32`。
 
 </div>
 
@@ -748,7 +755,7 @@
 
 - 与原接口除了规格限制之外差异点：
   - NPU的随机算法部分用DSA硬件实现，算法在DSA引擎固化与GPU算法实现存在差异，导致dropout功能和GPU结果不一致
-  - 当前接口支持输入`query`的head num和`key`/`value`的head num不等长，而原生PyTorch接口不支持
+  - 当前接口支持`query`与`key`、`value`的注意力头数不同。原生PyTorch接口的分组查询注意力用法见上方原生文档
   - 当前接口传入符合类型要求（`attn_mask`必须为bool或与`query`同dtype，否则直接报错）的非bool类型`attn_mask`时，不会命中融合算子实现路径，而是静默回退到小算子拼接实现，性能存在下降。原生CUDA SDPA支持符合接口要求的浮点加性mask，是否使用融合实现取决于所选后端及其他输入条件。
 
 </div>
@@ -2549,7 +2556,7 @@
 - 属性`mode`为constant时，`input`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool
 - 属性`mode`非constant时，`input`仅支持fp16，fp32，fp64
 - <term>Atlas A2训练系列产品</term>和<term>Atlas A3训练系列产品</term>：当 `mode="replicate"` 时，`pad` 中的各项必须为非负数。
-- 在输入`x`为六维以上时可能会出现性能下降
+- 在输入`input`为六维以上时可能会出现性能下降
 
 </div>
 
