@@ -3,8 +3,8 @@
 > [!NOTE]
 >
 > - 若API标注有“限制与说明”，表示该API在昇腾NPU上的支持度和原生版本存在差异，请务必查阅具体说明，以确保适配昇腾NPU平台。
-> - 本支持清单的范围以[PyTorch社区文档](https://pytorch.org/docs/2.14/)为准，社区文档中未列出的接口不在本清单范围内；已在社区文档中存在但未收录于本清单的API尚未验证，请谨慎使用，我们将在验证完成后更新文档。
-> - 产品支持范围说明：文档中仅提供已验证的产品信息，未经过验证产品暂不纳入。
+> - 本支持清单的范围以[PyTorch原生文档](https://pytorch.org/docs/2.14/)为准，原生文档中未列出的API不在本清单范围内；已在原生文档中存在但未收录于本清单的API尚未验证，请谨慎使用，我们将在验证完成后更新文档。
+> - 产品支持范围说明：本文档仅列出已验证的产品。
 > - 目录下罗列的模块和原生文档一致，对于模块的相关说明请查看原生文档[LINK](https://pytorch.org/docs/2.14/optim.html)。
 
 <div style="border:1px solid #d1d5da;margin:10px 0;padding:16px 20px;background-color:#f3f4f5;border-radius:.25rem">
@@ -204,7 +204,7 @@
 
 **限制与说明**：
 
-- `params`仅支持bf16，fp16，fp32
+- `params`仅支持bf16、fp16、fp32。
 - 优化器在启动`foreach`的情况下（`foreach=None`或`foreach=True`），当被优化的参数分组过多时由于`foreach`算子的特性会导致性能下降。这种情况建议设置为`foreach=False`，例如：
 
   ```python
@@ -518,7 +518,7 @@
 
 **限制与说明**：
 
-- `params`仅支持bf16，fp16，fp32
+- `params`仅支持bf16、fp16、fp32。
 - 优化器在启动`foreach`的情况下（`foreach=None`或`foreach=True`），当被优化的参数分组过多时由于`foreach`算子的特性会导致性能下降。这种情况建议设置为`foreach=False`，例如：
 
   ```python
@@ -790,7 +790,7 @@
 
 **限制与说明**：
 
-- `params`仅支持bf16，fp16，fp32
+- `params`仅支持bf16、fp16、fp32。
 - 优化器在启动`foreach`的情况下（`foreach=None`或`foreach=True`），当被优化的参数分组过多时由于`foreach`算子的特性会导致性能下降。这种情况建议设置为`foreach=False`，例如：
 
   ```python
@@ -798,7 +798,7 @@
   optimizer = torch.optim.Adam(model.parameters(), lr=1e-3, foreach=False)
   ```
 
-- 在某些情况下可能回退至CPU执行
+- 在某些情况下可能回退至CPU执行。
 <!-- npu="910b,A3" id652 -->
 - <term>Atlas A2训练系列产品</term>和<term>Atlas A3训练系列产品</term>暂不支持将`fused`设置为`True`。
 <!-- end id652 -->
@@ -1067,7 +1067,7 @@
 
 **限制与说明**：
 
-- `params`仅支持bf16、fp16、fp32、complex64
+- `params`仅支持bf16、fp16、fp32、complex64。
 - 优化器在启动`foreach`的情况下（`foreach=None`或`foreach=True`），当被优化的参数分组过多时由于`foreach`算子的特性会导致性能下降。这种情况建议设置为`foreach=False`，例如：
 
   ```python
@@ -1075,7 +1075,7 @@
   optimizer = torch.optim.AdamW(model.parameters(), lr=1e-3, foreach=False)
   ```
 
-- 优化器在启动`fused`的情况下（`fused=True`），暂不支持`grad_scale`和`found_inf`参数。对标`_single_tensor_adamw`实现，fp32与CPU/CUDA一致，fp16和bf16采用升精度实现，与CPU/CUDA不一致
+- 优化器在启动`fused`的情况下（`fused=True`），暂不支持`grad_scale`和`found_inf`参数。对标`_single_tensor_adamw`实现，fp32与CPU/CUDA一致，fp16和bf16采用升精度实现，与CPU/CUDA不一致。
 
 <a class="method_anchor" id="torch_optim_AdamW_add_param_group"></a>
 
@@ -1585,7 +1585,7 @@
 
 **限制与说明**：
 
-- `params`仅支持bf16，fp16，fp32
+- `params`仅支持bf16、fp16、fp32。
 - 优化器在启动`foreach`的情况下（`foreach=None`或`foreach=True`），当被优化的参数分组过多时由于`foreach`算子的特性会导致性能下降。这种情况建议设置为`foreach=False`，例如：
 
   ```python
@@ -1613,7 +1613,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id198 -->
 
-**限制与说明**： `params`仅支持fp16，fp32
+**限制与说明**：`params`仅支持fp16、fp32。
 
 </div>
 
@@ -1637,7 +1637,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id201 -->
 
-**限制与说明**： `params`仅支持fp16，fp32
+**限制与说明**：`params`仅支持fp16、fp32。
 
 </div>
 
@@ -1793,7 +1793,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id222 -->
 
-**限制与说明**： `params`仅支持fp16，fp32
+**限制与说明**：`params`仅支持fp16、fp32。
 
 </div>
 
@@ -1865,7 +1865,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id231 -->
 
-**限制与说明**： `params`仅支持fp16，fp32
+**限制与说明**：`params`仅支持fp16、fp32。
 
 <a class="method_anchor" id="torch_optim_ASGD_add_param_group"></a>
 
@@ -1887,7 +1887,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id234 -->
 
-**限制与说明**： `params`仅支持fp16，fp32
+**限制与说明**：`params`仅支持fp16、fp32。
 
 </div>
 
@@ -1911,7 +1911,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id237 -->
 
-**限制与说明**： `params`仅支持fp16，fp32
+**限制与说明**：`params`仅支持fp16、fp32。
 
 </div>
 
@@ -2067,7 +2067,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id258 -->
 
-**限制与说明**： `params`仅支持fp16，fp32
+**限制与说明**：`params`仅支持fp16、fp32。
 
 </div>
 
@@ -2091,7 +2091,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id261 -->
 
-**限制与说明**： `params`仅支持fp16，fp32
+**限制与说明**：`params`仅支持fp16、fp32。
 
 </div>
 
@@ -2115,7 +2115,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id264 -->
 
-**限制与说明**： `params`仅支持fp16，fp32
+**限制与说明**：`params`仅支持fp16、fp32。
 
 </div>
 
@@ -2403,7 +2403,7 @@
 
 **限制与说明**：
 
-- `params`仅支持bf16，fp16，fp32
+- `params`仅支持bf16、fp16、fp32。
 - 优化器在启动`foreach`的情况下（`foreach=None`或`foreach=True`），当被优化的参数分组过多时由于`foreach`算子的特性会导致性能下降。这种情况建议设置为`foreach=False`，例如：
 
   ```python
@@ -2431,7 +2431,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id306 -->
 
-**限制与说明**： `params`仅支持fp16，fp32
+**限制与说明**：`params`仅支持fp16、fp32。
 
 </div>
 
@@ -2455,7 +2455,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id309 -->
 
-**限制与说明**： `params`仅支持fp16，fp32
+**限制与说明**：`params`仅支持fp16、fp32。
 
 </div>
 
@@ -2611,7 +2611,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id330 -->
 
-**限制与说明**： `params`仅支持fp16，fp32
+**限制与说明**：`params`仅支持fp16、fp32。
 
 </div>
 
@@ -2635,7 +2635,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id333 -->
 
-**限制与说明**： `params`仅支持fp16，fp32
+**限制与说明**：`params`仅支持fp16、fp32。
 
 </div>
 
@@ -2659,7 +2659,7 @@
 - <term>Ascend 950DT系列产品</term>：不支持
 <!-- end id336 -->
 
-**限制与说明**： `params`仅支持fp16，fp32
+**限制与说明**：`params`仅支持fp16、fp32。
 
 </div>
 
@@ -2685,7 +2685,7 @@
 
 **限制与说明**：
 
-- `params`仅支持bf16，fp16，fp32
+- `params`仅支持bf16、fp16、fp32。
 - 优化器在启动`foreach`的情况下（`foreach=None`或`foreach=True`），当被优化的参数分组过多时由于`foreach`算子的特性会导致性能下降。这种情况建议设置为`foreach=False`，例如：
 
   ```python
@@ -2713,7 +2713,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id342 -->
 
-**限制与说明**： `params`仅支持fp16，fp32
+**限制与说明**：`params`仅支持fp16、fp32。
 
 </div>
 
@@ -2737,7 +2737,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id345 -->
 
-**限制与说明**： `params`仅支持fp16，fp32
+**限制与说明**：`params`仅支持fp16、fp32。
 
 </div>
 
@@ -2893,7 +2893,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id366 -->
 
-**限制与说明**： `params`仅支持fp16，fp32
+**限制与说明**：`params`仅支持fp16、fp32。
 
 </div>
 
@@ -2917,7 +2917,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id369 -->
 
-**限制与说明**： `params`仅支持fp16，fp32
+**限制与说明**：`params`仅支持fp16、fp32。
 
 </div>
 
@@ -2941,7 +2941,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id372 -->
 
-**限制与说明**： `params`仅支持fp16，fp32
+**限制与说明**：`params`仅支持fp16、fp32。
 
 </div>
 
@@ -2967,7 +2967,7 @@
 
 **限制与说明**：
 
-- `params`仅支持bf16，fp16，fp32
+- `params`仅支持bf16、fp16、fp32。
 - 优化器在启动`foreach`的情况下（`foreach=None`或`foreach=True`），当被优化的参数分组过多时由于`foreach`算子的特性会导致性能下降。这种情况建议设置为`foreach=False`，例如：
 
   ```python
@@ -3257,7 +3257,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id414 -->
 
-**限制与说明**： `params`仅支持fp16，fp32
+**限制与说明**：`params`仅支持fp16、fp32。
 
 </div>
 
@@ -3281,7 +3281,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id417 -->
 
-**限制与说明**： `params`仅支持fp16，fp32
+**限制与说明**：`params`仅支持fp16、fp32。
 
 </div>
 
@@ -3437,7 +3437,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id438 -->
 
-**限制与说明**： `params`仅支持fp16，fp32
+**限制与说明**：`params`仅支持fp16、fp32。
 
 </div>
 
@@ -3461,7 +3461,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id441 -->
 
-**限制与说明**： `params`仅支持fp16，fp32
+**限制与说明**：`params`仅支持fp16、fp32。
 
 </div>
 
@@ -3485,7 +3485,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id444 -->
 
-**限制与说明**： `params`仅支持fp16，fp32
+**限制与说明**：`params`仅支持fp16、fp32。
 
 </div>
 
@@ -3511,7 +3511,7 @@
 
 **限制与说明**：
 
-- `params`仅支持bf16、fp16、fp32
+- `params`仅支持bf16、fp16、fp32。
 - 优化器在启动`foreach`的情况下（`foreach=None`或`foreach=True`），当被优化的参数分组过多时由于`foreach`算子的特性会导致性能下降。这种情况建议设置为`foreach=False`，例如：
 
   ```python
@@ -3519,7 +3519,7 @@
   optimizer = torch.optim.SGD(model.parameters(), lr=1e-3, foreach=False)
   ```
 
-- 优化器支持启动`fused`，即(`fused=True`)
+- 优化器支持启动`fused`，即(`fused=True`)。
 
 <a class="method_anchor" id="torch_optim_SGD_add_param_group"></a>
 
@@ -3541,7 +3541,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id450 -->
 
-**限制与说明**： `params`仅支持fp16，fp32
+**限制与说明**：`params`仅支持fp16、fp32。
 
 </div>
 
@@ -3565,7 +3565,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id453 -->
 
-**限制与说明**： `params`仅支持fp16，fp32
+**限制与说明**：`params`仅支持fp16、fp32。
 
 </div>
 
@@ -3721,7 +3721,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id474 -->
 
-**限制与说明**： `params`仅支持fp16，fp32
+**限制与说明**：`params`仅支持fp16、fp32。
 
 </div>
 
@@ -3745,7 +3745,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id477 -->
 
-**限制与说明**： `params`仅支持fp16，fp32
+**限制与说明**：`params`仅支持fp16、fp32。
 
 </div>
 
@@ -3769,7 +3769,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id480 -->
 
-**限制与说明**： `params`仅支持fp16，fp32
+**限制与说明**：`params`仅支持fp16、fp32。
 
 </div>
 
@@ -4053,7 +4053,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id498 -->
 
-**限制与说明**： `lr`仅支持fp32
+**限制与说明**：`lr`仅支持fp32。
 
 </div>
 
@@ -4099,7 +4099,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id501 -->
 
-**限制与说明**： `lr`仅支持fp32
+**限制与说明**：`lr`仅支持fp32。
 
 </div>
 
@@ -4123,7 +4123,7 @@
 - <term>Ascend 950DT系列产品</term>：不支持
 <!-- end id504 -->
 
-**限制与说明**： `lr`仅支持fp32
+**限制与说明**：`lr`仅支持fp32。
 
 </div>
 
@@ -4167,7 +4167,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id510 -->
 
-**限制与说明**： `lr`仅支持fp16，fp32
+**限制与说明**：`lr`仅支持fp16、fp32。
 
 </div>
 
@@ -4213,7 +4213,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id513 -->
 
-**限制与说明**： `lr`仅支持fp16，fp32
+**限制与说明**：`lr`仅支持fp16、fp32。
 
 </div>
 
@@ -4237,7 +4237,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id516 -->
 
-**限制与说明**： `lr`仅支持fp16，fp32
+**限制与说明**：`lr`仅支持fp16、fp32。
 
 </div>
 
@@ -4281,7 +4281,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id522 -->
 
-**限制与说明**： `lr`仅支持fp16，fp32
+**限制与说明**：`lr`仅支持fp16、fp32。
 
 </div>
 
@@ -4327,7 +4327,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id525 -->
 
-**限制与说明**： `lr`仅支持fp16，fp32
+**限制与说明**：`lr`仅支持fp16、fp32。
 
 </div>
 
@@ -4351,7 +4351,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id528 -->
 
-**限制与说明**： `lr`仅支持fp16、fp32
+**限制与说明**：`lr`仅支持fp16、fp32。
 
 </div>
 
@@ -4395,7 +4395,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id534 -->
 
-**限制与说明**： `lr`仅支持fp32
+**限制与说明**：`lr`仅支持fp32。
 
 </div>
 
@@ -4441,7 +4441,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id537 -->
 
-**限制与说明**： `lr`仅支持fp32
+**限制与说明**：`lr`仅支持fp32。
 
 </div>
 
@@ -4465,7 +4465,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id540 -->
 
-**限制与说明**： `lr`仅支持fp32
+**限制与说明**：`lr`仅支持fp32。
 
 </div>
 

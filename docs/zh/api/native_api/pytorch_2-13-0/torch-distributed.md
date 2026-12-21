@@ -3,8 +3,8 @@
 > [!NOTE]
 >
 > - 若API标注有“限制与说明”，表示该API在昇腾NPU上的支持度和原生版本存在差异，请务必查阅具体说明，以确保适配昇腾NPU平台。
-> - 本支持清单的范围以[PyTorch社区文档](https://pytorch.org/docs/2.13/)为准，社区文档中未列出的接口不在本清单范围内；已在社区文档中存在但未收录于本清单的API尚未验证，请谨慎使用，我们将在验证完成后更新文档。
-> - 产品支持范围说明：文档中仅提供已验证的产品信息，未经过验证产品暂不纳入。
+> - 本支持清单的范围以[PyTorch原生文档](https://pytorch.org/docs/2.13/)为准，原生文档中未列出的API不在本清单范围内；已在原生文档中存在但未收录于本清单的API尚未验证，请谨慎使用，我们将在验证完成后更新文档。
+> - 产品支持范围说明：本文档仅列出已验证的产品。
 > - 目录下罗列的模块和原生文档一致，对于模块的相关说明请查看原生文档[LINK](https://pytorch.org/docs/2.13/distributed.html)。
 
 <div style="border:1px solid #d1d5da;margin:10px 0;padding:16px 20px;background-color:#f3f4f5;border-radius:.25rem">
@@ -67,7 +67,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id21 -->
 
-**限制与说明**： 当`pg_options`参数传入类型为`torch_npu._C._distributed_c10d.ProcessGroupHCCL.Options()`时，可通过配置该变量的`hccl_config`属性控制HCCL通信域缓冲区大小。具体示例可参考[通过pg_options配置HCCL通信域参数](../../../developer_notes/distributed/parameter_configuration/setting_HCCL_communicator_parameter.md)中的`hccl_buffer_size`配置说明。可通过配置变量`hccl_config`的`group_name`字段设置HCCL通信域的通信组自定义名称，取值为长度不超过32的字符串。
+**限制与说明**：当`pg_options`参数传入类型为`torch_npu._C._distributed_c10d.ProcessGroupHCCL.Options()`时，可通过配置该变量的`hccl_config`属性控制HCCL通信域缓冲区大小。具体示例可参考[通过pg_options配置HCCL通信域参数](../../../developer_notes/distributed/parameter_configuration/setting_HCCL_communicator_parameter.md)中的`hccl_buffer_size`配置说明。可通过配置变量`hccl_config`的`group_name`字段设置HCCL通信域的通信组自定义名称，取值为长度不超过32的字符串。
 
 </div>
 
@@ -126,7 +126,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id12 -->
 
-**限制与说明**：该接口仅在调用 `torch_npu.contrib.transfer_to_npu` 后支持。调用后，NCCL 进程组接口会映射到 `ProcessGroupHCCL`，实际通信由 HCCL 执行；未调用 `torch_npu.contrib.transfer_to_npu` 时，该接口不支持。
+**限制与说明**：该API仅在调用`torch_npu.contrib.transfer_to_npu`后支持。调用后，NCCL进程组API会映射到`ProcessGroupHCCL`，实际通信由HCCL执行；未调用`torch_npu.contrib.transfer_to_npu`时，该API不支持。
 
 </div>
 
@@ -447,7 +447,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id51 -->
 
-**限制与说明**： 当`pg_options`参数传入类型为`torch_npu._C._distributed_c10d.ProcessGroupHCCL.Options()`时，可通过配置该变量的`hccl_config`属性控制HCCL通信域缓冲区大小。具体示例可参考[通过pg_options配置HCCL通信域参数](../../../developer_notes/distributed/parameter_configuration/setting_HCCL_communicator_parameter.md)中的`hccl_buffer_size`配置说明。可通过配置变量`hccl_config`的`group_name`字段设置HCCL通信域的通信组自定义名称，取值为长度不超过32的字符串。
+**限制与说明**：当`pg_options`参数传入类型为`torch_npu._C._distributed_c10d.ProcessGroupHCCL.Options()`时，可通过配置该变量的`hccl_config`属性控制HCCL通信域缓冲区大小。具体示例可参考[通过pg_options配置HCCL通信域参数](../../../developer_notes/distributed/parameter_configuration/setting_HCCL_communicator_parameter.md)中的`hccl_buffer_size`配置说明。可通过配置变量`hccl_config`的`group_name`字段设置HCCL通信域的通信组自定义名称，取值为长度不超过32的字符串。
 
 </div>
 
@@ -702,7 +702,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id81 -->
 
-**限制与说明**： `tensor`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`tensor`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -724,7 +724,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id84 -->
 
-**限制与说明**： `tensor`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`tensor`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -746,7 +746,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id87 -->
 
-**限制与说明**： `tensor`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`tensor`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -768,7 +768,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id90 -->
 
-**限制与说明**： `tensor`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`tensor`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -810,7 +810,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id75 -->
 
-**限制与说明**： `p2p_op_list`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`p2p_op_list`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -832,7 +832,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id78 -->
 
-**限制与说明**： `tensor`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`tensor`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -856,7 +856,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id105 -->
 
-**限制与说明**： `tensor`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`tensor`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -898,7 +898,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id135 -->
 
-**限制与说明**： `tensor`仅支持bf16，fp16，fp32，int32，int64，bool
+**限制与说明**：`tensor`仅支持bf16、fp16、fp32、int32、int64、bool。
 
 </div>
 
@@ -920,7 +920,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id111 -->
 
-**限制与说明**： `tensor`仅支持bf16，fp16，fp32，uint8，int8，int32，int64，bool
+**限制与说明**：`tensor`仅支持bf16、fp16、fp32、uint8、int8、int32、int64、bool。
 
 </div>
 
@@ -942,7 +942,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id114 -->
 
-**限制与说明**： `tensor`仅支持bf16，fp16，fp32，int8，int32，bool
+**限制与说明**：`tensor`仅支持bf16、fp16、fp32、int8、int32、bool。
 
 </div>
 
@@ -986,7 +986,7 @@
 
 **限制与说明**：
 
-- `tensor`仅支持bf16，fp16，fp32，int8，int32，bool
+- `tensor`仅支持bf16、fp16、fp32、int8、int32、bool。
 - 通过设置`torch_npu.npu.use_compatible_impl(True)`，`torch.distributed.gather`切换为与原生实现保持一致，例如：
 
   ```python
@@ -1014,7 +1014,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id123 -->
 
-**限制与说明**： 支持的输入类型为Python Object
+**限制与说明**：支持的输入类型为Python Object。
 
 </div>
 
@@ -1038,7 +1038,7 @@
 
 **限制与说明**：
 
-- `tensor`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool
+- `tensor`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool。
 - 通过设置`torch_npu.npu.use_compatible_impl(True)`，`torch.distributed.scatter`切换为与原生实现保持一致，例如：
 
   ```python
@@ -1066,7 +1066,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id129 -->
 
-**限制与说明**： 不涉及`dtype`参数
+**限制与说明**：不涉及`dtype`参数。
 
 </div>
 
@@ -1088,7 +1088,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id93 -->
 
-**限制与说明**： `input_list`仅支持bf16，fp16，fp32，int8，int32
+**限制与说明**：`input_list`仅支持bf16、fp16、fp32、int8、int32。
 
 </div>
 
@@ -1110,7 +1110,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id96 -->
 
-**限制与说明**： `input`仅支持fp32
+**限制与说明**：`input`仅支持fp32。
 
 </div>
 
@@ -1134,7 +1134,7 @@
 
 **限制与说明**：
 
-- `input_tensor_list`仅支持fp32
+- `input_tensor_list`仅支持fp32。
 - 通过设置`torch_npu.npu.use_compatible_impl(True)`，`torch.distributed.all_to_all`切换为与原生实现保持一致，例如：
 
   ```python
@@ -1414,7 +1414,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id132 -->
 
-**限制与说明**： `input`仅支持bf16，fp16，fp32，uint8，int8，int32，int64，bool
+**限制与说明**：`input`仅支持bf16、fp16、fp32、uint8、int8、int32、int64、bool。
 
 </div>
 
@@ -1436,7 +1436,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id102 -->
 
-**限制与说明**： `input`仅支持bf16，fp16，fp32，uint8，int8，int32，int64
+**限制与说明**：`input`仅支持bf16、fp16、fp32、uint8、int8、int32、int64。
 
 </div>
 
