@@ -183,7 +183,6 @@
 </div>
 <!-- end id50 -->
 
-<!-- npu="910b,A3" id51 -->
 <a class="method_anchor" id="torch_Tensor_col_indices"></a>
 
 > <font size="3">col_indices()</font>
@@ -193,7 +192,6 @@
 **原生文档**：[Tensor.col_indices](https://pytorch.org/docs/2.14/generated/torch.Tensor.col_indices.html)
 
 **产品支持情况**：
-<!-- end id51 -->
 
 <!-- npu="910b" id22 -->
 - <term>Atlas A2训练系列产品</term>：支持
@@ -201,10 +199,11 @@
 <!-- npu="A3" id23 -->
 - <term>Atlas A3训练系列产品</term>：支持
 <!-- end id23 -->
+<!-- npu="950" id24 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id24 -->
 
-<!-- npu="910b,A3" id52 -->
 </div>
-<!-- end id52 -->
 
 <!-- npu="910b,A3" id53 -->
 <a class="method_anchor" id="torch_Tensor_row_indices"></a>
