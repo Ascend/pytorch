@@ -127,7 +127,7 @@ class TestFileSystemBase(TestCase):
             "exists",
             "rm_file",
         }
-        self.assertEqual(FileSystemBase.__abstractmethods__, expected)
+        self.assertSetEqual(FileSystemBase.__abstractmethods__, expected)
         with self.assertRaises(TypeError):
             FileSystemBase()
         with self.assertRaises(TypeError):
