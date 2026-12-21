@@ -869,8 +869,13 @@ ProcessGroupHCCL::WorkHCCL::~WorkHCCL() {}
 
 bool ProcessGroupHCCL::WorkHCCL::isCompleted()
 {
+    return isCompleted(TearDown);
+}
+
+bool ProcessGroupHCCL::WorkHCCL::isCompleted(ErrorHandlingMode errorHandling)
+{
     checkAndSetException();
-    return exception() || finishedNPUExecutionInternal();
+    return exception() || finishedNPUExecutionInternal(errorHandling);
 }
 
 bool ProcessGroupHCCL::WorkHCCL::isStarted(ErrorHandlingMode errorHandling)
@@ -947,6 +952,7 @@ bool ProcessGroupHCCL::WorkHCCL::startedNPUExecutionInternal(ErrorHandlingMode e
             if (SHOULD_TEAR_DOWN(errorHandling)) {
                 throw std::runtime_error(DIST_ERROR(ErrCode::INTERNAL));
             }
+            return false;
         }
         LOG(INFO) << "[Rank " << rank_ << "] Event query failed with exception: " << e.what();
     }
@@ -955,7 +961,7 @@ bool ProcessGroupHCCL::WorkHCCL::startedNPUExecutionInternal(ErrorHandlingMode e
 }
 
 // check if HCCL task is finished
-bool ProcessGroupHCCL::WorkHCCL::finishedNPUExecutionInternal() const
+bool ProcessGroupHCCL::WorkHCCL::finishedNPUExecutionInternal(ErrorHandlingMode errorHandling) const
 {
     // If in the Finalize, should not query event
     if (!c10_npu::NpuSysCtrl::GetInstance().GetInitFlag()) {
@@ -985,7 +991,10 @@ bool ProcessGroupHCCL::WorkHCCL::finishedNPUExecutionInternal() const
 
         if (exceptionMsg.find("driver shutting down") == std::string::npos) {
             TORCH_NPU_HCCL_LOGE("Find exception when finishedNPUExecutionInternal, %s.", exceptionMsg.c_str());
-            throw std::runtime_error(DIST_ERROR(ErrCode::INTERNAL));
+            if (SHOULD_TEAR_DOWN(errorHandling)) {
+                throw std::runtime_error(DIST_ERROR(ErrCode::INTERNAL));
+            }
+            return false;
         }
         LOG(INFO) << "[Rank " << rank_ << "] Event query failed with exception: " << e.what();
     }
@@ -2402,7 +2411,7 @@ void ProcessGroupHCCL::Watchdog::runLoop()
                 if (work.isStarted(pg_->asyncErrorHandling_)) {
                     pg_->logWorkStart(work);
                 }
-                if (work.isCompleted()) {
+                if (work.isCompleted(pg_->asyncErrorHandling_)) {
                     pg_->logWorkEnd(work);
                 }
             }
@@ -2419,7 +2428,7 @@ void ProcessGroupHCCL::Watchdog::runLoop()
             }
 
             // Clean up completed work
-            if (work.isCompleted()) {
+            if (work.isCompleted(pg_->asyncErrorHandling_)) {
                 if (*(work.is_dispatched) && work.is_reported) {
                     TORCH_NPU_HCCL_LOGW("Process group work %s, seq_num %u dispatch success. This warning log can be ignored.", opTypeToString(work.opType_).c_str(), work.seq_);
                     work.is_reported = false;
