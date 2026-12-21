@@ -26,9 +26,14 @@ import json
 from pathlib import Path
 
 
-# Files under conf/ that must not feed the run or the audit. The temporary
-# skip list is maintained by hand: its cases can hang the pipeline, so it is
-# excluded from the shard union, the flattened companion and every summary.
+# Files under conf/ that must not feed the audit: the removal-candidate
+# summary, the log map and the metadata map. The temporary skip list is
+# maintained by hand: its cases can hang the pipeline, so they stay out of
+# every audit output and are never suggested for removal.
+#
+# The execution union DOES include them: flatten reads every *.json file, and
+# the temporary nodeids are force-kept in the blacklist afterwards, so those
+# cases stay blocked from execution even if a platform recorded them as passed.
 DEFAULT_EXCLUDED_FILES = ("temporary_skiped_grouped.json",)
 
 
@@ -69,11 +74,13 @@ def _extract(obj, nodeids):
             _extract(value, nodeids)
 
 
-def collect_nodeids(config_dir, exclude=DEFAULT_EXCLUDED_FILES):
+def collect_nodeids(config_dir, exclude=()):
     """Return (sorted unique nodeids, per-file stats).
 
-    ``stats`` is a list of (filename, kind, count) where kind is "nodes"
-    (contributing file) or "parse-error".
+    Reads every ``*.json`` file, including the hand-maintained temporary skip
+    list: its nodeids join the blacklist union and are therefore blocked from
+    execution. ``stats`` is a list of (filename, kind, count) where kind is
+    "nodes" (contributing file) or "parse-error".
     """
     paths = _config_paths(config_dir, exclude)
 
@@ -131,6 +138,10 @@ def normalize_logs(value):
 
 def collect_log_map(config_dir, exclude=DEFAULT_EXCLUDED_FILES):
     """Return a {nodeid: [log, ...]} mapping from the blacklist files.
+
+    Audit-side only: defaults to skipping ``DEFAULT_EXCLUDED_FILES`` (the
+    temporary skip list) so those cases never appear in the summary or the
+    removal-candidate output.
 
     Both file shapes are supported:
 
@@ -219,6 +230,16 @@ def main(argv=None):
             before = len(nodeids)
             nodeids = [nodeid for nodeid in nodeids if nodeid not in passed]
             print(f"  removed {before - len(nodeids)} passed nodeids for {args.platform}")
+
+    # The hand-maintained temporary skip list is force-kept in the execution
+    # union: its cases stay blocked even if a platform recorded them as passed.
+    temp_path = Path(args.config_dir) / "conf" / "temporary_skiped_grouped.json"
+    if temp_path.is_file():
+        temp_nodes = collect_nodeids_from_file(temp_path)
+        if temp_nodes:
+            before = len(nodeids)
+            nodeids = sorted(set(nodeids) | temp_nodes)
+            print(f"  force-kept {len(nodeids) - before} temporary-skip nodeids")
 
     print(f"total unique nodeids: {len(nodeids)}")
     if args.output:

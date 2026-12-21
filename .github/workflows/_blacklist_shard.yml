@@ -86,7 +86,13 @@ jobs:
           flatten_spec.loader.exec_module(flatten)
 
           config_dir = ".github/config/blacklist_testccases"
-          nodeids, stats = flatten.collect_nodeids(config_dir)
+          # Execution-verification set: flatten excludes the hand-maintained
+          # temporary skip list (its cases can hang the pipeline and are watched
+          # manually). The flattened union artifact still includes them, so
+          # normal collection flows keep skipping those cases.
+          nodeids, stats = flatten.collect_nodeids(
+              config_dir, exclude=flatten.DEFAULT_EXCLUDED_FILES
+          )
           for name, kind, count in stats:
               if kind == "nodes":
                   print(f"    {name}: +{count} nodeids")
