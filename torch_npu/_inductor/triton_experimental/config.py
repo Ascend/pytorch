@@ -309,13 +309,28 @@ def permute_gather_mode(stride_r, elemsize):
         return "gather"
     return "trans"
 
-# Route the MASK-COMPOSITE softmax (aten._safe_softmax, produced from
-# transformers-style causal-mask + softmax patterns) through aclnn instead of
-# Triton fusion: the fused Triton kernel materializes [B,H,S,S] masks and
-# measured ~2x slower than the eager aclnn sequence (TrOCR: 10.3 ms/iter of
-# mask-materialization device time). Eager dispatch of _safe_softmax runs the
-# composite down to plain softmax → aclnnSoftmax (bit-identical, verified).
-# Plain softmax KEEPS its Triton fusion (profitable for e.g. BertForMaskedLM).
+# Route the plain softmax inside the MASK-COMPOSITE softmax
+# (aten._safe_softmax, produced from transformers-style causal-mask + softmax
+# patterns) by reduction width, while KEEPING _safe_softmax's own
+# fully-masked-row guard (see decomposition._override_safe_softmax_decomp).
+#
+# Historical cost measurements for the two routes this switch replaced
+# (!44889, 910B2 + torch 2.13 + triton-ascend 3.2.2, torchbench/huggingface
+# runner, inference, caches cleared, TrOCRForCausalLM; msprof per-kernel
+# device time) -- kept for provenance, NOT a measurement of the current
+# formulation:
+#   * whole composite fused into Triton: materializes the [B,H,S,S] mask in
+#     the kernel, +10.3 ms/iter device time, ~2x slower than eager aclnn;
+#   * plain eager fallback of the composite: the three-op eager guard chain
+#     IsNegInf -> SWhere -> All costs 4.6 ms/iter, pure overhead on TrOCR
+#     because its input is already masked_fill-ed and no row is ever fully
+#     masked.
+# The guard is nevertheless load-bearing: dropping it returns NaN instead of
+# zeros for a row that IS fully masked, which is the bug this switch's
+# decomposition now fixes. The current formulation is neither of the two
+# measured above: it reuses the row maximum the softmax decomposition already
+# computes (no full-size boolean temporary, no extra reduction on the
+# Triton-fused narrow-row route) and adds a pointwise where epilogue.
 safe_softmax_aclnn_fallback: bool = True
 
 # Route the log_softmax family through aclnnLogSoftmax: the loss-path Triton

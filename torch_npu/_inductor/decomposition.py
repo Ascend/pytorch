@@ -827,32 +827,58 @@ def _override_softmax_backward_decomp_no_fma():
 
 
 def _override_safe_softmax_decomp():
-    """Rewrite the mask-composite softmax (``aten._safe_softmax``, produced by
-    the SDPA-with-mask decomposition) down to plain ``aten._softmax``.
+    """Keep ``aten._safe_softmax``'s fully-masked-row guard while routing the
+    plain softmax through the width router.
 
-    ``_safe_softmax``'s only semantic delta is the all-``-inf``-row guard
-    (``where(all(row == -inf), zeros, softmax)``); in this backend's input
-    domain that guard is dead code — attention masks never fully mask a row
-    (causal keeps the diagonal; transformers rewrites fully-masked rows via
-    ``_unmask_unattended`` before the mask reaches SDPA, see pytorch#110213).
-    Dropping it removes the eager IsNegInf→All→SWhere chain (~5 ms/iter on
-    TrOCR) and hands the op to the width router
-    (``_override_plain_softmax_width_decomp``: Triton persistent fusion for
-    narrow rows, aclnnSoftmax for wide rows).
+    ONE implementation path for every rank and width: a nonempty
+    floating-point row has ``amax == -inf`` exactly when all of its elements
+    are ``-inf``. ``amax`` propagates NaN, so a ``[-inf, nan]`` row yields NaN
+    != -inf and stays unmasked -- identical to upstream's
+    ``all(self.eq(-inf), dim)``, including on mixed ``-inf``/NaN rows.
+
+    Reusing the row maximum (instead of upstream's ``eq`` -> ``all``) keeps the
+    guard off a full-size boolean temporary and lets it CSE with the max
+    reduction ``aten._softmax``'s own decomposition already computes, so for
+    the Triton-fused narrow-row route the guard adds no reduction at all. For
+    the wide-row aclnn route the guard is one reduction plus a pointwise
+    epilogue; it cannot be gated away, because ``_safe_softmax`` takes no mask
+    operand (SDPA has already added the mask into ``x``) so nothing at this
+    layer can prove a row is not fully masked.
+
+    Shapes where ``amax`` is not defined (an empty reduction axis) and
+    non-floating inputs keep upstream's decomposition verbatim, as do non-NPU
+    tensors (importing torch_npu must not divert their compile path, #4939).
 
     The optional ``dtype`` follows upstream ``torch.softmax(self, dim, dtype)``
-    semantics: cast before compute."""
+    semantics: the guard is evaluated on the ORIGINAL input and the compute
+    cast is applied afterwards, so a finite value that underflows to ``-inf``
+    in a narrower compute dtype does not count as masked."""
     from .triton_experimental import config as te_cfg
 
     if not te_cfg.safe_softmax_aclnn_fallback:
         return
 
     from torch._inductor.lowering import lowerings
+    from torch._decomp.decompositions import safe_softmax
+    from torch.fx.experimental.symbolic_shapes import guard_or_false
 
     def _safe_softmax_to_softmax(x, dim, dtype=None):
+        # A 0-d input must short-circuit BEFORE ``x.shape[dim]``: indexing an
+        # empty shape raises IndexError here, and the upstream decomposition
+        # keeps scalar semantics anyway (finite -> 1, all -inf -> 0), so rank 0
+        # delegates instead of being rewritten into aclnnSoftmax.
+        if not (
+            x.device.type == "npu"
+            and x.is_floating_point()
+            and x.ndim > 0
+            and guard_or_false(x.shape[dim] != 0)
+        ):
+            return safe_softmax(x, dim, dtype)
+        masked_rows = x.amax(dim=dim, keepdim=True).eq(float("-inf"))
         if dtype is not None:
             x = x.to(dtype)
-        return aten._softmax(x, dim, False)
+        out = aten._softmax(x, dim, False)
+        return torch.where(masked_rows, torch.zeros_like(out), out)
 
     decompositions[aten._safe_softmax.default] = _safe_softmax_to_softmax
     decompositions.pop(aten._safe_softmax, None)
