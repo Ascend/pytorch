@@ -51962,6 +51962,7 @@
   "test/inductor/test_pattern_matcher.py::TestPatternMatcher::test_pure_replacement_skips_mutation_region_refresh",
   "test/inductor/test_pattern_matcher.py::TestPatternMatcher::test_register_replacement_with_get_attr_tensor_constant",
   "test/inductor/test_pattern_matcher.py::TestPatternMatcher::test_replace_random_pass_preserves_stack_trace_on_rng_prims",
+  "test/inductor/test_pattern_matcher.py::TestPatternMatcher::test_serialized_patterns_up_to_date",
   "test/inductor/test_pattern_matcher.py::TestPatternMatcher::test_stable_topological_sort",
   "test/inductor/test_pattern_matcher.py::TestPatternMatcher::test_undeclared_non_default_kwarg_blocks_match",
   "test/inductor/test_pattern_matcher.py::TestPatternMatcherLogging::test_scalar_workaround_arg_survives_specific_match",
