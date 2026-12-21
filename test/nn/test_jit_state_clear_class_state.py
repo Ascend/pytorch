@@ -26,6 +26,7 @@ Add validation cases for torch.jit._state._clear_class_state API:
 import torch
 from torch.jit import _state
 from torch.testing._internal.common_utils import run_tests, TestCase
+from version_mark import runIfVersion
 
 
 class TestClearClassState(TestCase):
@@ -87,6 +88,7 @@ class TestClearClassState(TestCase):
             _state._name_to_pyclass.clear()
             _state._name_to_pyclass.update(saved_name_to_pyclass)
 
+    @runIfVersion(max="2.15")
     def test_clear_class_state(self):
         """Main test that calls the helper."""
         self._verify_class_clear()

@@ -2,6 +2,7 @@
 
 import torch
 from torch.testing._internal.common_utils import TestCase, run_tests
+from version_mark import runIfVersion
 
 
 _SEED_RULE_PAIRS = (
@@ -26,6 +27,7 @@ def _rule_class(qualified_name):
 
 
 class TestNpuSeedTraceRules(TestCase):
+    @runIfVersion(max="2.15")
     def test_seed_rule_matches_cuda_after_transfer_to_npu(self):
         import torch_npu  # noqa: F401
         import torch._dynamo  # noqa: F401

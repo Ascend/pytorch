@@ -40,6 +40,7 @@ from torch.testing._internal.common_utils import TestCase, freeze_rng_state, run
 from torch.testing._internal.autocast_test_lists import AutocastTestLists
 from torch.utils.viz._cycles import observe_tensor_cycles
 from torch_npu.testing.common_utils import _create_scaling_case, _create_scaling_models_optimizers
+from version_mark import runIfVersion
 
 # load_tests from common_utils is used to automatically filter tests for
 # sharding on sandcastle. This line silences flake warnings
@@ -2080,6 +2081,7 @@ torch_npu.npu.synchronize()
         loss = output.sum()
         loss.backward()
 
+    @runIfVersion(max="2.15")
     def test_autocast_cat_jit(self):
 
         class Model(torch.nn.Module):

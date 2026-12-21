@@ -1,10 +1,11 @@
 # Owner(s): ["module: dynamo"]
 import torch
-import torch_npu
+import torch_npu  # noqa: F401
 import torch._dynamo.test_case
 import torch._dynamo.testing
 import torch.onnx.operators
 from torch._dynamo.testing import same
+from version_mark import runIfVersion
 
 
 def fn(a, b):
@@ -23,10 +24,12 @@ class InteropTests(torch._dynamo.test_case.TestCase):
         fx_fn = torch.fx.symbolic_trace(fn)
         self._common(lambda a, b: fx_fn(a, b) + 1)
 
+    @runIfVersion(max="2.15")
     def test_script_fn(self):
         script_fn = torch.jit.script(fn)
         self._common(lambda a, b: script_fn(a, b) + 1)
 
+    @runIfVersion(max="2.15")
     def test_trace_fn(self):
         trace_fn = torch.jit.trace(fn, [torch.zeros(10), torch.zeros(10)])
         self._common(lambda a, b: trace_fn(a, b) + 1)

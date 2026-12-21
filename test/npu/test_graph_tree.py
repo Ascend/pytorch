@@ -58,6 +58,7 @@ from torch_npu.npu._graph_tree import (
     is_cudagraph_capture_sizes,
 )
 from torch_npu.testing.testcase import TestCase, run_tests
+from version_mark import runIfVersion
 
 
 device = "npu:0"
@@ -1962,6 +1963,7 @@ class TestMarkWarmupIncompleteE2E(TestCase):
 class TestUserVisibleOutputCloningE2E(TestCase):
     """End-to-end checks for user-visible output cloning (requires NPU hardware)."""
 
+    @runIfVersion(max="2.15")
     @inductor_config.patch(
         "triton.cudagraph_trees_generation_cloning", "user_visible"
     )

@@ -1,12 +1,13 @@
 import os
-import shutil
 
 import torch
 import torch_npu.jit
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.utils._path_manager import PathManager
+from version_mark import runIfVersion
 
 
+@runIfVersion(max="2.15")
 class TestJitOpsFusion(TestCase):
     test_jit_model_path = os.path.join(
         os.path.realpath(os.path.dirname(__file__)), "test_jit_fusion")

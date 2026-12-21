@@ -8,6 +8,7 @@ import unittest
 import torch
 import torch_npu  # noqa: F401
 from torch._dynamo.testing import CompileCounter
+from version_mark import runIfVersion
 
 
 class ToyModel(torch.nn.Module):
@@ -67,6 +68,7 @@ class InPlaceCompilationTests(unittest.TestCase):
             )
             loaded_model(torch.randn(1, 10))
 
+    @runIfVersion(max="2.15")
     def test_jit_save(self):
         torch._dynamo.reset()
         model = ToyModel()

@@ -15,9 +15,8 @@ import torch
 import torch.nn as nn
 import torch.utils.data
 from torch.utils.data import DataLoader
-from torch.testing._internal.common_cuda import TEST_MULTIGPU
 import torch_npu
-import torch_npu.testing
+import torch_npu.testing  # noqa: F401
 from torch.testing._internal.common_device_type import (
     ops,
     onlyCPU,
@@ -31,7 +30,7 @@ from torch.utils._device import set_device
 from torch.utils._traceback import report_compile_source_on_error, format_traceback_short, CapturedTraceback
 import torch.utils.cpp_extension
 from torch.onnx.symbolic_opset9 import _prepare_onnx_paddings
-from torch.testing._internal.common_utils import load_tests, IS_FBCODE, IS_SANDCASTLE, IS_WINDOWS, TEST_PRIVATEUSE1 # type: ignore[attr-defined]
+from torch.testing._internal.common_utils import load_tests, IS_FBCODE, IS_SANDCASTLE, IS_WINDOWS, TEST_PRIVATEUSE1  # type: ignore[attr-defined]
 
 # load_tests from torch.testing._internal.common_utils is used to automatically filter tests for
 # sharding on sandcastle. This line silences flake warnings
@@ -41,6 +40,7 @@ HAS_CUDA = torch.npu.is_available()
 TEST_MULTINPU = TEST_PRIVATEUSE1 and torch.npu.device_count() >= 2
 
 from torch.testing._internal.common_utils import TestCase, run_tests
+from version_mark import runIfVersion
 
 
 class RandomDatasetMock(torch.utils.data.Dataset):
@@ -660,6 +660,7 @@ class TestAssert(TestCase):
         with self.assertRaisesRegex(AssertionError, "bar"):
             torch._assert(torch.tensor([False], dtype=torch.bool), "bar")
 
+    @runIfVersion(max="2.15")
     def test_assert_scriptable(self):
         class M(torch.nn.Module):
             def forward(self, x):

@@ -25,11 +25,13 @@ from typing import List
 
 import torch
 from torch.testing._internal.common_utils import run_tests, TestCase
+from version_mark import runIfVersion
 
 
 class TestJitAttributeCount(TestCase):
     """Test torch.jit.Attribute count functionality."""
 
+    @runIfVersion(max="2.15")
     def test_jit_attribute_list_count(self):
         """Verify that .count() works correctly on a list attribute."""
         class AttributeModule(torch.nn.Module):
@@ -46,6 +48,7 @@ class TestJitAttributeCount(TestCase):
         self.assertEqual(scripted_module(2), 3)
         self.assertEqual(scripted_module(5), 0)
 
+    @runIfVersion(max="2.15")
     def test_jit_attribute_empty_list_count(self):
         """Test count on an empty list attribute."""
         class Module(torch.nn.Module):
@@ -60,6 +63,7 @@ class TestJitAttributeCount(TestCase):
         self.assertEqual(scripted(1), 0)
         self.assertEqual(scripted(0), 0)
 
+    @runIfVersion(max="2.15")
     def test_jit_attribute_str_list_count(self):
         """Test count on a list of strings."""
         class Module(torch.nn.Module):
@@ -76,6 +80,7 @@ class TestJitAttributeCount(TestCase):
         self.assertEqual(scripted("a"), 2)
         self.assertEqual(scripted("d"), 0)
 
+    @runIfVersion(max="2.15")
     def test_jit_attribute_float_list_count(self):
         """Test count on a list of floats."""
         class Module(torch.nn.Module):

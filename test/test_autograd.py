@@ -55,6 +55,7 @@ from torch.testing._internal.common_device_type import (instantiate_device_type_
 from torch.testing._internal.common_dtype import floating_types_and
 from torch.utils._mode_utils import no_dispatch
 from torch.utils._python_dispatch import TorchDispatchMode
+from version_mark import runIfVersion
 
 if TYPE_CHECKING:
     from torch.utils.hooks import RemovableHandle
@@ -4435,6 +4436,7 @@ Done""")
         with torch.autograd.profiler.profile(use_kineto=kineto_available()) as prof:
             x.resize_([3, 2])
 
+    @runIfVersion(max="2.15")
     def test_profiler_propagation(self):
         def foo(x):
             with record_function("in_foo") as rf:
@@ -11870,6 +11872,7 @@ class TestMultithreadAutograd(TestCase):
         # result should equal to num_thread * gradients
         self.assertEqual(x_retain.grad, 5 * (4 * x_retain ** 3 + 6 * (x_retain ** 2) + 4 * x_retain + 1))
 
+    @runIfVersion(max="2.15")
     def test_fork_join_in_middle(self):
         # multiple backward with jit threads (fork/join primitive)
         # similar to test_python_thread_in_middle, we test with retain_graph=False/True

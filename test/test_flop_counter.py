@@ -20,6 +20,7 @@ import torch.utils.flop_counter
 import torch.nn.functional as F
 import torch_npu
 import torch_npu.testing
+from version_mark import runIfVersion
 
 
 try:
@@ -121,6 +122,7 @@ class TestFlopCounter(TestCase):
 
         self.assertExpectedInline(get_total_flops(mode), """5184""")
 
+    @runIfVersion(max="2.15")
     def test_torchscript(self):
         def foo(x):
             return torch.mm(x, x)

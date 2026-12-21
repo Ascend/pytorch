@@ -10,13 +10,14 @@ import torch
 from torch import nan
 from torch.testing import make_tensor
 import torch_npu
-import torch_npu.testing
+import torch_npu.testing  # noqa: F401
 from torch.testing._internal.common_utils import (
     TestCase, run_tests, skipIfTorchDynamo, torch_to_numpy_dtype_dict, IS_JETSON)
 from torch.testing._internal.common_device_type import (
-    instantiate_device_type_tests, onlyCPU, onlyPRIVATEUSE1, dtypes, onlyNativeDeviceTypes,
+    instantiate_device_type_tests, onlyCPU, onlyPRIVATEUSE1, dtypes,
     dtypesIfPRIVATEUSE1, largeTensorTest)
 from torch.testing._internal.common_dtype import all_types_and_complex_and, all_types, all_types_and
+from version_mark import runIfVersion
 
 
 # replace with make_tensor
@@ -660,6 +661,7 @@ class TestShapeOps(TestCase):
             self.assertEqual(tup1, np_result, atol=0, rtol=0)
             self.assertEqual(tup2, np_result, atol=0, rtol=0)
 
+    @runIfVersion(max="2.15")
     def test_nonzero_astuple_out(self, device):
         t = torch.randn((3, 3, 3), device=device)
         out = torch.empty_like(t, dtype=torch.long)

@@ -73,6 +73,7 @@ except ImportError:
     HAS_TORCHVISION = False
 skipIfNoTorchVision = unittest.skipIf(not HAS_TORCHVISION, "no torchvision")
 from torch.testing._internal.common_quantization import skipIfNoDynamoSupport
+from version_mark import runIfVersion
 
 
 class SimpleTest(torch.nn.Module):
@@ -211,6 +212,7 @@ class TestFX(JitTestCase):
         test_outs = gm(*args, **kwargs)
         self.assertEqual(ref_outs, test_outs)
 
+    @runIfVersion(max="2.15")
     def test_graph_module(self):
         class MySub(torch.nn.Module):
             def __init__(self):
@@ -688,6 +690,7 @@ class TestFX(JitTestCase):
         m = M()
         self.checkGraphModule(m, (a, b))
 
+    @runIfVersion(max="2.15")
     def test_native_callable(self):
         if IS_FBCODE or IS_WINDOWS or IS_MACOS:
             raise unittest.SkipTest("non-portable load_library call used in test")
@@ -1153,6 +1156,7 @@ class TestFX(JitTestCase):
             .check("clamp").check("call_method") \
             .run(all_formatted)
 
+    @runIfVersion(max="2.15")
     def test_script_tensor_constant(self):
         # TorchScript seems to ignore attributes that start with `__`.
         # We used to call anonymous Tensor values `__tensor_constant*`, but
@@ -1165,6 +1169,7 @@ class TestFX(JitTestCase):
         traced = torch.fx.symbolic_trace(IHaveATensorConstant())
         torch.jit.script(traced)
 
+    @runIfVersion(max="2.15")
     def test_autowrap_functions(self):
         class AutowrapFnTest(torch.nn.Module):
             def forward(self, x):
@@ -1206,6 +1211,7 @@ class TestFX(JitTestCase):
 
         torch.testing.assert_close(loaded(x), x[0])
 
+    @runIfVersion(max="2.15")
     def test_torch_fx_len(self):
         class FXLenTest(torch.nn.Module):
             def forward(self, x):
@@ -1533,6 +1539,7 @@ class TestFX(JitTestCase):
         ref_out : torch.Tensor = linear_mod(x) + add_param
         self.assertEqual(out, ref_out)
 
+    @runIfVersion(max="2.15")
     def test_symbolic_trace_assert(self):
 
         class AssertsTensorShape(torch.nn.Module):
@@ -2006,6 +2013,7 @@ class TestFX(JitTestCase):
         input1 = torch.randn(3, 4)
         self.assertEqual(new_gm(input1), gm(input1))
 
+    @runIfVersion(max="2.15")
     def test_fn_type_annotations(self):
         class Foo(torch.nn.Module):
             def forward(self, p : Pair, z : torch.Tensor, i : int) -> Dict[str, torch.Tensor]:
@@ -2018,6 +2026,7 @@ class TestFX(JitTestCase):
         fxed_scripted = torch.jit.script(fxed)  # codespell:ignore fxed
         fxed_scripted(Pair(torch.rand(5), torch.rand(5)), torch.rand(5), 3)
 
+    @runIfVersion(max="2.15")
     def test_fn_type_annotation_empty(self):
         def forward(a : List[torch.Tensor]):
             return a[0]
@@ -2620,6 +2629,7 @@ class TestFX(JitTestCase):
 
         self.assertTrue(any(n.op == 'call_method' for n in traced.graph.nodes))
 
+    @runIfVersion(max="2.15")
     def test_script_method_trace(self):
         class Scripted(torch.nn.Module):
             def forward(self, x):
@@ -2683,6 +2693,7 @@ class TestFX(JitTestCase):
         res = traced(input1)
         self.assertEqual(ref, res)
 
+    @runIfVersion(max="2.15")
     def test_return_type_exists(self):
         class ReturnTypeModule(torch.nn.Module):
             def other(self, x: List[str]) -> List[str]:
@@ -2730,6 +2741,7 @@ class TestFX(JitTestCase):
         self.assertEqual(proc.exitcode, 0)
 
 
+    @runIfVersion(max="2.15")
     def test_user_friendly_call_provenance_with_function(self):
         def fn(x):
             return wrapper_fn(x)
@@ -2741,6 +2753,7 @@ class TestFX(JitTestCase):
                                     " from 'fn.forward'"):
             scripted = torch.jit.script(traced)
 
+    @runIfVersion(max="2.15")
     def test_user_friendly_call_provenance_with_module(self):
         class M(torch.nn.Module):
             def forward(self, x):
@@ -3679,6 +3692,7 @@ class TestFX(JitTestCase):
             # Ensure that tag is still "foo" and not "bar" (from PHWithTag)
             self.assertEqual(n.tag, "foo")
 
+    @runIfVersion(max="2.15")
     def test_custom_codegen(self):
         class ListCodeGen(CodeGen):
             def gen_fn_def(self, free_vars, maybe_return_annotation):
@@ -4435,6 +4449,7 @@ TestFunctionalTracing.generate_tests()
 instantiate_device_type_tests(TestOperatorSignatures, globals())
 
 
+@runIfVersion(max="2.15")
 @skipIfNoTorchVision
 class TestVisionTracing(JitTestCase):
     def setUp(self):

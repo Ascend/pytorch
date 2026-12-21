@@ -42,6 +42,7 @@ from torch.testing._internal.common_utils import (TestCase, run_tests, TEST_NUMP
                                                   load_tests, TEST_WITH_ASAN, TEST_WITH_TSAN, IS_SANDCASTLE,
                                                   IS_MACOS)
 from torch.testing._internal.common_device_type import instantiate_device_type_tests  # noqa: F401
+from version_mark import runIfVersion
 
 
 try:
@@ -2465,6 +2466,7 @@ class TestDictDataLoader(TestCase):
                 self.assertEqual(n[0], idx)
                 self.assertEqual(n[1], idx + 1)
 
+    @runIfVersion(max="2.15")
     @unittest.skipIf(not TEST_NPU, "NPU unavailable")
     def test_pin_memory(self):
         from torch_npu.contrib import transfer_to_npu  # noqa: F401

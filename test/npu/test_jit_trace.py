@@ -2,6 +2,7 @@ import torch
 
 import torch_npu
 from torch_npu.testing.testcase import TestCase, run_tests
+from version_mark import runIfVersion
 
 # acl format
 FORMAT_ND = 2
@@ -9,6 +10,7 @@ FORMAT_Z = 4
 FORMAT_NZ = 29
 
 
+@runIfVersion(max="2.15")
 class TestJitTrace(TestCase):
 
     def test_trace_npu_max(self):

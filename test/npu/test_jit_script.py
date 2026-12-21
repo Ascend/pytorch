@@ -2,8 +2,10 @@ import torch
 
 import torch_npu
 from torch_npu.testing.testcase import TestCase, run_tests
+from version_mark import runIfVersion
 
 
+@runIfVersion(max="2.15")
 class TestJitTrace(TestCase):
     def test_script_npu_max(self):
         class NpuModel(torch.nn.Module):

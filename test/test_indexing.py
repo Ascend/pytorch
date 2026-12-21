@@ -2,7 +2,6 @@
 # Owner(s): ["module: tests"]
 import warnings
 import unittest
-import warnings
 import random
 from functools import reduce
 import numpy as np
@@ -11,11 +10,12 @@ import torch
 from torch import tensor
 from torch.testing import make_tensor
 import torch_npu
-import torch_npu.testing
+import torch_npu.testing  # noqa: F401
 from torch.testing._internal.common_utils import (
     TestCase, run_tests, skipIfTorchDynamo, DeterministicGuard)
 from torch.testing._internal.common_device_type import (
     instantiate_device_type_tests, dtypes, dtypesIfCPU, dtypesIfPRIVATEUSE1, skipXLA)
+from version_mark import runIfVersion
 
 
 class TestIndexing(TestCase):
@@ -172,7 +172,7 @@ class TestIndexing(TestCase):
             x[ri([0, 2, 4]), ] = torch.tensor([5, 4, 3], dtype=dtype, device=device)
             self.assertEqual(x[ri([0, 2, 4]), ], torch.tensor([5, 4, 3], dtype=dtype, device=device))
 
-        # Only validates indexing and setting for halfs
+        # Only validates indexing and setting for halves
         if dtype == torch.half:
             reference = consec((10,))
             validate_indexing(reference)
@@ -829,6 +829,7 @@ class TestIndexing(TestCase):
 
         self.assertEqual(out_npu.cpu(), out_cpu)
 
+    @runIfVersion(max="2.15")
     @skipIfTorchDynamo("Not a suitable test for TorchDynamo")
     def test_index_put_accumulate_with_optional_tensors(self, device):
         # Currently, here using torchscript to put None into indices.
@@ -924,6 +925,7 @@ class TestIndexing(TestCase):
         r = v[c > 0]
         self.assertEqual(r.shape, (num_ones, 3))
 
+    @runIfVersion(max="2.15")
     @skipIfTorchDynamo("Not a suitable test for TorchDynamo")
     def test_jit_indexing(self, device):
         def fn1(x):

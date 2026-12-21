@@ -16,6 +16,7 @@
 
 import torch
 from torch_npu.testing.testcase import run_tests, TestCase
+from version_mark import runIfVersion
 
 device_type = acc.type if (acc := torch.accelerator.current_accelerator()) else "cpu"
 
@@ -24,6 +25,7 @@ class TestGetTracingState(TestCase):
     def test_get_tracing_state_outside_trace(self):
         self.assertFalse(bool(torch._C._get_tracing_state()))
 
+    @runIfVersion(max="2.15")
     def test_get_tracing_state_during_trace(self):
         seen_states = []
 

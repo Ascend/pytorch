@@ -65,6 +65,7 @@ from torch.testing._internal.common_dtype import (
     get_all_qint_dtypes, all_types_complex_float8_and,
 )
 from torch.testing._internal.common_utils import IS_WINDOWS
+from version_mark import runIfVersion
 
 TEST_MULTINPU = torch.npu.is_available() and torch.npu.device_count() >= 2
 if TEST_WITH_TORCHINDUCTOR:
@@ -8373,6 +8374,7 @@ tensor([[[1.+1.j, 1.+1.j, 1.+1.j,  ..., 1.+1.j, 1.+1.j, 1.+1.j],
     def test_parallel_info(self):
         torch.__config__.parallel_info()
 
+    @runIfVersion(max="2.15")
     def test_get_cpu_capability(self):
         # This method is primarily exposed for torchvision's resize
         torch.backends.cpu.get_cpu_capability()

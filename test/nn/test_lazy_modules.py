@@ -7,9 +7,10 @@ import torch.nn as nn
 from torch.nn.parameter import UninitializedParameter, UninitializedBuffer
 from torch.nn import Parameter
 import torch_npu
-import torch_npu.testing
+import torch_npu.testing  # noqa: F401
 from torch.testing._internal.common_utils import TestCase, run_tests, suppress_warnings, TEST_PRIVATEUSE1
 from torch.testing._internal.common_cuda import TEST_CUDA
+from version_mark import runIfVersion
 
 
 class LazyModule(torch.nn.modules.lazy.LazyModuleMixin, torch.nn.Module):
@@ -31,7 +32,7 @@ class TestLazyModules(TestCase):
         new_module.register_parameter('test_param', nn.Parameter(torch.ones(5, 5)))
         with self.assertRaisesRegex(RuntimeError, 'shape of an uninitialized'):
             new_module.load_state_dict(state_dict)
-        # Uninitialized parameters are overriden when the state dict to be loaded contains a valid one
+        # Uninitialized parameters are overridden when the state dict to be loaded contains a valid one
         new_module = LazyModule()
         new_module.register_parameter('test_param', nn.Parameter(torch.ones(5, 5)))
         module.load_state_dict(new_module.state_dict())
@@ -60,7 +61,7 @@ class TestLazyModules(TestCase):
         new_module.register_buffer('test_buffer', torch.ones(5, 5))
         with self.assertRaisesRegex(RuntimeError, 'shape of an uninitialized'):
             new_module.load_state_dict(state_dict)
-        # Uninitialized parameters are overriden when the state dict to be loaded contains a valid one
+        # Uninitialized parameters are overridden when the state dict to be loaded contains a valid one
         new_module = LazyModule()
         new_module.register_buffer('test_buffer', torch.ones(5, 5))
         module.load_state_dict(new_module.state_dict())
@@ -77,6 +78,7 @@ class TestLazyModules(TestCase):
         module.load_state_dict(new_module.state_dict())
         self.assertTrue(module.has_uninitialized_params())
 
+    @runIfVersion(max="2.15")
     @suppress_warnings
     def test_lazy_module_jit_param(self):
         module = LazyModule()
@@ -85,6 +87,7 @@ class TestLazyModules(TestCase):
         with self.assertRaisesRegex(RuntimeError, 'run a forward pass'):
             torch.jit.script(module)
 
+    @runIfVersion(max="2.15")
     @suppress_warnings
     def test_lazy_module_jit_buffer(self):
         module = LazyModule()
