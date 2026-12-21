@@ -41,6 +41,8 @@ def _merge_stream_active(events, gap=0.0):
     """
     tid_events = {}
     for ev in events:
+        if ev.get("ph") != "X":
+            continue
         tid_events.setdefault(ev.get("tid"), []).append(ev)
     for lst in tid_events.values():
         lst.sort(key=lambda e: e.get("ts", 0))
@@ -128,13 +130,18 @@ def _align_trace(events):
 
     # Normalize reset duration.
     for ev in events:
+        if ev.get("ph") != "X":
+            continue
         name = ev.get("name", "")
         if name.startswith("EVENT_RESET_"):
             ev["dur"] = 0.2
 
     # Group events by tid and preserve their original order.
+    # Only ph "X" slices join the timeline; metadata/flow events carry no ts/dur.
     tid_indices = {}
     for idx, ev in enumerate(events):
+        if ev.get("ph") != "X":
+            continue
         tid = ev.get("tid")
         tid_indices.setdefault(tid, []).append(idx)
     for tid, indices in tid_indices.items():
@@ -154,6 +161,8 @@ def _align_trace(events):
     # Pair control events by handle.
     pair_map = {}
     for idx, ev in enumerate(events):
+        if ev.get("ph") != "X":
+            continue
         kind, cid = _parse_control(ev.get("name", ""))
         if not kind:
             continue
@@ -268,6 +277,8 @@ def _align_trace(events):
 
     # Clean non-control operator names.
     for ev in events:
+        if ev.get("ph") != "X":
+            continue
         name = ev.get("name")
         if isinstance(name, str):
             if name.startswith(CONTROL_PREFIXES):
