@@ -162,7 +162,6 @@ LOWERING_FALLBACK_NAMES = frozenset(
         "aten._embedding_bag.out",
         "aten._embedding_bag_backward.default",
         "aten._embedding_bag_forward_only.out",
-        "aten._embedding_bag_per_sample_weights_backward.default",
         "aten._embedding_bag_per_sample_weights_backward.out",
         "aten._flash_attention_backward.default",
         "aten._flash_attention_forward.default",
@@ -180,8 +179,6 @@ LOWERING_FALLBACK_NAMES = frozenset(
         "aten._foreach_rsqrt",
         "aten._foreach_sub.Scalar",
         "aten._grouped_mm.default",
-        "aten._histogramdd_bin_edges.default",
-        "aten._histogramdd_from_bin_cts.default",
         "aten._int_mm",
         "aten._jagged_to_padded_dense_forward.default",
         "aten._linalg_det.result",
@@ -484,8 +481,6 @@ LOWERING_FALLBACK_NAMES = frozenset(
         # inductor
 
         # prims
-        "prims._make_token.default",
-        "prims._sink_tokens.default",
         "prims.abs.default",
         "prims.add.default",
         "prims.atan2.default",
