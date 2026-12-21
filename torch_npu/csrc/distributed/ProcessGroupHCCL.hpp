@@ -316,6 +316,7 @@ public:
         // if the HCCL operation has completed on the NPU in its own HCCL stream.
         // Non-blocking operation.
         bool isCompleted() override;
+        bool isCompleted(ErrorHandlingMode errorHandling);
 
         bool isSuccess() const override;
 
@@ -444,7 +445,7 @@ public:
 
         // Just checks whether NPU execution has completed, without modifying
         // exception_ptr.
-        bool finishedNPUExecutionInternal() const;
+        bool finishedNPUExecutionInternal(ErrorHandlingMode errorHandling = TearDown) const;
 
         // Get a Future object that will be marked as completed internally.
         c10::intrusive_ptr<c10::ivalue::Future> getFuture() override;
