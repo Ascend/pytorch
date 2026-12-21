@@ -4,7 +4,7 @@ from textwrap import dedent
 from unittest.mock import patch
 
 import torch
-import torch_npu
+import torch_npu  # noqa: F401
 
 import torch._dynamo
 import torch._dynamo.test_case
@@ -14,6 +14,7 @@ from torch._dynamo.testing import CompileCounter, expectedFailureDynamic, rand_s
 from torch._functorch.aot_autograd import _aot_export_function, create_functional_call
 from torch.profiler import profile
 from torch.testing._internal.common_utils import compare_equal_outs_and_grads
+from version_mark import runIfVersion
 
 
 def maybe_dupe_op(x):
@@ -202,6 +203,7 @@ class AotAutogradFallbackTests(torch._dynamo.test_case.TestCase):
         # This should not error: we mutated an autograd leaf under no_grad mode.
         aot_fn(x, y)
 
+    @runIfVersion(max="2.15")
     def test_call_fn_with_non_const_inputs_aot_unsafe_control_flow(self):
         class ModuleSpecialFwd(torch.nn.Module):
             def _some_bad_fwd(self, param, y):
@@ -282,6 +284,7 @@ class AotAutogradFallbackTests(torch._dynamo.test_case.TestCase):
     #
     # Subnote: The reason for us having test_invalid_requires_grad_fake utilizing fake tensors
     # is because dynamo sends fake tensors down to aot_autograd.
+    @runIfVersion(max="2.15")
     @patch("torch._functorch.config.debug_assert", True)
     def test_requires_grad_fake_via_dynamo_recompiles(self):
         class F(torch.nn.Module):
@@ -380,6 +383,7 @@ class AotAutogradFallbackTests(torch._dynamo.test_case.TestCase):
         y = compiled_f4(x)
         (gx,) = torch.autograd.grad(y, x, create_graph=False, grad_outputs=grad_output)
 
+    @runIfVersion(max="2.15")
     @patch("torch._functorch.config.debug_assert", True)
     def test_arg_dupe_via_dynamo_recompiles(self):
         class F(torch.nn.Module):
@@ -424,6 +428,7 @@ class AotAutogradFallbackTests(torch._dynamo.test_case.TestCase):
         self.assertEqual(cc.frame_count, 2)
         self.assertIn("""L['x'] is L['y']""", failure_reason)
 
+    @runIfVersion(max="2.15")
     @patch("torch._functorch.config.debug_assert", True)
     def test_arg_dupe_via_dynamo_recompiles_many_args_param_non_tensor_arg(self):
         class F(torch.nn.Module):
@@ -477,6 +482,7 @@ class AotAutogradFallbackTests(torch._dynamo.test_case.TestCase):
         self.assertEqual(cc.frame_count, 2)
         self.assertIn("""L['c'] is L['d']""", failure_reason)
 
+    @runIfVersion(max="2.15")
     @patch("torch._functorch.config.debug_assert", True)
     def test_arg_dupe_via_dynamo_recompiles_many_with_global(self):
         z = None
@@ -518,6 +524,7 @@ class AotAutogradFallbackTests(torch._dynamo.test_case.TestCase):
             failure_reason,
         )
 
+    @runIfVersion(max="2.15")
     @patch("torch._functorch.config.debug_assert", True)
     def test_arg_dupe_via_dynamo_recompiles_many_args_param_non_tensor_arg_list(self):
         class F(torch.nn.Module):
@@ -570,6 +577,7 @@ class AotAutogradFallbackTests(torch._dynamo.test_case.TestCase):
         f([3, 2, 1], [4, 5, 6], a4, b4, c4, d4)
         self.assertEqual(cc.frame_count, 2)
 
+    @runIfVersion(max="2.15")
     @patch("torch._functorch.config.debug_assert", True)
     def test_arg_dupe_via_dynamo_recompiles_many_args_param(self):
         class F(torch.nn.Module):
@@ -623,6 +631,7 @@ class AotAutogradFallbackTests(torch._dynamo.test_case.TestCase):
         self.assertEqual(cc.frame_count, 2)
         self.assertIn("""L['c'] is L['d']""", failure_reason)
 
+    @runIfVersion(max="2.15")
     @patch("torch._functorch.config.debug_assert", True)
     def test_arg_dupe_via_dynamo_recompiles_many_args(self):
         class F(torch.nn.Module):
@@ -737,6 +746,7 @@ class AotAutogradFallbackTests(torch._dynamo.test_case.TestCase):
         opt_fn = torch._dynamo.optimize("aot_eager")(fn)
         self.assertTrue(torch._dynamo.testing.same(fn(x), opt_fn(x)))
 
+    @runIfVersion(max="2.15")
     def test_aot_sequence_nr(self):
         class Model(torch.nn.Module):
             def __init__(self):

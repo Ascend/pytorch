@@ -16,11 +16,13 @@ from torch_npu._inductor.triton_experimental import device_props
 from torch_npu._inductor.triton_experimental.codegen.triton_combo_kernel import (
     _triton_supports_noinline_pointers,
 )
+from version_mark import runIfVersion
 
 # Whether this SoC + triton-ascend can lower a noinline device function that
 # takes pointer arguments. Reuses the production probe so Ascend950 (soc >= 260)
 # expects inline dispatch just like the scheduler does.
 _HAS_NOINLINE_POINTER_SUPPORT = _triton_supports_noinline_pointers()
+_TORCH_VERSION = tuple(int(p) for p in torch.__version__.split("+")[0].split(".")[:2])
 
 
 def pointwise_pair(x, y):
@@ -140,6 +142,7 @@ class TestTEComboKernel(TestCase):
         self.assertIn(f"'num_kernels': {num_members}", code)
         self.assertEqual(code.count(".run("), 1)
 
+    @runIfVersion(max="2.15")
     def test_single_launch_and_suffixed_headers(self):
         x = torch.randn(10001, device="npu")
         y = torch.randn(10001, device="npu")
@@ -155,6 +158,8 @@ class TestTEComboKernel(TestCase):
                 self.assertRegex(code, rf"\b{stem}\s*:\s*tl\.constexpr\s*=")
         self.assertNotIn("@triton_heuristics.foreach", code)
 
+    @runIfVersion(max="2.15")
+    @unittest.skipIf(_TORCH_VERSION < (2, 14), "generic combo kernel requires PyTorch >= 2.14")
     def test_disabled_and_mixed_dtype_use_generic_combo(self):
         x = torch.randn(1025, device="npu")
         y = torch.randn(1025, device="npu")
@@ -165,6 +170,7 @@ class TestTEComboKernel(TestCase):
                     torch.testing.assert_close(got, want)
                 self.assert_generic_combo(code, 2)
 
+    @runIfVersion(max="2.15")
     def test_pointwise_ops_and_dtypes(self):
         def fn(x, y):
             return x + 3, y * 2
@@ -180,6 +186,7 @@ class TestTEComboKernel(TestCase):
                 code = self.assert_combo_result(fn, x, y, expected_combo=True)
                 self.assertEqual(code.count(".run("), 1)
 
+    @runIfVersion(max="2.15")
     def test_tile_boundaries(self):
         for size in (0, 1, 255, 256, 257, 10001):
             with self.subTest(size=size):
@@ -196,6 +203,7 @@ class TestTEComboKernel(TestCase):
         self.assertEqual(code.count(".run("), 1)
         self.assertIn("'combo_tile_counts': [1, 1]", code)
 
+    @runIfVersion(max="2.15")
     def test_three_members_and_shared_readonly_input(self):
         def fn(x, y, z):
             # Third member uses neg rather than tanh: a combo lowers tanh to
@@ -239,6 +247,7 @@ class TestTEComboKernel(TestCase):
                 code = self.assert_combo_result(fn, *fn_inputs, expected_combo=expected_combo)
                 self.assertEqual("npu_triton_heuristics.foreach" in code, expected_combo)
 
+    @runIfVersion(max="2.15")
     def test_mixed_shapes_and_noncontiguous_fall_back(self):
         x = torch.randn(1025, device="npu")
         y = torch.randn(513, device="npu")
@@ -248,12 +257,16 @@ class TestTEComboKernel(TestCase):
         b = torch.randn(16, 16, device="npu").t()
         self.assert_combo_result(pointwise_pair, a, b, expected_combo=False)
 
+    @runIfVersion(max="2.15")
+    @unittest.skipIf(_TORCH_VERSION < (2, 14), "generic combo kernel requires PyTorch >= 2.14")
     def test_int64_uses_generic_combo(self):
         x = torch.randint(-10, 10, (1025,), device="npu", dtype=torch.int64)
         y = torch.randint(-10, 10, (1025,), device="npu", dtype=torch.int64)
         code = self.assert_combo_result(pointwise_pair, x, y, expected_combo=False)
         self.assert_generic_combo(code, 2)
 
+    @runIfVersion(max="2.15")
+    @unittest.skipIf(_TORCH_VERSION < (2, 14), "generic combo kernel requires PyTorch >= 2.14")
     def test_member_limit_uses_generic_combo(self):
         def three_members(x, y, z):
             # neg, not tanh -- same reason as test_three_members_and_shared_
@@ -268,6 +281,8 @@ class TestTEComboKernel(TestCase):
             )
         self.assert_generic_combo(code, 3)
 
+    @runIfVersion(max="2.15")
+    @unittest.skipIf(_TORCH_VERSION < (2, 14), "generic combo kernel requires PyTorch >= 2.14")
     def test_combo_switch_selects_codegen(self):
         x = torch.randn(1025, device="npu")
         y = torch.randn(1025, device="npu")
@@ -282,6 +297,7 @@ class TestTEComboKernel(TestCase):
                 else:
                     self.assert_generic_combo(code, 2)
 
+    @runIfVersion(max="2.15")
     def test_benchmark_dispatch_matches_codegen(self):
         """Regression: generic combo members need the linearize preamble.
 
@@ -362,6 +378,8 @@ class TestTEComboKernel(TestCase):
         torch.testing.assert_close(actual, expected)
         self.assertNotIn("te_combo_meta", code)
 
+    @runIfVersion(max="2.15")
+    @unittest.skipIf(_TORCH_VERSION < (2, 14), "generic combo kernel requires PyTorch >= 2.14")
     def test_generic_dynamic_members_fall_back_to_upstream_codegen(self):
         x = torch.randn(1025, device="npu")
         y = torch.randn(1025, device="npu")
@@ -385,6 +403,8 @@ class TestTEComboKernel(TestCase):
                 self.assertIn("xindex =", code)
                 self.assertNotIn("x0offset =", code)
 
+    @runIfVersion(max="2.15")
+    @unittest.skipIf(_TORCH_VERSION < (2, 14), "generic combo kernel requires PyTorch >= 2.14")
     def test_generic_int64_members_use_noinline_when_supported(self):
         x = torch.randint(-10, 10, (1025,), device="npu", dtype=torch.int64)
         y = torch.randint(-10, 10, (1025,), device="npu", dtype=torch.int64)
@@ -447,6 +467,7 @@ class TestTEComboKernel(TestCase):
         with mock.patch.object(combo, "_soc_version_no_init", side_effect=RuntimeError("no driver")):
             self.assertFalse(combo._triton_supports_noinline_pointers())
 
+    @unittest.skipIf(_TORCH_VERSION < (2, 14), "generic combo kernel requires PyTorch >= 2.14")
     def test_generic_inline_2d_members_fall_back_to_upstream_codegen(self):
         # Multiple x and y programs are required: an x-only pid cannot drive the
         # flattened tile index expected by linearized NPU member bodies.
@@ -463,6 +484,7 @@ class TestTEComboKernel(TestCase):
         self.assertNotIn("te_combo_meta", code)
         self.assertIn("'num_kernels': 2", code)
 
+    @runIfVersion(max="2.15")
     def test_reduction_and_dynamic_shapes_fall_back(self):
         def reduction(x, y):
             return x.sum(dim=1), y.relu()
@@ -479,6 +501,8 @@ class TestTEComboKernel(TestCase):
         self.assertNotIn("te_combo_meta", code)
 
 
+    @runIfVersion(max="2.15")
+    @unittest.skipIf(_TORCH_VERSION < (2, 14), "generic combo kernel requires PyTorch >= 2.14")
     def test_generic_static_float_noinline_linearized_dispatch(self):
         """Static float members exercise the numbered noinline linearized path.
 

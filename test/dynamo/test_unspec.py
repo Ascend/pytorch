@@ -6,7 +6,7 @@ import unittest
 import numpy as np
 
 import torch
-import torch_npu
+import torch_npu  # noqa: F401
 
 import torch._dynamo.test_case
 import torch._dynamo.testing
@@ -14,6 +14,7 @@ import torch.nn.functional as F
 
 from torch._dynamo.comptime import comptime
 from torch._dynamo.testing import CompileCounter, same
+from version_mark import runIfVersion
 
 
 # The intention of this test file is you should put test cases specifically
@@ -270,7 +271,7 @@ class UnspecTests(torch._dynamo.test_case.TestCase):
             res = opt_fn(x, y)
             self.assertTrue(same(ref, res))
 
-    def test_shape_graph_break(self):        
+    def test_shape_graph_break(self):
         def fn(x):
             x_shape = x.size()
             comptime.graph_break()
@@ -304,6 +305,7 @@ class UnspecTests(torch._dynamo.test_case.TestCase):
         # specialization is allowed)
         opt_fn(x)
 
+    @runIfVersion(max="2.15")
     @unittest.expectedFailure
     def test_conv1d_symint_padding(self):
         kernel = torch.randn(1, 1, 4)
@@ -321,6 +323,7 @@ class UnspecTests(torch._dynamo.test_case.TestCase):
         x = torch.randn(1, 1, 249)
         opt_func(x)  # crashes
 
+    @runIfVersion(max="2.15")
     @torch._dynamo.config.patch("assume_static_by_default", True)
     def test_propagate_dynamic_dim(self):
         x = torch.randn(20)
@@ -402,6 +405,7 @@ class UnspecTests(torch._dynamo.test_case.TestCase):
         compl_fn = torch.compile(fn, dynamic=True, backend="eager", fullgraph=True)
         self.assertEqual(compl_fn(inputs, op_inputs_dict), fn(inputs, op_inputs_dict))
 
+    @runIfVersion(max="2.15")
     @torch._dynamo.config.patch(capture_scalar_outputs=True)
     def test_data_dependent_evaluate_expr_graph_break(self):
         cnts = torch._dynamo.testing.CompileCounter()

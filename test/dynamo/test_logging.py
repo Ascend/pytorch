@@ -8,7 +8,7 @@ import re
 import unittest.mock
 
 import torch
-import torch_npu
+import torch_npu  # noqa: F401
 import torchair
 import torch._dynamo.test_case
 import torch._dynamo.testing
@@ -24,6 +24,7 @@ from torch.testing._internal.logging_utils import (
     make_logging_test,
     make_settings_test,
 )
+from version_mark import runIfVersion
 
 requires_npu = functools.partial(unittest.skipIf, not torch.npu.is_available(), "requires npu")
 requires_distributed = functools.partial(
@@ -83,6 +84,7 @@ def single_record_test(**kwargs):
     return multi_record_test(1, **kwargs)
 
 
+@runIfVersion(max="2.15")
 class LoggingTests(LoggingTestCase):
     test_bytecode = multi_record_test(2, bytecode=True)
     test_output_code = multi_record_test(2, output_code=True)

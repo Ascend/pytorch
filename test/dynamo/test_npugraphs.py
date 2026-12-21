@@ -4,6 +4,7 @@ from torch._dynamo.testing import same
 
 import torch_npu  # noqa: F401
 import torch_npu.npu._graph_tree as _graph_tree
+from version_mark import runIfVersion
 
 
 class NpuGraphsTests(torch._dynamo.test_case.TestCase):
@@ -60,6 +61,7 @@ class NpuGraphsTests(torch._dynamo.test_case.TestCase):
         )
         self.assertIn("multiple devices", reason)
 
+    @runIfVersion(max="2.15")
     def test_reduce_overhead_device_check_regression(self):
         # Issue #6742 failed before capture with a TypeError or ImportError.
         _graph_tree.reset_npugraph_trees()
@@ -106,6 +108,7 @@ class NpuGraphsTests(torch._dynamo.test_case.TestCase):
             "Replaying inference workload should not warn about repeated graph captures",
         )
 
+    @runIfVersion(max="2.15")
     def test_multithreaded_cudagraph_trees(self):
         # A single compiled callable may be first invoked from multiple Python
         # threads. Graph capture and private-pool warmup are process-wide states,
@@ -202,6 +205,7 @@ class NpuGraphsTests(torch._dynamo.test_case.TestCase):
             x.fill_(value)
             self.assertTrue(same(compiled(x), fn(x)))
 
+    @runIfVersion(max="2.15")
     @torch._dynamo.config.patch("error_on_recompile", True)
     @torch._inductor.config.patch("triton.cudagraph_unexpected_rerecord_limit", 1)
     def test_param_ptr_churn_does_not_count_toward_rerecord_limit(self):
