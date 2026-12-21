@@ -7969,7 +7969,13 @@ class NPUTritonKernel(TritonKernel):
         if not isinstance(coeff, (int, sympy.Integer)):
             return None
         k = int(coeff)
-        if k not in (2, 4, 8):
+        # triton-ascend 3.2.x mis-lowers extract_slice with strides > 2 (it
+        # returns the contiguous lanes instead of every k-th element), which
+        # silently corrupts the widened-load rewrite for k in {4, 8}. Only
+        # widen where the backend honours the stride; older pins keep the
+        # plain stride-k gather.
+        allowed = (2, 4, 8) if IS_TRITON_36_PLUS else (2,)
+        if k not in allowed:
             return None
         base_index = sympy.expand(prepared_index - coeff * inner_symbol)
         if base_index.has(inner_symbol):

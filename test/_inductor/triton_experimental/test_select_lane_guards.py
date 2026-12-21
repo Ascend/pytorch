@@ -966,6 +966,39 @@ class TestSelectLaneGuards(TestCase):
         self.assertIn("_es_sfull", source)
         torch.testing.assert_close(actual, fn(x))
 
+    def test_strided_slice_k4_k8_are_numerically_correct(self):
+        # Regression for the stride>2 extract_slice mis-lowering: 3.2.x came
+        # back with the contiguous lanes, so a k=4/8 slice silently read the
+        # wrong elements. Where the backend honours the stride the widened
+        # rewrite must stay correct; where it does not, the plain stride-k
+        # gather must be used. Either way the values must match eager.
+        if not torch.npu.is_available():
+            self.skipTest("requires an NPU")
+
+        from torch_npu._inductor.triton_experimental.compat import (
+            IS_TRITON_36_PLUS,
+        )
+
+        for k in (4, 8):
+            with self.subTest(k=k):
+                def fn(t, k=k):
+                    return t[:, ::k] + 1.0
+
+                x = torch.arange(8 * 64, dtype=torch.float32, device="npu").reshape(8, 64)
+                compiled = torch.compile(
+                    fn, options={"npu_backend": "triton_experimental"}
+                )
+                actual, codes = run_and_get_code(compiled, x)
+                source = "\n".join(codes)
+                # An empty capture must fail here, not pass the "rewrite off" branch vacuously.
+                self.assertTrue(source, "run_and_get_code captured no source")
+                # The rewrite is only allowed where the backend honours stride>2.
+                if IS_TRITON_36_PLUS:
+                    self.assertIn("_es_sfull", source)
+                else:
+                    self.assertNotIn("_es_sfull", source)
+                torch.testing.assert_close(actual, fn(x))
+
     def test_broadcast_mask_reduction_matches_eager(self):
         # A masked reduction broadcasts the mask over the outer axis, so the
         # mask load's address and mask both omit it and the loaded value is one
