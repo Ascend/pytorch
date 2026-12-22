@@ -1,6 +1,7 @@
 #pragma once
 
 #include <c10/util/CallOnce.h>
+#include "torch_npu/csrc/core/npu/GetCANNInfo.h"
 #include "torch_npu/csrc/core/npu/NPUException.h"
 #include "torch_npu/csrc/core/npu/register/FunctionLoader.h"
 #include "torch_npu/csrc/core/npu/NpuVariables.h"
@@ -395,9 +396,15 @@ bool hcclCommInitRootInfoScalableExist() {
   static c10::once_flag flag;
   static bool exist = false;
   c10::call_once(flag, [&]() {
-    auto getRootInfoFunc = TORCH_NPU_GET_FUNC(HcclGetRootInfoScalable);
-    auto initFunc = TORCH_NPU_GET_FUNC(HcclCommInitRootInfoScalable);
-    exist = getRootInfoFunc != nullptr && initFunc != nullptr;
+    if (c10_npu::GetSocVersion() >= c10_npu::SocVersion::Ascend950) {
+      // Before CANN 9.3.0, both APIs may be present even though Ascend 950 lacks scalable RootInfo support.
+      exist = IsGteCANNVersion("9.3.0");
+    } else {
+      // A2 and A3 support scalable RootInfo on older CANN releases that provide both HCCL APIs.
+      auto getRootInfoFunc = TORCH_NPU_GET_FUNC(HcclGetRootInfoScalable);
+      auto initFunc = TORCH_NPU_GET_FUNC(HcclCommInitRootInfoScalable);
+      exist = getRootInfoFunc != nullptr && initFunc != nullptr;
+    }
   });
   return exist;
 }
