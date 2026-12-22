@@ -75,7 +75,7 @@ class StageTest(MultiProcContinuousTest):
     world_size = int(os.getenv("WORLD_SIZE", 2))
 
     @classmethod
-    def backend_str(cls) -> str:
+    def backend_str(cls, device=None) -> str:
         # Testing with HCCL backend
         return "hccl"
 

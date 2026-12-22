@@ -37,11 +37,24 @@ def update_skip_list():
 
 
 def get_decorators(self, test_class, test_name, device, dtype, param_kwargs):
-    self.decorators = (*self.decorators, *self.skips)
+    decorators = (*self.decorators, *self.skips)
+    # Upstream common_device_type._resolved_device_type() resolves "privateuse1"
+    # to the registered backend name (npu) before calling get_decorators. Match
+    # either spelling so DecorateInfo entries remain compatible across the
+    # old/new upstream behavior.
+    backend_name = torch._C._get_privateuse1_backend_name()
+    device_types = [device]
+    if device == backend_name and "privateuse1" not in device_types:
+        device_types.append("privateuse1")
+    elif device == "privateuse1" and backend_name not in device_types:
+        device_types.append(backend_name)
     result = []
-    for decorator in self.decorators:
+    for decorator in decorators:
         if isinstance(decorator, DecorateInfo):
-            if decorator.is_active(test_class, test_name, device, dtype, param_kwargs):
+            if any(
+                decorator.is_active(test_class, test_name, dt, dtype, param_kwargs)
+                for dt in device_types
+            ):
                 result.extend(decorator.decorators)
         else:
             result.append(decorator)

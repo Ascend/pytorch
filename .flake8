@@ -37,6 +37,7 @@ per-file-ignores =
     fxrt/fxrt/python/fxrt/autofuse_codegen.py: B950
 optional-ascii-coding = True
 exclude =
+    ./torchnpugen/templates,
     ./.git,
     ./build_test_custom_build,
     ./build,

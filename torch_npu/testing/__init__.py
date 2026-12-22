@@ -173,7 +173,9 @@ def _check_if_enable_npu(test: unittest.TestCase):
 
 def _supported_dtypes(self, device_type):
     dtypes = self.dtypes
-    if device_type in ("privateuse1", "npu"):
+    # Upstream common_device_type._resolved_device_type() resolves "privateuse1"
+    # to the registered backend name (npu) before calling OpInfo.supported_dtypes.
+    if device_type in ("privateuse1", torch._C._get_privateuse1_backend_name()):
         cfg = _load_npu_opinfo_dtypes()
         op_cfg = cfg.get(self.name, {})
         forward_cfg = op_cfg.get("forward", {})

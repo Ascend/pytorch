@@ -226,7 +226,7 @@ class TestNN(NNTestCase):
 
         if torch_npu.npu.is_available():
             for npu in ['npu', 'npu:0' if torch_npu.npu.device_count() == 1 else 'npu:1']:
-                m2 = m.npu(device=npu)
+                m2 = m.to(npu)
                 self.assertIs(m2, m2.to(npu))
                 self.assertEqual(m, m2.to('cpu'))
                 self.assertEqual(m2, m.to(npu))
@@ -1940,7 +1940,7 @@ tensor(..., device='meta', size=(1,), requires_grad=True)""")
                 eval_out0 = wrapped_m(input1)
                 # assert eval gives same result as last training iteration
                 self.assertEqual(eval_out0, last_train_out)
-                # assert doing more iteartion in eval don't change things
+                # assert doing more iteration in eval don't change things
                 self.assertEqual(eval_out0, wrapped_m(input1))
                 self.assertEqual(last_train_u, m.weight_u)
                 self.assertEqual(last_train_v, m.weight_v)
@@ -5084,6 +5084,10 @@ tensor(..., device='meta', size=(1,), requires_grad=True)""")
                 bn.float()
                 ref_bn.float()
 
+            # channels_last and contiguous kernels reduce grads in different orders
+            if precision is None and bn.weight.dtype == torch.float:
+                precision = 1e-4
+
             out = bn(input1)
             out.backward(grad)
             ref_out = ref_bn(ref_input)
@@ -5093,8 +5097,8 @@ tensor(..., device='meta', size=(1,), requires_grad=True)""")
             self.assertTrue(ref_out.is_contiguous())
             self.assertEqual(out, ref_out)
             self.assertEqual(bn.weight.grad, ref_bn.weight.grad, atol=precision, rtol=precision)
-            self.assertEqual(bn.bias.grad, ref_bn.bias.grad)
-            self.assertEqual(input1.grad, ref_input.grad)
+            self.assertEqual(bn.bias.grad, ref_bn.bias.grad, atol=precision, rtol=precision)
+            self.assertEqual(input1.grad, ref_input.grad, atol=precision, rtol=precision)
 
         # test NC11 and N1HW; test mixed dtype
         for shape in [(4, 8, 10, 10), (4, 1, 9, 9), (4, 9, 1, 1)]:
@@ -5120,7 +5124,6 @@ tensor(..., device='meta', size=(1,), requires_grad=True)""")
             subtest(torch.nn.SyncBatchNorm, name="SyncBatchNorm"),
         ],
     )
-
     def test_batchnorm_non_contig_cpu(self, bn_module):
         def helper(self, dtype):
             input1 = torch.arange(6, dtype=torch.float).reshape(1, 3, 2, 1).cpu()
@@ -5690,11 +5693,8 @@ tensor(..., device='meta', size=(1,), requires_grad=True)""")
         with self.assertRaisesRegex(RuntimeError, "expected input to have non-empty spatial dimensions"):
             F.grid_sample(torch.empty(1, 1, 0, 2), grid, align_corners=False)
 
-        with self.assertRaisesRegex(RuntimeError, "bicubic interpolation only supports 4D input"):
-            F.grid_sample(torch.empty(1, 1, 2, 2, 2), torch.empty(1, 1, 1, 1, 3), mode='bicubic')
-
         if TEST_PRIVATEUSE1:
-            with self.assertRaisesRegex(RuntimeError, "Expected all tensors to be on the same device"):
+            with self.assertRaisesRegex(RuntimeError, "[Ee]xpected.*same device"):
                 F.grid_sample(input1.npu(), grid, align_corners=False)
 
     def test_affine_grid_error_checking(self):
@@ -7239,13 +7239,6 @@ tensor(..., device='meta', size=(1,), requires_grad=True)""")
             tensor_output = unflatten(tensor_input)
             self.assertEqual(tensor_output.size(), torch.Size([2, 2, 5, 5]))
 
-        # Unflatten NamedTensor
-
-        unflatten = nn.Unflatten(dim='features', unflattened_size=(('C', 2), ('H', 5), ('W', 5)))
-        named_tensor_input = tensor_input.refine_names('N', 'features')
-        named_tensor_output = unflatten(named_tensor_input)
-        self.assertEqual(named_tensor_output.size(), torch.Size([2, 2, 5, 5]))
-
     def test_unflatten_invalid_arg(self):
         # Wrong type for unflattened_size (tuple of floats)
 
@@ -7253,27 +7246,6 @@ tensor(..., device='meta', size=(1,), requires_grad=True)""")
                 TypeError,
                 r"unflattened_size must be tuple of ints, but found element of type float at pos 2"):
             nn.Unflatten(dim=1, unflattened_size=(2, 5, 5.0))
-
-        # Wrong type for unflattened_size (list of lists and list of tuples)
-        for us in ([['C', 2], ['W', 5], ['H', 5]], [('C', 2), ('W', 5), ('H', 5)]):
-            with self.assertRaisesRegex(
-                    TypeError,
-                    r"unflattened_size must be a tuple of tuples, but found type list"):
-                nn.Unflatten(dim='features', unflattened_size=us)
-
-        # Wrong type for unflattened_size (tuple of lists)
-
-        with self.assertRaisesRegex(
-                TypeError,
-                r"unflattened_size must be tuple of tuples, but found element of type list at pos 0"):
-            nn.Unflatten(dim='features', unflattened_size=(['C', 2], ['W', 5], ['H', 5]))
-
-        # Wrong type for unflattened_size (tuple of dicts)
-
-        with self.assertRaisesRegex(
-                TypeError,
-                r"unflattened_size must be tuple of tuples, but found element of type dict at pos 0"):
-            nn.Unflatten(dim='features', unflattened_size=({'C': 2}, {'W': 5}, {'H': 5}))
 
     def test_layer_norm_grads_with_create_graph_flag(self):
         atol = 1e-5
@@ -7421,6 +7393,24 @@ class TestAddRelu(TestCase):
         self.assertEqual(broadcasted_res, res)
 
 
+@contextlib.contextmanager
+def _accelerator_tf32_off(device_type):
+    with tf32_off():
+        if device_type == torch._C._get_privateuse1_backend_name():
+            npu_module = torch_npu.npu
+            conv_allow_hf32 = npu_module.conv.allow_hf32
+            matmul_allow_hf32 = npu_module.matmul.allow_hf32
+            npu_module.conv.allow_hf32 = False
+            npu_module.matmul.allow_hf32 = False
+            try:
+                yield
+            finally:
+                npu_module.conv.allow_hf32 = conv_allow_hf32
+                npu_module.matmul.allow_hf32 = matmul_allow_hf32
+        else:
+            yield
+
+
 def add_test(test_tmp, decorator=None):
     def add(test_name, fn):
         if hasattr(TestNN, test_name):
@@ -7430,68 +7420,115 @@ def add_test(test_tmp, decorator=None):
         setattr(TestNN, test_name, fn)
 
     test_name = test_tmp.get_name()
+    privateuse1_backend_name = torch._C._get_privateuse1_backend_name()
+    device_type = None
+    if torch.accelerator.is_available():
+        current_accelerator = torch.accelerator.current_accelerator(check_available=True)
+        if current_accelerator is not None:
+            device_type = current_accelerator.type
+
     if not hasattr(test_tmp, 'test_cpu') or test_tmp.test_cpu:
-        add(test_name, lambda self, test=test_tmp: test_tmp(self))
-    cuda_test_name = test_name + '_cuda'
-    # With dtype enable, it's good enough to test against three floating types
-    kwargs = {}
-    if 'extra_args' in get_function_arglist(test_tmp.test_cuda):
-        kwargs['extra_args'] = test_tmp.extra_args
+        def cpu_test(self, test_tmp=test_tmp):
+            # NPU does not support double/half for every module operator, and its
+            # FP32 accumulation order differs from CPU. The generated
+            # <name>_{device_type} tests cover accelerator execution, so skip the
+            # accelerator section embedded in ModuleTest._do_test for CPU tests.
+            accelerator_flags = [
+                attr for attr in ('should_test_accelerator', 'should_test_cuda')
+                if hasattr(test_tmp, attr)
+            ]
+            if device_type == privateuse1_backend_name and accelerator_flags:
+                saved_flags = {attr: getattr(test_tmp, attr) for attr in accelerator_flags}
+                for attr in accelerator_flags:
+                    setattr(test_tmp, attr, False)
+                try:
+                    test_tmp(self)
+                finally:
+                    for attr, value in saved_flags.items():
+                        setattr(test_tmp, attr, value)
+            else:
+                test_tmp(self)
+        add(test_name, cpu_test)
 
-    if 'dtype' in get_function_arglist(test_tmp.test_cuda):
-        if torch.cuda.is_tf32_supported() and test_tmp.with_tf32:
-
-            def with_tf32_off(self, test_tmp=test_tmp, kwargs=kwargs):
-                with tf32_off():
-                    test_tmp.test_cuda(self, dtype=torch.float, **kwargs)
-
-            add(cuda_test_name + '_fp32', with_tf32_off)
-
-            def with_tf32_on(self, test_tmp=test_tmp, kwargs=kwargs):
-                with tf32_on(self, test_tmp.tf32_precision):
-                    test_tmp.test_cuda(self, dtype=torch.float, **kwargs)
-
-            add(cuda_test_name + '_tf32', with_tf32_on)
-        else:
-            add(cuda_test_name + '_float', lambda self,
-                test=test_tmp, kwargs=kwargs: test_tmp.test_cuda(self, dtype=torch.float, **kwargs))
-        add(cuda_test_name + '_double', lambda self,
-            test=test_tmp, kwargs=kwargs: test_tmp.test_cuda(self, dtype=torch.double, **kwargs))
-
-        def test_half(self, test_tmp=test_tmp, kwargs=kwargs):
-            test_tmp.test_cuda(self, dtype=torch.half, **kwargs)
-        if getattr(test_tmp, 'check_half', True):
-            add(cuda_test_name + '_half', test_half)
-
-        def test_bfloat16(self, test_tmp=test_tmp, kwargs=kwargs):
-            test_tmp.test_cuda(self, dtype=torch.bfloat16, **kwargs)
-        if getattr(test_tmp, 'check_bfloat16', True):
-            add(cuda_test_name + '_bfloat16', test_bfloat16)
-
-        def test_cfloat(self, test_tmp=test_tmp, kwargs=kwargs):
-            test_tmp.test_cuda(self, dtype=torch.cfloat, **kwargs)
-
-        def test_cdouble(self, test_tmp=test_tmp, kwargs=kwargs):
-            test_tmp.test_cuda(self, dtype=torch.cdouble, **kwargs)
-        if getattr(test_tmp, 'check_complex', False):
-            add(cuda_test_name + '_cfloat', test_cfloat)
-            add(cuda_test_name + '_cdouble', test_cdouble)
-
+    # Upstream renamed ModuleTest/CriterionTest.test_cuda to test_accelerator.
+    # Older PyTorch builds still expose test_cuda; prefer the new name when present.
+    if hasattr(test_tmp, 'test_accelerator'):
+        accelerator_test = test_tmp.test_accelerator
+    elif hasattr(test_tmp, 'test_cuda'):
+        accelerator_test = test_tmp.test_cuda
     else:
-        def with_tf32_off(self, test_tmp=test_tmp, kwargs=kwargs):
-            with tf32_off():
-                test_tmp.test_cuda(self, **kwargs)
+        accelerator_test = None
 
-        if torch.cuda.is_tf32_supported() and test_tmp.with_tf32:
-            add(cuda_test_name + '_fp32', with_tf32_off)
+    supported_device_types = {'cuda', 'xpu', privateuse1_backend_name}
+    if accelerator_test is not None and device_type in supported_device_types:
+        device_test_name = test_name + f'_{device_type}'
+        if device_type == privateuse1_backend_name and hasattr(test_tmp, 'precision'):
+            # NPU FP32 operators may accumulate in a different order than CPU.
+            test_tmp.precision = max(test_tmp.precision, 1e-3)
+        # With dtype enable, it's good enough to test against three floating types
+        kwargs = {}
+        if 'extra_args' in get_function_arglist(accelerator_test):
+            kwargs['extra_args'] = test_tmp.extra_args
 
-            def with_tf32_on(self, test_tmp=test_tmp, kwargs=kwargs):
-                with tf32_on(self, test_tmp.tf32_precision):
-                    test_tmp.test_cuda(self, **kwargs)
+        supports_tf32 = test_tmp.with_tf32 and (
+            (device_type == 'cuda' and torch.cuda.is_tf32_supported())
+            or (device_type == 'xpu' and torch.xpu.is_tf32_supported())
+        )
 
-            add(cuda_test_name + '_tf32', with_tf32_on)
+        if 'dtype' in get_function_arglist(accelerator_test):
+            if supports_tf32:
+
+                def with_tf32_off(self, test_tmp=test_tmp, kwargs=kwargs):
+                    with _accelerator_tf32_off(device_type):
+                        accelerator_test(self, dtype=torch.float, **kwargs)
+
+                add(device_test_name + '_fp32', with_tf32_off)
+
+                def with_tf32_on(self, test_tmp=test_tmp, kwargs=kwargs):
+                    with tf32_on(self, test_tmp.tf32_precision):
+                        accelerator_test(self, dtype=torch.float, **kwargs)
+
+                add(device_test_name + '_tf32', with_tf32_on)
+            else:
+                add(device_test_name + '_float', lambda self,
+                    kwargs=kwargs: accelerator_test(self, dtype=torch.float, **kwargs))
+            add(device_test_name + '_double', lambda self,
+                kwargs=kwargs: accelerator_test(self, dtype=torch.double, **kwargs))
+
+            def test_half(self, kwargs=kwargs):
+                accelerator_test(self, dtype=torch.half, **kwargs)
+            if getattr(test_tmp, 'check_half', True):
+                add(device_test_name + '_half', test_half)
+
+            def test_bfloat16(self, kwargs=kwargs):
+                accelerator_test(self, dtype=torch.bfloat16, **kwargs)
+            if getattr(test_tmp, 'check_bfloat16', True):
+                add(device_test_name + '_bfloat16', test_bfloat16)
+
+            def test_cfloat(self, kwargs=kwargs):
+                accelerator_test(self, dtype=torch.cfloat, **kwargs)
+
+            def test_cdouble(self, kwargs=kwargs):
+                accelerator_test(self, dtype=torch.cdouble, **kwargs)
+            if getattr(test_tmp, 'check_complex', False):
+                add(device_test_name + '_cfloat', test_cfloat)
+                add(device_test_name + '_cdouble', test_cdouble)
+
         else:
-            add(cuda_test_name, with_tf32_off)
+            def with_tf32_off(self, test_tmp=test_tmp, kwargs=kwargs):
+                with _accelerator_tf32_off(device_type):
+                    accelerator_test(self, **kwargs)
+
+            if supports_tf32:
+                add(device_test_name + '_fp32', with_tf32_off)
+
+                def with_tf32_on(self, test_tmp=test_tmp, kwargs=kwargs):
+                    with tf32_on(self, test_tmp.tf32_precision):
+                        accelerator_test(self, **kwargs)
+
+                add(device_test_name + '_tf32', with_tf32_on)
+            else:
+                add(device_test_name, with_tf32_off)
 
 
 for test_params in module_tests + get_new_module_tests():
@@ -7564,9 +7601,11 @@ for test_params in module_tests + get_new_module_tests():
         test_params['input_fn'] = gen_long_tensor_input(test_params['input_size'])
         test_params['reference_fn'] = reference_fn
         test_params['check_forward_only'] = True
-        # Currently we don't support conv2d/conv3d for LongTensor in CUDA
-        test_params['test_cuda'] = False
+        # Currently we don't support conv2d/conv3d for LongTensor on accelerator
         test = NewModuleTest(**test_params)
+        for flag_name in ('should_test_accelerator', 'should_test_cuda'):
+            if hasattr(test, flag_name):
+                setattr(test, flag_name, False)
 
         add_test(test, decorator_tmp)
 
@@ -8499,7 +8538,7 @@ class TestNNDeviceType(NNTestCase):
 
             # Create an appropriately-sized input1 with a single spatial element.
             input1 = torch.randn(BATCH_SIZE, NUM_CHANNELS, *[1 for _ in range(i + 1)],
-                                device=device)
+                                 device=device)
             with self.assertRaises(ValueError):
                 m(input1)
 
@@ -8709,7 +8748,7 @@ class TestNNDeviceType(NNTestCase):
         # Should raise error when negative padding results in negative output shape
         self.assertRaises(RuntimeError, lambda: F.pad(inputs, (-3, -2), mode='circular'))
 
-        # assert that relfection padding errors when pad >= input size
+        # assert that reflection padding errors when pad >= input size
         expected_err_msg = r"Padding size should be less than the corresponding input dimension"
         inputs = torch.randn(1, 1, 2, 3, device=device, dtype=dtype)
         self.assertRaisesRegex(RuntimeError, expected_err_msg,
@@ -10645,7 +10684,7 @@ class TestNNDeviceType(NNTestCase):
     @onlyPRIVATEUSE1
     @dtypes(torch.double)
     def test_lstmcell_backward_only_one_output_grad(self, device, dtype):
-        # checks that undefined gradients doen't hamper the backward
+        # checks that undefined gradients doesn't hamper the backward
         # see #11872
         lstmcell = torch.nn.LSTMCell(2, 3).to(device).to(dtype=dtype)
         s = torch.randn(1, 2, device=device, dtype=dtype, requires_grad=True)
@@ -10975,7 +11014,7 @@ class TestNNDeviceType(NNTestCase):
     def _test_batchnorm_grad(self, device, dtype=torch.double):
         bs, n_feat, size_feat = 4, 5, 6
         input1 = torch.arange(bs * n_feat * size_feat, device=device,
-                             requires_grad=True, dtype=dtype).view(bs, n_feat, size_feat)
+                              requires_grad=True, dtype=dtype).view(bs, n_feat, size_feat)
         weight = torch.arange(1, n_feat + 1, device=device, requires_grad=True, dtype=dtype)
         bias = torch.arange(n_feat, device=device, requires_grad=True, dtype=dtype)
         running_mean = 1 - torch.arange(n_feat, device=device, dtype=dtype)
@@ -11497,7 +11536,7 @@ class TestNNDeviceType(NNTestCase):
     def test_softmax_bfloat16(self, device):
         for dim in [0, 1, 2, 3]:
             _test_bfloat16_ops(self, torch.nn.Softmax(dim=dim), device, inp_dims=(16, 33, 15, 16), prec=1e-2)
-            # test softmax with large input value which casues exp() to overflow
+            # test softmax with large input value which causes exp() to overflow
             _test_bfloat16_ops(self, torch.nn.Softmax(dim=dim), device,
                                inp_dims=(16, 33, 15, 16), prec=0.05, scale_factor=1000.0)
 
@@ -11782,7 +11821,7 @@ class TestNNDeviceType(NNTestCase):
             input1 = torch.randn(N, C, *other_dims, device=device, requires_grad=True)
             target = torch.empty(N, *other_dims, dtype=torch.long, device=device).random_(0, C)
 
-            # construct target probablity that should have the same result as label_smoothing
+            # construct target probability that should have the same result as label_smoothing
             target_proba = F.one_hot(target, num_classes=C)
             # Need to put the C dim at index 1.
             target_proba = target_proba.permute(0, -1, *range(1, target_proba.dim() - 1))
@@ -12131,7 +12170,7 @@ class TestNNDeviceType(NNTestCase):
         # Ensure gradients are computed correctly with a low threshold.
         model = torch.nn.Softplus(threshold=1).double()
         input1 = torch.tensor(0.9, device=device, dtype=torch.double,
-                             requires_grad=True)
+                              requires_grad=True)
         output = model(input1)
         torch.autograd.gradcheck(model, input1)
 

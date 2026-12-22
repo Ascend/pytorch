@@ -26,6 +26,7 @@ exclude_patterns = [
     # Tests from the NumPy test suite
     'test/torch_np/numpy_test/**/*.py',
     'third_party/**',
+    'torchnpugen/templates/**',
     'torch_npu/include/**',
     'torch_npu/lib/**',
     'torch/include/**',

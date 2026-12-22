@@ -54,7 +54,7 @@ class NPUSHMEMSymmetricMemoryTest(MultiProcContinuousTest):
     world_size = 2
 
     @classmethod
-    def backend_str(cls) -> str:
+    def backend_str(cls, device=None) -> str:
         # Testing with HCCL backend
         return "hccl"
 
