@@ -90,7 +90,9 @@ void bufferCompleted(uint8_t* buffer, size_t /*size*/, size_t validSize) {
       case MSPTI_ACTIVITY_KIND_KERNEL: {
         auto* k = reinterpret_cast<msptiActivityKernel*>(record);
         MsptiEvent e;
-        e.name = (k->name != nullptr) ? k->name : (k->type != nullptr) ? k->type : "mspti_kernel";
+        e.name = (k->name != nullptr && k->name[0] != '\0') ? k->name
+            : (k->type != nullptr && k->type[0] != '\0')    ? k->type
+                                                            : "mspti_kernel";
         e.start_ns = static_cast<int64_t>(k->start);
         e.end_ns = static_cast<int64_t>(k->end);
         e.device = k->ds.deviceId;
@@ -106,7 +108,7 @@ void bufferCompleted(uint8_t* buffer, size_t /*size*/, size_t validSize) {
       case MSPTI_ACTIVITY_KIND_COMMUNICATION: {
         auto* c = reinterpret_cast<msptiActivityCommunication*>(record);
         MsptiEvent e;
-        e.name = (c->name != nullptr) ? c->name : "mspti_communication";
+        e.name = (c->name != nullptr && c->name[0] != '\0') ? c->name : "mspti_communication";
         e.start_ns = static_cast<int64_t>(c->start);
         e.end_ns = static_cast<int64_t>(c->end);
         e.device = c->ds.deviceId;
