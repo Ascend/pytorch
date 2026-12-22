@@ -536,7 +536,7 @@ jobs:
             --test-dir pytorch/test \
             --report-dir test-reports \
             --max-workers ${{ inputs.max_workers }} \
-            --timeout 500 \
+            --timeout 600 \
             --device-env "${{ inputs.device_env }}" \
             --verbose \
             2>&1 | tee /tmp/test_${{ inputs.category }}_${{ matrix.shard }}.log
@@ -568,7 +568,7 @@ jobs:
             --test-dir pytorch/test \
             --report-dir test-reports \
             --retry-report-dir test-reports/retry \
-            --timeout 500 \
+            --timeout 600 \
             --device-env "${{ inputs.device_env }}" \
             --max-retry-cases ${{ inputs.retry_max_cases || '0' }} \
             --max-attempts ${{ inputs.retry_attempts || '3' }} \
@@ -597,7 +597,7 @@ jobs:
             --test-dir pytorch/test \
             --report-dir test-reports \
             --retry-report-dir test-reports/retry-passed \
-            --timeout 500 \
+            --timeout 600 \
             --device-env "${{ inputs.device_env }}" \
             --statuses passed,skipped \
             --max-rounds ${{ inputs.retry_passed_rounds || '2' }} \

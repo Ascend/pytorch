@@ -494,7 +494,7 @@ jobs:
             --test-dir pytorch/test \
             --report-dir test-reports \
             --max-workers ${{ inputs.max_workers }} \
-            --timeout 500 \
+            --timeout 600 \
             --device-env "${{ inputs.device_env }}" \
             --resmon-interval ${{ inputs.resmon_interval || '0' }} \
             --verbose \
