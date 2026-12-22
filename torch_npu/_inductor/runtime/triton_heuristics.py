@@ -67,7 +67,6 @@ from torch._inductor.runtime.triton_heuristics import (  # noqa: F401
     user_autotune,
     split_scan,
     FixedGrid,
-    SequentialComboKernelGrid as BaseSequentialComboKernelGrid,
     PrecomputedGrid,
     Grid1D,
     Grid2D,
@@ -96,6 +95,7 @@ import torch_npu
 from torch_npu._inductor.npu_compare import check_accuracy_triton
 
 from .tile_generator import TileGenerator, ub_overflow_retry_configs
+from .combo_grid import SequentialComboKernelGrid  # noqa: F401 - resolved by globals().get(grid_type)
 from .combo_tile_generator import ComboTileGenerator
 from ..codegen.triton_utils import NPUKernelType
 from ..config import log, autotune_continue_on_failure
@@ -104,33 +104,6 @@ from ..profiler import simple_trace_handler, mspti_batch_benchmark
 
 kernel_idx = count()
 benchmarker = TritonBenchmarker()
-
-
-class SequentialComboKernelGrid(BaseSequentialComboKernelGrid):
-    """Flatten NPU subkernel split axes onto the single combo launch dimension."""
-
-    def generate(self, meta, is_lazy=False):
-        combo = self.inductor_meta["combo_grid_meta"]
-        if "subkernel_grids" in combo:
-            grids = [self.product([
-                self.ceildiv(numel, meta.get(block, block)) for numel, block in axes
-            ]) if axes else 1 for axes in combo["subkernel_grids"]]
-            selected = meta.get("NPU_SUBKERNEL", -1)
-            self.x_grid = grids[selected] if selected >= 0 else self.summation(grids)
-            self.y_grid = self.z_grid = 1
-            return
-        if "split_numels" not in combo:
-            return super().generate(meta, is_lazy=is_lazy)
-        block = combo["split_block"]
-        block_value = meta.get(block, meta.get("XBLOCK", block)) if is_lazy else meta.get(block, block)
-        self.x_grid = self.summation(
-            [
-                1 if no_split else self.ceildiv(numel, block_value)
-                for numel, no_split in zip(combo["split_numels"], combo["no_split"])
-            ]
-        )
-        self.y_grid = 1
-        self.z_grid = 1
 
 
 def _metadata_value(metadata, name, default=None):
@@ -283,7 +256,6 @@ class GridNpu(GridExpr):
     mode: Literal["python", "cpp"] = "python"
 
     def generate(self, meta: dict[str, int]) -> None:
-        numel_args = []
         split_axis = meta.get("split_axis", None)
         split_blocks = meta.get("split_blocks", None)
         if split_axis is None or split_blocks is None:
@@ -291,21 +263,42 @@ class GridNpu(GridExpr):
                 f"Could not get split_axis or split_blocks from meta {meta}."
             )
 
+        self.set_program_grid(tuple(
+            (self.numels[axis], block)
+            for axis, block in zip(split_axis, split_blocks, strict=True)
+        ))
+
+    def set_program_grid(self, dimensions):
         def grid_fn(i):
-            if i >= len(split_axis):
+            if i >= len(dimensions):
                 return "1"
-            axis = split_axis[i]
-            block = split_blocks[i]
+            numel, block = dimensions[i]
             if block is None or block == 1:
-                return self.numels[axis]
+                return numel
             if self.mode == "python":
-                return f"({self.numels[axis]} + {block} - 1) // {block}"
-            else:
-                return f"(({self.numels[axis]} + ({block} - 1)) / ({block}))"
+                return f"({numel} + {block} - 1) // {block}"
+            return f"(({numel} + ({block} - 1)) / ({block}))"
 
         self.x_grid = grid_fn(0)
         self.y_grid = grid_fn(1)
         self.z_grid = grid_fn(2)
+
+    def set_runtime_program_grid(self, runtime_block_names):
+        positions = self.inductor_meta.get("runtime_grid_axes")
+        if positions is None:
+            positions = {
+                f"{axis.upper()}BLOCK": i
+                for i, axis in enumerate(self.inductor_meta.get("axis_names", ()))
+            }
+        else:
+            positions = dict(positions)
+        if any(name not in positions for name in runtime_block_names):
+            raise RuntimeError(
+                f"runtime program blocks {runtime_block_names} do not match grid axes {positions}"
+            )
+        self.set_program_grid(tuple(
+            (self.numels[positions[name]], name) for name in runtime_block_names
+        ))
 
 def is_namedtuple_isinstance(obj):
     return (
@@ -338,30 +331,7 @@ class GridExprNpu(GridExpr):
         grid = grid_cls(inductor_meta=inductor_meta, mode=mode, numels=numels)
         runtime_block_names = tuple(inductor_meta.get("runtime_block_arg_names", ()))
         if runtime_block_names:
-            axis_names = tuple(inductor_meta.get("axis_names", ()))
-            runtime_axes = []
-            for block_name in runtime_block_names:
-                axis_name = block_name.removesuffix("BLOCK").lower()
-                if axis_name not in axis_names:
-                    raise RuntimeError(
-                        f"runtime block grid path could not resolve runtime block axis {axis_name}"
-                    )
-                runtime_axes.append(axis_names.index(axis_name))
-
-            def runtime_grid_fn(i):
-                if i >= len(runtime_axes):
-                    return "1"
-                axis = runtime_axes[i]
-                block = runtime_block_names[i]
-                if block is None or block == 1:
-                    return numels[axis]
-                if mode == "python":
-                    return f"({numels[axis]} + {block} - 1) // {block}"
-                return f"(({numels[axis]} + ({block} - 1)) / ({block}))"
-
-            grid.x_grid = runtime_grid_fn(0)
-            grid.y_grid = runtime_grid_fn(1)
-            grid.z_grid = runtime_grid_fn(2)
+            grid.set_runtime_program_grid(runtime_block_names)
             return grid
 
         if isinstance(cfg, Config):
@@ -384,30 +354,7 @@ class GridExprNpu(GridExpr):
                 f"grouped grid path expects GridNpu-compatible grid, got {grid_type}"
             )
         grid = grid_cls(inductor_meta=inductor_meta, mode=mode, numels=numels)
-        axis_names = tuple(inductor_meta.get("axis_names", ()))
-        runtime_axes = []
-        for block_name in runtime_block_names:
-            axis_name = block_name.removesuffix("BLOCK").lower()
-            if axis_name not in axis_names:
-                raise RuntimeError(
-                    f"grouped grid path could not resolve runtime block axis {axis_name}"
-                )
-            runtime_axes.append(axis_names.index(axis_name))
-
-        def grouped_grid_fn(i):
-            if i >= len(runtime_axes):
-                return "1"
-            axis = runtime_axes[i]
-            block = runtime_block_names[i]
-            if block is None or block == 1:
-                return numels[axis]
-            if mode == "python":
-                return f"({numels[axis]} + {block} - 1) // {block}"
-            return f"(({numels[axis]} + ({block} - 1)) / ({block}))"
-
-        grid.x_grid = grouped_grid_fn(0)
-        grid.y_grid = grouped_grid_fn(1)
-        grid.z_grid = grouped_grid_fn(2)
+        grid.set_runtime_program_grid(runtime_block_names)
         return grid
 
 
@@ -1999,7 +1946,7 @@ class NPUCachingAutotuner(CachingAutotuner):
 
         if self.triton_interpret:
             cfg = self.best_candidate_config or self.configs[0]
-            runtime_blocks = self.best_runtime_blocks
+            runtime_blocks = self.best_runtime_blocks or tuple(int(cfg.kwargs[name]) for name in self.runtime_block_arg_names)
             args, grid = self._interpret_args_grid(args, cfg, runtime_blocks)
             launch_args = self._build_runtime_launch_args(args, runtime_blocks)
             copied_kwargs = copy.copy(cfg.kwargs)
@@ -3338,10 +3285,10 @@ class NPUDebugAutotuner(NPUCostModelAutotuner):
 
 def _use_fasta_autotune(inductor_meta, is_reduction=False):
     # FASTAUTOTUNE independently enables FastA, irrespective of the upstream
-    # max-autotune flags. Use the standard tuner for grouped selection and
-    # deterministic reductions, whose selection contracts FastA does not implement.
+    # max-autotune flags. Grouped and combo launches own their block selection.
     return (
         npu_config.fasta_autotune
+        and not inductor_meta.get("combo_subkernel_meta")
         and not inductor_meta.get("group_enabled", False)
         and not (
             is_reduction
@@ -3669,6 +3616,7 @@ def _triton_config_npu_index_grouped(
             group_features,
             axis_names,
             axis_static_values,
+            inductor_meta.get("axis_shape_multiples", ()),
         )
     except UnsupportedGroupedPlan as exc:
         raise RuntimeError(
@@ -4122,8 +4070,16 @@ def _triton_config_npu_index_legacy(
             cfg[f"{axis_names[x].upper()}BLOCK_SUB"] = size_hints[x]
         if not cfg:
             cfg["dummy"] = 1
-        tmp = Config(cfg, num_warps=num_warps, num_stages=num_stages)
-        configs.append(tmp)
+        modes = (
+            (NPUKernelType.SIMT_ONLY, NPUKernelType.SIMT_TEMPLATE)
+            if npu_kernel_type == NPUKernelType.SIMD_SIMT_MIX
+            else (npu_kernel_type,)
+        )
+        for mode in modes:
+            options = dict(cfg)
+            if mode in (NPUKernelType.SIMT_ONLY, NPUKernelType.SIMT_TEMPLATE):
+                options["compile_mode"] = mode.compile_mode()
+            configs.append(Config(options, num_warps=num_warps, num_stages=num_stages))
 
     for cfg in configs:
         split_blocks = [None for x in split_axis]

@@ -1,4 +1,5 @@
 import contextlib
+import itertools
 import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -9,7 +10,7 @@ from torch.fx.experimental.symbolic_shapes import ShapeEnv
 from torch._dynamo.testing import CompileCounterWithBackend
 from torch._inductor import config
 from torch._inductor.codegen.common import IndentedBuffer
-from torch._inductor.codegen.simd import DisableReduction, EnableReduction
+from torch._inductor.codegen.simd import DisableReduction, EnableReduction, SIMDKernelFeatures
 from torch._inductor.dependencies import MemoryDep
 from torch._inductor.runtime.hints import ReductionHint
 from torch._inductor.sizevars import SizeVarAllocator
@@ -19,9 +20,21 @@ from torch.utils._sympy.value_ranges import ValueRanges
 
 import torch_npu  # noqa: F401
 from torch_npu._inductor import config as npu_config
-from torch_npu._inductor.codegen.npu_kernel_features import NumelList
-from torch_npu._inductor.codegen.triton import NPUIndexTritonKernel
-from torch_npu._inductor.codegen.triton_utils import NPUKernelType
+from torch_npu._inductor.codegen.codegen_contracts import CoordinatePlan
+from torch_npu._inductor.codegen.split_tiling import SplitTiling, _AxisSelection
+from torch_npu._inductor.codegen.triton import NPUIterationRangesRoot, NPULinearTritonKernel
+
+
+def make_reduction_kernel(spatial_extent, reduction_axes, *, nodes=(), hint=ReductionHint.DEFAULT):
+    kernel = object.__new__(NPULinearTritonKernel)
+    kernel.inside_reduction = True
+    kernel.features = SIMDKernelFeatures(nodes, spatial_extent, sympy.prod(reduction_axes))
+    kernel.features.get_reduction_hint = lambda: hint
+    kernel._planned_roots = (
+        SimpleNamespace(role="spatial", extent=spatial_extent),
+        *(SimpleNamespace(role="reduction", extent=axis) for axis in reduction_axes),
+    )
+    return kernel
 
 
 class TestStaticPersistentReduction(unittest.TestCase):
@@ -40,61 +53,65 @@ class TestStaticPersistentReduction(unittest.TestCase):
         self.env.var_to_range[symbol] = ValueRanges(lower, upper)
         return symbol
 
-    def kernel(self, reduction):
-        k = object.__new__(NPUIndexTritonKernel)
-        k.inside_reduction = True
-        k.cooperative_reduction = False
-        k.features = SimpleNamespace(
-            reduction_numel=reduction, numel=self.symbol(64, 4096),
-            node_schedule=(),
-            get_reduction_hint=lambda: ReductionHint.DEFAULT,
-        )
-        k.npu_kernel_type = NPUKernelType.SIMT_TEMPLATE
-        return k
+    def kernel(self, *reduction_axes):
+        return make_reduction_kernel(self.symbol(64, 4096), reduction_axes)
 
     def test_bounded_symbolic_reduction_uses_loop(self):
         symbol = self.symbol(192, 229)
-        for extent in (symbol, NumelList((symbol,)), NumelList((symbol, 2)), NumelList((symbol, 0))):
-            with self.subTest(extent=extent):
-                self.assertFalse(self.kernel(extent).should_use_persistent_reduction())
+        for axes in ((symbol,), (symbol, sympy.Integer(2)), (symbol, sympy.S.Zero)):
+            with self.subTest(axes=axes):
+                self.assertFalse(self.kernel(*axes).should_use_persistent_reduction())
 
     def test_symbolic_reduction_extent_must_already_be_an_integer(self):
         symbol = self.symbol(192, 229)
         self.env.replacements[symbol] = sympy.Integer(192)
-        for extent in (symbol, NumelList((symbol, 2))):
-            with self.subTest(extent=extent):
-                self.assertFalse(self.kernel(extent).should_use_persistent_reduction())
+        for axes in ((symbol,), (symbol, sympy.Integer(2))):
+            with self.subTest(axes=axes):
+                self.assertFalse(self.kernel(*axes).should_use_persistent_reduction())
 
     def test_static_reduction_keeps_persistent_with_symbolic_outer_axis(self):
         self.assertTrue(self.kernel(sympy.Integer(1536)).should_use_persistent_reduction())
-        axes = NumelList((sympy.Integer(3), sympy.Integer(512)))
-        self.assertTrue(self.kernel(axes).should_use_persistent_reduction())
+        self.assertTrue(
+            self.kernel(sympy.Integer(3), sympy.Integer(512)).should_use_persistent_reduction()
+        )
 
     def test_static_reduction_still_respects_existing_size_limit(self):
         self.assertFalse(self.kernel(sympy.Integer(4097)).should_use_persistent_reduction())
 
-    def test_unified_kernel_emits_exact_static_axes(self):
-        for mode in (NPUKernelType.SIMT_ONLY, NPUKernelType.SIMD_SIMT_MIX):
-            with self.subTest(mode=mode):
-                kernel = self.kernel(sympy.Integer(1536))
-                kernel.npu_kernel_type = mode
-                kernel.persistent_reduction = True
-                kernel.optimize_mask = True
-                r = sympy.Symbol("r0", integer=True)
-                node = SimpleNamespace(
-                    name="r0", length=sympy.Integer(1536), is_reduction=True,
-                    is_no_loop_axis=False, is_vectorized_split=False,
+    def test_whole_axes_emit_exact_static_blocks(self):
+        spatial = sympy.Integer(3)
+        reduction = sympy.Integer(1536)
+        coordinate = CoordinatePlan("identity", ((spatial,), (reduction,)), ())
+        roots = SplitTiling.build_roots(coordinate, V.graph.sizevars)
+        axes = tuple(root.axis_id for root in roots)
+        kernel = make_reduction_kernel(spatial, (reduction,))
+        kernel.execution_plan = SplitTiling.build_execution(
+            roots, _AxisSelection(axes, (), axes, axes)
+        )
+        kernel.range_trees = []
+        kernel.range_tree_nodes = {}
+        kernel.iter_vars_count = itertools.count()
+        kernel.optimize_mask = True
+        kernel.fixed_config = None
+        with V.set_kernel_handler(kernel):
+            for index, root in enumerate(kernel.execution_plan.roots):
+                tree = NPUIterationRangesRoot(
+                    f"{root.prefix}index", root.extent, root.prefix, index, kernel,
+                    is_loop=False, tensor_dim=root.tensor_dim, grid_dim=None, has_zdim=False,
                 )
-                kernel.range_tree_nodes = {r: node}
-                kernel.reduction_axis_list = lambda: [r]
-                kernel.sorted_axis = [SimpleNamespace(
-                    name="x0", length=sympy.Integer(3), is_no_loop_axis=True,
-                ), node]
-                code = IndentedBuffer()
-                kernel.codegen_static_numels(code)
-                self.assertIn("R0BLOCK_SUB: tl.constexpr = 1536", code.getvalue())
-                self.assertIn("X0BLOCK_SUB: tl.constexpr = 3", code.getvalue())
-                self.assertTrue(kernel._has_constant_axis_mask(node))
+                tree.plan = root
+                kernel.range_trees.append(tree)
+            kernel._planned_entry_symbols = tuple(
+                tree.full_range().symbol() for tree in kernel.range_trees
+            )
+
+        code = IndentedBuffer()
+        kernel.codegen_static_numels(code)
+        x, r = kernel._planned_entry_symbols
+        self.assertIn(f"{x.name.upper()}BLOCK_SUB: tl.constexpr = 3", code.getvalue())
+        self.assertIn(f"{r.name.upper()}BLOCK_SUB: tl.constexpr = 1536", code.getvalue())
+        for tree in kernel.range_trees:
+            self.assertTrue(kernel._has_constant_mask(tree))
 
 
 class TestPersistentReductionThreshold(unittest.TestCase):
@@ -115,16 +132,10 @@ class TestPersistentReductionThreshold(unittest.TestCase):
         )
 
     def kernel(self, reduction_numel, nodes):
-        kernel = object.__new__(NPUIndexTritonKernel)
-        kernel.inside_reduction = True
-        kernel.cooperative_reduction = False
-        kernel.features = SimpleNamespace(
-            reduction_numel=reduction_numel,
-            numel=sympy.Integer(32),
-            node_schedule=nodes,
-            get_reduction_hint=lambda: ReductionHint.INNER,
+        return make_reduction_kernel(
+            sympy.Integer(32), (sympy.sympify(reduction_numel),),
+            nodes=nodes, hint=ReductionHint.INNER,
         )
-        return kernel
 
     def test_watermark_boundary_and_mixed_dtypes(self):
         names = [f"input{i}" for i in range(65)]
@@ -138,7 +149,7 @@ class TestPersistentReductionThreshold(unittest.TestCase):
             exact = self.node([self.dep(name) for name in names[:64]])
             over = self.node([self.dep(name) for name in names])
             self.assertTrue(
-                self.kernel(NumelList((32, 64)), [exact]).should_use_persistent_reduction()
+                self.kernel(2048, [exact]).should_use_persistent_reduction()
             )
             self.assertFalse(self.kernel(2048, [over]).should_use_persistent_reduction())
 
@@ -158,7 +169,7 @@ class TestPersistentReductionThreshold(unittest.TestCase):
         graph = self.graph({"input": torch.float32, "scalar": torch.int64}, unspec={"scalar"})
         with V.set_graph_handler(graph):
             self.assertEqual(
-                self.kernel(2048, nodes)._estimate_reduction_input_bytes(2048),
+                NPULinearTritonKernel._estimate_reduction_input_bytes(nodes, 2048),
                 2048 * 2 * 4,
             )
 
@@ -180,12 +191,12 @@ class TestPersistentReductionThreshold(unittest.TestCase):
         node = self.node([self.dep(name) for name in names])
         graph = self.graph({name: torch.float32 for name in names})
         unknown = sympy.Symbol("s0", positive=True, integer=True)
-        kernel = self.kernel(sympy.Min(unknown, 4096), [node])
         with (
             V.set_graph_handler(graph),
             patch.object(npu_config, "is_ascend950", True),
             config.patch({"triton.persistent_reductions": True, "triton.multi_kernel": False}),
         ):
+            kernel = self.kernel(sympy.Min(unknown, 4096), [node])
             with patch.object(
                 graph.sizevars,
                 "statically_known_leq",
@@ -250,12 +261,12 @@ class TestPersistentSoftmaxPadding(unittest.TestCase):
                     # Linear and no-linear codegen spell the runtime R loop differently.
                     self.assertRegex(
                         source,
-                        r"for loop_r(\d+) in range\(loops_r\1\)"
+                        r"for loop_(r[\d_]+) in range\(loops_\1\)"
                         r"|for r(\d+)_offset in tl\.range\(0, r\2_numel, R\2_BLOCK\)",
                     )
-                    self.assertRegex(source, r"tl\.load\([^\n]*r\d+_mask")
-                    self.assertRegex(source, r"tl\.store\([^\n]*r\d+_mask")
-                    self.assertRegex(source, r"tl\.where\([^\n]*r\d+_mask")
+                    self.assertRegex(source, r"tl\.load\([^\n]*r[\d_]+_mask")
+                    self.assertRegex(source, r"tl\.store\([^\n]*r[\d_]+_mask")
+                    self.assertRegex(source, r"tl\.where\([^\n]*r[\d_]+_mask")
                 else:
                     actual = compiled(*args)
                 torch.testing.assert_close(actual, expected, atol=1e-3, rtol=0)
@@ -300,8 +311,8 @@ class TestPersistentSumPadding(unittest.TestCase):
 
         source = "\n".join(sources)
         self.assertIn("@triton_heuristics.persistent_reduction(", source)
-        self.assertIn("'npu_kernel_type': 'simd_simt_mix'", source)
-        self.assertRegex(source, rf"R\d+BLOCK_SUB: tl.constexpr = {width}\b")
+        self.assertIn("'npu_kernel_type': 'simt_only'", source)
+        self.assertRegex(source, rf"R[\d_]+BLOCK_SUB: tl.constexpr = {width}\b")
 
     def test_embedding_variance_non_power_of_two_reduction(self):
         self._check_embedding_variance(1536)
@@ -329,7 +340,7 @@ class TestPersistentSumPadding(unittest.TestCase):
         source = "\n".join(sources)
         self.assertIn("@triton_heuristics.persistent_reduction(", source)
         self.assertIn("'npu_kernel_type': 'simt_only'", source)
-        self.assertRegex(source, r"R\d+BLOCK_SUB: tl.constexpr = 229\b")
+        self.assertRegex(source, r"R[\d_]+BLOCK_SUB: tl.constexpr = 229\b")
 
     def test_indexed_count_nonzero_non_power_of_two_reduction(self):
         if not npu_config.is_ascend950:
@@ -369,7 +380,7 @@ class TestPersistentSumPadding(unittest.TestCase):
 
         source = "\n".join(sources)
         self.assertIn("@triton_heuristics.persistent_reduction(", source)
-        self.assertRegex(source, rf"R\d+BLOCK_SUB: tl.constexpr = {width}\b")
+        self.assertRegex(source, rf"R[\d_]+BLOCK_SUB: tl.constexpr = {width}\b")
 
 
 if __name__ == "__main__":

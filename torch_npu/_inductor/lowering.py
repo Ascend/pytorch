@@ -1066,7 +1066,9 @@ def _register_npu_inductor_fallbacks():
             # SymPy comparisons may produce BooleanTrue/BooleanFalse, while
             # guard_or_false only accepts Python bool or SymBool. Use the
             # sizevars query for a Python bool; unknown sizes are checked below.
-            if V.graph.sizevars.statically_known_gt(sympy_product(shape), 4096):
+            if V.graph.sizevars.statically_known_gt(
+                sympy_product(shape), npu_config.a5_persistent_reduction_threshold
+            ):
                 return True
 
             input_shape = x.get_size()

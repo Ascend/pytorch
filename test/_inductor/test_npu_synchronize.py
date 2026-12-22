@@ -1,5 +1,7 @@
 # Owner(s): ["module: tests"]
 
+import ast
+
 import torch
 from torch.testing._internal.common_utils import run_tests, TestCase, load_tests
 from torch._inductor.utils import run_and_get_code
@@ -28,7 +30,11 @@ class TestSynchronizeSkip(TestCase):
         result, inductor_code_list = run_and_get_code(compiled_func, x)
         torch.testing.assert_close(result, expected, rtol=1e-5, atol=1e-5)
         full_code = "\n".join(inductor_code_list)
-        self.assertNotIn("synchronize", full_code)
+        # Cache paths and source comments can contain the test module's name.
+        for code in inductor_code_list:
+            for node in ast.walk(ast.parse(code)):
+                if isinstance(node, ast.Call):
+                    self.assertNotEqual(ast.unparse(node.func).rsplit(".", 1)[-1], "synchronize")
         self.assertIn("async_compile.triton", full_code)
 
 

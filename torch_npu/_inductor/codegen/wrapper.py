@@ -215,6 +215,17 @@ class NPUPythonWrapperCodeGen(_NPUKernelCodegenMixin, PythonWrapperCodegen):
         self.buffer_define_multi_stream = {}
         self.extern_node_intent_multi_stream = []
         self.pre_define_buffer = []
+        self._triton_origin_node = None
+
+    @contextlib.contextmanager
+    def triton_kernel_origin(self, node):
+        """Supply the stream owner to the callbacks in TritonKernel.call_kernel."""
+        previous = self._triton_origin_node
+        self._triton_origin_node = node
+        try:
+            yield
+        finally:
+            self._triton_origin_node = previous
 
     def write_async_compile_wait(self) -> None:
         super().write_async_compile_wait()
@@ -604,6 +615,8 @@ class NPUPythonWrapperCodeGen(_NPUKernelCodegenMixin, PythonWrapperCodegen):
             triton: Defines whether the backend uses Triton for codegen. Otherwise it uses the CUDA language when gpu=True,
                     and C++ when gpu=False.
             """
+            if origin_node is None:
+                origin_node = self._triton_origin_node
             device = device or V.graph.get_current_device_or_throw()
             if not (triton or device.type != "cpu"):
                 self.writeline(self.wrap_kernel_call(kernel_name, call_args))
@@ -751,6 +764,8 @@ class NPUPythonWrapperCodeGen(_NPUKernelCodegenMixin, PythonWrapperCodegen):
 
 
     def get_node_multi_stream_intent(self, origin_node):
+        if origin_node is None:
+            origin_node = self._triton_origin_node
         multi_stream_intent = -1
         if origin_node is not None and hasattr(origin_node, "multi_stream_intent"):
             multi_stream_intent = origin_node.multi_stream_intent

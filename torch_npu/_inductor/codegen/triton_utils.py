@@ -1,26 +1,6 @@
 from enum import Enum
 
-import re
-
 import torch
-
-# wrapper npu 32 bytes align, get and pass unalign info to triton meta
-# then autotune choose tiling param and send them to bishengIR
-byte_per_numel = {
-    torch.float32: 4,  # torch.float32 or torch.float
-    torch.float64: 8,  # torch.float64 or torch.double
-    torch.float16: 2,  # torch.float16 or torch.half
-    torch.bfloat16: 2,  # torch.bfloat16
-    torch.int32: 4,  # torch.int32 or torch.int
-    torch.int64: 8,  # torch.int64 or torch.long
-    torch.int16: 2,  # torch.int16 or torch.short
-    torch.int8: 1,  # torch.int8
-    torch.uint8: 1,  # torch.uint8
-    torch.bool: 1,  # torch.bool
-    torch.complex32: 4,  # torch.complex32 (not yet available in PyTorch as of the latest stable release)
-    torch.complex64: 8,  # torch.complex64
-    torch.complex128: 16  # torch.complex128
-}
 
 
 class NPUKernelType(Enum):
@@ -38,21 +18,26 @@ class NPUKernelType(Enum):
         return str(self)
 
 
-def get_byte_per_numel(dtype):
-    if dtype is None:
-        return 1
-    return byte_per_numel[dtype]
+def get_byte_per_numel(dtype: torch.dtype | None) -> int:
+    # A kernel without a split axis has no split_axis_dtype in its metadata.
+    return dtype.itemsize if dtype is not None else 1
 
 
-def get_aligned_numel(dtype):
-    if dtype in byte_per_numel:
-        return 32 // byte_per_numel[dtype]
-    else:
-        return 1
-
-
-def get_indirect_var(node_name):
-    match = re.compile(r"indirect|masked").search(node_name)
-    if match is None:
+def get_axis_dtype(nodes, axis_position: int) -> torch.dtype | None:
+    """Aggregate dtypes of installed bodies that bind the logical axis."""
+    dtypes = [
+        node.node.get_dtype()
+        for node in nodes
+        if axis_position < len(node._body.var_ranges)
+    ]
+    if not dtypes:
         return None
-    return node_name[match.start():]
+    return max(
+        (dtype for dtype in dtypes if dtype.itemsize != 8),
+        key=lambda dtype: dtype.itemsize,
+        default=torch.float32,
+    )
+
+
+def get_aligned_numel(dtype: torch.dtype | None) -> int:
+    return 32 // dtype.itemsize if dtype is not None else 1

@@ -34,7 +34,40 @@ __all__ = [
     "triton_prologue_inputs",
     "make_multi_template_buffer",
     "pop_compiled_triton_kernel_loader",
+    "triton_kernel_with_load_scope",
 ]
+
+
+# COMPAT(>= 2.14): pytorch#194786, backported in pytorch#194833.
+# CAN REMOVE when MIN_SUPPORTED >= (2, 14): inherit TritonKernel directly.
+@compat_impl(key="triton_kernel_with_load_scope", ge=(2, 14))
+def triton_kernel_with_load_scope_upstream(kernel_cls):
+    return kernel_cls
+
+
+@compat_impl(key="triton_kernel_with_load_scope", lt=(2, 14))
+def triton_kernel_with_load_scope_local(kernel_cls):
+    class TritonKernelWithLoadScope(kernel_cls):
+        def get_load_buffer(self, indexing):
+            buffer = super().get_load_buffer(indexing)
+            # Dense indexing can add a loop-local mask to a spatial load.
+            if buffer is self.body and indexing.has_rmask():
+                buffer = self.loads
+            self._load_in_body = buffer is self.body
+            return buffer
+
+        def load(self, name, index):
+            value = super().load(name, index)
+            # 2.13 can retain a loop-local indirect load with no R index or
+            # R mask. Use the buffer selected above to correct its CSE lifetime.
+            if self.inside_reduction and not self._load_in_body:
+                self.outside_loop_vars.discard(value)
+            return value
+
+    return TritonKernelWithLoadScope
+
+
+triton_kernel_with_load_scope = compat_impl_container["triton_kernel_with_load_scope"].resolve()
 
 
 # upstream pytorch#200491/#200492 added the inline-kernel handover context;

@@ -204,6 +204,7 @@ def build_group_representatives(
     group_features,
     axis_names,
     axis_static_values,
+    axis_shape_multiples=(),
 ) -> dict[str, object]:
     group_features = tuple(group_features)
     axis_names = tuple(axis_names)
@@ -211,6 +212,7 @@ def build_group_representatives(
         axis_name: int(axis_value)
         for axis_name, axis_value in axis_static_values
     }
+    axis_shape_multiples = dict(axis_shape_multiples)
 
     seen_feature_axes = set()
     for feature_spec in group_features:
@@ -237,6 +239,18 @@ def build_group_representatives(
             return lower * 2
         return upper
 
+    def aligned_symbolic_value(axis_name, lower, upper, static_factor=1):
+        multiple = axis_shape_multiples.get(axis_name, 1)
+        step = static_factor * multiple
+        if upper is not None:
+            representative = upper // step * step
+            if representative <= lower:
+                return None
+        else:
+            target = max(lower + 1, lower * 2)
+            representative = (target + step - 1) // step * step
+        return representative // static_factor
+
     def representative_for_feature(feature_spec, bucket_idx: int):
         feature_axis_names = tuple(_feature_field(feature_spec, "axis_names"))
         source = _feature_field(feature_spec, "source")
@@ -248,6 +262,11 @@ def build_group_representatives(
                     f"group feature {_feature_field(feature_spec, 'name')} expects one axis"
                 )
             value = representative_feature_value(feature_spec, bucket_idx)
+            axis_name = feature_axis_names[0]
+            if axis_name in axis_shape_multiples:
+                value = aligned_symbolic_value(axis_name, *bucket_bounds(feature_spec, bucket_idx))
+                if value is None:
+                    return None
             return value, ((feature_axis_names[0], value),)
         if source not in ("outer_product", "reduction_product"):
             raise UnsupportedGroupedPlan(
@@ -281,8 +300,13 @@ def build_group_representatives(
             return feature_value, tuple(static_axis_values)
 
         lower, upper = bucket_bounds(feature_spec, bucket_idx)
+        symbolic_axis = symbolic_axis_names[0]
         target = upper if upper is not None else max(lower + 1, lower * 2)
         symbolic_axis_value = max(1, (target + static_factor - 1) // static_factor)
+        if symbolic_axis in axis_shape_multiples:
+            symbolic_axis_value = aligned_symbolic_value(symbolic_axis, lower, upper, static_factor)
+            if symbolic_axis_value is None:
+                return None
         axis_values = [
             (axis_name, symbolic_axis_value)
             if axis_name == symbolic_axis_names[0]
@@ -312,7 +336,7 @@ def build_group_representatives(
             if axis_name in axis_static_values:
                 axis_values.setdefault(axis_name, axis_static_values[axis_name])
             else:
-                axis_values.setdefault(axis_name, 1)
+                axis_values.setdefault(axis_name, axis_shape_multiples.get(axis_name, 1))
 
         return (
             tuple(feature_values),

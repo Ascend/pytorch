@@ -4,18 +4,18 @@ from types import SimpleNamespace
 import sympy
 import torch
 import torch_npu  # noqa: F401 - register the NPU device backend
+from torch._inductor.codegen.simd_kernel_features import SIMDKernelFeatures
 from torch._inductor.sizevars import SizeVarAllocator
 from torch._inductor.virtualized import V
 
 
 class TestComboKernelIndexDtype(unittest.TestCase):
     def _make_subkernel(self, numel):
-        from torch_npu._inductor.codegen.npu_kernel_features import NPUKernelFeatures
-        from torch_npu._inductor.codegen.triton import NPUIndexTritonKernel
+        from torch_npu._inductor.codegen.triton import NPULinearTritonKernel
         # Exercise the real index_dtype property without allocating huge tensors
         # or constructing an unrelated scheduling/body codegen pipeline.
-        sub = object.__new__(NPUIndexTritonKernel)
-        sub.features = NPUKernelFeatures([], numel)
+        sub = object.__new__(NPULinearTritonKernel)
+        sub.features = SIMDKernelFeatures([], numel)
         sub._index_dtype = sub.features.select_index_dtype()
         sub.create_inductor_meta = lambda: {}
         sub._kernel_cost_meta = lambda: {}
