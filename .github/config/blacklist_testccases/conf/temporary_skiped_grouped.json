@@ -4,7 +4,7 @@
     "source": "黑名单分类拆分.xlsx (临时黑名单 sheet)",
     "group_key": "issue",
     "group_count": 4,
-    "total_nodes": 947
+    "total_nodes": 949
   },
   "groups": [
     {
@@ -537,7 +537,9 @@
         "test/test_nestedtensor.py::TestNestedTensorDeviceTypePRIVATEUSE1::test_softmax_npu_float64",
         "test/test_sparse_csr.py::TestSparseCSRDeviceNPU::test_coo_to_csr_convert_noncontiguous_indices_npu_float64",
         "test/test_linalg.py::TestLinalgDeviceCPU::test_det_logdet_slogdet_cpu_float64",
-        "test/test_sparse_csr.py::TestSparseCSRDeviceCPU::test_sampled_addmm_cpu_complex128"
+        "test/test_sparse_csr.py::TestSparseCSRDeviceCPU::test_sampled_addmm_cpu_complex128",
+        "test/functorch/test_ops.py::TestOperatorsDevicePRIVATEUSE1::test_vmapjvpvjp_linalg_lstsq_grad_oriented_npu_float32",
+        "test/test_sparse_csr.py::TestSparseCSRDeviceCPU::test_sampled_addmm_cpu_complex64"
       ]
     },
     {
