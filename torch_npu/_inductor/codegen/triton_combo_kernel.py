@@ -4,10 +4,12 @@ import re
 import tokenize
 from typing import Any, Optional
 
+import sympy
 from sympy import Integer
 from torch._inductor import config
 from torch._inductor.codegen.common import ArgName, ConstexprArg, SizeArg
-from torch._inductor.codegen.triton import HelperFunctions, TritonKernel
+from torch._inductor.codegen.simd_kernel_features import SIMDKernelFeatures
+from torch._inductor.codegen.triton import TritonKernel
 from torch._inductor.codegen.triton_combo_kernel import ComboKernel
 from torch._inductor.codegen.triton_utils import (
     config_of,
@@ -17,8 +19,12 @@ from torch._inductor.codegen.triton_utils import (
 from torch._inductor.runtime.hints import DeviceProperties
 from torch._inductor.utils import cache_on_self, IndentedBuffer, Placeholder, triton_version_uses_attrs_dict
 from torch._inductor.virtualized import V
+from torch.utils._ordered_set import OrderedSet
 
-from ..runtime.combo_grid import SequentialComboDispatch
+from ..codegen.npu_kernel_features import NumelList
+from ..codegen.triton import NPUIndexTritonKernel
+from ..codegen.triton_utils import get_aligned_numel
+from ..runtime.triton_heuristics import SequentialComboKernelGrid
 from .. import config as npu_config
 
 
@@ -37,7 +43,7 @@ class NPUComboKernel(ComboKernel):
         per_subkernel_blocks: bool = False,
     ) -> None:
         super().__init__(triton_kernel_cls, enable_autotune, mixed_sizes, per_subkernel_blocks)
-        self.helper_functions = HelperFunctions()
+        self.block_size_1d = 4096
 
     @staticmethod
     def write_member_compile_call(wrapper, buffer, kernel_name, source, device_type):
@@ -62,28 +68,80 @@ class NPUComboKernel(ComboKernel):
         for sub_kernel in self.sub_kernels:
             sub_kernel.removed_buffers.update(removed)
 
-    def create_sub_kernel(self, sub_kernel):
-        # Full Root entries already consumed IDs during kernel construction. A
-        # branch's subsequent range lookups must continue that same sequence.
-        entry_ids = sub_kernel.iter_vars_count
-        super().create_sub_kernel(sub_kernel)
-        sub_kernel.iter_vars_count = entry_ids
-        sub_kernel.helper_functions = self.helper_functions
-        return sub_kernel
+    @staticmethod
+    def create_triton_kernel(
+        tiling: dict[str, sympy.Expr],
+        features: SIMDKernelFeatures,
+        optimize_mask: bool,
+        per_subkernel_blocks: bool = False,
+    ) -> TritonKernel:
+        kernel = NPUIndexTritonKernel(
+            tiling,
+            features=features,
+            pid_cache={"tl.program_id(0)": "pid_offset"},
+            optimize_mask=optimize_mask,
+            # foreach kernels don't work with cooperative reductions
+            override_cooperative_reduction=False,
+            # Grouped plans use a single kernel's axis arguments and grid.
+            allow_grouped_autotune=False,
+        )
+        split_axes = [
+            axis for axis in kernel.split_axis
+            if not (axis.is_reduction and kernel.persistent_reduction)
+            and not (axis.prefix == "x" and kernel.no_x_dim)
+        ]
+        if per_subkernel_blocks:
+            kernel.split_axis = split_axes
+            kernel.combo_multi_axis = True
+            for axis in kernel.sorted_axis:
+                axis.is_split_axis = axis in split_axes
+            return kernel
+        selected = split_axes[:1]
+        if split_axes and all(isinstance(axis.length, (Integer, int)) for axis in split_axes):
+            max_programs = npu_config.num_vector_core * npu_config.combo_kernel_max_waves
+            dispatch_axes = [
+                axis for axis in split_axes
+                if axis.sorted_order not in kernel.low_dims
+                or (int(axis.length) + max_programs - 1) // max_programs
+                >= get_aligned_numel(kernel.get_axis_dtype(axis))
+            ]
+            if not dispatch_axes:
+                dispatch_axes = split_axes[:1]
+            selected = dispatch_axes[:1]
+            longest = max(dispatch_axes, key=lambda axis: int(axis.length))
+            symbol = longest.symbol()
+            accesses = [
+                index for index in (kernel.load_store_indexing or ()) if index.has(symbol)
+            ]
+            if accesses and all(
+                not sympy.expand(index - symbol).has(symbol) for index in accesses
+            ):
+                selected = [longest]
+        kernel.split_axis = selected
+        for axis in kernel.sorted_axis:
+            if axis not in kernel.split_axis:
+                axis.is_split_axis = False
+
+        return kernel
 
     def select_heuristics(self, sub_kernel: TritonKernel) -> tuple[str, dict[str, int]]:
-        return sub_kernel._get_heuristic(), sub_kernel.get_size_hints()
+        assert sub_kernel is not NPUIndexTritonKernel
+        heuristics = sub_kernel._get_heuristic()
+        size_hints = sub_kernel.get_size_hints()
+        if not isinstance(size_hints, dict):
+            size_hints = dict(zip((axis.name for axis in sub_kernel.sorted_axis), size_hints))
+        return heuristics, size_hints
 
     def select_dispatch_strategy(self) -> None:
         if self.dispatch_class is None:
-            self.dispatch_class = SequentialComboDispatch
+            self.dispatch_class = NPUComboKernel.SIMDDispatch
 
     @staticmethod
     def _partition_by_numel(nodes, kernel_map):
         """Separate extreme static iteration sizes without changing block ABI."""
         numels = {}
         for node in nodes:
-            axes = kernel_map[node].ordered_entries()
+            axes = kernel_map[node].sorted_axis
             if any(
                 not isinstance(axis.length, (Integer, int)) or axis.length <= 0
                 for axis in axes
@@ -139,9 +197,30 @@ class NPUComboKernel(ComboKernel):
     ):
         if per_subkernel_blocks and custom_algorithm:
             return NPUComboKernel._partition_independent_blocks(nodes, kernel_map)
-        partitions = ComboKernel.horizontal_partition(
-            nodes, triton_scheduling, node_info_map, custom_algorithm
-        )
+        original_groups = []
+        try:
+            if custom_algorithm:
+                # Community partitioning expects scalar sizes; NPU codegen needs
+                # the original per-axis groups after the partition is selected.
+                for node in nodes:
+                    device, sizes = node.group
+                    if any(isinstance(size, NumelList) for size in sizes):
+                        original_groups.append((node, node.group))
+                        node.group = (
+                            device,
+                            tuple(
+                                sympy.sympify(size.numels())
+                                if isinstance(size, NumelList)
+                                else size
+                                for size in sizes
+                            ),
+                        )
+            partitions = ComboKernel.horizontal_partition(
+                nodes, triton_scheduling, node_info_map, custom_algorithm
+            )
+        finally:
+            for node, group in original_groups:
+                node.group = group
         compatible_partitions = []
         for partition in partitions:
             if per_subkernel_blocks:
@@ -158,8 +237,11 @@ class NPUComboKernel(ComboKernel):
                     kernel.inside_reduction,
                     kernel.persistent_reduction,
                     tuple(
-                        (axis.name, axis.root.grid_dim, axis.root.tensor_dim, axis.root.plan.traversal)
-                        for axis in kernel.ordered_entries()
+                        (
+                            axis.name, axis.is_split_axis, axis.is_tiling_axis,
+                            axis.is_no_loop_axis, axis.is_reduction,
+                        )
+                        for axis in kernel.sorted_axis
                     ),
                 )
                 groups.setdefault(key, []).append(node)
@@ -201,36 +283,50 @@ class NPUComboKernel(ComboKernel):
             metadata.append(item)
         return metadata
 
-    def _branch_grid(self, num, sub_kernel):
-        suffix = f"_{num}" if self.per_subkernel_blocks else ""
-        return [
-            (self._numel_value(axis, num), f"{axis.name.upper()}BLOCK{suffix}")
-            for axis in sub_kernel.split_axis
-        ]
-
-    @staticmethod
-    def _numel_value(axis, num):
-        extent = V.graph.sizevars.simplify(axis.length)
-        return int(extent) if isinstance(extent, (int, Integer)) else f"{axis.name}_numel_{num}"
-
-    def _codegen_branch(self, sub_kernel, num) -> str:
-        branch = IndentedBuffer()
-        SequentialComboDispatch.codegen_local_pids(branch, self._branch_grid(num, sub_kernel))
-        for axis in sub_kernel.ordered_entries():
-            branch.writeline(f"{axis.name}_numel = {self._numel_value(axis, num)}")
-        # The linear kernel emits Root numel aliases, fixed whole tiles and
-        # reduction constants, then finalizes LoopEmitter in both launch modes.
-        sub_kernel.codegen_static_numels(branch)
-        sub_kernel.codegen_body()
-        branch.splice(sub_kernel.body)
-        source = branch.getvalue()
+    def codegen_static_numels_sub_kernel(
+        self, code: IndentedBuffer, sub_kernel: TritonKernel, num: int
+    ) -> list[str]:
+        uniquify_block_sizes = []
         if self.per_subkernel_blocks:
-            names = [f"{axis.name.upper()}BLOCK" for axis in sub_kernel.split_axis]
-            names.extend(sub_kernel.autotune_tile_args())
-            if names:
-                pattern = r"\b(?:" + "|".join(map(re.escape, names)) + r")\b"
-                source = re.sub(pattern, lambda match: f"{match.group()}_{num}", source)
-        return source
+            uniquify_block_sizes.extend(f"{axis.name.upper()}BLOCK" for axis in sub_kernel.split_axis)
+            uniquify_block_sizes.extend(
+                f"{axis.name.upper()}BLOCK_SUB" for axis in sub_kernel.tiling_axis
+                if not axis.is_no_loop_axis and not (axis.is_reduction and sub_kernel.persistent_reduction)
+            )
+        for tree in sub_kernel.sorted_axis:
+            simplified_tree_numel = V.graph.sizevars.simplify(tree.length)
+            if isinstance(simplified_tree_numel, (Integer, int)):
+                code.writeline(f"{tree.name}_numel = {int(simplified_tree_numel)}")
+            else:
+                assert f"{tree.name}_numel_{num}" in self.dynamic_shape_args
+                code.writeline(f"{tree.name}_numel = {tree.name}_numel_{num}")
+
+            if tree.is_no_loop_axis or (tree.is_reduction and sub_kernel.persistent_reduction):
+                if isinstance(simplified_tree_numel, (sympy.Integer, int)):
+                    val = int(simplified_tree_numel)
+                else:
+                    continue
+                code.writeline(f"{tree.name.upper()}BLOCK_SUB: tl.constexpr = {val}")
+        if self.per_subkernel_blocks:
+            # Decode the branch's flattened grid without flattening its memory
+            # indexing. Every axis keeps its own runtime BLOCK and constexpr SUB.
+            code.writeline("local_pid = pid_offset")
+            for index, axis in enumerate(sub_kernel.split_axis):
+                blocks = f"tl.cdiv({axis.name}_numel, {axis.name.upper()}BLOCK_{num})"
+                last = index == len(sub_kernel.split_axis) - 1
+                code.writeline(f"pid_offset_{axis.name} = local_pid" + ("" if last else f" % {blocks}"))
+                if not last:
+                    code.writeline(f"local_pid = local_pid // {blocks}")
+        return uniquify_block_sizes
+
+    def uniquify_block_sizes(self, code, num_kernel, uniquify):
+        if not self.per_subkernel_blocks or not uniquify:
+            return super().uniquify_block_sizes(code, num_kernel, uniquify)
+        # Match full identifiers: BLOCK is a prefix of BLOCK_SUB.
+        pattern = re.compile(r"\b(" + "|".join(map(re.escape, uniquify)) + r")\b")
+        result = IndentedBuffer()
+        result.splice(pattern.sub(lambda m: f"{m.group(0)}_{num_kernel}", code.getvalue()))
+        return result
 
     def local_kernel_source(self, idx, body, argdefs, signature, triton_meta, meta):
         """Render the same flattened member body with a standalone, position-independent ABI."""
@@ -312,9 +408,9 @@ class NPUComboKernel(ComboKernel):
         pointwise_with_reduce: bool = False,
         member_bodies=(),
     ) -> str:
+        assert selected_kernel is not NPUIndexTritonKernel
         can_use_32bit = all(k.index_dtype == "tl.int32" for k in self.sub_kernels)
         size_dtype = "tl.int32" if can_use_32bit else "tl.int64"
-        self.select_dispatch_strategy()
         triton_meta = {
             "signature": signature_to_meta(
                 signature, size_dtype=size_dtype, argdefs=argdefs
@@ -347,7 +443,6 @@ class NPUComboKernel(ComboKernel):
         )
         # Keep runtime BLOCK arguments, but use the actual Combo signature
         # rather than a member's cached grouped plan.
-        inductor_meta.pop("runtime_grid_axes", None)
         inductor_meta["runtime_block_arg_names"] = tuple(self.block_args)
         inductor_meta["mutated_arg_names"] = mutated_args
         # Match the upstream graph policy for inference, backward and training-forward graphs.
@@ -453,12 +548,66 @@ class NPUComboKernel(ComboKernel):
         self.inductor_meta = inductor_meta
         return heuristics_line
 
+    class SIMDDispatch:
+
+        grid_expr = SequentialComboKernelGrid
+
+        @classmethod
+        def codegen_pid_range(
+            cls, kernel: "ComboKernel", num: int, code: IndentedBuffer
+        ) -> None:
+            if num == 0:
+                cls._calculate_split_blocks(kernel, code)
+            prefix = "if" if num == 0 else "elif"
+            code.splice(f"{prefix} pid < num_blocks_{num}:")
+            with code.indent():
+                code.splice("pid_offset = pid" if num == 0 else f"pid_offset = pid - num_blocks_{num - 1}")
+
+        @classmethod
+        def _calculate_split_blocks(
+                cls, kernel: "ComboKernel", code: IndentedBuffer
+        ) -> None:
+            if kernel.per_subkernel_blocks:
+                for i, sub in enumerate(kernel.sub_kernels):
+                    factors = []
+                    for axis in sub.split_axis:
+                        extent = V.graph.sizevars.simplify(axis.length)
+                        if not isinstance(extent, (Integer, int)):
+                            extent = f"{axis.name}_numel_{i}"
+                        factors.append(f"tl.cdiv({extent}, {axis.name.upper()}BLOCK_{i})")
+                    expression = " * ".join(factors) or "1"
+                    previous = f"num_blocks_{i - 1} + " if i else ""
+                    code.writeline(f"num_blocks_{i} = {previous}{expression}")
+                return
+            split_numels_list = []
+            for i, sub_kernel in enumerate(kernel.sub_kernels):
+                if len(sub_kernel.split_axis) == 0:
+                    split_numels_list.append(None)
+                    continue
+                tree = sub_kernel.split_axis[0]
+                simplified_tree_numel = V.graph.sizevars.simplify(tree.length)
+                if isinstance(simplified_tree_numel, (Integer, int)):
+                    split_numel = int(simplified_tree_numel)
+                else:
+                    split_numel = f"{tree.name}_numel_{i}"
+                split_numels_list.append(split_numel)
+
+            for i in range(len(split_numels_list)):
+                if split_numels_list[i] is None:
+                    block_str = "1"
+                else:
+                    block_arg = kernel.block_args[i] if kernel.per_subkernel_blocks else kernel.block_args[0]
+                    block_str = f"tl.cdiv({split_numels_list[i]}, {block_arg})"
+                if i == 0:
+                    code.splice(f"num_blocks_{i} = {block_str}")
+                else:
+                    code.splice(f"num_blocks_{i} = num_blocks_{i - 1} + {block_str}")
+
     # BLOCK and SUB_BLOCK definitions
     def add_numel_to_args(self, argdefs, signature):
         self._dynamic_axis_numels = []
-        self.dynamic_shape_args.clear()
         for num, kernel in enumerate(self.sub_kernels):
-            for axis in kernel.ordered_entries():
+            for axis in kernel.sorted_axis:
                 length = V.graph.sizevars.simplify(axis.length)
                 if not isinstance(length, (Integer, int)):
                     name = f"{axis.name}_numel_{num}"
@@ -495,16 +644,32 @@ class NPUComboKernel(ComboKernel):
 
         kernels = enumerate(self.sub_kernels) if self.per_subkernel_blocks else [(None, kernel)]
         for num, member in kernels:
-            suffix = f"_{num}" if num is not None else ""
-            for name in member.autotune_tile_args():
-                add_constexpr_arg(name + suffix)
+            for axis in member.tiling_axis:
+                if (axis.name[0] == 'r' and member.persistent_reduction) or axis.is_no_loop_axis:
+                    continue
+                suffix = f"_{num}" if num is not None else ""
+                add_constexpr_arg(f"{axis.name.upper()}BLOCK_SUB{suffix}")
+
+    def codegen_blocks(self, code: IndentedBuffer) -> None:
+        for block in self.block_args:
+            if block.startswith("X"):
+                code.splice(f"{block}: tl.constexpr = {self.block_size_1d}")
+            if block.startswith("Y"):
+                code.splice(f"{block}: tl.constexpr = {self.block_size_1d}")
 
     def get_block_args(self) -> list[SizeArg]:
         block_names = {}
         for num, sub_kernel in enumerate(self.sub_kernels):
-            suffix = f"_{num}" if self.per_subkernel_blocks else ""
-            for axis in sub_kernel.split_axis:
-                block_names[f"{axis.name.upper()}BLOCK{suffix}"] = axis.length
+            # The legacy path shares block sizes.
+            for tree in sub_kernel.split_axis:
+                if tree.is_reduction and (
+                    not sub_kernel.inside_reduction or sub_kernel.persistent_reduction
+                ):
+                    continue
+                if tree.prefix == "x" and sub_kernel.no_x_dim:
+                    continue
+                suffix = f"_{num}" if self.per_subkernel_blocks else ""
+                block_names[f"{tree.name.upper()}BLOCK{suffix}"] = tree.length
         self.block_args = list(block_names.keys())
 
         return [SizeArg(name, length) for name, length in block_names.items()]
@@ -521,27 +686,50 @@ class NPUComboKernel(ComboKernel):
             heuristics_list, size_hints_list
         )
 
+        pointwise_with_reduction, heuristics = (
+            (True, "pointwise")
+            if heuristics == "pointwise_with_reduction"
+            else (False, heuristics)
+        )
         code = IndentedBuffer()
 
         code.splice(self.triton_kernel_cls.gen_common_triton_imports())
         if config.benchmark_combo_kernel:
             code.splice(self.imports_for_benchmark_kernel())
 
-        for helper in self.helper_functions:
-            code.writeline("")
-            code.splice(helper)
+        # Render Triton helper functions (e.g. the combine helper generated for
+        # tl.associative_scan / cumsum, ``_triton_helper_fn_addN``). The NPU
+        # combo codegen previously dropped this block that upstream ComboKernel
+        # has, so a fused reduction kernel referencing the helper called it but
+        # never defined it -> NameError at ast_to_ttir and NoTritonConfigsError.
+        seen_helpers: OrderedSet[str] = OrderedSet()
+        for sub_kernel in self.sub_kernels:
+            for helper in sub_kernel.helper_functions:
+                if helper not in seen_helpers:
+                    code.writeline("")
+                    code.splice(helper)
+                    seen_helpers.add(helper)
 
         self._sync_removed_outputs()
         argdefs, _, signature, _ = self.args.python_argdefs()
         argdefs = self.add_numel_to_args(argdefs, signature)
+        # remove enable_autotune condition and add autotune args
         self.add_autotune_args(self.sub_kernels[0], argdefs, signature)
 
+        for i, sub in enumerate(self.sub_kernels):
+            self.min_x_blocks_sub_kernel(sub, i)
+        self.select_dispatch_strategy()
         member_bodies = []
         for i, member in enumerate(self.sub_kernels):
-            # Resolve deferred stores against this member and use the same
-            # Root layout for independent autotuning and the final dispatch.
+            body = IndentedBuffer()
             with V.set_kernel_handler(member):
-                member_bodies.append(self._codegen_branch(member, i))
+                blocks = self.codegen_static_numels_sub_kernel(body, member, i)
+                if not member.range_tree_nodes:
+                    member.write_scalar()
+                else:
+                    member.codegen_body()
+                body.splice(self.uniquify_block_sizes(member.body, i, blocks).getvalue())
+            member_bodies.append(body.getvalue())
 
         code.splice(
             self.jit_line(
@@ -559,8 +747,6 @@ class NPUComboKernel(ComboKernel):
         )
 
         with code.indent():
-            for old, new in self.args.aliases():
-                code.writeline(f"{old} = {new}")
             code.splice("pid = tl.program_id(0)")
 
             for num, body in enumerate(member_bodies):
@@ -582,9 +768,50 @@ class NPUComboKernel(ComboKernel):
             return code.getvalue()
 
     def combo_grid_meta(self) -> dict[str, Any]:
-        return {
-            "num_kernels": len(self.sub_kernels),
-            "subkernel_grids": [
-                self._branch_grid(num, sub) for num, sub in enumerate(self.sub_kernels)
-            ],
+        dynamic_shape = bool(self.dynamic_shape_args)
+        num_kernels = len(self.sub_kernels)
+        min_blocks = (
+            max(self.min_x_blocks_list) * num_kernels if not dynamic_shape else None
+        )
+
+        # NPU dispatch flattens the selected split axis onto program_id(0),
+        # even when that axis is named Y0 or X1. Match that exact 1-D grid.
+        default_config = {"XBLOCK": self.block_args[0]} if self.block_args else None
+
+        meta = {
+            "num_kernels": num_kernels,
+            "min_blocks": min_blocks,
+            "default_config": default_config,
+            "split_numels": [],
+            "no_split": [],
+            "split_block": self.block_args[0] if self.block_args else None,
         }
+
+        for num, sub_kernel in enumerate(self.sub_kernels):
+            meta[f"no_x_dim_{num}"] = not sub_kernel.split_axis
+            if sub_kernel.split_axis:
+                extent = V.graph.sizevars.simplify(sub_kernel.split_axis[0].length)
+                static = isinstance(extent, (Integer, int))
+                meta[f"xnumel_{num}"] = int(extent) if static else None
+                meta["split_numels"].append(
+                    int(extent) if static
+                    else f"{sub_kernel.split_axis[0].name}_numel_{num}"
+                )
+            else:
+                meta[f"xnumel_{num}"] = 1
+                meta["split_numels"].append(1)
+            meta["no_split"].append(not sub_kernel.split_axis)
+
+        if self.per_subkernel_blocks:
+            meta["subkernel_grids"] = []
+            for num, sub in enumerate(self.sub_kernels):
+                axes = []
+                for axis in sub.split_axis:
+                    extent = V.graph.sizevars.simplify(axis.length)
+                    if not isinstance(extent, (Integer, int)):
+                        extent = f"{axis.name}_numel_{num}"
+                    else:
+                        extent = int(extent)
+                    axes.append((extent, f"{axis.name.upper()}BLOCK_{num}"))
+                meta["subkernel_grids"].append(axes)
+        return meta

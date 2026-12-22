@@ -600,9 +600,6 @@ class CppWrapperNpu(CppWrapperGpu):
 
     def generate_node_numel_expr(self, kernel_name: str, node, numel_expr):
         expr = f"{kernel_name}_{node.name}_numel"
-        # Benchmark argument discovery needs the expression without a declaration.
-        if not kernel_name:
-            return SymbolicCallArg(expr, numel_expr)
 
         if (expr, V.graph) not in self.kernel_numel_expr:
             # declare expr once in each graph (scope)

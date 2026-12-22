@@ -73,8 +73,6 @@ class TestReductionCompile(TestUtils):
     @parametrize('dtype', ['float32'])
     @parametrize('dynamic,keepdim', [(True, False), (False, True), (True, True)])
     def test_sum_with_dim_keepdim_dynamic(self, shape, dim, dtype, dynamic, keepdim):
-        torch._dynamo.reset()
-        self.addCleanup(torch._dynamo.reset)
         element = self._generate_tensor(shape, dtype)
 
         def fn(tensor):

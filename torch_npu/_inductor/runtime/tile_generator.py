@@ -1,6 +1,6 @@
 import copy
 import functools
-import math
+import sys
 from torch._inductor.runtime.runtime_utils import next_power_of_2
 from torch._inductor.runtime.triton_heuristics import Config
 
@@ -239,8 +239,19 @@ class TileGenerator:
         return total_numel
 
     def calculate_total_numel(self):
-        # The current tile has a size even when there are no program split candidates.
-        return math.prod(self.sub_blocks)
+        smallest = sys.maxsize
+
+        def calculate_total_numel_candi(blocks):
+            total_numel = 1
+            for axis in self.sub_blocks:
+                total_numel = total_numel * axis
+            return total_numel
+
+        for candi_blocks in self.candidate_blocks:
+            numel = calculate_total_numel_candi(candi_blocks)
+            if numel < smallest:
+                smallest = numel
+        return smallest
 
     def fill_config(self, cfg, blocks):
         for axis in self.split_axis:

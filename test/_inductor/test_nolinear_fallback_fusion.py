@@ -7,18 +7,15 @@ import sympy
 import torch
 from torch._inductor import config
 from torch._inductor.dependencies import ReadWrites, StarDep
-from torch._inductor.loop_body import LoopBody
 from torch._inductor.scheduler import BaseSchedulerNode, FusedSchedulerNode, Scheduler, SchedulerNode
 from torch._inductor.sizevars import SizeVarAllocator
-from torch._inductor.virtualized import V, ops
+from torch._inductor.virtualized import V
 from torch.utils._ordered_set import OrderedSet
 from torch.utils._sympy.functions import FloorDiv
 
 from torch_npu._inductor import config as npu_config
 from torch_npu._inductor.codegen.npu_combined_scheduling import NPUCombinedScheduling
-from torch_npu._inductor.codegen.scheduling import (
-    NPUNoLinearTritonScheduling, NPUTritonScheduling, UnsupportedLinearSchedule,
-)
+from torch_npu._inductor.codegen.scheduling import NPUNoLinearTritonScheduling, NPUTritonScheduling
 
 
 class _Node(SchedulerNode):
@@ -79,12 +76,8 @@ class TestNoLinearFallbackFusion(unittest.TestCase):
         self.combined.scheduler = self.scheduler
         self.combined._nolinear_triton_scheduling = self.backend
         self.combined._triton_scheduling = mock.Mock()
-        self.combined._triton_scheduling.codegen_node.side_effect = (
-            lambda node, *, on_unsupported: on_unsupported("force linear plan rejection")
-        )
-        self.combined._triton_scheduling.benchmark_fused_nodes.side_effect = UnsupportedLinearSchedule(
-            "force linear plan rejection"
-        )
+        self.combined._triton_scheduling.codegen_node.side_effect = RuntimeError("force index fallback")
+        self.combined._triton_scheduling.benchmark_fused_nodes.side_effect = RuntimeError("force index fallback")
         self.emitted = []
         self.freed = []
         self.backend.codegen_node = mock.Mock(side_effect=self.emit)
@@ -111,12 +104,12 @@ class TestNoLinearFallbackFusion(unittest.TestCase):
             _Node(self.scheduler, "reduction", ([batch, 1536], [q + 1, q + 1]), ["producer"], True),
             _Node(self.scheduler, "epilogue", ([batch, 1536], []), ["reduction"]),
         ]
-        linear = NPUTritonScheduling(self.scheduler)
+        index = NPUTritonScheduling(self.scheduler)
         for i, node in enumerate(nodes):
-            node.group = (torch.device("cpu"), linear.group_fn(node._sizes))
+            node.group = (torch.device("cpu"), index.group_fn(node._sizes))
             node.ancestors = OrderedSet(n.get_name() for n in nodes[:i])
             node.min_order = node.max_order = i
-        # merge_loops changes the ranges but retains the original linear scheduling groups.
+        # merge_loops changes the ranges but retains the original index groups.
         a = 1536 * batch
         nodes[0]._sizes = ((a * (q + 1)**2,), ())
         nodes[1]._sizes = ((a,), ((q + 1)**2,))
@@ -180,77 +173,25 @@ class TestNoLinearFallbackFusion(unittest.TestCase):
         self.assertEqual([tuple(n.name for n in g.get_nodes()) for g in groups],
                          [("producer",), ("reduction", "epilogue")])
 
-    def test_linear_error_propagates_without_community_handoff(self):
+    def test_failed_index_removed_buffers_are_restored(self):
         fused, _ = self.make_fused()
-        self.combined._triton_scheduling.codegen_node.side_effect = RuntimeError("linear codegen failed")
-        with self.assertRaisesRegex(RuntimeError, "linear codegen failed"):
-            self.combined.codegen_node(fused)
-        self.backend.codegen_node.assert_not_called()
 
-    def test_linear_success_does_not_regroup(self):
+        def fail(node):
+            self.graph.removed_buffers.add("producer")
+            self.graph.inplaced_to_remove.add("producer")
+            raise RuntimeError("failed after marking kernel-local buffers")
+
+        self.combined._triton_scheduling.codegen_node.side_effect = fail
+        self.combined.codegen_node(fused)
+        self.assertEqual(self.graph.removed_buffers, OrderedSet(["already_removed"]))
+        self.assertEqual(self.graph.inplaced_to_remove, OrderedSet())
+
+    def test_index_success_does_not_regroup(self):
         fused, nodes = self.make_fused()
         groups = [node.group for node in nodes]
         self.combined._triton_scheduling.codegen_node.side_effect = None
         self.combined.codegen_node(fused)
         self.assertEqual([node.group for node in nodes], groups)
-        self.backend.codegen_node.assert_not_called()
-
-    def test_direct_community_bypasses_linear(self):
-        fused, _ = self.make_fused()
-        self.combined._codegen_upstream(fused, reason="direct community entry")
-        self.combined._triton_scheduling.codegen_node.assert_not_called()
-        self.assertEqual(self.emitted, [("producer",), ("reduction", "epilogue")])
-
-    def test_direct_community_entry_preparation_preserves_model_and_loop_bodies(self):
-        fused, nodes = self.make_fused()
-        self.graph.module = torch.fx.symbolic_trace(torch.nn.ReLU())
-        model_code = self.graph.module.code
-        i = sympy.Symbol("i", integer=True, nonnegative=True)
-        for node in nodes:
-            node._body = LoopBody(
-                lambda index, reduction: ops.index_expr(index[0], torch.int64),
-                ([i], []), {i: sympy.Integer(8)}, [i], [],
-            )
-        bodies = [node._body for node in nodes]
-        graphs = [body.root_block.graph for body in bodies]
-        graph_text = [str(graph) for graph in graphs]
-        indexing = [dict(body.indexing_exprs) for body in bodies]
-        sizes = [node._sizes for node in nodes]
-        self.combined._codegen_upstream(fused, reason="no applicable coordinate plan")
-        self.combined._triton_scheduling.codegen_node.assert_not_called()
-        self.assertEqual(self.graph.module.code, model_code)
-        for node, body, graph, text, exprs, ranges in zip(
-            nodes, bodies, graphs, graph_text, indexing, sizes
-        ):
-            self.assertIs(node._body, body)
-            self.assertIs(body.root_block.graph, graph)
-            self.assertEqual(str(graph), text)
-            self.assertEqual(body.indexing_exprs, exprs)
-            self.assertEqual(node._sizes, ranges)
-
-    def test_community_error_propagates_without_linear_retry(self):
-        for direct in (False, True):
-            with self.subTest(direct=direct):
-                fused, _ = self.make_fused()
-                self.combined._triton_scheduling.codegen_node.reset_mock()
-                self.backend.codegen_node.reset_mock()
-                self.backend.codegen_node.side_effect = RuntimeError("community failed")
-                with self.assertRaisesRegex(RuntimeError, "community failed"):
-                    if direct:
-                        self.combined._codegen_upstream(fused, reason="direct community entry")
-                    else:
-                        self.combined.codegen_node(fused)
-                self.assertEqual(
-                    self.combined._triton_scheduling.codegen_node.call_count,
-                    int(not direct),
-                )
-                self.backend.codegen_node.assert_called_once()
-
-    def test_linear_termination_is_not_sent_to_community(self):
-        fused, _ = self.make_fused()
-        self.combined._triton_scheduling.codegen_node.side_effect = KeyboardInterrupt()
-        with self.assertRaises(KeyboardInterrupt):
-            self.combined.codegen_node(fused)
         self.backend.codegen_node.assert_not_called()
 
     def test_invalid_benchmark_candidate_is_rejected_and_groups_restored(self):

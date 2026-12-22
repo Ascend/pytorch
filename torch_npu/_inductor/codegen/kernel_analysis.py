@@ -1,590 +1,450 @@
-import dataclasses
+from typing import Iterable, List, Tuple
 import sympy
 from torch._inductor import ir
+from torch._inductor.codegen.common import free_symbol_is_type
+from torch._inductor.utils import sympy_index_symbol
 from torch._inductor.virtualized import V
-from .. import config as npu_config
-from .axis_analysis import NPUAxisAnalyzer
-from .access_facts import (
-    CannotPlanAccess, collect_access_facts, collect_indirect_dependencies,
-    collect_reduction_facts,
-)
-from .codegen_contracts import (
-    AccessPlan, AnalysisDiagnostic,
-    ReductionLayout,
-    ReductionPlan, ValueLayout,
-)
+from torch.utils._sympy.symbol import SymT
 
 
-class CannotPlanReduction(ValueError):
-    def __init__(self, stage, reason):
-        self.diagnostic = AnalysisDiagnostic("UNSUPPORTED", stage, reason)
-        super().__init__(reason)
+def extract_axis_strides(index, axis_vars, sizevars=None):
+    if sizevars is None:
+        sizevars = V.graph.sizevars
+    axis_vars = [
+        var
+        for var in axis_vars
+        if isinstance(var, sympy.Symbol) and var in index.free_symbols
+    ]
+    if not axis_vars:
+        return []
+    result = []
+    strides = sizevars.stride_vars(index, axis_vars)
+    stride_hints = sizevars.stride_hints(index, axis_vars)
+    for position, (var, stride, hint) in enumerate(zip(axis_vars, strides, stride_hints)):
+        if stride == 0:
+            continue
+        if sizevars.simplify(index - var * stride).has(var):
+            continue
+        result.append((var, stride, hint, position))
+    result.sort(key=lambda item: (item[2] == 0, abs(item[2]), item[3]))
+    return result
 
 
-def _reduction_axis_order(axes, reduction_axes):
-    if (
-        len(set(axes)) != len(axes)
-        or len(set(reduction_axes)) != len(reduction_axes)
-        or not set(reduction_axes) <= set(axes)
-    ):
-        raise CannotPlanReduction(
-            "value_layout", "reduction axes must be unique members of the value layout"
+def _append_stride_info(index, current_entry, symbol_stride_map, axis_vars):
+    axis_strides = extract_axis_strides(index, axis_vars)
+    for (var, stride, hint, position) in axis_strides:
+        if var.is_Symbol and var not in symbol_stride_map and not free_symbol_is_type(var, SymT.INDIRECT):
+            symbol_stride_map[var] = stride
+        if var.is_Symbol and not free_symbol_is_type(var, SymT.INDIRECT):
+            current_entry["var_stride"].append((str(var), str(stride)))
+
+
+def _finalize_stride_collection(symbol_stride_map, axis_vars):
+    axis_order = {var: i for i, var in enumerate(axis_vars)}
+
+    def sort_key(item):
+        var, stride = item
+        try:
+            hint = V.graph.sizevars.optimization_hint(stride)
+        except TypeError:
+            hint = 0
+        return (
+            hint == 0,
+            abs(hint),
+            axis_order.get(var, len(axis_order)),
+            str(var),
         )
-    kept = tuple(a for a in axes if a not in reduction_axes)
-    # An ordered, contiguous R group can collapse in place at any position.
-    start = axes.index(reduction_axes[0])
-    if axes[start:start + len(reduction_axes)] == tuple(reduction_axes):
-        return kept, axes, start
-    return kept, kept + tuple(reduction_axes), len(kept)
+
+    sorted_keys = [var for var, _ in sorted(symbol_stride_map.items(), key=sort_key)]
+    return sorted_keys
+
+
+def collect_stride_sorted_vars_from_indexings(indexings: Iterable):
+    symbol_stride_map = {}
+    kernel = V.kernel
+    axis_vars = _kernel_axis_vars(kernel)
+    for index in indexings:
+        current_entry = {
+            "index_expr": str(index),
+            "var_stride": [],
+        }
+        _append_stride_info(index, current_entry, symbol_stride_map, axis_vars)
+    result = _finalize_stride_collection(symbol_stride_map, axis_vars)
+    return result
+
+
+def collect_stride_sorted_vars_from_nodes(node_schedule: Iterable, skipped_nodes: Tuple):
+    symbol_stride_map = {}
+    for node in node_schedule:
+        if node in skipped_nodes:
+            continue
+        body = getattr(node, "_body", None)
+        indexing_list = getattr(body, "indexing", None)
+        if not indexing_list:
+            continue
+        kernel = V.kernel
+        axis_vars = _kernel_axis_vars(kernel)
+        for _, index in indexing_list.items():
+            current_entry = {
+                "index_expr": str(index),
+                "var_stride": [],
+            }
+            _append_stride_info(index, current_entry, symbol_stride_map, axis_vars)
+    result = _finalize_stride_collection(symbol_stride_map, axis_vars)
+    return result
+
+
+def _kernel_axis_vars(kernel):
+    nodes = dict(getattr(kernel, "range_tree_nodes", {}))
+    for var, node in getattr(kernel, "range_tree_nodes_removed", {}).items():
+        nodes.setdefault(var, node)
+    insertion_order = {var: position for position, var in enumerate(nodes)}
+
+    def sort_key(item):
+        var, node = item
+        sorted_order = getattr(node, "sorted_order", None)
+        if sorted_order is None:
+            return (True, insertion_order[var])
+        return (False, sorted_order, insertion_order[var])
+
+    axis_vars = [var for var, _ in sorted(nodes.items(), key=sort_key)]
+    return axis_vars
 
 
 class IndexAnalysis:
-    collect_access_facts = staticmethod(collect_access_facts)
+    def __init__(self, kernel, raw_index, is_store_index=False, is_index_expr=False):
+        self.kernel = kernel
+        self.stride_list = None  # stride list [1,2,4,24]
+        self.tiling_axis = [x.symbol() for x in self.kernel.tiling_axis]
+        self.var_stride = extract_axis_strides(raw_index, _kernel_axis_vars(self.kernel))
+        # only contains tiling axis vars
+        self.var_list = tuple(x[0] for x in self.var_stride if x[0] in self.tiling_axis)
+        self.stride_list = tuple(x[1] for x in self.var_stride if x[0] in self.tiling_axis)
+        self.index = raw_index.subs(V.graph.sizevars.backed_var_to_val)
+        all_var_stride = [
+            (key, coeff)
+            for key, coeff in self.index.as_coefficients_dict().items()
+            if not isinstance(key, sympy.Integer)
+        ]
+        all_var_stride.sort(key=lambda item: item[1])
+        self.all_var_list = tuple(x[0] for x in all_var_stride)
+        self.all_stride_list = tuple(x[1] for x in all_var_stride)
+        self.reshape_sizes = []  # [RBLOCK, 1, 1, XBLOCK_SUB]
+        self.broadcast_sizes = []  # [RBLOCK, XBLOCK_SUB]
+        self.permute_shape = []  # [0,2,1,3]
+        self.var_replacements = {}  # r2 ->r2_0, etc
+        self.nddma_var_replacements = {}
+        self.var_directions = {}  # r2_0 -> [None,:,None]
+        self.nddma_var_directions = {}
+        self.processed_nddma = False
+        self.similar = None  # (r,x,z,y)
+        self.need_permute = False
+        self.need_broadcast = False
+        self.need_reshape = False
+        self.gold = kernel.golden_var_list  # tuple([x.symbol() for x in reversed(kernel.tiling_axis)])
+        self.is_store_index = is_store_index
+        self.is_index_expr = is_index_expr
 
-    def __init__(self, var_ranges, root_bindings, root_plans, value_layout, sizevars):
-        """Bind the installed body's coordinates to the planned Roots in order."""
-        roots = {r.axis_id: r for r in root_plans}
-        bindings = dict(root_bindings)
-        bound_ids = set(bindings.values())
-        if tuple(bindings[var] for var in var_ranges) != tuple(
-            axis for axis in roots if axis in bound_ids
-        ):
-            raise CannotPlanAccess(
-                "root_binding",
-                "Root bindings must preserve the proven new-body axis order",
-            )
-        self.layout = dataclasses.replace(
-            value_layout,
-            shape=tuple(sympy.sympify(size) for size in value_layout.shape),
+    def get_most_similar_shape(self):
+        matched_dims = 0
+        self.similar = None
+        for value in self.kernel.index_analysis.keys():
+            if len(value) != len(self.gold):
+                continue
+            i = 0
+            while i < len(self.var_list):
+                if value[i] == self.var_list[i]:
+                    i = i + 1
+                else:
+                    break
+
+            if i > matched_dims:
+                matched_dims = i
+                self.similar = value
+        return self.similar
+
+    @classmethod
+    def same_var_list(cls, var1, var2):
+        if len(var1) != len(var2):
+            return False
+        for i, v in enumerate(var1):
+            if v != var2[i]:
+                return False
+        return True
+
+    def shrink_permute_shape(self, permute_shape):
+        diff = len(self.gold) - len(self.kernel.tiling_axis)
+        new_shape = [x for x in permute_shape if x - diff >= 0]
+        return new_shape
+
+    def analyze_permute_shape(self):
+        if self.is_index_expr:
+            return
+        if self.gold == self.similar:
+            self.need_permute = False
+            return
+
+        similar = tuple(reversed(self.similar))
+        gold = tuple(reversed(self.gold))
+        self.permute_shape = [None] * len(gold)
+
+        if self.is_store_index:
+            for i, x in enumerate(similar):
+                if x != gold[i]:
+                    index = gold.index(x)
+                    self.permute_shape[i] = index
+                    self.need_permute = True
+                else:
+                    self.permute_shape[i] = i
+            return
+
+        for i, x in enumerate(gold):
+            if x != similar[i]:
+                index = similar.index(x)
+                self.permute_shape[i] = index
+                self.need_permute = True
+            else:
+                self.permute_shape[i] = i
+
+    def analyze_broadcast_sizes(self):
+        if not self.need_reshape:
+            self.need_broadcast = False
+            return
+        self.need_broadcast = True
+        reversed_similar = reversed(self.similar)
+        similar = list(reversed_similar)
+        self.broadcast_sizes = ["1"] * len(similar)
+        for i, x in enumerate(similar):
+            self.broadcast_sizes[i] = f"{x.name.upper()}BLOCK_SUB"
+
+    def analyze_reshape_sizes(self):
+        if all(x in self.var_list for x in self.tiling_axis):
+            self.need_reshape = False
+            return
+        self.need_reshape = True
+        reversed_similar = reversed(self.similar)
+        similar = list(reversed_similar)
+        var_list = list(reversed(self.var_list))
+        self.reshape_sizes = ["1"] * len(similar)
+        for _, x in enumerate(var_list):
+            index = similar.index(x)
+            self.reshape_sizes[index] = f"{x.name.upper()}BLOCK_SUB"
+
+    def analyze_var_direction(self, nddma=False, materialize_var_directions=True):
+        if self.var_list == self.gold:
+            return
+        var_list = self.var_list if len(self.var_list) == len(self.gold) else self.similar
+        if var_list == self.gold:
+            return
+        if not var_list:
+            return
+
+        var_list = list(reversed(var_list))
+        gold = list(reversed(self.gold))
+        if len(var_list) != len(gold):
+            raise RuntimeError("assert var_list and gold must have same length")
+
+        var_list = [x for x in var_list if x in self.kernel.tiling_axis]
+        gold = [x for x in gold if x in self.kernel.tiling_axis]
+
+        processed_nddma = False
+
+        for i, x in enumerate(gold):
+            index = var_list.index(x)
+            if index == i:
+                continue
+
+            direction = ["None"] * len(gold)
+            use_nddma = nddma and self.need_permute
+            target_idx = self.permute_shape.index(index) if use_nddma else index
+            direction[target_idx] = ":"
+            direction_str = f"[{','.join(direction)}]"
+
+            if use_nddma:
+                processed_nddma = True
+                if target_idx == i:
+                    continue
+                var_name = f"{x}" if self.is_index_expr else f"{x}_{target_idx}_nd"
+                var_obj = sympy_index_symbol(var_name)
+                if var_obj in self.nddma_var_replacements:
+                    continue
+                self.nddma_var_replacements[x] = var_obj
+                self.nddma_var_directions[var_obj] = direction_str
+            else:
+                var_name = f"{x}" if self.is_index_expr else f"{x}_{index}"
+                var_obj = sympy_index_symbol(var_name)
+                if var_obj in self.var_replacements:
+                    continue
+                self.var_replacements[x] = var_obj
+                self.var_directions[var_obj] = direction_str
+            # Store-side semantic checks need a no-side-effect analysis mode so we
+            # can inspect replacement directions without polluting final codegen.
+            if materialize_var_directions:
+                self.kernel.range_tree_nodes[x].var_directions[var_obj] = direction_str
+
+        if processed_nddma:
+            self.processed_nddma = True
+            self.need_permute = False
+
+    def analyze_index(self, nddma=False, materialize_var_directions=True):
+        if isinstance(self.index, sympy.Integer):
+            return
+        if not self.kernel.golden_var_list:
+            self.kernel.select_golden_varlist()
+            self.gold = self.kernel.golden_var_list
+            self.tiling_axis = [x.symbol() for x in self.kernel.tiling_axis]
+            self.var_list = tuple([x[0] for x in self.var_stride if x[0] in self.tiling_axis])
+            self.stride_list = tuple([x[1] for x in self.var_stride if x[0] in self.tiling_axis])
+
+        if self.gold is None:
+            raise RuntimeError("assert gold must not be None")
+        if len(self.gold) != len(self.tiling_axis):
+            raise RuntimeError("assert gold must have same length as tiling_axis")
+
+        def all_tiling_in_var_list():
+            return all(x in self.var_list for x in self.tiling_axis)
+        # 2 analyze permute shape for full_dim_len index
+
+        if all_tiling_in_var_list():
+            self.similar = self.var_list
+            self.analyze_permute_shape()
+            if self.var_list not in self.kernel.index_analysis:
+                self.kernel.index_analysis[self.var_list] = self
+        # 3. analyze reshape and broadcast sizes
+        else:
+            pass
+
+        # 4 analyze var direction
+        self.analyze_var_direction(
+            nddma, materialize_var_directions=materialize_var_directions
         )
-        self.bindings = bindings
-        self.roots = roots
-        self.replacements = {var: roots[axis].index for var, axis in bindings.items()}
-        self.root_ranges = {r.index: r.extent for r in roots.values()}
-        self.analyzer = NPUAxisAnalyzer(sizevars)
-        self._bound_addresses = {}
 
-    def _bind_address(self, address, opaque):
-        key = (address, opaque)
-        if key not in self._bound_addresses:
-            self._bound_addresses[key] = self.analyzer.analyze_expression(
-                address.xreplace(self.replacements), self.root_ranges, opaque_symbols=opaque
-            ).rewritten
-        return self._bound_addresses[key]
-
-    def plan_bound_access(self, fact):
-        layout = self.layout
-        bindings = self.bindings
-        if layout.region_id != fact.key.region_id:
-            raise CannotPlanAccess("value_layout", "layout region/axes differ from this body")
-        if fact.key.kind == "store_reduction":
-            projection = layout.result_projection
-            layout = dataclasses.replace(
-                layout,
-                phase="post",
-                axes=tuple(layout.axes[i] for i in projection),
-                shape=tuple(layout.shape[i] for i in projection),
-                result_projection=tuple(range(len(projection))),
-            )
-        elif fact.key.kind == "load_seed":
-            # Seed loads have an explicit scalar ABI; broadcasting seed values
-            # is not interchangeable with the RNG consumer's counter layout.
-            layout = dataclasses.replace(
-                layout, axes=(), shape=(), result_projection=()
-            )
-        replacements = self.replacements
-        opaque = tuple(item.symbol for item in fact.key.indirect)
-        address = self._bind_address(fact.key.address, opaque)
-        indirect = {item.symbol: item for item in fact.key.indirect}
-        access_symbols = fact.key.address.free_symbols.intersection(indirect)
-        for scope in fact.key.masks:
-            for ref in (scope.predicate, scope.other):
-                access_symbols.update(ref.indirect_symbols)
-        # AccessKey also retains the stored value's provenance. A gather's
-        # reduction lanes do not become dependencies of its output address.
-        access_indirect = collect_indirect_dependencies(access_symbols, indirect, opaque)
-        used = {axis for var, axis in bindings.items() if fact.key.address.has(var)}
-        for symbol in access_indirect:
-            item = indirect[symbol]
-            used.update(bindings[var] for var in item.source.coordinates)
-            used.update(bindings[var] for var in bindings if item.size.has(var))
-        for scope in fact.key.masks:
-            used.update(
-                bindings[var]
-                for ref in (scope.predicate, scope.other)
-                for var in ref.coordinates
-            )
-        if fact.key.masks:
-            # A semantic predicate can already be represented in canonical
-            # value shape by its producer. Preserve all predicate lanes in
-            # the shared value layout.
-            used.update(layout.axes)
-        if access_indirect:
-            # Opaque index values are produced in the value layout. Keep
-            # their lanes in that layout through address and mask emission.
-            used.update(layout.axes)
-        if fact.key.kind in ("store", "store_reduction"):
-            # Preserve per-lane writes, especially repeated-address atomics.
-            # A reduction store receives its already-projected result value.
-            used.update(layout.axes)
-        omitted = set(self.layout.axes) - set(layout.axes)
-        if omitted.intersection(used):
-            raise CannotPlanAccess(
-                "reduction_store",
-                "reduction output address depends on a reduced value axis",
-            )
-        present = tuple(axis for axis in layout.axes if axis in used)
-
-        def bind_value(ref):
-            return dataclasses.replace(
-                ref,
-                value=ref.value.xreplace(replacements)
-                if ref.kind == "index"
-                else ref.value,
-                coordinates=tuple(replacements[var] for var in ref.coordinates),
-            )
-
-        # Bind captured addresses and scopes to the Roots used by codegen
-        # so upfront validation uses the same coordinate identities.
-        key = dataclasses.replace(
-            fact.key,
-            address=address,
-            masks=tuple(
-                dataclasses.replace(
-                    scope,
-                    predicate=bind_value(scope.predicate),
-                    other=bind_value(scope.other),
-                )
-                for scope in fact.key.masks
-            ),
-            indirect=tuple(
-                dataclasses.replace(
-                    item,
-                    source=bind_value(item.source),
-                    size=item.size.xreplace(replacements),
-                )
-                for item in fact.key.indirect
-            ),
-        )
-        return AccessPlan(key, present, layout)
+    def generate_statement(self):
+        statement = ""
+        if self.need_reshape:
+            reshape_sizes = f"[{','.join(self.reshape_sizes)}]"
+            statement = f".reshape({reshape_sizes})"
+        if self.need_broadcast:
+            broadcast_sizes = f"[{','.join(self.broadcast_sizes)}]"
+            statement = f"{statement}.broadcast_to({broadcast_sizes})"
+        if self.need_permute:
+            statement = f"{statement}.permute({self.permute_shape})"
+        return statement
 
 
 class ReductionAnalysis:
-    collect_reduction_facts = staticmethod(collect_reduction_facts)
+    def __init__(self, kernel):
+        self.kernel = kernel
+        self.reduction = None
+        self.reduced_dim = None
+        self.contiguous_reduction = self.kernel.is_contiguous_reduction()
+        if self.numof_reduction_axis() > 1:
+            self.reduced_dim = self.analyze_reduction_dim()
+            return
 
-    @staticmethod
-    def elidable_spatial_masks(plans, nodes, masks, store_masks):
-        """Intersect observable guards along each scheduled reduction's consumers.
+        reduction = self.kernel.find_reduction_node()
+        if reduction is None or not isinstance(reduction, ir.Reduction):
+            raise RuntimeError("failed to get one reduction node")
+        self.reduction = reduction
+        self.reduced_dim = self.analyze_reduction_dim()
 
-        Fusion has already checked forwarding and mutation dependencies. The
-        coordinate plan preserves S/R roles, and reduction admission excludes
-        masked collectives, dot and sort. Scalar operations
-        preserve rows, with side effects and opaque assembly checked below.
-        """
-        groups = {}
-        for name, plan in plans.items():
-            groups.setdefault(plan.fact.node_name, set()).add(name)
-        result = {}
-        for names in groups.values():
-            removable = set(masks)
-            for node in nodes:
-                name = node.get_name()
-                if name not in names and names.isdisjoint(node.ancestors):
-                    continue
-                removable.intersection_update(store_masks[name])
-                # Explicit assertions and opaque assembly can observe padding
-                # independently of the node's memory writes.
-                if (
-                    node.has_side_effects()
-                    or node._body.indirect_vars
-                    or node._body.has_op("inline_asm_elementwise")
-                ):
-                    removable.clear()
-            rows = tuple(mask for mask in masks if mask in removable)
-            result.update((name, rows) for name in names)
+    def is_higher_order_reduction(self):
+        return self.dim < len(self.kernel.tiling_axis) - 1
+
+    def is_1d_reduction(self):
+        return self.kernel.numels["r"] > 1 and len(self.kernel.numels) == 1
+
+    def get_reduce_dim_reshape(self, reduce_axis):
+        if self.is_1d_reduction():
+            shape_str = f"[{reduce_axis.name.upper()}BLOCK_SUB]"
+        else:
+            shape = ["1"] * len(self.kernel.tiling_axis)
+            shape[self.reduced_dim] = f"{reduce_axis.name.upper()}BLOCK_SUB"
+            shape_str = f"[{','.join(shape)}]"
+        return shape_str
+
+    def dense_size_list(self) -> List[str]:
+        sizes = ["1"] * len(self.kernel.golden_var_list)
+        for i, axis in enumerate(self.kernel.golden_var_list):
+            if axis.name[0] != 'r' or self.kernel.inside_reduction:
+                sizes[i] = f"{axis.name.upper()}BLOCK_SUB"
+        sizes = list(reversed(sizes))
+        return sizes
+
+    def dense_reduction_list(self) -> List[str]:
+        reduction_sizes = [f"{x.name.upper()}BLOCK_SUB" for x in self.kernel.reduction_axis_list()]
+        reduction_sizes = list(reversed(reduction_sizes))
+        return reduction_sizes
+
+    def dense_post_reduction_list(self) -> List[str]:
+        reduction_list_str = f"{' * '.join(self.dense_reduction_list())}"
+        if self.kernel._use_contiguous_sum_layout():
+            # Reduction slots become "1" outside the reduction body. Filter
+            # by axis identity so those slots do not reappear as kept axes.
+            return [
+                f"{axis.name.upper()}BLOCK_SUB"
+                for axis in reversed(self.kernel.golden_var_list)
+                if axis.name[0] != "r"
+            ] + [reduction_list_str]
+        no_reduction_list = []
+        # ensure order
+        for dense_size in self.dense_size_list():
+            if dense_size not in self.dense_reduction_list():
+                no_reduction_list.append(dense_size)
+        no_reduction_list.append(reduction_list_str)
+        return no_reduction_list
+
+    def dense_size_str(self):
+        sizes = self.dense_size_list()
+        num_red = self.numof_reduction_axis()
+        is_contig = self.contiguous_reduction
+
+        if num_red > 1:
+            if is_contig:
+                result = f"[{', '.join(self.dense_post_reduction_list())}]"
+            else:
+                result = f"[{'* '.join(sizes)}]"
+        else:
+            result = f"[{', '.join(sizes)}]"
+
         return result
 
-    @classmethod
-    def plan_schedule(cls, features, coordinate, execution, sizevars, upcast_low_precision):
-        if not coordinate.kernel_ranges[1]:
-            return {}
-        regions = {mapping.node_name: mapping.region_id for mapping in coordinate.node_maps}
-        nodes = [node for node in features.scheduler_nodes() if node.is_reduction()]
-        facts = cls.collect_schedule_facts(nodes, regions, sizevars, V.graph.get_dtype)
-        groups = {}
-        seen = set()
-        for fact in facts:
-            if fact.node_name in seen:
-                raise CannotPlanReduction("site", "expected one collective in the reduction node")
-            seen.add(fact.node_name)
-            groups.setdefault(fact.output_group or fact.node_name, []).append(fact)
+    def numof_reduction_axis(self):
+        return self.kernel.numof_reduction_axis()
 
-        plans = {}
-        for members in groups.values():
-            fact = members[0]
-            region = dataclasses.replace(execution, region_id=fact.region_id)
-            bindings = dict(zip(
-                (var for var, _ in fact.ranges),
-                (root.axis_id for root in region.roots), strict=True,
-            ))
-            plan = cls.plan_group(
-                members,
-                region,
-                bindings,
-                sizevars,
-                upcast_low_precision=upcast_low_precision,
-            )
-            # Explicit analysis layouts can request a permutation. The Triton
-            # emitter only reshapes the actual tile and cannot perform that move.
-            layout = plan.layout
-            if layout.permutation != tuple(range(len(layout.input_layout.axes))):
-                raise CannotPlanReduction("value_layout", "R packing requires a permutation")
-            if (
-                len(layout.reduction_roots) > 1 and not layout.is_trailing
-                and plan.algorithm not in ("whole_reduce", "lane_accumulate_then_reduce")
-            ):
-                raise CannotPlanReduction("value_layout", "non-trailing multi-R requires ordinary reduction")
-            plans.update((member.node_name, plan) for member in members)
-        return plans
+    def reduction_axis_list(self):
+        return self.kernel.reduction_axis_list()
 
-    @staticmethod
-    def collect_schedule_facts(nodes, regions, sizevars, get_dtype):
-        """Resolve the existing lowering's multi-output marker inside this scope."""
-        from ..choices import _WELFORD_OUTPUT_GROUP
+    def analyze_reduction_dim(self):
+        if self.numof_reduction_axis() > 1:
+            if not self.contiguous_reduction:
+                self.reduced_dim = 0
+                return 0
 
-        facts, groups = [], {}
-        for node in nodes:
-            node_facts = collect_reduction_facts(
-                node._body,
-                node.get_name(),
-                regions[node.get_name()],
-                sizevars,
-                get_dtype,
-            )
-            marker = getattr(node.node, _WELFORD_OUTPUT_GROUP, None)
-            for fact in node_facts:
-                if marker is not None and fact.kind.startswith("welford"):
-                    if len(node_facts) != 1 or not isinstance(
-                        node.node.data, ir.WelfordReduction
-                    ):
-                        raise CannotPlanReduction(
-                            "output_group",
-                            "Welford marker must identify one actual Welford IR operation",
-                        )
-                    fact = dataclasses.replace(
-                        fact, output_index=node.node.data.output_index
-                    )
-                    groups.setdefault(marker, []).append(len(facts))
-                facts.append(fact)
-        for positions in groups.values():
-            group = (min(facts[i].node_name for i in positions), len(positions))
-            for i in positions:
-                facts[i] = dataclasses.replace(facts[i], output_group=group)
-        return tuple(facts)
-
-    @staticmethod
-    def for_region(candidate, *, input_layout=None):
-        """Pack value dimensions using Root roles, without changing coordinates."""
-        default_layout = candidate.value_layout
-        layout = default_layout if input_layout is None else input_layout
-        roots = {r.axis_id: r for r in candidate.roots}
-        reduction = tuple(r.axis_id for r in candidate.roots if r.role == "reduction")
-        if not reduction:
-            raise CannotPlanReduction(
-                "reduction_domain", "no reduction Root is present"
-            )
-        kept, packed_axes, reduction_dim = _reduction_axis_order(layout.axes, reduction)
-        if input_layout is not None:
-            if layout.region_id != candidate.region_id or set(layout.axes) != set(default_layout.axes):
-                raise CannotPlanReduction(
-                    "value_layout", "input layout must describe the same region and vector Roots"
-                )
-            if len(layout.axes) != len(layout.shape) or any(
-                sympy.sympify(shape) != roots[axis].vector_block
-                for axis, shape in zip(layout.axes, layout.shape)
-            ):
-                raise CannotPlanReduction("value_layout", "input tile shape differs from execution blocks")
-            if layout.result_projection != tuple(layout.axes.index(a) for a in kept):
-                raise CannotPlanReduction(
-                    "value_layout", "result projection must retain only spatial value axes"
-                )
-        seen_r = False
-        for root in candidate.loop_order:
-            if roots[root].role == "reduction":
-                seen_r = True
-            elif seen_r:
-                raise CannotPlanReduction(
-                    "completion_scope",
-                    "spatial tile loops must enclose all reduction traversal",
-                )
-        shape = dict(zip(layout.axes, map(sympy.sympify, layout.shape)))
-        result = ValueLayout(
-            layout.region_id,
-            "post",
-            kept,
-            tuple(shape[a] for a in kept),
-            tuple(range(len(kept))),
-        )
-        return ReductionLayout(
-            layout,
-            tuple(r.axis_id for r in candidate.roots if r.role == "spatial"),
-            reduction,
-            tuple(layout.axes.index(axis) for axis in packed_axes),
-            reduction_dim,
-            result,
-        )
-
-    @staticmethod
-    def plan_reduction(
-        fact,
-        candidate,
-        root_bindings,
-        sizevars,
-        *,
-        upcast_low_precision,
-        input_layout=None,
-    ):
-        """Validate collective inputs, logical coordinates and execution coverage."""
-        import torch
-        from torch._prims_common import is_integer_dtype
-
-        def upcast_acc_dtype(dtype):
-            # Match the community Triton rule with the precision switch
-            # supplied explicitly; its helper otherwise queries V.graph.
-            if is_integer_dtype(dtype) and dtype.is_signed and dtype.itemsize <= 4:
-                return torch.int32
-            # Community reduction() explicitly promotes small floating values
-            # before calling the accumulator helper, even if load upcasting is
-            # disabled. scan() uses only the configured compute-type upcast.
-            if (
-                upcast_low_precision or fact.kind != "scan"
-            ) and dtype in (torch.float16, torch.bfloat16):
-                return torch.float32
-            return dtype
-
-        if type(upcast_low_precision) is not bool:
-            raise CannotPlanReduction(
-                "dtype", "precision policy must be an explicit boolean"
-            )
-
-        layout = ReductionAnalysis.for_region(
-            candidate, input_layout=input_layout
-        )
-        if fact.region_id != layout.input_layout.region_id:
-            raise CannotPlanReduction(
-                "region", "reduction and input layout belong to different regions"
-            )
-        if fact.masks:
-            raise CannotPlanReduction(
-                "masked_collective",
-                "conditional collective requires a uniform completion proof",
-            )
-        roots = {r.axis_id: r for r in candidate.roots}
-        bindings = dict(root_bindings)
-        if set(bindings) != dict(fact.ranges).keys() or tuple(
-            bindings[v] for v, _ in fact.ranges
-        ) != tuple(roots):
-            raise CannotPlanReduction(
-                "root_binding", "bind the complete new-body domain in proven Root order"
-            )
-        analyzer = NPUAxisAnalyzer(sizevars)
-        if any(
-            not analyzer._known(sympy.Eq(extent, roots[bindings[v]].extent))
-            for v, extent in fact.ranges
-        ):
-            raise CannotPlanReduction(
-                "root_binding", "new-body extents differ from Root extents"
-            )
-        if tuple(bindings[v] for v in fact.reduction_vars) != layout.reduction_roots:
-            raise CannotPlanReduction(
-                "reduction_domain",
-                "new-body R roles differ from the Root reduction domain",
-            )
-        inputs = fact.inputs
-        coverage = (
-            "whole"
-            if all(roots[a].traversal == "whole" for a in layout.reduction_roots)
-            else "loop"
-        )
-        validity = []
-        for root in candidate.roots:
-            validity.append(root.index < root.extent)
-            if root.program_block is not None:
-                validity.append(root.index < (root.program_id + 1) * root.program_block)
-        kind = fact.kind
-        ordinary = {"sum", "prod", "min", "max", "any", "xor_sum"}
-        arg = kind in {
-            "argmax",
-            "argmin",
-            "argmax_value",
-            "argmin_value",
-            "argmax_with_value",
-            "argmin_with_value",
-        }
-        if (
-            kind not in ordinary
-            and not arg
-            and kind not in ("welford_reduce", "welford_combine", "scan")
-        ):
-            raise CannotPlanReduction(
-                "algorithm", f"unmapped reduction operation: {kind}"
-            )
-        if not fact.source_dtypes or not fact.dtypes:
-            raise CannotPlanReduction("dtype", "reduction dtype is missing")
-        dtype = getattr(torch, fact.source_dtypes[0].removeprefix("torch."))
-        acc_dtype = str(upcast_acc_dtype(dtype))
-        if kind in ordinary:
-            if len(inputs) != 1:
-                raise CannotPlanReduction(
-                    "arity", "ordinary reduction expects one value"
-                )
-            algorithm = (
-                "whole_reduce" if coverage == "whole" else "lane_accumulate_then_reduce"
-            )
-            outputs = ("value",)
-        elif arg:
-            if len(inputs) not in (1, 2):
-                raise CannotPlanReduction(
-                    "arity", "arg reduction expects value and optional logical index"
-                )
-            algorithm = "logical_argreduce"
-            outputs = (
-                ("value", "index")
-                if kind.endswith("_with_value")
-                else (("value",) if kind.endswith("_value") else ("index",))
-            )
-        elif kind == "scan":
-            if len(inputs) != len(fact.dtypes):
-                raise CannotPlanReduction(
-                    "scan_callback",
-                    "scan requires one dtype per input component",
-                )
-            # A tile stream must follow logical lexicographic R order. If an
-            # inner R is tiled, each outer R must contribute at most one lane.
-            for i, axis in enumerate(layout.reduction_roots):
-                execution = roots[axis]
-                block = execution.vector_block
-                if not any(roots[outer].vector_block != 1 for outer in layout.reduction_roots[:i]):
-                    continue
-                if execution.traversal == "loop" and not analyzer._known(block >= execution.extent):
-                    raise CannotPlanReduction(
-                        "scan_order", "inner-R tiles interleave multiple outer-R lanes"
-                    )
-                if not analyzer._known(sympy.Eq(block, execution.extent)):
-                    raise CannotPlanReduction(
-                        "scan_order", "packed inner-R padding would enter a later valid prefix"
-                    )
-            if tuple(
-                a for a in candidate.loop_order if a in layout.reduction_roots
-            ) != tuple(
-                a for a in layout.reduction_roots if roots[a].traversal != "whole"
-            ):
-                raise CannotPlanReduction(
-                    "scan_order", "R tile traversal differs from logical order"
-                )
-            algorithm = "ordered_associative_scan"
-            outputs = tuple(f"value_{i}" for i in range(len(inputs)))
+        if self.numof_reduction_axis() == 1:
+            if not self.kernel.golden_var_list:
+                self.kernel.select_golden_varlist()
+            reduction_layout_var_list = list(self.kernel.golden_var_list) if self.kernel.golden_var_list else []
+            if not reduction_layout_var_list:
+                reduction_layout_var_list = self.kernel.parse_golden_from_load_store_index()
         else:
-            if not dtype.is_floating_point:
-                raise CannotPlanReduction("dtype", "Welford requires floating state")
-            outputs = ("mean", "m2", "weight")
-            if kind == "welford_combine":
-                if len(inputs) != 3:
-                    raise CannotPlanReduction(
-                        "arity", "Welford combine requires mean/m2/weight inputs"
-                    )
-                if coverage == "whole":
-                    raise CannotPlanReduction(
-                        "welford_combine", "persistent Welford combine uses community fallback"
-                    )
-                algorithm = (
-                    "weighted_online_two_pass" if npu_config.enable_welford_two_pass
-                    else "weighted_online_raw_moments"
-                )
-            else:
-                if len(inputs) != 1:
-                    raise CannotPlanReduction(
-                        "arity", "Welford reduce requires one sample value"
-                    )
-                if coverage == "whole":
-                    algorithm = (
-                        "npu_centered_two_pass" if npu_config.enable_welford_two_pass
-                        else "npu_raw_moments"
-                    )
-                else:
-                    algorithm = (
-                        "online_welford_two_pass" if npu_config.enable_welford_two_pass
-                        else "online_welford_raw_moments"
-                    )
-        return ReductionPlan(
-            fact=fact,
-            layout=layout,
-            coverage=coverage,
-            validity=tuple(validity),
-            algorithm=algorithm,
-            accumulation_dtypes=(
-                tuple(
-                    str(upcast_acc_dtype(getattr(torch, d.removeprefix("torch."))))
-                    for d in fact.dtypes
-                )
-                if kind == "scan"
-                else (acc_dtype,) * (3 if kind.startswith("welford") else 1)
-            ),
-            output_components=outputs,
-        )
+            reduction_layout_var_list = self.kernel.parse_golden_from_load_store_index()
+            if not reduction_layout_var_list or not any(x.name[0] == 'r' for x in reduction_layout_var_list):
+                if not self.kernel.golden_var_list:
+                    self.kernel.select_golden_varlist()
+                reduction_layout_var_list = list(self.kernel.golden_var_list) if self.kernel.golden_var_list else []
 
-    @staticmethod
-    def plan_group(
-        facts,
-        candidate,
-        root_bindings,
-        sizevars,
-        *,
-        upcast_low_precision,
-        input_layout=None,
-    ):
-        """One plan for a lowering-marked Welford group, with all member sites."""
-        if not facts:
-            raise CannotPlanReduction("output_group", "empty reduction group")
-        first = facts[0]
-        members = ()
-        if first.output_group is not None or len(facts) > 1:
-            names = {f.node_name for f in facts}
-            expected = (min(names), len(facts))
-            if (
-                len(names) != len(facts)
-                or not first.kind.startswith("welford")
-                or any(
-                    f.output_group != expected
-                    or f.kind != first.kind
-                    or f.region_id != first.region_id
-                    or f.dtypes != first.dtypes
-                    or f.source_dtypes != first.source_dtypes
-                    or f.ranges != first.ranges
-                    or f.reduction_vars != first.reduction_vars
-                    for f in facts
-                )
-            ):
-                raise CannotPlanReduction(
-                    "output_group",
-                    "only one explicit consistent Welford output group can share a plan",
-                )
-            indices = [f.output_index for f in facts]
-            if any(i not in (0, 1, 2) for i in indices) or len(set(indices)) != len(
-                indices
-            ):
-                raise CannotPlanReduction(
-                    "output_group", "Welford output slots must be distinct"
-                )
-            members = tuple(
-                sorted((f.node_name, f.site, f.output_index) for f in facts)
-            )
-        plan = ReductionAnalysis.plan_reduction(
-            first,
-            candidate,
-            root_bindings,
-            sizevars,
-            upcast_low_precision=upcast_low_precision,
-            input_layout=input_layout,
-        )
-        return dataclasses.replace(plan, members=members)
+        if not reduction_layout_var_list:
+            raise RuntimeError("assert reduction_layout_var_list is not empty")
+
+        if self.numof_reduction_axis() > 1 and self.contiguous_reduction:
+            if not self.kernel.golden_var_list:
+                self.kernel.select_golden_varlist()
+            return sum(1 for x in self.kernel.golden_var_list if x.name[0] != 'r')
+
+        dim = -1
+        for i, x in enumerate(reversed(reduction_layout_var_list)):
+            if x.name[0] == 'r':
+                dim = i
+                break
+        return dim

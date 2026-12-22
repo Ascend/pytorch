@@ -425,53 +425,12 @@ class TestAutotuneCandidateGeneration(TestCase):
                         configs, _ = self._generate(kind, flags, kernel_type)
                         self.assertEqual(basic_keys, [self._key(cfg) for cfg in configs])
                         self.assertEqual(hash_configs(basic), hash_configs(configs))
-                    if kernel_type in ("simt_only", "simd_simt_mix"):
-                        modes = {"simt_only"} if kernel_type == "simt_only" else {"simt_only", "simd_simt_template"}
-                        self.assertEqual({cfg.kwargs["compile_mode"] for cfg in basic}, modes)
-                        self.assertTrue(all("X0BLOCK_SUB" in cfg.kwargs for cfg in basic))
                     if kernel_type == "simt_only":
                         self.assertEqual({cfg.num_warps for cfg in basic}, {8, 16, 32, 64})
                     else:
                         self.assertEqual({cfg.kwargs["multibuffer"] for cfg in basic
                                           if cfg.kwargs["compile_mode"] != "simt_only"},
                                          {False, True})
-
-    def test_community_simt_candidates_preserve_compile_mode(self):
-        for kind in ("pointwise", "reduction", "persistent"):
-            with self.subTest(kind=kind):
-                configs, _ = self._generate(
-                    kind, kernel_type="simt_only", requires_no_linear_block_remap=True,
-                )
-                self.assertTrue(configs)
-                self.assertEqual({cfg.kwargs["compile_mode"] for cfg in configs}, {"simt_only"})
-                self.assertFalse(any(name.endswith("_SUB") for cfg in configs for name in cfg.kwargs))
-
-    def test_empty_simt_candidates_preserve_compile_mode(self):
-        _, meta = self._generate(
-            "persistent", kernel_type="simt_only", requires_no_linear_block_remap=True,
-        )
-        # A whole 4096-element fp32 reduction exceeds the SIMT tiler's 8 KiB cap,
-        # so the production generator supplies its single fallback config.
-        configs = triton_heuristics.triton_config_npu_index(
-            {"x0": 128, "r0_": 4096}, meta,
-            triton_meta={"signature": {"in_ptr0": "*fp32"}},
-            is_persistent_reduction=True,
-        )
-        self.assertEqual(len(configs), 1)
-        self.assertEqual(configs[0].kwargs["compile_mode"], "simt_only")
-
-    def test_linear_mix_keeps_both_modes_when_tilers_return_no_candidates(self):
-        for kind in ("pointwise", "reduction", "persistent"):
-            with (
-                self.subTest(kind=kind),
-                mock.patch.object(triton_heuristics.TileGenerator, "descend_split_tiling", return_value=[]),
-            ):
-                configs, _ = self._generate(kind, kernel_type="simd_simt_mix")
-            self.assertEqual(
-                {candidate.kwargs["compile_mode"] for candidate in configs},
-                {"simt_only", "simd_simt_template"},
-            )
-            self.assertTrue(all("X0BLOCK_SUB" in candidate.kwargs for candidate in configs))
 
     def test_max_environment_and_gemm_flags_preserve_existing_candidates(self):
         for kind in ("pointwise", "reduction", "persistent"):

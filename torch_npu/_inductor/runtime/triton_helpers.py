@@ -1,10 +1,7 @@
 ﻿import logging
-from types import ModuleType
-
 import triton
 import triton.language as tl
 
-from torch._inductor.runtime import triton_helpers as _upstream_triton_helpers
 from torch._inductor.runtime.triton_helpers import *  # noqa: F401, F403
 from torch._inductor.runtime.triton_helpers import (
     maximum,
@@ -21,14 +18,6 @@ except Exception as e:
     libdevice = tl.extra.ascend.libdevice
 
 math = tl.math
-
-
-@triton.jit
-def max2(value, dim: tl.constexpr):
-    # Ascend-friendly rewrite: preserve the native max path for all dtypes.
-    # Upstream's compare/select reduction is much slower on NPU.
-    return tl.max(value, dim, propagate_nan=True)
-
 
 @triton.jit
 def frexp(x):
@@ -65,11 +54,6 @@ def _restore_reduced_dim(reduced, dim: tl.constexpr, ndim: tl.constexpr):
 @triton.jit
 def _minimum_propagate_nan(a, b):
     return tl.minimum(a, b, propagate_nan=tl.PropagateNan.ALL)
-
-
-@triton.jit
-def min2(value, dim: tl.constexpr):
-    return tl.reduce(value, dim, _minimum_propagate_nan)
 
 
 @triton.jit
@@ -183,19 +167,3 @@ def welford_raw(mean, m2, weight, dim):
     new_mean = tl.where(total_weight == 0.0, 0.0, total_sum_x / total_weight)
     new_m2 = total_sum_x2 - total_weight * new_mean * new_mean
     return new_mean, new_m2, total_weight
-
-
-# Start with upstream helpers and bind selected NPU adaptations in this local namespace.
-npu_adapted_upstream_helpers = ModuleType(f"{__name__}.npu_adapted_upstream_helpers")
-npu_adapted_upstream_helpers.__dict__.update(
-    (name, value)
-    for name, value in vars(_upstream_triton_helpers).items()
-    if not name.startswith("__")
-)
-npu_adapted_upstream_helpers.frexp = frexp
-npu_adapted_upstream_helpers.max2 = max2
-npu_adapted_upstream_helpers.min2 = min2
-npu_adapted_upstream_helpers.max_with_index = max_with_index
-npu_adapted_upstream_helpers.min_with_index = min_with_index
-npu_adapted_upstream_helpers.welford = welford
-npu_adapted_upstream_helpers.welford_raw = welford_raw

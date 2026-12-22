@@ -1,29 +1,36 @@
 import unittest
+from types import SimpleNamespace
 
 import sympy
 import torch
 import torch_npu  # noqa: F401
 from torch._inductor import config
 from torch._inductor.sizevars import SizeVarAllocator
+from torch._inductor.virtualized import V
 from torch.utils._sympy.functions import FloorDiv
 
-from torch_npu._inductor.codegen.axis_analysis import NPUAxisAnalyzer
+from torch_npu._inductor.codegen.ir import remove_zero_terms_impl
 
 
 class TestPointwiseCatIndexing(unittest.TestCase):
     def setUp(self):
         self.p = sympy.Symbol("p", integer=True, nonnegative=True)
-        self.analyzer = NPUAxisAnalyzer(SizeVarAllocator())
+        self.enterContext(V.set_graph_handler(SimpleNamespace(sizevars=SizeVarAllocator())))
+
+    def enterContext(self, context):
+        result = context.__enter__()
+        self.addCleanup(context.__exit__, None, None, None)
+        return result
 
     def test_negative_floor_division_is_preserved(self):
         expr = FloorDiv(-self.p, 2)
-        result = self.analyzer.analyze_expression(expr, {self.p: 3}).rewritten
+        result = remove_zero_terms_impl(expr, {self.p: 3})
         self.assertEqual([result.subs(self.p, i) for i in range(3)], [0, -1, -1])
 
     def test_only_proven_zero_quotients_are_removed(self):
-        self.assertEqual(self.analyzer.analyze_expression(FloorDiv(self.p, 4), {self.p: 3}).rewritten, 0)
+        self.assertEqual(remove_zero_terms_impl(FloorDiv(self.p, 4), {self.p: 3}), 0)
         for expr in (FloorDiv(self.p - 1, 4), FloorDiv(self.p, 2)):
-            result = self.analyzer.analyze_expression(expr, {self.p: 3}).rewritten
+            result = remove_zero_terms_impl(expr, {self.p: 3})
             self.assertEqual(
                 [result.subs(self.p, i) for i in range(3)],
                 [expr.subs(self.p, i) for i in range(3)],

@@ -20,11 +20,10 @@ class _MetadataReady(Exception):
     pass
 
 
-class TestLinearTritonConstants(TestCase):
+class TestIndexTritonConstants(TestCase):
     def _codegen_metadata(self, signature, replacements=None, *, uses_attrs_dict=True):
-        kernel = object.__new__(triton_codegen.NPULinearTritonKernel)
+        kernel = object.__new__(triton_codegen.NPUIndexTritonKernel)
         kernel._index_dtype = torch.int32
-        kernel.codegen_body = mock.Mock()
         kernel.get_size_hints = mock.Mock(return_value={})
         kernel._get_heuristic = mock.Mock(return_value="pointwise")
         kernel.create_inductor_meta = mock.Mock(return_value={})
@@ -48,13 +47,11 @@ class TestLinearTritonConstants(TestCase):
             mock.patch.object(triton_utils, "triton_version_uses_attrs_dict", return_value=uses_attrs_dict),
             mock.patch.object(triton_codegen.DeviceProperties, "create", return_value=None),
             mock.patch.object(triton_codegen.config, "benchmark_kernel", False),
-            mock.patch.object(triton_codegen.config, "benchmark_combo_kernel", False),
             mock.patch.object(triton_codegen.config, "profile_bandwidth", False),
         ):
             with self.assertRaises(_MetadataReady):
                 kernel.codegen_kernel(name="test_kernel")
-        _, metadata, _, _ = kernel.gen_numel_args.call_args.args
-        return metadata
+        return kernel.triton_meta
 
     @runIfVersion(max="2.13")
     def test_seed_offset_one_has_a_constant_value_before_ttir(self):

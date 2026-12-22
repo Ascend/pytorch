@@ -1,770 +1,23 @@
-from __future__ import annotations
-
-import dataclasses
-from itertools import pairwise
-from typing import TYPE_CHECKING, NamedTuple
-
+from functools import reduce
 import sympy as sympy
+import torch
+from torch._inductor.codegen.simd import EnableReduction, DisableReduction
+from torch._inductor.codegen.triton import TritonKernel
 from torch._inductor.dependencies import MemoryDep
 from torch._inductor.loop_body import MemoryUsageType
 from torch._inductor.runtime.runtime_utils import next_power_of_2
-from torch._inductor.utils import sympy_subs
+from torch._inductor.utils import ModularIndexing, sympy_subs
 from torch._inductor.virtualized import V
-from torch.utils._ordered_set import OrderedSet
 
-from .triton_utils import get_aligned_numel, get_axis_dtype, get_byte_per_numel
+from .triton_utils import get_byte_per_numel
 from .. import config as npu_config
+from ..config import log
 from ..runtime.symbolic_grouping import GroupFeatureSpec, GroupedKernelMeta
-from .access_facts import (
-    AxisStride,
-    analyze_access_strides,
-    bind_indirect_axes,
-    has_segmented_reduction_input,
-)
-from .axis_analysis import NPUAxisAnalyzer
-from .codegen_contracts import (
-    AnalysisDiagnostic,
-    ExecutionPlan,
-    RootPlan,
-)
-
-if TYPE_CHECKING:
-    from torch._inductor.codegen.triton import TritonKernel
-    from torch._inductor.loop_body import MemoryEntry
-    from torch._inductor.scheduler import SchedulerNode
 
 
 _ELEMENTWISE_UNSUPPORTED_OPS = ("masked", "scan", "sort", "rand", "randn", "load_seed")
 _NEUTRAL_CONSTANT_OPS = frozenset(("constant", "store", "output"))
 _LARGE_GROUP_SYMBOLIC_AXIS = 128
-
-
-class CannotPlanRoots(ValueError):
-    def __init__(self, diagnostic):
-        super().__init__(diagnostic.reason)
-        self.diagnostic = diagnostic
-
-
-class _PolicyAxis(NamedTuple):
-    axis_id: str
-    role: str
-    extent: sympy.Expr
-
-
-@dataclasses.dataclass(frozen=True)
-class _AxisSelection:
-    axis_order: tuple[str, ...]
-    split_axes: tuple[str, ...]
-    vector_axes: tuple[str, ...]
-    whole_axes: tuple[str, ...]
-    grouped_secondary_roots: tuple[str, ...] = ()
-
-
-@dataclasses.dataclass
-class _BoundAccesses:
-    """Keep the owner of each bound address for indirect and fused accesses."""
-
-    roots: tuple[RootPlan, ...]
-    nodes: list[SchedulerNode]
-    loads: list[tuple[SchedulerNode, sympy.Expr]] = dataclasses.field(default_factory=list)
-    stores: list[tuple[SchedulerNode, MemoryEntry, sympy.Expr]] = dataclasses.field(default_factory=list)
-
-
-def _logical_axes(plan):
-    return tuple(
-        _PolicyAxis(f"{role[0]}:{i}", role, sympy.sympify(extent))
-        for role, ranges in zip(("spatial", "reduction"), plan.kernel_ranges)
-        for i, extent in enumerate(ranges)
-    )
-
-
-# 1. Assign each address term to the first logical axis it references.
-# 2. Mark that axis low for a single-symbol term with coefficient 1, high otherwise.
-# 3. Use low axes with no high marks. If none remain, use all low axes.
-# Multi-R layouts use this set to choose spatial axes when R strides are separated.
-def _low_axis_ids(indexing, axis_symbols):
-    """Apply low-minus-high, matching multi-symbol terms in axis order."""
-    low, high = set(), set()
-    for index in indexing:
-        for term, coefficient in sympy.sympify(index).as_coefficients_dict().items():
-            symbols = term.free_symbols
-            axis = next(
-                (axis for axis, symbol in axis_symbols if symbol in symbols), None
-            )
-            if axis is None:
-                continue
-            if coefficient == 1 and len(symbols) == 1:
-                low.add(axis)
-            else:
-                high.add(axis)
-    selected = low - high or low
-    return tuple(axis for axis, _ in axis_symbols if axis in selected)
-
-
-# 1. Bind each indirect to its producer's dependencies. Classify every
-#    external load site before aggregating, even for identical addresses.
-# 2. Exclude a store only when fusion proves the buffer can be removed.
-#    Unknown materialization status keeps the store as a constraint.
-def _collect_access_strides(accesses, mappings, analyzer):
-    variables = tuple(root.index for root in accesses.roots)
-    indirect = {}
-    by_name = {mapping.node_name: mapping for mapping in mappings}
-    for node in accesses.nodes:
-        if node._body.indirect_vars:
-            indirect[node.get_name()] = bind_indirect_axes(
-                by_name[node.get_name()], variables, node._body.indirect_vars,
-            )
-
-    reads = [
-        analyze_access_strides(index, variables, indirect.get(node.get_name(), {}), analyzer)
-        for node, index in accesses.loads
-    ]
-    scheduler = V.graph.scheduler
-    fused_names = OrderedSet(node.get_name() for node in accesses.nodes)
-    stores = []
-    for node, entry, index in accesses.stores:
-        if scheduler is not None and scheduler.can_buffer_be_removed_through_fusion(
-            entry.buffer_name, fused_names
-        ):
-            continue
-        stores.append(analyze_access_strides(index, variables, indirect.get(node.get_name(), {}), analyzer))
-    return reads, stores
-
-
-# 1. Rank the participating axes of a direct affine address by decreasing
-#    stride. Reject ties and nonpositive strides.
-# 2. Use hints to rank symbolic strides only after the caller has checked
-#    which axes are contiguous.
-def _affine_stride_order(access, sizevars):
-    if not access.affine:
-        return None
-    strides = {
-        var: sizevars.optimization_hint(stride, fallback=0)
-        for var, stride in access.strides.items()
-    }
-    if any(s <= 0 for s in strides.values()) or len(set(strides.values())) != len(strides):
-        return None
-    return tuple(sorted(strides, key=strides.__getitem__, reverse=True))
-
-
-# 1. Every external load belongs to the same reduction. Its masked inputs
-#    partition [0, R) into at least two disjoint, nonempty intervals.
-#    With X innermost, each row uses a single input for its fixed R.
-# 2. All loads are direct and affine. Both strides are proven greater than
-#    one by the caller, and their relative order must agree across inputs.
-# 3. Materialized outputs are spatial and unit-stride in X.
-def _segmented_reads_allow_swap(accesses, reads, stores, analyzer):
-    if len(reads) < 2 or not stores or any(not read.affine for read in reads):
-        return False
-    x, r = (root.index for root in accesses.roots[-2:])
-    if any(
-        store.kinds[r] != AxisStride.BROADCAST or store.kinds[x] != AxisStride.CONTIGUOUS
-        for store in stores
-    ):
-        return False
-    reductions = [node for node in accesses.nodes if node.is_reduction()]
-    if len(reductions) != 1:
-        return False
-    (owner,) = reductions
-    body = owner._body
-    if (
-        any(node is not owner for node, _ in accesses.loads)
-        or len(reads) != len(body.memory_usage[MemoryUsageType.LOAD])
-        or not has_segmented_reduction_input(body, analyzer)
-    ):
-        return False
-
-    first = reads[0].strides
-    larger, smaller = (r, x) if analyzer._known(first[r] > first[x]) else (x, r)
-    return all(analyzer._known(read.strides[larger] > read.strides[smaller]) for read in reads)
-
-
-# When at least one joint X/R read is contiguous along X, choose R's position
-# from the complete stride order or from the local X/R pair.
-# 1. A direct X-contiguous read covering all axes determines R's position
-#    in descending stride order, e.g. 1024*r + 128*y + x gives [R, Y, X].
-#    Full orders must agree and preserve the spatial order. A conflict ends
-#    selection, even if a local swap alone would have kept X innermost.
-# 2. With only local evidence, insert R immediately before X. This includes
-#    indirect tables whose base depends only on the fixed outer prefix,
-#    e.g. 544*idx[z] + 32*r + x gives [Z, R, X].
-# 3. Respect the axes used by each partial read and materialized store.
-#    A single-axis read has no stride pair to rank and needs no hint.
-#    A mixed strided input must agree on X innermost. R must stay inside
-#    every indirect base axis.
-def _x_contiguous_reduction_axes(roots, reads, stores, analyzer):
-    *outer, x, r = (root.index for root in roots)
-    spatial = (*outer, x)
-    preferred = None
-    direct_orders = []
-    fixed = set()
-    for read in reads:
-        if read.kinds[x] == read.kinds[r] == AxisStride.STRIDED:
-            if not analyzer._known(read.strides[r] > read.strides[x]):
-                return None
-        if read.indirect_axes is not None:
-            fixed.update(read.indirect_axes)
-            continue
-        if read.kinds[r] == read.kinds[x] == AxisStride.BROADCAST:
-            continue
-        if read.affine and len(read.strides) == 1:
-            continue
-        order = _affine_stride_order(read, analyzer.sizevars)
-        if read.kinds[x] == AxisStride.CONTIGUOUS and len(read.strides) == len(roots):
-            if not order or order[-1] != x or tuple(v for v in order if v != r) != spatial:
-                return None
-            if preferred is not None and preferred != order:
-                return None
-            preferred = order
-        else:
-            direct_orders.append((read, order))
-
-    candidate = preferred or (*outer, r, x)
-    if not fixed.issubset(candidate[:candidate.index(r)]):
-        return None
-    for read, order in direct_orders:
-        if preferred is None and read.kinds[x] == AxisStride.BROADCAST:
-            continue
-        if order != tuple(var for var in candidate if var in read.strides):
-            return None
-    for store in stores:
-        order = _affine_stride_order(store, analyzer.sizevars)
-        if order != tuple(var for var in candidate if var in store.strides):
-            return None
-    ids = {root.index: root.axis_id for root in roots}
-    return tuple(ids[var] for var in candidate)
-
-
-# Single R, with X the last spatial Root. A joint read uses both X and R.
-# 1. Require direct affine stores, contiguous along X wherever they use X.
-#    A read using just X must be contiguous in X. A read using just R
-#    accepts any proven positive integer R stride, including a symbolic
-#    pitch that could be one or larger. Neither establishes an X/R order.
-# 2. Combine direct and indirect reads. Keep R innermost if no joint read
-#    exists, or if any joint read is contiguous along R, even when another
-#    read is contiguous along X. Reject special or unknown joint reads except
-#    for a full direct read with unit X and a positive symbolic row pitch.
-# 3. A joint read contiguous along X proposes X innermost. Every additional
-#    double-strided read must have a larger R stride than X stride.
-# 4. If every read is strided along both axes, move R just before X only
-#    when the masked loads prove a complete partition along R.
-def _single_reduction_axes(accesses, reads, stores, analyzer):
-    roots = accesses.roots
-    x, r = (root.index for root in roots[-2:])
-    if any(
-        not store.affine or store.kinds[x] not in (AxisStride.BROADCAST, AxisStride.CONTIGUOUS)
-        for store in stores
-    ):
-        return None
-
-    joint = []
-    for read in reads:
-        x_kind, r_kind = read.kinds[x], read.kinds[r]
-        if r_kind == AxisStride.BROADCAST:
-            if x_kind not in (AxisStride.BROADCAST, AxisStride.CONTIGUOUS):
-                return None
-            continue
-        positive_symbolic_pitch = (
-            r_kind == AxisStride.UNKNOWN
-            and read.affine
-            and analyzer._known(read.strides.get(r, 0) > 0)
-        )
-        if x_kind == AxisStride.BROADCAST:
-            if not positive_symbolic_pitch and r_kind not in (
-                AxisStride.CONTIGUOUS, AxisStride.STRIDED,
-            ):
-                return None
-            continue
-        # Only a full direct read with unit X can rank a symbolic R pitch
-        # using its hint. A local swap needs a proven non-unit R stride.
-        if r_kind != AxisStride.STRIDED and not (
-            positive_symbolic_pitch
-            and x_kind == AxisStride.CONTIGUOUS
-            and len(read.strides) == len(roots)
-        ):
-            return None
-        if x_kind not in (AxisStride.CONTIGUOUS, AxisStride.STRIDED):
-            return None
-        joint.append(read)
-
-    if not joint:
-        return None
-    if any(read.kinds[x] == AxisStride.CONTIGUOUS for read in joint):
-        return _x_contiguous_reduction_axes(roots, reads, stores, analyzer)
-    if len(joint) != len(reads) or not _segmented_reads_allow_swap(accesses, reads, stores, analyzer):
-        return None
-    *outer, x_root, r_root = roots
-    return tuple(root.axis_id for root in (*outer, r_root, x_root))
-
-
-def _indirect_axis_positions(mapping):
-    """Locate index producers, enclosing predicates and bounds in the rewritten body."""
-    if not mapping.indirect_bindings:
-        return set()
-    # Recapturing a LoopBody can rename the original index keys. Use the
-    # coordinate map, including R bound as iter vars in a fused producer.
-    sources = mapping.indirect_source_index_names
-    dependencies = set()
-    for name, rewrite in mapping.indexing:
-        if name in sources:
-            dependencies.update(rewrite.rewritten.free_symbols)
-    for binding in mapping.indirect_bindings:
-        dependencies.update(binding.size.rewritten.free_symbols)
-    variables = mapping.new_iter_vars + mapping.new_reduce_vars
-    return {i for i, var in enumerate(variables) if var in dependencies}
-
-
-# A single access establishes multi-R adjacency when all conditions hold.
-# 1. There are at least two R axes, each with a fixed, nonzero stride.
-# 2. A store also covers every non-singleton spatial axis. All required store
-#    strides must resolve to nonzero integers after substituting known hints.
-# 3. All R axes are adjacent when sorting by increasing absolute stride.
-#    Unknown read strides sort last and ties follow logical axis order.
-# A match lets _multi_reduction_axes include all spatial axes in the vector layout.
-def _has_contiguous_reduction(indices, roots, sizevars, *, from_store=False):
-    """Check stride adjacency for multiple R axes. Outputs must also cover the rows."""
-    reduction_count = sum(root.role == "reduction" for root in roots)
-    if reduction_count <= 1:
-        return False
-    variables = tuple(root.index for root in roots)
-    required = {
-        i for i, root in enumerate(roots)
-        if root.role == "reduction" or (from_store and root.extent != 1)
-    }
-    for index in indices:
-        strides = sizevars.stride_vars(index, variables)
-        ordered = []
-        for position, (root, stride) in enumerate(zip(roots, strides)):
-            # A projected coordinate has no constant axis stride.
-            if stride == 0 or sizevars.simplify(index - root.index * stride).has(root.index):
-                continue
-            if from_store:
-                # An unknown stride could put a spatial axis between the R axes.
-                hint = sizevars.replace_backed_symbols_with_hints(stride)
-                if not isinstance(hint, (int, sympy.Integer)) or hint == 0:
-                    continue
-            else:
-                hint = sizevars.optimization_hint(stride, fallback=0)
-            ordered.append((hint, position, root.role))
-        if not required.issubset(position for _, position, _ in ordered):
-            continue
-        # Match the legacy stride preference, including stable ties and unknowns.
-        ordered.sort(key=lambda item: (item[0] == 0, abs(item[0]), item[1]))
-        reduction_positions = [
-            position for position, (_, _, role) in enumerate(ordered)
-            if role == "reduction"
-        ]
-        if reduction_positions[-1] - reduction_positions[0] + 1 == reduction_count:
-            return True
-    return False
-
-
-# A store can establish the multi-R layout only when all conditions hold.
-# 1. The reduction or a fused consumer writes an address using every R axis.
-# 2. The address is direct and the store has no special mode.
-# 3. The scheduler confirms that the buffer survives fusion.
-# Pass only these addresses to the store-side stride check.
-def _materialized_reduction_outputs(accesses):
-    """Only stores on the reduction's dependency chain describe its output layout."""
-    scheduler = V.graph.scheduler
-    if scheduler is None:
-        return
-    reduction_symbols = {root.index for root in accesses.roots if root.role == "reduction"}
-    reduction_names = {node.get_name() for node in accesses.nodes if node.is_reduction()}
-    fused_names = OrderedSet(node.get_name() for node in accesses.nodes)
-    for node, access, index in accesses.stores:
-        if not reduction_symbols.issubset(index.free_symbols):
-            continue
-        if node.get_name() not in reduction_names and node.ancestors.isdisjoint(reduction_names):
-            continue
-        if access.mode is not None or not index.free_symbols.isdisjoint(node._body.indirect_vars):
-            continue
-        if not scheduler.can_buffer_be_removed_through_fusion(access.buffer_name, fused_names):
-            yield index
-
-
-def _select_split_ids(
-    axes,
-    low,
-    extent_values,
-    size_hint,
-    vector_core,
-    grouped,
-):
-    """Shared select_split_axis policy; hints affect preference, not domains."""
-    selected = []
-    by_id = {axis.axis_id: axis for axis in axes}
-    spatial = [axis.axis_id for axis in axes if axis.role == "spatial"]
-
-    def stop():
-        if (
-            grouped
-            and selected
-            and any(a.role == "reduction" for a in axes)
-            and any(not isinstance(by_id[a].extent, sympy.Integer) for a in selected)
-            and all(a in low for a in spatial if a not in selected)
-        ):
-            return True
-        try:
-            count = size_hint(sympy.prod(extent_values[a] for a in selected))
-        except TypeError:
-            return len(selected) >= (1 if len(axes) <= 2 else 2)
-        return (
-            count >= vector_core
-            and count // ((count + vector_core - 1) // vector_core) > vector_core * 0.8
-        ) or len(selected) == 3
-
-    # Each pass selects a remaining spatial axis; no arbitrary retry budget.
-    while not stop():
-        remaining = [a for a in spatial if a not in selected]
-        preferred = [a for a in remaining if a not in low]
-        if not remaining:
-            break
-        selected.append((preferred or remaining)[0])
-    if not selected and axes and axes[0].role == "spatial":
-        selected.append(axes[0].axis_id)
-    return tuple(a.axis_id for a in axes if a.axis_id in selected)
-
-
-def _grouped_split_ids(axes, split, extents, size_hint, vector_core):
-    by_id = {axis.axis_id: axis for axis in axes}
-    dynamic = tuple(axis for axis in split if not by_id[axis].extent.is_Integer)
-    if not dynamic:
-        return split, ()
-    primary, *secondary = dynamic
-    if secondary:
-        return tuple(axis for axis in split if axis not in secondary), tuple(secondary)
-    if any(axis.role == "reduction" for axis in axes):
-        return split, ()
-
-    through_primary = split[:split.index(primary) + 1]
-    try:
-        enough_programs = size_hint(sympy.prod(extents[axis] for axis in through_primary)) >= vector_core
-    except TypeError:
-        enough_programs = False
-    return (through_primary if enough_programs else split), ()
-
-
-def _shared_combo_split(split, axes, symbols, accesses, low, axis_bytes, max_programs):
-    """The shared-block tile search distributes at most one spatial Root."""
-    extents = {axis.axis_id: axis.extent for axis in axes}
-    if len(split) < 2 or any(not extents[axis].is_Integer for axis in split):
-        return split[:1]
-    candidates = [
-        axis for axis in split if axis not in low
-        or (extents[axis] + max_programs - 1) // max_programs >= 32 // axis_bytes[axis]
-    ] or split[:1]
-    longest = max(candidates, key=extents.__getitem__)
-    symbol = symbols[longest]
-    uses = [index for index in accesses if index.has(symbol)]
-    if uses and all(not sympy.expand(index - symbol).has(symbol) for index in uses):
-        return (longest,)
-    return (candidates[0],)
-
-
-# Multi-R layouts preserve the logical order of the selected axes.
-# 1. If any external read of a reduction node has adjacent R strides, use all axes.
-# 2. Otherwise, use all axes if a materialized output has adjacent R strides.
-# 3. If neither matches, select only low spatial axes and all R axes.
-# With no bound accesses, contiguous_reduction supplies the adjacency result.
-# Persistent Welford can add a looped row after select_axes assigns whole axes.
-def _multi_reduction_axes(axes, low, sizevars, accesses, contiguous_reduction):
-    """Vectorize low spatial axes and all R, promoting all rows for adjacent R."""
-    if accesses is not None:
-        reads = (index for node, index in accesses.loads if node.is_reduction())
-        contiguous_reduction = _has_contiguous_reduction(reads, axes, sizevars)
-        if not contiguous_reduction:
-            contiguous_reduction = _has_contiguous_reduction(
-                _materialized_reduction_outputs(accesses), axes, sizevars, from_store=True,
-            )
-    return tuple(
-        axis.axis_id for axis in axes
-        if contiguous_reduction or axis.role == "reduction" or axis.axis_id in low
-    )
-
-
-_LONG_REDUCTION_NUMEL = 2048
-_MAX_LONG_REDUCTION_ASPECT = 32
-
-
-def _has_contiguous_reduction_lane(loads, indices, lane, reduction_symbols):
-    """Require a full source, allowing partial broadcasts that still stream along X."""
-    full_read = False
-    for _, index in loads:
-        symbols = index.free_symbols
-        if symbols.isdisjoint(reduction_symbols):
-            continue
-        if lane not in symbols:
-            return False
-        full_read |= reduction_symbols <= symbols
-    return full_read and all(
-        not index.has(lane) or not sympy.expand_mul(index - lane).has(lane)
-        for index in indices
-    )
-
-
-# For eligible multi-axis persistent reductions on Ascend 950, place the one
-# low spatial vector axis after the reduction axes. This favors contiguous
-# loads while retaining a low-axis spatial lane for vectorization. Apply the
-# reorder only when all of these conditions hold:
-# 1. Access facts are available, persistent reduction is enabled, and the
-#   schedule is not a shared-combo kernel.
-# 2. Every root has a static integer extent, and exactly one spatial root is in
-#   the vector axes; that root must also be classified as low.
-# 3. The reduction is not both larger than 2048 elements and more than 32 times
-#   the spatial lane extent; this avoids especially long, narrow reductions.
-# 4. Stores have no special mode, and bodies use neither indirect variables nor
-#   subblocks; supported reductions are sum, min, and max.
-# 5. A full load covers all reduction axes and the spatial lane, every
-#   reduction-dependent load also uses that lane, and lane indexing is
-#   unit-stride (index = lane + an expression independent of lane).
-# Otherwise preserve the vector order selected by the general layout logic.
-
-def _multi_reduction_lane_axes(accesses, vector, low, indices, *, persistent_reduction, shared_combo):
-    """Keep one contiguous spatial lane last on short, persistent Ascend 950 tiles."""
-    if accesses is None or not npu_config.is_ascend950 or not persistent_reduction or shared_combo:
-        return vector
-    roots = accesses.roots
-    spatial = [root for root in roots if root.role == "spatial" and root.axis_id in vector]
-    if len(spatial) != 1 or not all(root.extent.is_Integer for root in roots):
-        return vector
-    reductions = [root for root in roots if root.role == "reduction"]
-    lane = spatial[0]
-    if lane.axis_id not in low:
-        return vector
-    reduction_numel = sympy.prod(root.extent for root in reductions)
-    if reduction_numel > _LONG_REDUCTION_NUMEL and reduction_numel > _MAX_LONG_REDUCTION_ASPECT * lane.extent:
-        return vector
-    if any(store.mode is not None for _, store, _ in accesses.stores):
-        return vector
-    for node in accesses.nodes:
-        if node._body.indirect_vars or node._body.subblocks:
-            return vector
-        if node.is_reduction():
-            data = getattr(node.node, "data", None)
-            if getattr(data, "reduction_type", None) not in ("sum", "min", "max"):
-                return vector
-
-    reduction_symbols = {root.index for root in reductions}
-    if not _has_contiguous_reduction_lane(accesses.loads, indices, lane.index, reduction_symbols):
-        return vector
-    return tuple(root.axis_id for root in reductions) + (lane.axis_id,)
-
-
-# Multi-R selects vector membership before considering a unit-stride lane.
-# Single-R keeps all axes and tries the indirect or direct stride rule.
-
-
-def _select_reduction_layout(
-    plan, axes, low, indices, sizevars, *, reduction_accesses, contiguous_reduction,
-    prefer_contiguous_rows, persistent_reduction=False, shared_combo=False,
-):
-    """Select vector membership and physical order for a reduction schedule."""
-    if len(plan.kernel_ranges[1]) > 1:
-        base_vector = _multi_reduction_axes(
-            axes, low, sizevars, reduction_accesses, contiguous_reduction
-        )
-        return _multi_reduction_lane_axes(
-            reduction_accesses, base_vector, low, indices,
-            persistent_reduction=persistent_reduction,
-            shared_combo=shared_combo,
-        )
-
-    order = tuple(axis.axis_id for axis in axes)
-    if (
-        not prefer_contiguous_rows
-        or reduction_accesses is None
-        or not plan.kernel_ranges[0]
-        or any(
-            store.mode is not None or not index.free_symbols.isdisjoint(node._body.indirect_vars)
-            for node, store, index in reduction_accesses.stores
-        )
-    ):
-        return order
-    analyzer = NPUAxisAnalyzer(sizevars)
-    reads, stores = _collect_access_strides(reduction_accesses, plan.node_maps, analyzer)
-    preferred = _single_reduction_axes(reduction_accesses, reads, stores, analyzer)
-    return preferred or order
-
-
-def _pointwise_contiguous_size(axes, strides, analyzer):
-    """Contiguous suffix in elements, measured before choosing BLOCK_SUB."""
-    size = sympy.S.One
-    for axis in reversed(axes):
-        stride = strides[axis.index]
-        if stride == 0:
-            continue
-        if stride.is_zero is None and not analyzer._known(sympy.Ne(stride, 0)):
-            return None
-        if analyzer._known(sympy.Eq(stride, size)):
-            size *= axis.extent
-        elif analyzer._known(sympy.Ne(stride, size)):
-            break
-        else:
-            # An unknown break could underestimate the original layout.
-            return None
-    return size
-
-
-def _pointwise_reads_improve(reads, original, preferred, analyzer):
-    improved = False
-    for strides, full in reads:
-        before = _pointwise_contiguous_size(original, strides, analyzer)
-        after = _pointwise_contiguous_size(preferred, strides, analyzer)
-        if before is None or after is None or not analyzer._known(after >= before):
-            return False
-        if full and analyzer._known(after >= 2 * before):
-            improved = True
-    return improved
-
-
-def _preserve_pointwise_store_order(accesses, original, preferred, analyzer):
-    """Prefer a transposed load when reordering would break up a store row."""
-    # At the first difference from the inside, the incoming axis separates
-    # rows in the original layout. For TZYX -> TYZX, hold Z fixed and measure
-    # YX, even when the entire output is contiguous.
-    incoming = next(
-        new for old, new in zip(reversed(original), reversed(preferred)) if old != new
-    )
-    row = original[original.index(incoming) + 1:]
-    scheduler = V.graph.scheduler
-    fused_names = OrderedSet(node.get_name() for node in accesses.nodes)
-    variables = tuple(axis.index for axis in original)
-    for _, store, index in accesses.stores:
-        if scheduler is not None and scheduler.can_buffer_be_removed_through_fusion(
-            store.buffer_name, fused_names
-        ):
-            continue
-        strides = sympy.expand_mul(index).as_coefficients_dict(*variables)
-        if any(term != 1 and term not in variables for term in strides):
-            continue
-
-        before = _pointwise_contiguous_size(row, strides, analyzer)
-        after = _pointwise_contiguous_size(preferred, strides, analyzer)
-        if before is None or after is None:
-            continue
-        aligned = get_aligned_numel(V.graph.get_dtype(store.buffer_name))
-        if not analyzer._known(before >= aligned) or not analyzer._known(after < aligned):
-            continue
-        # Protect an aligned row, or a short segment whose padding would
-        # take at least as much UB space as the payload.
-        if analyzer._divisible(before, aligned) or analyzer._known(aligned - after >= after):
-            return True
-    return False
-
-
-# 1. Vectorize every spatial Root. Keep singleton slots and the outer prefix
-#    used by indirect index producers, predicates and bounds in place.
-# 2. Full external reads must agree on a descending stride order with unit
-#    stride X innermost. Indirection may only shift the base of the local axes.
-# 3. At least one full read must double its contiguous suffix. Every other
-#    external read, including broadcasts, must retain or increase its suffix.
-# 4. Check logical store rows of outputs that survive fusion.
-# Use that order for tensor dimensions only, e.g. TZYX -> TYZX for
-# 27840*t + 480*y + 15*z + x. Otherwise keep logical order.
-def _select_pointwise_layout(axes, accesses, mappings, sizevars):
-    order = tuple(axis.axis_id for axis in axes)
-    if accesses is None or len(axes) < 3:
-        return order
-    if any(
-        store.mode is not None or not index.free_symbols.isdisjoint(node._body.indirect_vars)
-        for node, store, index in accesses.stores
-    ):
-        return order
-
-    indirect_axes = {
-        mapping.node_name: _indirect_axis_positions(mapping)
-        for mapping in mappings if mapping.indirect_bindings
-    }
-    outer_rank = 1 + max((i for positions in indirect_axes.values() for i in positions), default=-1)
-    prefix = tuple(axis for axis in axes[:outer_rank] if axis.extent != 1)
-    local = tuple(axis for axis in axes[outer_rank:] if axis.extent != 1)
-    if len(local) < 3:
-        return order
-
-    analyzer = NPUAxisAnalyzer(sizevars)
-    variables = tuple(axis.index for axis in axes)
-    local_vars = {axis.index for axis in local}
-    preferred = None
-    reads = []
-    for node, index in accesses.loads:
-        indirect = node._body.indirect_vars
-        coeffs = sympy.expand_mul(index).as_coefficients_dict(*variables, *indirect)
-        if any(term not in local_vars and term.has(*local_vars) for term in coeffs):
-            return order
-        strides = {var: coeffs.get(var, sympy.S.Zero) for var in local_vars}
-        if any(stride.is_integer is not True for stride in strides.values()):
-            return order
-        # A table may cover an outer Root through its index producer alone.
-        outer = () if index.free_symbols.isdisjoint(indirect) else indirect_axes.get(node.get_name(), ())
-        full = all(
-            axis.extent == 1 or i in outer or axis.index in coeffs
-            for i, axis in enumerate(axes)
-        )
-        reads.append((strides, full))
-        if not full:
-            continue
-        if strides[local[-1].index] != 1:
-            return order
-        # Hints propose an order. Prove it without specializing symbolic sizes.
-        if preferred is None:
-            preferred = tuple(sorted(
-                local, key=lambda axis: sizevars.optimization_hint(strides[axis.index]), reverse=True,
-            ))
-            if preferred == local or preferred[-1] != local[-1]:
-                return order
-        # A direct read also has to agree with the frozen indirect prefix.
-        physical = preferred if outer else prefix + preferred
-        if any(not analyzer._known(coeffs[a.index] > coeffs[b.index]) for a, b in pairwise(physical)):
-            return order
-
-    if preferred is None or not _pointwise_reads_improve(reads, local, preferred, analyzer):
-        return order
-    if _preserve_pointwise_store_order(accesses, local, preferred, analyzer):
-        return order
-    positions = dict(zip(local, preferred))
-    return tuple(positions.get(axis, axis).axis_id for axis in axes)
-
-
-def _select_whole_ids(
-    axes,
-    low,
-    split,
-    vector,
-    dtype_bytes,
-    persistent,
-    extent_values,
-):
-    """Existing no-loop preference and 4 KiB threshold, with explicit inputs."""
-    total = (
-        sympy.prod(extent_values[a.axis_id] for a in axes if a.role == "reduction")
-        if persistent
-        else 1
-    )
-    selected = set()
-    low_axes = sorted(
-        (a for a in axes if a.axis_id in low),
-        key=lambda a: (
-            (0, extent_values[a.axis_id])
-            if isinstance(extent_values[a.axis_id], (int, sympy.Integer))
-            else (1, sympy.default_sort_key(extent_values[a.axis_id]))
-        ),
-    )
-    for axis in (*low_axes, *reversed(axes)):
-        if (
-            axis.role == "reduction"
-            or axis.axis_id in split
-            or axis.axis_id not in vector
-            or axis.axis_id in selected
-        ):
-            continue
-        if not isinstance(axis.extent, sympy.Integer):
-            break
-        total *= axis.extent
-        if total * dtype_bytes > 4 * 1024:
-            break
-        selected.add(axis.axis_id)
-    return tuple(a.axis_id for a in axes if a.axis_id in selected)
 
 
 def _num_vector_core() -> int:
@@ -787,286 +40,47 @@ def _add_wide_group_midpoints(boundaries):
 
 # split and tiling axis selector
 class SplitTiling:
-    spatial_prefixes = ("w", "v", "t", "z", "y", "x")
-    reduction_prefixes = ("r0_", "r1_")
-    root_limits = (len(spatial_prefixes), len(reduction_prefixes))
-
-    @staticmethod
-    def select_axes(
-        plan,
-        accesses,
-        axis_symbols,
-        sizevars,
-        *,
-        vector_core_count,
-        contiguous_reduction=False,
-        bound_accesses=None,
-        prefer_contiguous_rows=False,
-        vectorize_welford_rows=False,
-        grouped=False,
-        persistent_reduction=False,
-        element_bytes=4,
-        axis_element_bytes=None,
-        enable_no_loop=True,
-        shared_combo=False,
-    ):
-        """Select execution axes before constructing the kernel's range trees.
-
-        Access expressions use the logical Root coordinates. Bound schedules
-        supply bound_accesses. Callers with only expressions can supply
-        the precomputed multi-R adjacency via contiguous_reduction.
-        Hints rank split and layout choices without changing axis extents.
-        Per-axis element widths use the first selected split axis for the whole
-        budget, with element_bytes as the default when no split axis exists.
-        """
-        axes = bound_accesses.roots if bound_accesses is not None else _logical_axes(plan)
-        order = tuple(a.axis_id for a in axes)
-        low = _low_axis_ids(accesses, tuple(zip(order, axis_symbols)))
-        extents = {a.axis_id: a.extent.subs(sizevars.backed_var_to_val) for a in axes}
-        split = _select_split_ids(
-            axes,
-            low,
-            extents,
-            sizevars.optimization_hint,
-            vector_core_count,
-            grouped,
-        )
-        if shared_combo:
-            split = _shared_combo_split(
-                split, axes, dict(zip(order, axis_symbols)), accesses, low,
-                axis_element_bytes or dict.fromkeys(order, element_bytes),
-                vector_core_count * npu_config.combo_kernel_max_waves,
-            )
-        secondary = ()
-        if grouped:
-            split, secondary = _grouped_split_ids(
-                axes, split, extents, sizevars.optimization_hint, vector_core_count
-            )
-        if plan.kernel_ranges[1]:
-            vector = _select_reduction_layout(
-                plan, axes, low, accesses, sizevars,
-                reduction_accesses=bound_accesses,
-                contiguous_reduction=contiguous_reduction,
-                prefer_contiguous_rows=prefer_contiguous_rows,
-                persistent_reduction=persistent_reduction,
-                shared_combo=shared_combo,
-            )
-        else:
-            vector = _select_pointwise_layout(axes, bound_accesses, plan.node_maps, sizevars)
-        if split and axis_element_bytes is not None:
-            element_bytes = axis_element_bytes[split[0]]
-        whole = (
-            _select_whole_ids(
-                axes,
-                low,
-                split,
-                vector,
-                element_bytes,
-                persistent_reduction,
-                extents,
-            )
-            if enable_no_loop
-            else ()
-        )
-        if persistent_reduction:
-            whole = tuple(
-                a.axis_id for a in axes if a.axis_id in whole or a.role == "reduction"
-            )
-        if vectorize_welford_rows and len(vector) < len(order):
-            # Promote the innermost non-whole row after the whole-axis budget
-            # has been spent so that a newly vectorized row keeps its loop.
-            row = next(
-                axis.axis_id for axis in reversed(axes)
-                if axis.role == "spatial" and axis.axis_id not in whole
-            )
-            vector = tuple(axis for axis in order if axis == row or axis in vector)
-        return _AxisSelection(order, split, vector, whole, secondary)
-
-    @classmethod
-    def execution_for_schedule(
-        cls, coordinate, roots, features, persistent, *,
-        vectorize_welford_rows=False, allow_grouped_autotune=True, shared_combo=False,
-        prefer_contiguous_rows=False,
-    ):
-        """Select execution axes from installed bodies in logical Root coordinates."""
-        nodes = list(features.scheduler_nodes())
-        produced = {node.node.name for node in nodes}
-        variables = tuple(root.index for root in roots)
-        node_maps = {mapping.node_name: mapping for mapping in coordinate.node_maps}
-        bound_accesses = _BoundAccesses(roots, nodes)
-        indices = []
-        for node in nodes:
-            body = node._body
-            mapping = node_maps[node.get_name()]
-            num_iters = len(mapping.new_iter_vars)
-            num_reductions = len(mapping.new_reduce_vars)
-            # The installed body has the plan's proven positional iter/reduce groups.
-            arguments = (
-                variables[:num_iters],
-                variables[num_iters:num_iters + num_reductions],
-            )
-            indexing = body.indexing_from_args(
-                arguments, allow_same_symbol_in_index=True,
-            )
-            for access in body.memory_usage[MemoryUsageType.LOAD]:
-                if not access.buffer_name.startswith("arg") and access.buffer_name in produced:
-                    continue
-                index = indexing[access.index_name]
-                indices.append(index)
-                bound_accesses.loads.append((node, index))
-            for kind in (MemoryUsageType.STORE, MemoryUsageType.STORE_REDUCTION):
-                for access in body.memory_usage[kind]:
-                    index = indexing[access.index_name]
-                    indices.append(index)
-                    bound_accesses.stores.append((node, access, index))
-        indices = tuple(dict.fromkeys(indices))
-        sizevars = V.graph.sizevars
-        template = (
-            "persistent_reduction" if persistent
-            else "reduction" if features.is_reduction()
-            else "pointwise"
-        )
-        selection = cls.select_axes(
-            coordinate,
-            indices,
-            variables,
-            sizevars,
-            vector_core_count=_num_vector_core(),
-            bound_accesses=bound_accesses,
-            prefer_contiguous_rows=prefer_contiguous_rows,
-            vectorize_welford_rows=vectorize_welford_rows,
-            persistent_reduction=persistent,
-            grouped=(
-                allow_grouped_autotune and npu_config.enable_symbolic_shape_group_autotune
-                and template in npu_config.symbolic_group_allow_templates
-            ),
-            shared_combo=shared_combo,
-            axis_element_bytes={
-                root.axis_id: get_byte_per_numel(get_axis_dtype(nodes, position))
-                for position, root in enumerate(roots)
-            },
-        )
-        execution = cls.build_execution(roots, selection)
-        return execution, indices
-
-    @staticmethod
-    def build_roots(plan, sizevars):
-        """Bind exactly one Root per rewritten axis with supported prefixes."""
-        spatial, reduction = plan.kernel_ranges
-        spatial_prefixes = SplitTiling.spatial_prefixes[
-            len(SplitTiling.spatial_prefixes) - len(spatial) :
-        ]
-        prefixes = spatial_prefixes + SplitTiling.reduction_prefixes[: len(reduction)]
-        roots = tuple(
-            RootPlan(
-                axis.axis_id,
-                axis.role,
-                axis.extent,
-                prefix,
-                sympy.Symbol(
-                    "_root_" + axis.axis_id.replace(":", ""),
-                    integer=True,
-                    nonnegative=True,
-                ),
-            )
-            for axis, prefix in zip(_logical_axes(plan), prefixes)
-        )
-        reduction_roots = tuple(root for root in roots if root.role == "reduction")
-        if reduction_roots:
-            analyzer = NPUAxisAnalyzer(sizevars)
-            for root in reduction_roots:
-                extent = root.extent
-                if analyzer._positive_integer(extent):
-                    continue
-                status = (
-                    "DISPROVEN"
-                    if extent.is_integer is False or analyzer._known(extent <= 0)
-                    else "UNKNOWN"
-                )
-                raise CannotPlanRoots(
-                    AnalysisDiagnostic(
-                        status,
-                        "root_domain",
-                        f"unsupported or unproved extent for {root.axis_id}",
-                    )
-                )
-        return roots
-
-    @staticmethod
-    def build_execution(
-        roots,
-        selection,
-        *,
-        region_id=0,
-        vector_blocks=(),
-        program_blocks=(),
-    ):
-        """Materialize one selection, allocating parameters or fixed whole blocks.
-
-        Per-axis overrides are positive integers or positive integer symbols.
-        Selection is temporary policy output, not a second execution record.
-        """
-        vector_blocks = {a: sympy.sympify(b) for a, b in vector_blocks}
-        program_blocks = {a: sympy.sympify(b) for a, b in program_blocks}
-        vector_axes = selection.vector_axes
-        planned = []
-        for root in roots:
-            axis = root.axis_id
-            program = vector = pid = grid_dim = tensor_dim = None
-            traversal = "scalar"
-            if axis in selection.split_axes:
-                grid_dim = selection.split_axes.index(axis)
-                program = program_blocks.get(axis)
-                if program is None:
-                    program = sympy.Symbol(
-                        f"{root.prefix.upper()}PROGRAM",
-                        integer=True,
-                        positive=True,
-                    )
-                pid = sympy.Symbol(
-                    f"_program_id_{grid_dim}",
-                    integer=True,
-                    nonnegative=True,
-                )
-            if axis in vector_axes:
-                tensor_dim = vector_axes.index(axis)
-                whole = axis in selection.whole_axes
-                traversal = "whole" if whole else "loop"
-                vector = vector_blocks.get(axis)
-                if vector is None:
-                    if whole:
-                        vector = root.extent
-                    else:
-                        vector = sympy.Symbol(
-                            f"{root.prefix.upper()}BLOCK",
-                            integer=True,
-                            positive=True,
-                        )
-            planned.append(
-                dataclasses.replace(
-                    root,
-                    tensor_dim=tensor_dim,
-                    traversal=traversal,
-                    vector_block=vector,
-                    grid_dim=grid_dim,
-                    program_block=program,
-                    program_id=pid,
-                )
-            )
-        return ExecutionPlan(
-            tuple(planned),
-            tuple(a for a in selection.axis_order if a not in selection.whole_axes),
-            region_id,
-            selection.grouped_secondary_roots,
-        )
-
     def __init__(self, kernel: TritonKernel):
         self.kernel = kernel
-        self.indexing = kernel.load_store_indexing
+        self.indexing = []  # load and store indexing  among all scheduler nodes
+        kernel.sorted_axis = list(kernel.range_tree_nodes.values())
+        kernel.sorted_axis.sort(reverse=True, key=self.key)
+        for i, dim in enumerate(kernel.sorted_axis):
+            dim.sorted_order = i
 
-    @property
-    def axis_entries(self):
-        return self.kernel.ordered_entries()
+        self.find_lowest_dimension()
+        self.should_outer_reduce = False
+        self.contiguous_reduction = self.is_contiguous_reduction()
+
+
+    def is_contiguous_reduction(self):
+        def is_contiguous_axis(axis_list):
+            axis_set = set(axis_list)
+            return len(axis_set) == (max(axis_set) - min(axis_set) + 1)
+
+        if self.kernel.numof_reduction_axis() > 1:
+            stride_sorted_var_list = self.kernel.parse_golden_from_load_store_index()
+            if not stride_sorted_var_list:
+                if not self.kernel.golden_var_list:
+                    self.kernel.select_golden_varlist()
+                stride_sorted_var_list = list(self.kernel.golden_var_list) if self.kernel.golden_var_list else []
+            reduction_dim_list = []
+            for i, x in enumerate(reversed(stride_sorted_var_list)):
+                if x.name[0] == 'r':
+                    reduction_dim_list.append(i)
+            return is_contiguous_axis(reduction_dim_list)
+        return False
+
+    @classmethod
+    def key(cls, x):
+        # to be higher than x and y
+        if x.name[0] == 'w' or x.name[0] == 'v' or x.name[0] == 't':
+            return "zz" + x.name
+        # to be lower than floor_dir
+        elif isinstance(x.expr, ModularIndexing):
+            return x.name[0] + "0" + x.name[1:]
+        else:
+            return x.name
 
     @staticmethod
     def get_length_val(x):
@@ -1076,8 +90,251 @@ class SplitTiling:
         else:
             return length_expr
 
-    def prepare_grouped_meta(self):
-        if not npu_config.enable_symbolic_shape_group_autotune:
+    @classmethod
+    def total_split_numels(cls, axis_list):
+        numels = [cls.get_length_val(x) for x in axis_list]
+        return reduce(lambda x, y: x * y, numels) if numels else 1
+
+    # Split 原则1 ：先做维度合并，再切分 。通过维度合并降维降低split和tiling轴选择策略的复杂性 。
+    # Split 原则2 : 切分轴尽量选择高维度的轴, 这样load/store 能够有比较好的线性度 ,
+    # Split 原则3 : 规约轴和低维轴不应选为切分轴 。但如果高维规约类融合算子，而且高维尺寸非常大（ >= 64KB），其他维度不足以支持切分，可以考虑对规约轴切分。
+    # Split 原则4 ：切分轴的总numel 要超过 aicore总数。切分轴的数量最好不要超过3个(triton 最多支持三维发射）， 因此 如果一点要超， 需要维度合并。
+    # Split 原则5 ：Kernel如果包含cat算子，尾轴不做切分。
+    def select_split_axis(self):
+        self.kernel.split_axis.clear()
+
+        # total numel exceed aicore or total split axis exceed 3
+        def has_dynamic_split_axis():
+            return any(
+                not isinstance(axis.length, sympy.Integer)
+                for axis in self.kernel.split_axis
+            )
+
+        def is_reduction_kernel():
+            return any(axis.prefix == "r" for axis in self.kernel.sorted_axis)
+
+        def only_low_dim_candidates_remain():
+            for axis in self.kernel.sorted_axis:
+                if axis.prefix == "r" or axis in self.kernel.split_axis:
+                    continue
+                if axis.sorted_order not in self.kernel.low_dims:
+                    return False
+            return True
+
+        def meet_stop_condition():
+            sv = V.graph.sizevars
+            current_numels = self.total_split_numels(self.kernel.split_axis)
+            if (
+                npu_config.enable_symbolic_shape_group_autotune
+                and getattr(self.kernel, "allow_grouped_autotune", True)
+                and self.kernel.split_axis
+                and is_reduction_kernel()
+                and has_dynamic_split_axis()
+                and only_low_dim_candidates_remain()
+            ):
+                return True
+            try:
+                val = sv.optimization_hint(current_numels)
+            except TypeError:
+                if len(self.kernel.sorted_axis) <= 2:
+                    return len(self.kernel.split_axis) >= 1
+                else:
+                    return len(self.kernel.split_axis) >= 2
+            vector_core = _num_vector_core()
+            if (
+                val >= vector_core
+                and val // ((val + vector_core - 1) // vector_core) > vector_core * 0.8
+            ):
+                return True
+            if len(self.kernel.split_axis) == 3:
+                return True
+            return False
+
+        def select_one_split_axis(not_reduction=True, not_low_dims=True):
+            for axis in self.kernel.sorted_axis:
+                if not_reduction and axis.prefix == "r":
+                    continue
+                if not_low_dims and axis.sorted_order in self.kernel.low_dims:
+                    continue
+                if axis in self.kernel.split_axis:
+                    continue
+                axis.is_split_axis = True
+                return axis
+            return None
+
+        count = 0
+        while not meet_stop_condition():
+            count += 1
+            axis = select_one_split_axis(not_reduction=True, not_low_dims=True)
+            if axis is not None:
+                self.kernel.split_axis.append(axis)
+                continue
+            axis = select_one_split_axis(not_reduction=True, not_low_dims=False)
+            if axis is not None:
+                self.kernel.split_axis.append(axis)
+                continue
+            if count > 10:
+                break
+
+        if not self.kernel.split_axis and self.kernel.sorted_axis:
+            only_axis = self.kernel.sorted_axis[0]
+            # A dynamic full reduction (every axis is a reduction axis, at least one
+            # dynamic) must keep grid==1: making a reduction axis a grid split axis
+            # gives grid>1 with no cross-core combine (A5), which overwrites the
+            # scalar output. Leave split_axis empty (loop the runtime numel with a
+            # tail mask). Covers pure 1D ([n]) and full reduce with extra static
+            # reduction dims ([n, 1024]).
+            all_reduction = all(
+                axis.prefix == "r" for axis in self.kernel.sorted_axis
+            )
+            any_dynamic = any(
+                not isinstance(axis.length, sympy.Integer)
+                for axis in self.kernel.sorted_axis
+            )
+            is_dynamic_full_reduction = all_reduction and any_dynamic
+            if not is_dynamic_full_reduction:
+                self.kernel.split_axis.append(only_axis)
+                only_axis.is_split_axis = True
+
+        self.kernel.split_axis.sort(reverse=True, key=self.key)
+        for i, x in enumerate(self.kernel.split_axis):
+            x.split_order = i
+
+    # Tiling 原则1：load / store 中索引表达式的中的低维轴都要成为tiling轴.
+    # Tiling 原则2：对于规约算子，规约轴要成为tiling轴。
+    # Tiling 原则3: 多维规约， 只有规约轴可以被选择为tiling轴
+    # Tiling 原则4: tiling轴 要覆盖 total numel 的 80%
+
+    # two tiling axis might be insufficient when there're 3 or more low-dims in indexing
+    def select_tiling_axis(self):
+        self.kernel.tiling_axis.clear()
+
+        #  cover the biggest axis and not exceed 3 axis
+        def meet_stop_condition():
+            total_numel = (
+                reduce(
+                    lambda x, y: x + y,
+                    (self.get_length_val(x) for x in self.kernel.sorted_axis),
+                )
+                if self.kernel.sorted_axis
+                else 1
+            )
+            tiling_numel = (
+                reduce(
+                    lambda x, y: x + y,
+                    (self.get_length_val(x) for x in self.kernel.tiling_axis),
+                )
+                if self.kernel.tiling_axis
+                else 1
+            )
+
+            # currently, the maximum dim that triton-ascend support is 2
+            def can_stop():
+                return self.kernel.numof_reduction_axis() > 1 and all(
+                    self.kernel.range_tree_nodes[var].is_tiling_axis
+                    for var in self.kernel.reduction_axis_list()
+                ) and not self.contiguous_reduction
+
+            if can_stop():
+                return True
+            return False
+
+        def select_tiling(low_dim=True, reduction=True):
+            for axis in reversed(self.kernel.sorted_axis):
+                if (
+                    low_dim
+                    and axis.sorted_order in self.kernel.low_dims
+                    and axis not in self.kernel.tiling_axis
+                ):
+                    axis.is_tiling_axis = True
+                    self.kernel.tiling_axis.append(axis)
+                if (
+                    reduction
+                    and axis.prefix == "r"
+                    and axis not in self.kernel.tiling_axis
+                ):
+                    axis.is_tiling_axis = True
+                    self.kernel.tiling_axis.append(axis)
+                if low_dim or reduction:
+                    continue
+                    # using principle 4, select one longest
+                longest = axis  # self.find_longest_dimension(check_in_tiling = True)
+                if longest and longest not in self.kernel.tiling_axis:
+                    self.kernel.tiling_axis.append(longest)
+                    longest.is_tiling_axis = True
+                if meet_stop_condition():
+                    break
+
+        select_tiling(low_dim=True, reduction=True)
+        count = 0
+        while not meet_stop_condition():
+            select_tiling(low_dim=False, reduction=False)
+            count += 1
+            if count > 10:
+                break
+        self.kernel.tiling_axis.sort(reverse=True, key=self.key)
+        for i, x in enumerate(self.kernel.tiling_axis):
+            x.tiling_order = i
+
+    # no_loop_axis 原则1：优先从low_dims tiling轴中选择
+    # no_loop_axis 原则2：low_dims 轴仍未超过阈值，从tiling轴中选择其他轴
+    # no_loop_axis 原则3：所有轴的所占空间预估小于等于4k时，无需loop
+    # no_loop_axis 原则4：对于存在动态shape的轴，不做该优化
+    def select_no_loop_axis(self):
+        low_dims = [self.kernel.sorted_axis[dim] for dim in self.kernel.low_dims]
+
+        def sort_key(dim):
+            length_expr = self.get_length_val(dim)
+            if isinstance(length_expr, (int, sympy.Integer)):
+                return 0, length_expr
+            return 1, sympy.default_sort_key(length_expr)
+
+        sorted_low_dims = sorted(low_dims, key=sort_key)
+        total_numels = 1
+        axis_dtype = torch.float32
+        if self.kernel.split_axis:
+            axis_dtype = self.kernel.get_axis_dtype(self.kernel.split_axis[0])
+        dtype_byte = get_byte_per_numel(axis_dtype)
+
+        def stop_loop(axis, current_numels):
+            is_reduce_or_split_axis = (axis.prefix == 'r' or axis.is_split_axis)
+            if (is_reduce_or_split_axis or
+                    not axis.is_tiling_axis or
+                    axis.is_no_loop_axis):
+                return False, current_numels
+            if not isinstance(axis.length, sympy.Integer):
+                return True, current_numels
+            current_numels *= self.get_length_val(axis)
+            over_flow = current_numels * dtype_byte > 4 * 1024
+            if not over_flow:
+                axis.is_no_loop_axis = True
+            return over_flow, current_numels
+
+        if self.kernel.persistent_reduction:
+            for axis in self.kernel.sorted_axis:
+                if axis.prefix == 'r':
+                    total_numels *= self.get_length_val(axis)
+
+        for axis in sorted_low_dims:
+            overflow, total_numels = stop_loop(axis, total_numels)
+            if overflow:
+                return
+
+        for axis in reversed(self.kernel.sorted_axis):
+            overflow, total_numels = stop_loop(axis, total_numels)
+            if overflow:
+                return
+
+    def select_split_tiling_axis(self):
+        self.select_split_axis()
+        self.select_tiling_axis()
+        self.apply_grouped_rewrite_if_needed()
+
+    def apply_grouped_rewrite_if_needed(self):
+        if (
+            not npu_config.enable_symbolic_shape_group_autotune
+            or not getattr(self.kernel, "allow_grouped_autotune", True)
+        ):
             self.kernel.grouped_autotune_meta = None
             return
         if not self._is_grouped_template_enabled():
@@ -1109,7 +366,7 @@ class SplitTiling:
     def _select_primary_group_axis(self, dynamic_split_axes):
         if not dynamic_split_axes:
             return None
-        for axis in self.axis_entries:
+        for axis in self.kernel.sorted_axis:
             if axis in dynamic_split_axes:
                 return axis
         return dynamic_split_axes[0]
@@ -1122,8 +379,8 @@ class SplitTiling:
         output); static non-reduction split axes are fine and drive the grid."""
         reduction_dynamic = [
             axis
-            for axis in self.axis_entries
-            if axis.is_reduction and not isinstance(axis.length, sympy.Integer)
+            for axis in self.kernel.sorted_axis
+            if axis.prefix == "r" and not isinstance(axis.length, sympy.Integer)
         ]
         if len(reduction_dynamic) != 1:
             return None
@@ -1143,7 +400,7 @@ class SplitTiling:
             return None
         dynamic_axes = [
             axis
-            for axis in self.axis_entries
+            for axis in self.kernel.sorted_axis
             if not isinstance(axis.length, sympy.Integer)
         ]
         if len(dynamic_axes) != 1:
@@ -1157,7 +414,7 @@ class SplitTiling:
 
     def _pointwise_layout_kind(self):
         """Classify transpose/broadcast from the kernel's memory indexings."""
-        axis_symbols = tuple(axis.symbol() for axis in self.axis_entries)
+        axis_symbols = tuple(axis.symbol() for axis in self.kernel.sorted_axis)
         if not axis_symbols or not self.indexing:
             return None
 
@@ -1207,18 +464,18 @@ class SplitTiling:
         return None
 
     def non_reduction_axis_names(self):
-        return tuple(axis.name for axis in self.axis_entries if not axis.is_reduction)
+        return tuple(axis.name for axis in self.kernel.sorted_axis if axis.prefix != "r")
 
     def all_axis_names(self):
-        return tuple(axis.name for axis in self.axis_entries)
+        return tuple(axis.name for axis in self.kernel.sorted_axis)
 
     def reduction_axis_names(self):
-        return tuple(axis.name for axis in self.axis_entries if axis.is_reduction)
+        return tuple(axis.name for axis in self.kernel.sorted_axis if axis.prefix == "r")
 
 
     def _has_dynamic_axis(self, axis_names):
         names = set(axis_names)
-        for axis in self.axis_entries:
+        for axis in self.kernel.sorted_axis:
             if axis.name in names and not isinstance(axis.length, sympy.Integer):
                 return True
         return False
@@ -1277,7 +534,7 @@ class SplitTiling:
     def _static_group_factor(self, axis_names):
         names = set(axis_names)
         factor = 1
-        for axis in self.axis_entries:
+        for axis in self.kernel.sorted_axis:
             if axis.name in names and isinstance(axis.length, sympy.Integer):
                 factor *= max(1, self._axis_static_length(axis))
         return factor
@@ -1317,7 +574,7 @@ class SplitTiling:
         if dynamic_axis is None or isinstance(dynamic_axis.length, sympy.Integer):
             return None
         axis_order = {
-            axis.name: index for index, axis in enumerate(self.axis_entries)
+            axis.name: index for index, axis in enumerate(self.kernel.sorted_axis)
         }
         dynamic_order = axis_order[dynamic_axis.name]
         prefix_axes = [
@@ -1614,19 +871,21 @@ class SplitTiling:
         template = self._grouped_template_name()
         workload = self._classify_group_workload(template)
         pointwise_layout = None
-        secondary_names = ()
         if dynamic_split_axes:
             primary_axis = self._select_primary_group_axis(dynamic_split_axes)
             if primary_axis is None:
                 return None
-            plan = self.kernel.execution_plan
-            entries = {
-                root.axis_id: self.kernel.range_tree_nodes[symbol]
-                for root, symbol in zip(plan.roots, self.kernel._planned_entry_symbols, strict=True)
-            }
-            secondary_axes = [entries[root] for root in plan.grouped_secondary_roots]
-            dynamic_split_axes = [primary_axis, *secondary_axes]
+            secondary_axes = [axis for axis in dynamic_split_axes if axis is not primary_axis]
+            self._downgrade_split_axes(secondary_axes)
+            if template == "pointwise" and len(dynamic_split_axes) == 1:
+                static_split_axes = self._downgrade_suffix_static_split_axes(
+                    primary_axis, static_split_axes
+                )
+            static_names = tuple(axis.name for axis in static_split_axes)
             secondary_names = tuple(axis.name for axis in secondary_axes)
+            runtime_block_arg_names = tuple(
+                f"{axis.name.upper()}BLOCK" for axis in self.kernel.split_axis
+            )
         else:
             if template in ("persistent_reduction", "reduction"):
                 primary_axis = self._dynamic_reduction_tiling_axis()
@@ -1635,10 +894,11 @@ class SplitTiling:
                 pointwise_layout = self._pointwise_layout_kind()
             if primary_axis is None:
                 return None
-        static_names = tuple(axis.name for axis in static_split_axes)
-        runtime_block_arg_names = tuple(
-            f"{axis.name.upper()}BLOCK" for axis in self.kernel.split_axis
-        )
+            static_names = tuple(axis.name for axis in static_split_axes)
+            secondary_names = ()
+            runtime_block_arg_names = tuple(
+                f"{axis.name.upper()}BLOCK" for axis in self.kernel.split_axis
+            )
         feature_specs = self._build_group_features(
             workload,
             primary_axis,
@@ -1658,3 +918,174 @@ class SplitTiling:
             group_features=tuple(feature_specs),
             runtime_block_arg_names=runtime_block_arg_names,
         )
+
+    def _downgrade_split_axes(self, axes):
+        if not axes:
+            return
+        retained = []
+        for axis in self.kernel.split_axis:
+            if axis in axes:
+                axis.is_split_axis = False
+                continue
+            retained.append(axis)
+        self.kernel.split_axis = retained
+        self.kernel.split_axis.sort(reverse=True, key=self.key)
+        for i, axis in enumerate(self.kernel.split_axis):
+            axis.split_order = i
+
+    def _downgrade_suffix_static_split_axes(self, dynamic_axis, static_split_axes):
+        axis_order = {
+            axis.name: index for index, axis in enumerate(self.kernel.sorted_axis)
+        }
+        dynamic_order = axis_order[dynamic_axis.name]
+        split_axes_through_dynamic = [
+            axis
+            for axis in self.kernel.split_axis
+            if axis_order[axis.name] <= dynamic_order
+        ]
+        try:
+            split_size_hint = V.graph.sizevars.optimization_hint(self.total_split_numels(split_axes_through_dynamic))
+        except TypeError:
+            return static_split_axes
+        if split_size_hint < _num_vector_core():
+            return static_split_axes
+
+        suffix_axes = [
+            axis
+            for axis in static_split_axes
+            if axis_order[axis.name] > dynamic_order
+        ]
+        self._downgrade_split_axes(suffix_axes)
+        suffix_names = {axis.name for axis in suffix_axes}
+        return [
+            axis for axis in static_split_axes if axis.name not in suffix_names
+        ]
+
+    # the below logic doesn't work when there're two reduction axis, but only one need outer reduction
+    def should_outer_reduce_me(self, x):
+        should_outer = (
+            self.kernel.is_higher_order_reduction(True)
+            and SplitTiling.great_than(x.length, 32768)
+            and x.is_loop
+        )
+        if should_outer:
+            self.should_outer_reduce = True
+            self.kernel.split_axis = x
+            self.kernel.split_axis.is_split_axis = True
+        return should_outer
+
+    def find_longest_dimension(self, check_in_tiling=False):
+        longest = None
+        for axis in self.kernel.sorted_axis:
+            not_tiling = not check_in_tiling or axis not in self.kernel.tiling_axis
+            if (longest is None or axis.length > longest.length) and not_tiling:
+                longest = axis
+        return longest
+
+    # return True when x is the low-dim in indexing
+    def is_lowest_dimension(self, x):
+        return x.sorted_order in self.kernel.low_dims
+
+    def find_lowest_dimension(self):
+        def construct_low_dim():
+            low_dims = set()
+            high_dims = set()
+            for index in self.indexing:
+                coefficients_dict = index.as_coefficients_dict()
+                for key, value in coefficients_dict.items():
+                    if not key.free_symbols:
+                        continue
+                    origin_key_free_symbols_len = len(list(key.free_symbols))
+                    axis = None
+                    for symbol_val in list(key.free_symbols):
+                        if symbol_val in self.kernel.range_tree_nodes:
+                            axis = self.kernel.range_tree_nodes[symbol_val]
+                            break
+                    if axis is None:
+                        continue
+                    if value == sympy.Integer(1) and origin_key_free_symbols_len == 1:
+                        low_dims.add(axis.sorted_order)
+                    else:
+                        high_dims.add(axis.sorted_order)
+            # Only add stride = 1 axis to low_dims in all indexing
+            # eg: index0 = y0
+            #     index1 = x0 + 128*y0
+            #     x0 is valid low_dims
+            self.kernel.low_dims = low_dims - high_dims
+            if not self.kernel.low_dims:
+                log.warning("%s low_dims is null, %s, %s", self.indexing, low_dims, high_dims)
+                self.kernel.low_dims = low_dims
+
+        # all read index should be considered
+        buf_names = [
+            node.node.name
+            for node in self.kernel.node_schedule
+            if node not in (EnableReduction, DisableReduction)
+        ]
+        for node in self.kernel.node_schedule:
+            if node in (EnableReduction, DisableReduction):
+                continue
+            names = []
+
+            for read in node._body.memory_usage[MemoryUsageType.LOAD]:
+                name = read.index_name
+                arg = read.buffer_name
+                read_is_inptr = False if arg[:3] != 'arg' and arg in buf_names else True
+                if read_is_inptr:
+                    names.append(name)
+            for key, index in node._body.indexing.items():
+                if key in names and index not in self.indexing:
+                    indirect_index = node._body.substitube_indirect_index(index)
+                    self.indexing.append(indirect_index if indirect_index else index)
+
+        if self.kernel.inside_reduction:
+            construct_low_dim()
+
+        # for non-reduction, write index should be considered
+        for node in self.kernel.node_schedule:
+            if node in (EnableReduction, DisableReduction):
+                continue
+            names = []
+            for write in node._body.memory_usage[MemoryUsageType.STORE]:
+                names.append(write.index_name)
+            for write in node._body.memory_usage[MemoryUsageType.STORE_REDUCTION]:
+                names.append(write.index_name)
+            for key, index in node._body.indexing.items():
+                if key in names and index not in self.indexing:
+                    indirect_index = node._body.substitube_indirect_index(index)
+                    self.indexing.append(indirect_index if indirect_index else index)
+
+        construct_low_dim()
+
+    @staticmethod
+    def convert(x, y):
+        xnumel = x
+        ynumel = y
+        if isinstance(xnumel, (sympy.Symbol, sympy.Expr)) and not isinstance(xnumel, sympy.Integer):
+            xnumel = xnumel.subs(V.graph.sizevars.backed_var_to_val)
+
+        if isinstance(ynumel, (sympy.Symbol, sympy.Expr)) and not isinstance(ynumel, sympy.Integer):
+            ynumel = ynumel.subs(V.graph.sizevars.backed_var_to_val)
+
+        if isinstance(xnumel, sympy.Integer) and isinstance(ynumel, int):
+            ynumel = sympy.Integer(ynumel)
+
+        if isinstance(ynumel, sympy.Integer) and isinstance(xnumel, int):
+            xnumel = sympy.Integer(xnumel)
+
+        return (xnumel, ynumel)
+
+    @staticmethod
+    def less_than(x, y):
+        xnumel, ynumel = SplitTiling.convert(x, y)
+        return xnumel < ynumel
+
+    @staticmethod
+    def great_than(x, y):
+        xnumel, ynumel = SplitTiling.convert(x, y)
+        return xnumel > ynumel
+
+    @staticmethod
+    def ge_than(x, y):
+        xnumel, ynumel = SplitTiling.convert(x, y)
+        return xnumel >= ynumel

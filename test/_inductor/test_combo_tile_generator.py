@@ -145,23 +145,16 @@ class TestComboTileGenerator(unittest.TestCase):
 
     def test_mixed_dtype_footprint_uses_common_dtype_units(self):
         kernels = [subkernel(208, 788, True), subkernel(388, 20, True)]
-        for small, large, ratio in (
-            (torch.float32, torch.int64, 2),
-            (torch.float8_e4m3fn, torch.uint64, 8),
-        ):
-            with self.subTest(small=small, large=large):
-                kernels[0]['split_axis_dtype'] = small
-                kernels[1]['split_axis_dtype'] = large
-                generator = ComboTileGenerator(kernels, input_ptr_num=3)
-                self.assertEqual(
-                    generator.calculate_config_numel({'X0BLOCK_SUB': 24}),
-                    24 * 788 // ratio,
-                )
+        kernels[1]['split_axis_dtype'] = torch.int64
+        generator = ComboTileGenerator(kernels, input_ptr_num=3)
+        self.assertEqual(
+            generator.calculate_config_numel({'X0BLOCK_SUB': 24}),
+            24 * 788 // 2,
+        )
 
     def test_no_split_subkernel_still_has_one_program(self):
         item = subkernel(1)
         item['split_axis'] = []
-        item['split_axis_dtype'] = None
         generator = ComboTileGenerator([item, copy.deepcopy(item)])
         self.assertEqual(generator.calculate_total_programs([1, 128]), 2)
         self.assertTrue(generator.descend_split_tiling())

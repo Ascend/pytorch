@@ -1,86 +1,260 @@
+import collections
+import contextlib
 import dataclasses
 import functools
-from collections.abc import Callable, Iterable, Iterator, Sequence
-from types import MappingProxyType
-from typing import Any, cast
+import itertools
+import math
+import operator
+import re
+from collections.abc import Callable, Iterable, Sequence
+from typing import Any, cast, Optional
 
 import sympy
 
 import torch
 from torch._inductor import config, ir
+from torch._inductor.bounds import ValueRangeAnalysis
 from torch._inductor.codegen.common import (
     ArgName,
+    DeferredLine,
     IndentedBuffer,
     SizeArg,
     TensorArg,
     WorkspaceArg,
 )
-from torch._inductor.codegen.simd import DisableReduction, EnableReduction
+from torch._inductor.codegen.simd import CantSplit, DisableReduction, EnableReduction, IterationRanges
 from torch._inductor.codegen.triton import (
+    BlockPtrOptions,
     constant_repr,
     CSEVariable,
     FixedTritonConfig,
-    get_triton_reduction_function,
     IndexingOptions,
     is_welford_reduction,
+    IterationRangesEntry,
     IterationRangesRoot,
-    low_precision_fp,
+    prefix_is_reduction,
     triton_acc_type,
     triton_compute_type,
     triton_reshape,
-    TritonCSE,
     TritonCSEVariable,
     TritonKernel,
     TritonKernelOverrides,
     TritonPrinter,
-    TritonSymbols,
-    maybe_upcast_float32,
     upcast_acc_dtype,
+    TMACompatibilityChecker, maybe_upcast_float32,
 )
 from torch._inductor.codegen.triton_utils import (
     config_of,
     equal_1_arg_indices,
-    select_tile_hint,
     should_unwrap_unspec_arg,
     signature_of,
     signature_to_meta,
 )
 from torch._inductor.dependencies import MemoryDep
+from torch._inductor.dtype_propagation import DtypePropagationOpsHandler
+from torch._inductor.shape_propagation import ShapePropagationOpsHandler, get_broadcasted_shape
 from torch._inductor.ir import IRNode
 from torch._inductor.runtime import triton_heuristics
 from torch._inductor.runtime.hints import DeviceProperties, ReductionHint
-from torch._inductor.shape_propagation import get_broadcasted_shape
+from torch._inductor.scheduler import SchedulerNode
 from torch._inductor.utils import (
-    DelayReplaceLine,
+    get_bounds_index_expr,
     Placeholder,
+    sympy_index_symbol,
+    sympy_product,
+    sympy_subs,
     upcast_compute_type,
 )
-from torch._inductor.virtualized import ReductionType, V
+from torch._inductor.virtualized import _ops as ops, ReductionType, StoreMode, V
+from torch.utils import _pytree as pytree
 from torch.utils._ordered_set import OrderedSet
-from torch.utils._sympy.functions import FloorDiv
-
-from torch_npu._compat.inductor import triton_kernel_with_load_scope
+from torch.utils._sympy.functions import FloorDiv, Identity, ModularIndexing
+from torch.utils._sympy.value_ranges import bound_sympy, ValueRanges
 
 from .. import config as npu_config
 from ..config import log
 from ..fx_passes.utils.schedule_node_utils import is_multi_stream
-from ..lowering_common import run_once
 from ..runtime import triton_heuristics as npu_triton_heuristics
 from ..runtime.symbolic_grouping import (
     UnsupportedGroupedPlan,
     build_group_representatives,
     estimate_grouped_benchmark_footprint,
 )
-from .access_facts import CannotPlanAccess
-from .codegen_contracts import AccessPlan, CoordinatePlan, ReductionLayout, RootPlan
-from .loop_emitter import LoopEmitter
 from .kernel_analysis import (
-    CannotPlanReduction,
+    collect_stride_sorted_vars_from_indexings,
+    collect_stride_sorted_vars_from_nodes,
     IndexAnalysis,
     ReductionAnalysis,
 )
-from .split_tiling import SplitTiling, _low_axis_ids
-from .triton_utils import get_axis_dtype, NPUKernelType
+from .npu_kernel_features import NumelList
+from .split_tiling import SplitTiling
+from .triton_utils import NPUKernelType
+from torch._inductor.shape_propagation import BlockShapeType
+from enum import auto, Enum
+
+class NPUSymT(Enum):
+    SIZE = auto()
+    FLOAT = auto()
+    UNBACKED_INT = auto()
+    UNBACKED_FLOAT = auto()
+    # Inductor: The intermediates in inner_fn tmp0, one generated per ops call.
+    # If one of these shows up in an indexing expression, that means an
+    # indirect load is happening.
+    TMP = auto()
+    # Inductor: Placeholder variable that is later replaced with TMP
+    INDIRECT = auto()
+    # Inductor: Some size expressions are replaced with a precomputed size ps0
+    # which is computed host side, and then directly reused in the kernel, so
+    # we don't repeatedly recompute it on device.
+    PRECOMPUTED_SIZE = auto()
+    # Inductor: An indexing variable i0 in loops IR which ranges over non-reduced
+    # dim in the loop
+    INDEX = auto()
+    # Inductor: A reduction indexing (r0, r1) variables in loops IR which ranges over
+    # reduced dim(s) in the loop
+    R_INDEX = auto()
+    # Inductor: In templated kernels torch._inductor.kernel, we have a hook to
+    # store the final output and append epilogue fusions.  To do this, we must
+    # know what the indexes the outputs range over.  NB: These will also
+    # advertise as INDEX, this is... probably OK?
+    TEMPLATE_INDEX = auto()
+    # Inductor: iteration domain for blockIdx.x/blockIdx.y
+    XBLOCK = auto()
+    YBLOCK = auto()
+    ZBLOCK = auto()
+    # Inductor: this is used solely for dynamic_reshape_indexer
+    VIEW = auto()
+    # Alternate (non-modular) indexing used in halide kernels
+    HALIDE = auto()
+
+
+# Invariant: there must not be a prefix which is a prefix of another string,
+# as this introduces ambiguity
+prefix_str = {
+    NPUSymT.SIZE: "s",  # integer
+    NPUSymT.UNBACKED_INT: "u",  # integer
+    # Prefix z here is chosen to avoid false aliasing in symbol_is_type test
+    # DO NOT add a "z" type.  You also need to avoid conflicts on these
+    # prefixes but this is somewhat easier to manage
+    NPUSymT.FLOAT: "zf",
+    NPUSymT.UNBACKED_FLOAT: "zuf",
+    NPUSymT.TMP: "tmp",
+    NPUSymT.PRECOMPUTED_SIZE: "ps",
+    NPUSymT.INDEX: "i",
+    NPUSymT.R_INDEX: "r",
+    NPUSymT.TEMPLATE_INDEX: "idx",
+    NPUSymT.XBLOCK: "x",
+    NPUSymT.YBLOCK: "y",
+    NPUSymT.ZBLOCK: "z",
+    NPUSymT.INDIRECT: "indirect",  # false aliasing?
+    NPUSymT.VIEW: "view",
+    NPUSymT.HALIDE: "h",
+}
+
+def symbol_is_type(sym: sympy.Basic, prefix: NPUSymT | Iterable[NPUSymT]) -> bool:
+    if not isinstance(sym, sympy.Symbol):
+        raise AssertionError("expected sympy.Symbol")
+    name_str = sym.name.lower()  # Match capitalized names like XBLOCK, RBLOCK
+    if isinstance(prefix, NPUSymT):
+        return name_str.startswith(prefix_str[prefix])
+    else:
+        return name_str.startswith(tuple(prefix_str[p] for p in prefix))
+
+def free_symbol_is_type(e: sympy.Expr, prefix: NPUSymT | Iterable[NPUSymT]) -> bool:
+    return any(symbol_is_type(v, prefix) for v in e.free_symbols)
+
+class NPUTritonSymbols:
+    """
+    Stores sympy.Symbol instances and constants associated with triton codegen.
+    """
+
+    reduction_types = OrderedSet([NPUSymT.R_INDEX])
+    block_types = OrderedSet([NPUSymT.XBLOCK, NPUSymT.YBLOCK, NPUSymT.ZBLOCK, *reduction_types])
+
+    block_offsets = {
+        symt: sympy.Symbol(f"{prefix_str[symt]}offset", integer=True, nonnegative=True)
+        for symt in block_types
+    }
+
+    block_sizes = {
+        symt: sympy.Symbol(
+            f"{prefix_str[symt].upper()}BLOCK", integer=True, positive=True
+        )
+        for symt in block_types
+    }
+
+    @classmethod
+    def get_block_shape(cls, expr: sympy.Expr) -> BlockShapeType:
+        # return block shape of sympy Expression
+        # e.g.,
+        # tmp13 = y1
+        # tmp14 = x0 - tmp13
+        #
+        # get_block_shape(y1) = (YBLOCK,1,1)
+        # get_block_shape(x0-tmp13) = (YBLOCK,XBLOCK,1)
+
+        expr_shape: BlockShapeType = ()
+        expr_vars = expr.free_symbols
+        for var in expr_vars:
+            if symbol_is_type(var, NPUSymT.TMP):
+                cse_var = V.kernel.cse.varname_map[var.name]
+                var_shape = cse_var.shape
+            elif symbol_is_type(
+                var,
+                (
+                    NPUSymT.UNBACKED_INT,
+                    NPUSymT.SIZE,
+                    NPUSymT.PRECOMPUTED_SIZE,
+                    NPUSymT.INDEX,
+                    NPUSymT.FLOAT,
+                    NPUSymT.UNBACKED_FLOAT,
+                ),
+            ):
+                var_shape = ()
+            else:
+                symbol_matches = [
+                    symt for symt in cls.block_types if symbol_is_type(var, symt)
+                ]
+
+                assert len(symbol_matches) == 1, f"Ambiguous type: {var.name}"
+
+                sym = symbol_matches[0]
+                ndim = V.kernel.triton_tensor_ndim()
+                shape = ["1"] * ndim
+
+                tree_match = [
+                    tree
+                    for tree in V.kernel.active_range_trees()
+                    if prefix_str[sym] == tree.prefix
+                ]
+                assert len(tree_match) == 1, f"# of Match expected to 1, sym is {sym}"
+
+                shape[tree_match[0].tensor_dim] = str(cls.get_block_size(tree_match[0]))
+                var_shape = tuple(shape)
+
+            # Union current variable shape
+            expr_shape = get_broadcasted_shape(expr_shape, var_shape)
+
+        assert expr_shape is not None
+
+        return expr_shape
+
+    @classmethod
+    def get_block_size(cls, tree: IterationRanges) -> sympy.Symbol:
+        return cls.block_sizes[tree.symt]
+
+    @classmethod
+    def get_block_offset(cls, tree: IterationRanges) -> sympy.Symbol:
+        return cls.block_offsets[tree.symt]
+
+def flatten(nums):
+    res = []
+    for i in nums:
+        if isinstance(i, list):
+            res.extend(flatten(i))
+        else:
+            res.append(i)
+    return res
 
 
 class NPUTritonPrinter(TritonPrinter):
@@ -94,101 +268,646 @@ class NPUTritonPrinter(TritonPrinter):
 npu_texpr = NPUTritonPrinter().doprint
 
 
-@dataclasses.dataclass
-class _ReductionFinalizer:
-    kind: ReductionType
-    dim: int
-    result_shape: tuple[str, ...]
-    operand: CSEVariable | None = None
-
-
-class NPUTritonCSE(TritonCSE):
-    def generate(self, buffer, expr, **kwargs):
-        # Drop both deferred and resolved TritonKernel.load hints before CSE.
-        # Block pointer loads can be nested in a reshape or broadcast.
-        if isinstance(expr, DelayReplaceLine) and expr.key == "<EP>":
-            expr = expr.line.replace(", eviction_policy='<EP>'", "")
-        elif isinstance(expr, str) and "tl.load(" in expr:
-            expr = expr.replace(", eviction_policy='evict_last'", "")
-            expr = expr.replace(", eviction_policy='evict_first'", "")
-        return super().generate(buffer, expr, **kwargs)
-
-
-class NPULinearTritonCSE(NPUTritonCSE):
-    def augment_key(self, cache_key):
-        # Upstream keys reduction_cache by the broadcast value, after unpacking
-        # the arg index. Distinguish inputs with different masks or explicit indices.
-        kernel = V.kernel
-        return super().augment_key(cache_key), kernel._reduction_mask_rows, kernel._reduction_index
-
-
 class NPUTritonKernelOverrides(TritonKernelOverrides):
-    """Device operations used by the linear kernel."""
+    """
+    Map element-wise ops to Triton within a NPUTritonKernel
+    """
 
     @staticmethod
     @maybe_upcast_float32()
     def tanh(x):
         return f"tl_math.tanh({x})"
 
-
-class NPUIterationRangesRoot(IterationRangesRoot):
-    """Expose the planned vector block and predicate to community indexing."""
-
-    plan: RootPlan | None
-
-    def block_size(self):
-        if self.tensor_dim is None:
-            return sympy.S.One
-        symbol = self.var_list[0] if self.var_list else None
-        if symbol is not None:
-            return sympy.Symbol(
-                f"{symbol.name.upper()}BLOCK_SUB", integer=True, positive=True
+    @staticmethod
+    def masked(mask, body, other):
+        if mask is not None and torch.version.hip is not None:
+            mask = V.kernel.cse.generate(
+                V.kernel.compute,
+                f"{mask}.to(tl.int1)",
+                dtype=torch.bool,
+                shape=mask.shape,
             )
-        return super().block_size()
 
-    def mask_name(self):
-        symbol = self.var_list[0] if self.var_list else None
-        if symbol is not None:
-            return f"{symbol}_mask"
-        return super().mask_name()
+        nodes = body.graph.find_nodes(op="output")
+
+        need_where = False
+        # If we have a tl.load with a masking operator and no other value
+        # we can add the mask here and the other value to the tl.load
+        # operator to save the branching cost.
+        for node in nodes:
+            for arg in node.args:
+                if arg.target != "load" or should_unwrap_unspec_arg(arg.args[1]):
+                    need_where = True
+                    break
+
+        value = None if need_where else other
+
+        current_subblock = None
+        for block_name, body_var in body.body.subblocks.items():
+            if body_var == body:
+                current_subblock = block_name
+                break
+
+        before_subblock_axis = V.kernel.current_subblock_axis
+        current_subblock_axis = body.body.masked_indexing.get(current_subblock, {})
+        # get active symbol name
+        active_sym_vars = {str(sym_var) for sym_var in V.graph.sizevars.shape_env.var_to_range.keys()}
+        V.kernel.current_subblock_axis = before_subblock_axis | current_subblock_axis
+        if mask is not None:
+            for sub_axis in current_subblock_axis:
+                # filter non axis info
+                if sub_axis not in active_sym_vars:
+                    mask = ops.logical_and(mask, sympy_index_symbol(sub_axis + "_mask"))
+        with V.kernel.mask_loads(mask, value=value) as new_mask:
+            result = body()
+        V.kernel.current_subblock_axis = before_subblock_axis
+
+        if need_where:
+            # Remove once CSEVariables track the dtype
+            if result.bounds.is_bool:
+                other = bool(other)
+            # Take dtype from result to prevent accidental promotion
+            other = V.kernel.cse.generate(
+                V.kernel.compute,
+                f"tl.full({result}.shape, {constant_repr(other)}, {result}.dtype)",
+                bounds=ValueRanges.wrap(other),
+                dtype=result.dtype,
+                shape=result.shape,
+            )
+            ret = ops.where(new_mask, result, other)
+        else:
+            ret = result
+
+        ret.mask_vars.discard(new_mask)
+        return ret
+
+    @classmethod
+    def index_expr(cls, expr, dtype):
+        indexing = V.kernel.indexing(expr, block_ptr=False, is_index_expr=True)
+        if not isinstance(indexing, IndexingOptions):
+            raise TypeError(f"not a IndexingOptions : {indexing}")
+
+        shape: BlockShapeType
+        if indexing.expand_shape:
+            shape = indexing.expand_shape
+        else:
+            shape = NPUTritonSymbols.get_block_shape(indexing.index)
+        # Our sympy expr printing casts to the current kernel index dtype.
+        # we only respect non int32-int64 dtypes and otherwise use current kernel indexing dtype
+        index_dtype = torch.int32 if V.kernel.index_dtype == "tl.int32" else torch.int64
+        dtype = dtype if dtype not in (torch.int32, torch.int64) else index_dtype
+        var = V.kernel.cse.generate(
+            V.kernel.compute,
+            indexing.index_str,
+            bounds=get_bounds_index_expr(expr),
+            dtype=dtype,
+            shape=shape,
+        )
+
+        if dtype not in (torch.int32, torch.int64):
+            var = V.kernel.cse.generate(
+                V.kernel.compute,
+                cls.to_dtype(var, dtype),
+                dtype=upcast_compute_type(dtype),
+                shape=shape,
+            )
+        else:
+            # We are not always consistent in enforcing that the output of the index expr printing
+            # results in the indexing dtype. So if we detect that we have an input which might type promote
+            # to a dtype other than indexing dtype, add a cast.
+            # Trying to avoid
+            dtype = index_dtype
+            for index_var in expr.free_symbols:
+                if symbol_is_type(index_var, NPUSymT.TMP):
+                    dtype = torch.promote_types(
+                        dtype, V.kernel.cse.varname_map[index_var.name].dtype
+                    )
+
+            if dtype != index_dtype:
+                var = V.kernel.cse.generate(
+                    V.kernel.compute,
+                    cls.to_dtype(var, index_dtype),
+                    dtype=index_dtype,
+                    shape=var.shape,
+                )
+
+        var.mask_vars = indexing.mask_vars
+        return var
+
+    @staticmethod
+    def frexp(x):
+        cache_key = f"frexp({x})"
+        cse_val = V.kernel.cse.try_get(cache_key)
+        if cse_val:
+            return cse_val
+
+        mantissa = V.kernel.cse.newvar(dtype=x.dtype)
+        exponent = V.kernel.cse.newvar(dtype=torch.int32)
+        V.kernel.compute.writeline(
+            f"{mantissa}, {exponent} = triton_helpers.frexp({x})"
+        )
+        V.kernel.cse.put(cache_key, (mantissa, exponent))
+        return (mantissa, exponent)
 
 
-# 1. Both SIMT_ONLY and SIMD_SIMT_MIX request pure SIMT candidates. On
-#    A2/A3 use the default template, which compiles through the SIMD pipeline.
-# 2. On Ascend 950, all community kernels use pure SIMT, including kernels
-#    emitted after linear planning fails.
-# 3. Linear kernels prefer pure SIMT for simple indirect sums. Residual loop
-#    projections, other indirect indexing and LoopBody ops.masked select
-#    both modes unless determinism is required.
-#    Tail masks and ops.where alone keep the default template.
-def _select_npu_kernel_type(
-    features, *, coordinate_plan: CoordinatePlan | None = None, simt_only_indirect_sum: bool = False,
-) -> NPUKernelType:
-    if not npu_config.is_ascend950:
-        return NPUKernelType.SIMT_TEMPLATE
+def get_allow_dynamic():
+    from torch._inductor.dependencies import V as V_DYNAMIC
 
-    if coordinate_plan is None:
-        return NPUKernelType.SIMT_ONLY
+    graph = getattr(V_DYNAMIC, "graph", None)
+    if graph is None:
+        return False
 
-    if simt_only_indirect_sum:
-        return NPUKernelType.SIMT_ONLY
-    if (
-        features.contains_op("indirect_indexing")
-        or features.contains_op("masked")
-        or coordinate_plan.has_loop_projections
+    sizevars = getattr(graph, "sizevars", None)
+    shape_env = getattr(graph, "shape_env", None) or getattr(
+        sizevars, "shape_env", None
+    )
+
+    if shape_env and hasattr(shape_env, "var_to_range"):
+        return len(shape_env.var_to_range) > 0
+    return False
+
+
+def is_dynamic_axis(axis):
+    length = V.graph.sizevars.simplify(axis.length)
+    return not isinstance(length, (int, sympy.Integer))
+
+
+def flatten_groups(nums):
+    res = []
+    for i in nums:
+        if isinstance(i, Iterable):
+            for x in i:
+                res.append(x)  # noqa: PERF402
+        else:
+            res.append(i)
+    return res
+
+
+class IterationRangesEntryNPUIndex(IterationRangesEntry):
+    """
+    NPU entry index implement
+    Each range tree represents multiple sets of iteration indexing
+    in a single tiled dimension in the output kernel.
+    """
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.is_tiling_axis = False
+        self.is_split_axis = False
+        self.indexing_code = IndentedBuffer()
+        self.sorted_order = None
+        self.tiling_order = None
+        self.split_order = None
+        self.var_directions = {}
+        self.directions = []
+        # don't use functools.lru_cache(None), so that previous indexing_code produced by previous index,
+        # could be overwritten
+        self.codegen = self._codegen
+        self.is_no_loop_axis = False
+        self.is_sub_kernel = False
+        self.is_vectorized_split = False
+
+    # axis mask
+    def _codegen_mask(self):
+        codegen_mask = self.is_tiling_axis and (
+            not self.is_no_loop_axis or is_dynamic_axis(self)
+        )
+        if V.kernel.is_unified_simt_kernel() or (V.kernel.persistent_reduction and self.is_reduction):
+            codegen_mask = self.is_tiling_axis
+        if self.is_vectorized_split:
+            codegen_mask = True
+        if codegen_mask:
+            if V.kernel._has_constant_axis_mask(self):
+                self.writeline(f"{self.name}_mask = True")
+                for var in self.var_directions:
+                    self.writeline(f"{var.name}_mask = True")
+                return
+            BLOCK_NAME = f"{self.name.upper()}BLOCK"
+            upper = (
+                f"min({BLOCK_NAME}+{self.symbol()}_offset, {self.name}_numel)"
+                if self.is_split_axis
+                else f"{self.name}_numel"
+            )
+            static_length = V.graph.sizevars.simplify(self.length)
+            use_static_vector_mask = (
+                self.is_vectorized_split
+                and not self.is_split_axis
+                and getattr(V.kernel, "full_static_welford_reduction", False)
+                and isinstance(static_length, (int, sympy.Integer))
+            )
+            if use_static_vector_mask:
+                # XnBLOCK_SUB is constexpr.  Divisible configs compile without
+                # a mask; non-divisible configs retain the existing tail path.
+                self.writeline(f"{self.name}_mask = True")
+                self.writeline(
+                    f"if {int(static_length)} % {BLOCK_NAME}_SUB != 0:"
+                )
+                with self.indexing_code.indent():
+                    self.writeline(
+                        f"{self.name}_mask = {self.name} < {int(static_length)}"
+                    )
+            else:
+                line = f"{self.name}_mask = {self.name} < {upper}"
+                self.writeline(line)
+            for var in self.var_directions:
+                line = f"{var.name}_mask = {var.name} < {upper}"
+                self.writeline(line)
+        else:
+            pass
+
+    def _is_scalar_welford_outer_axis(self):
+        vector_axis = getattr(V.kernel, "vectorized_welford_axis", None)
+        return (
+            vector_axis is not None
+            and self.prefix != "r"
+            and self.is_split_axis
+            and not self.is_vectorized_split
+        )
+
+    def get_axis_direction(self):
+        # assume self.golden_var_list is to be correct axis order
+        if self.is_vectorized_split:
+            rank = self.kernel.vectorized_welford_rank()
+            return (
+                "["
+                + ",".join([":"] + ["None"] * max(rank - 1, 0))
+                + "]"
+            )
+
+        if self.directions:
+            return f"[{','.join(self.directions)}]"
+        tiling_axis = [x.symbol() for x in self.kernel.tiling_axis]
+
+        rev_orders = [x for x in self.kernel.golden_var_list if x in tiling_axis]
+        self.directions = ["None"] * len(tiling_axis)
+        if len(tiling_axis) != len(rev_orders):
+            raise RuntimeError(
+                f"assert tiling len={len(tiling_axis)}, not equal to golden varlist len ={len(rev_orders)}"
+            )
+
+        var_orders = list(reversed(rev_orders))
+
+        index = var_orders.index(self.symbol())
+        self.directions[index] = ":"
+        return f"[{','.join(self.directions)}]"
+
+    # axis var, need to define var with different direction
+    def _codegen(self):
+        self.indexing_code.clear()
+        index = None
+
+        def initialize_welford_accumulators():
+            for acc_name in V.kernel.reduction_result_vars:
+                acc_name = str(acc_name)
+                if acc_name.endswith(
+                    ("_acc_sum", "_acc_m2", "_acc_sum_sq", "_acc_count")
+                ):
+                    self.writeline(
+                        f"{acc_name} = tl.zeros("
+                        f"{V.kernel.welford_acc_shape}, {V.kernel.welford_acc_type})"
+                    )
+
+        if self._is_scalar_welford_outer_axis():
+            self.writeline(f"{self.name}_mask = True")
+            for var in self.var_directions:
+                self.writeline(f"{var.name} = {self.name}")
+                self.writeline(f"{var.name}_mask = True")
+            for removed in V.kernel.range_tree_nodes_removed.values():
+                if (
+                    removed.prefix == self.prefix
+                    and not removed.is_vectorized_split
+                    and removed.name != self.name
+                    and V.graph.sizevars.statically_known_equals(
+                        removed.length, self.length
+                    )
+                ):
+                    self.writeline(f"{removed.name} = {self.name}")
+                    self.writeline(f"{removed.name}_mask = True")
+            return self.name
+        # for multiple reduce dims, don't need this
+        if not self.is_tiling_axis:
+            if self.is_vectorized_split:
+                direction = self.get_axis_direction()
+                index = f"{self.name} = {self.codegen_index(direction)}"
+                self.writeline(index)
+                self._codegen_mask()
+                initialize_welford_accumulators()
+            return self.name
+
+        direction = self.get_axis_direction()
+        index = f"{self.name} = {self.codegen_index(direction)}"
+        for var, dir_index in self.var_directions.items():
+            line = f"{var.name} = {self.codegen_index(dir_index)}"
+            self.writeline(line)
+
+        # reduction axis
+        if self.prefix == "r":
+            if (
+                V.kernel.inside_reduction
+                and V.kernel.current_node
+                and isinstance(V.kernel.current_node, SchedulerNode)
+                and V.kernel.current_node.node
+                and V.kernel.current_node.node.data
+                and isinstance(V.kernel.current_node.node.data, ir.Reduction)
+            ):
+                reduction_type = V.kernel.current_node.node.data.reduction_type
+                # Value-only and paired arg reductions also carry indices.
+                if reduction_type in {
+                    "argmax",
+                    "argmin",
+                    "argmax_value",
+                    "argmin_value",
+                    "argmax_with_value",
+                    "argmin_with_value",
+                }:
+                    self.writeline(
+                        f"{self.parent.prefix}index = {self.codegen_index(None)}"
+                    )
+        if index:
+            self.writeline(index)
+            self._codegen_mask()
+
+        # Each vectorized outer-axis tile contains independent LayerNorm
+        # rows.  Initialize Welford state after entering that tile, rather
+        # than once per scalar outer axis, to prevent rows accumulating into
+        # one another.
+        if self.is_vectorized_split:
+            initialize_welford_accumulators()
+
+        return self.name
+
+    def writeline(self, line):
+        self.indexing_code.writeline(line)
+
+    def codegen_index(self, direction):
+        BLOCK_NAME = f"{self.name.upper()}BLOCK"
+        BLOCK_NAME_SUB = f"{BLOCK_NAME}_SUB"
+        index = None
+        if self.prefix == "r":
+            if V.kernel.persistent_reduction:
+                index = f"base_{self.name}"
+            else:
+                index = f"(loop_{self.name} * {BLOCK_NAME_SUB}) + base_{self.name}"
+        else:
+            if self.is_no_loop_axis:
+                index = f"base_{self.name}"
+            elif self.is_vectorized_split:
+                index = f"{self.name}_loop_offset + base_{self.name}"
+            elif self.is_split_axis:
+                offset = f"{self.symbol()}_offset"
+                index = f"{offset} + (loop_{self.name} * {BLOCK_NAME_SUB}) + base_{self.name}"
+            else:
+                index = f"(loop_{self.name} * {BLOCK_NAME_SUB}) + base_{self.name}"
+
+        if len(V.kernel.tiling_axis) > 1 and direction is not None:
+            index += direction
+
+        return index
+
+    def codegen_header(self, code):
+        # generate offset index loop
+        lines = []
+        BLOCK_NAME = f"{self.name.upper()}BLOCK"
+        BLOCK_NAME_SUB = f"{BLOCK_NAME}_SUB"
+
+        dtype_cast_str = ""
+        if V.kernel.index_dtype == "tl.int64" and npu_config.is_ascend950:
+            dtype_cast_str = ".to(tl.int64)"
+
+        if self.is_split_axis:
+            if self.is_sub_kernel:
+                pid = f"pid_offset_{self.name}" if getattr(V.kernel, "combo_multi_axis", False) else "pid_offset"
+                lines.append(
+                    f"{self.symbol()}_offset = {pid}{dtype_cast_str} * {BLOCK_NAME}"
+                )
+            else:
+                lines.append(
+                    f"{self.symbol()}_offset = tl.program_id({self.split_order}){dtype_cast_str} * {BLOCK_NAME}"
+                )
+            if self.is_vectorized_split:
+                lines.append(
+                    f"base_{self.name}= tl.arange(0, {BLOCK_NAME_SUB}){dtype_cast_str}"
+                )
+
+        if self.is_vectorized_split and not self.is_split_axis:
+            lines.append(
+                f"base_{self.name}= tl.arange(0, {BLOCK_NAME_SUB}){dtype_cast_str}"
+            )
+
+        if self.is_no_loop_axis:
+            lines.append(
+                f"base_{self.name}= tl.arange(0, {BLOCK_NAME_SUB}){dtype_cast_str}"
+            )
+        elif (
+            self.is_tiling_axis
+            and not self._is_scalar_welford_outer_axis()
+            and not self.is_vectorized_split
+        ):
+            lines.append(
+                f"base_{self.name}= tl.arange(0, {BLOCK_NAME_SUB}){dtype_cast_str}"
+            )
+            elide_full_reduction_loop = (
+                (V.kernel.persistent_reduction or getattr(V.kernel, "full_static_welford_reduction", False))
+                and self.prefix == "r"
+            )
+            if not elide_full_reduction_loop:
+                block = (
+                    f"{BLOCK_NAME}"
+                    if self.is_split_axis
+                    else f"{self.symbol()}_numel"
+                )
+                lines.append(
+                    f"loops_{self.name} = "
+                    f"({block} + {BLOCK_NAME_SUB} - 1) // {BLOCK_NAME_SUB}"
+                )
+
+        else:
+            pass
+
+        code.writelines(lines)
+
+    def precomputed_args(self):
+        # for dynamic shapes, find parts of indexing expressions that have to be precomputed
+        precomputed_args: list[sympy.Expr] = []
+        if isinstance(self.expr, (sympy.Symbol, sympy.Integer)):
+            return precomputed_args
+
+        if not isinstance(self.expr, (FloorDiv, ModularIndexing)):
+            raise RuntimeError(
+                "assert isinstance(self.expr, (FloorDiv, ModularIndexing)), type(self.expr)"
+            )
+        for arg in self.expr.args[1:]:
+            if not isinstance(arg, (sympy.Integer, sympy.Symbol)):
+                symbols = arg.free_symbols
+                if len(symbols) > 0 and all(
+                    symbol_is_type(s, NPUSymT.SIZE) for s in symbols
+                ):
+                    precomputed_args.append(arg)
+        return precomputed_args
+
+    def __eq__(self, other):
+        return self.name == other.name
+
+
+class IterationRangesRootNPUIndex(IterationRangesRoot):
+    """
+    NPU root index implement
+    Each range tree represents multiple sets of iteration indexing
+    in a single tiled dimension in the output kernel.
+    """
+
+    def __init__(
+        self,
+        name: str,
+        numel: sympy.Expr,
+        prefix: str,
+        index: int,
+        kernel: TritonKernel,
+        pid_cache=None,
+        *,
+        is_loop: bool,
+        tensor_dim: int | None,
+        grid_dim: int | None,
     ):
-        # Pure SIMT and template math can round differently even for the same tile.
-        if config.deterministic or config.batch_invariant or torch.are_deterministic_algorithms_enabled():
-            return NPUKernelType.SIMT_TEMPLATE
-        return NPUKernelType.SIMD_SIMT_MIX
-    return NPUKernelType.SIMT_TEMPLATE
+        super().__init__(
+            name,
+            numel,
+            prefix,
+            index,
+            kernel,
+            pid_cache,
+            is_loop=is_loop,
+            tensor_dim=tensor_dim,
+            grid_dim=grid_dim,
+            has_zdim=False,
+        )
+
+    def __repr__(self):
+        return f"IterationRangesRootNPUIndex({self.name!r}, {self.numel}, ...)"
+
+    def remove_entry(self, name):
+        """
+        Remove an entry from the range tree.
+
+        Args:
+            name: sympy.Symbol representing the dimension to remove
+        """
+        if name in self.var_ranges:
+            del self.var_ranges[name]
+        if name in self.var_list:
+            del self.var_list[self.var_list.index(name)]
+        if name in V.kernel.range_tree_nodes:
+            node = V.kernel.range_tree_nodes[name]
+            V.kernel.range_tree_nodes_removed[name] = node
+            del V.kernel.range_tree_nodes[name]
+            # nodes dict uses expr as key, not symbol
+            if node.expr in self.nodes:
+                del self.nodes[node.expr]
+
+    def duplicated_check(self, divisor, length):
+        """
+        Lookup a given RangeTreeEntry, creating it if needed
+        """
+        numel_length = self.numel
+        if (
+            isinstance(self.numel, sympy.core.mul.Mul)
+            and str(self.numel) in V.kernel.axioms_index_map.keys()
+            and str(divisor) not in str(self.numel)
+        ):
+            if V.kernel.axioms_index_map.get(str(self.numel)).lhs == self.numel:
+                numel_length = V.kernel.axioms_index_map.get(str(self.numel)).rhs
+            if V.kernel.axioms_index_map.get(str(self.numel)).rhs == self.numel:
+                numel_length = V.kernel.axioms_index_map.get(str(self.numel)).lhs
+        if (
+            V.graph.sizevars.statically_known_equals(divisor * length, numel_length)
+            or V.graph.sizevars.statically_known_equals(length * divisor, numel_length)
+        ):
+            expr = FloorDiv(sympy_index_symbol(f"{self.prefix}index"), divisor)
+        else:
+            expr = ModularIndexing(
+                sympy_index_symbol(f"{self.prefix}index"), divisor, length
+            )
+
+        return expr not in self.nodes
+
+    def lookup(self, divisor, length):
+        """
+        Lookup a given RangeTreeEntry, creating it if needed
+        """
+        numel_length = self.numel
+        if (
+            isinstance(self.numel, sympy.core.mul.Mul)
+            and str(self.numel) in V.kernel.axioms_index_map.keys()
+            and str(divisor) not in str(self.numel)
+        ):
+            if V.kernel.axioms_index_map.get(str(self.numel)).lhs == self.numel:
+                numel_length = V.kernel.axioms_index_map.get(str(self.numel)).rhs
+            if V.kernel.axioms_index_map.get(str(self.numel)).rhs == self.numel:
+                numel_length = V.kernel.axioms_index_map.get(str(self.numel)).lhs
+        if V.graph.sizevars.statically_known_equals(divisor * length, numel_length):
+            expr = FloorDiv(sympy_index_symbol(f"{self.prefix}index"), divisor)
+        else:
+            expr = ModularIndexing(
+                sympy_index_symbol(f"{self.prefix}index"), divisor, length
+            )
+
+        if expr not in self.nodes:
+            # Before creating a new node, check if a removed node with the
+            # same divisor and length exists. This can happen when a parent
+            # axis was split into sub-axes and then removed, but a later
+            # lookup still references the original full-length range.
+            removed_node = self._find_removed_node(divisor, length)
+            if removed_node is not None:
+                self.nodes[expr] = removed_node
+                log.debug(
+                    "lookup: reusing removed node %s for divisor=%s, length=%s",
+                    removed_node.symbol(),
+                    divisor,
+                    length,
+                )
+            else:
+                node = IterationRangesEntryNPUIndex(
+                    f"{self.prefix}{next(V.kernel.iter_vars_count)}",
+                    divisor,
+                    length,
+                    expr,
+                    self,
+                )
+                V.kernel.range_tree_nodes[node.symbol()] = node
+                self.var_list.append(node.symbol())
+                self.var_ranges[node.symbol()] = length
+                self.nodes[expr] = node
+                log.debug(
+                    "lookup: created new node %s for divisor=%s, length=%s",
+                    node.symbol(),
+                    divisor,
+                    length,
+                )
+
+            # not a good implement
+            if len(self.pid_cache) > 0:
+                self.nodes[expr].is_sub_kernel = True
+
+        return self.nodes[expr]
+
+    def _find_removed_node(self, divisor, length):
+        """Find a removed range tree node matching the given divisor and length."""
+        for node in V.kernel.range_tree_nodes_removed.values():
+            if (
+                node.parent is self
+                and node.divisor == divisor
+                and node.length == length
+            ):
+                return node
+        return None
 
 
-class _NPUTritonKernelBase(triton_kernel_with_load_scope(TritonKernel)):
-    """Device policy shared by the community and planned NPU kernels."""
+class NPUTritonKernel(TritonKernel):
+    """
+    NPU triton kernel without linear and loop
+    """
 
     kexpr = npu_texpr
-    _helper_import = "from torch_npu._inductor.runtime import triton_helpers"
 
     @classmethod
     @functools.lru_cache(None)
@@ -196,55 +915,33 @@ class _NPUTritonKernelBase(triton_kernel_with_load_scope(TritonKernel)):
         imports = IndentedBuffer()
         imports.splice(super().gen_common_triton_imports())
         imports.splice(
-            f"""
+            """
             import torch
             import torch_npu
             if not torch_npu.npu.is_initialized() and torch_npu.npu._is_in_bad_fork():
                 torch_npu.npu._initialized = True
             from torch_npu._inductor.runtime import triton_heuristics as triton_heuristics
-            {cls._helper_import}
+            from torch_npu._inductor.runtime import triton_helpers
             from torch_npu._inductor.runtime.triton_helpers import libdevice, extension, math as tl_math
             """
         )
         return imports.getvalue()
 
-    def should_use_cooperative_reduction(self) -> bool:
-        return False
-
-
-@run_once
-def patch_triton_get_block_shape():
-    # pytorch/pytorch#209895: iteration_ranges_scalar_code emits tl.full([1] * ndim, ...).
-    # A scalar range can therefore contribute missing leading dimensions to an index.
-    original = TritonSymbols.get_block_shape.__func__
-
-    @functools.wraps(original)
-    def get_block_shape(cls, expr):
-        shape = original(cls, expr)
-        kernel = V.kernel
-        if not isinstance(kernel, _NPUTritonKernelBase):
-            return shape
-
-        ndim = kernel.triton_tensor_ndim()
-        if len(shape) >= ndim:
-            return shape
-        for symbol in expr.free_symbols:
-            entry = kernel.range_tree_nodes.get(symbol)
-            if entry is not None and entry.root.tensor_dim is None:
-                return get_broadcasted_shape(shape, (1,) * ndim)
-        return shape
-
-    TritonSymbols.get_block_shape = classmethod(get_block_shape)
-
-
-class NPUTritonKernel(_NPUTritonKernelBase):
-    """Community range trees and loop emission with NPU launch metadata."""
-
-    def __init__(self, tiling, *args, features, **kwargs):
-        # Standalone source generation constructs a kernel directly.
-        self.apply_feature_required_overrides(features, kwargs)
-        super().__init__(tiling, *args, features=features, **kwargs)
-        self.cse = NPUTritonCSE(self.newvar_prefix, self.suffix)
+    def __init__(
+        self,
+        tiling: dict[str, sympy.Expr],
+        min_elem_per_thread=0,
+        optimize_mask=True,
+        fixed_config: FixedTritonConfig | None = None,
+        **kwargs,
+    ):
+        super().__init__(
+            tiling=tiling,
+            min_elem_per_thread=min_elem_per_thread,
+            optimize_mask=optimize_mask,
+            fixed_config=fixed_config,
+            **kwargs,
+        )
 
     def _has_constant_mask(self, tree: IterationRangesRoot) -> bool:
         # NPU autotuning can select non-power-of-two block sizes after codegen,
@@ -271,7 +968,7 @@ class NPUTritonKernel(_NPUTritonKernelBase):
             axis_names += [tree.prefix for tree in reduction_range_trees]
 
         inductor_meta["requires_no_linear_block_remap"] = True
-        inductor_meta["npu_kernel_type"] = str(_select_npu_kernel_type(self.features))
+        inductor_meta["npu_kernel_type"] = str(NPUKernelType.SIMD_SIMT_MIX)
         inductor_meta["split_axis"] = split_axis
         inductor_meta["tiling_axis"] = tiling_axis
         inductor_meta["low_dims"] = [tiling_axis[-1]]
@@ -280,20 +977,50 @@ class NPUTritonKernel(_NPUTritonKernelBase):
         inductor_meta["axis_names"] = axis_names
         return inductor_meta
 
-    def inductor_meta_per_kernel(self):
-        return self.add_npu_inductor_meta(super().inductor_meta_per_kernel())
+    def codegen_kernel(self, name=None):
+        """
+        codegen triton kernel without linear and loop
+        """
+
+        kernel_src = super().codegen_kernel()
+        # 2. find inductor_meta str
+        inductor_meta_str = next(
+            (line for line in kernel_src.splitlines() if "inductor_meta" in line),
+            None,
+        )
+        inductor_meta = eval(inductor_meta_str.strip().split("=", 1)[1].rstrip(","))
+        new_inductor_meta = self.add_npu_inductor_meta(inductor_meta)
+        patched_kernel = kernel_src.replace(
+            inductor_meta_str, f"    inductor_meta={new_inductor_meta},"
+        )
+        return patched_kernel
 
 
-class NPULinearTritonKernel(_NPUTritonKernelBase):
-    """Planned NPU loops with community indexing and memory operations."""
+class NPUIndexTritonKernel(TritonKernel):
+    """
+    NPU triton kernel with linear and block_sub loop
+    """
 
-    # Upstream block pointers cannot enforce the per-program bounds of NPU subtiles.
-    allow_block_ptr = False
+    kexpr = npu_texpr
     overrides = NPUTritonKernelOverrides
-    _helper_import = (
-        "from torch_npu._inductor.runtime.triton_helpers import "
-        "npu_adapted_upstream_helpers as triton_helpers"
-    )
+
+    @classmethod
+    @functools.lru_cache(None)
+    def gen_common_triton_imports(cls) -> str:
+        imports = IndentedBuffer()
+        imports.splice(super().gen_common_triton_imports())
+        imports.splice(
+            """
+            import torch
+            import torch_npu
+            if not torch_npu.npu.is_initialized() and torch_npu.npu._is_in_bad_fork():
+                torch_npu.npu._initialized = True
+            from torch_npu._inductor.runtime import triton_heuristics as triton_heuristics
+            from torch_npu._inductor.runtime import triton_helpers
+            from torch_npu._inductor.runtime.triton_helpers import libdevice, extension, math as tl_math
+            """
+        )
+        return imports.getvalue()
 
     def __init__(
         self,
@@ -302,23 +1029,10 @@ class NPULinearTritonKernel(_NPUTritonKernelBase):
         optimize_mask=True,
         fixed_config: FixedTritonConfig | None = None,
         allow_grouped_autotune: bool = True,
-        simt_only_indirect_sum: bool = False,
-        coordinate_plan=None,
-        planned_roots=None,
         **kwargs,
     ):
         # Set before construction selects split axes and builds grouped plans.
         self.allow_grouped_autotune = allow_grouped_autotune
-        if coordinate_plan is None or planned_roots is None:
-            raise CannotPlanReduction(
-                "execution", "Linear kernel requires a coordinate plan and logical Roots"
-            )
-        self.coordinate_plan = coordinate_plan
-        self._planned_roots = planned_roots
-        self._planned_entry_symbols = ()
-        self._reduction_mask_rows: tuple[str, ...] = ()
-        self._reduction_index: CSEVariable | None = None
-        self._reduction_finalizer: _ReductionFinalizer | None = None
         super().__init__(
             tiling=tiling,
             min_elem_per_thread=min_elem_per_thread,
@@ -326,31 +1040,110 @@ class NPULinearTritonKernel(_NPUTritonKernelBase):
             fixed_config=fixed_config,
             **kwargs,
         )
-        self.cse = NPULinearTritonCSE(self.newvar_prefix, self.suffix)
-        self.npu_kernel_type = _select_npu_kernel_type(
-            self.features, coordinate_plan=coordinate_plan, simt_only_indirect_sum=simt_only_indirect_sum,
-        )
+        self.first_node = True
+        self.inside_high_order_reduction = False
+        self.low_dims = set()  # noqa: set_linter
+        self.split_axis = []
+        self.tiling_axis = []
+        self.range_tree_nodes_removed: dict[sympy.Symbol, IterationRangesEntry] = {}
+        self.range_tree_nodes_substituted = {}
+        self.expr_substituted = {}
+        self.axioms_index_map = {}
+        self.dim_symbol_index_map = {}
+        self.dim_up_temp = set()
+        self.symbol_range_map = {}
+        self.sorted_axis = []
+        self.unified_axis_by_sub_axis: dict[str, IterationRangesEntryNPUIndex] = {}
+        self.prefix: IndentedBuffer = IndentedBuffer()
+        self.index_analysis = {}  # var_list -> indexAnalysis
+        self.golden_var_list = None
+        self.reduce_analysis = None
+        self.load_store_indexing = None
+        if npu_config.is_ascend950:
+            self.npu_kernel_type = NPUKernelType.SIMT_TEMPLATE
+        else:
+            self.npu_kernel_type = NPUKernelType.SIMD
+        self.current_subblock_axis = set()  # noqa: set_linter
         self.node_schedule = self.features.node_schedule
-        self.reduction_plans = MappingProxyType(
-            ReductionAnalysis.plan_schedule(
-                self.features, self.coordinate_plan, self.execution_plan,
-                V.graph.sizevars, config.triton.codegen_upcast_to_fp32,
-            ) if self.features.is_reduction() else {}
-        )
-        with self:
-            self._bind_execution_entries()
+        # Independent set to track only genuine reduction result variables,
+        # avoiding pollution from outside_loop_vars (see upstream store() L2296)
+        self.reduction_result_vars: OrderedSet[Any] = OrderedSet()
+        # Keep buffer liveness until final rendering, including combo codegen.
+        # A list keeps indentation deferred without losing dead-store filtering.
+        self._deferred_reduction_stores: list[DeferredLine] = []
+        self.permute_continous_reduction = False
+        self.post_reduction_loads: IndentedBuffer = IndentedBuffer()
+        self.post_reduction_compute: IndentedBuffer = IndentedBuffer()
+        self.post_reduction_stores: IndentedBuffer = IndentedBuffer()
+        self._original_loads_buf: IndentedBuffer | None = None
+        self._original_compute_buf: IndentedBuffer | None = None
+        self._original_stores_buf: IndentedBuffer | None = None
+        self.vectorized_welford_axis = None
+        self.welford_acc_type = "tl.float32"
+        self.welford_acc_shape = "[1]"
+        self.full_static_welford_reduction = False
+        self.decide_codegen_dims_in_kernel()
 
-    @property
-    def _collecting_indexing(self):
-        return self.loop_emitter.collecting
+    def _activate_post_reduction_codegen(self, *, invalidate_cse=True):
+        # Looped Welford and full-tensor persistent Welford have no
+        # vectorized outer axis, but still need a separate epilogue.
+        welford_requires_post_reduction_codegen = (
+            getattr(self.find_reduction_node(), "reduction_type", None)
+            == "welford_reduce"
+            and (
+                not self.persistent_reduction
+                or not any(
+                    axis.prefix != "r" and not axis.is_no_loop_axis
+                    for axis in self.sorted_axis
+                )
+            )
+        )
+        if (
+            (
+                self.vectorized_welford_axis is None
+                and not welford_requires_post_reduction_codegen
+            )
+            or not self.post_loop_combine._lines
+        ):
+            return
+
+        if invalidate_cse and not (
+            self.full_static_welford_reduction
+            and npu_config.enable_welford_post_reduction_reuse
+        ):
+            # The pre-reduction values were produced inside a reduction loop
+            # that has exited by the time the epilogue is emitted: drop them
+            # from CSE so the epilogue regenerates them from scratch.
+            self.cse.invalidate(self.outside_loop_vars)
+        if self._original_compute_buf is not None:
+            return
+        # For a full-static Welford reduction the whole reduction extent fits
+        # one static SIMD tile: there is no reduction loop, and the epilogue
+        # is emitted inside the same loop iteration as the pre-reduction
+        # code (all pre-reduction values are still in scope).  Keep the CSE
+        # entries alive so the epilogue reuses the already-computed producer
+        # chain instead of replaying it operator by operator, which is what
+        # made the dual-axis transposed-LayerNorm kernels recompute their
+        # whole producer LayerNorm chain in the second pass.
+        self._original_loads_buf = self.loads
+        self._original_compute_buf = self.compute
+        self._original_stores_buf = self.stores
+        self.loads = self.post_reduction_loads
+        self.compute = self.post_reduction_compute
+        self.stores = self.post_reduction_stores
 
     def disable_reduction(self):
-        if self._collecting_indexing:
-            return super().disable_reduction()
-        return self.loop_emitter.post_reduction(self)
+        parent_context = super().disable_reduction()
 
-    @staticmethod
-    def _estimate_reduction_input_bytes(node_schedule, reduction_numel) -> sympy.Expr:
+        @contextlib.contextmanager
+        def ctx():
+            with parent_context:
+                self._activate_post_reduction_codegen()
+                yield
+
+        return ctx()
+
+    def _estimate_reduction_input_bytes(self, reduction_numel) -> sympy.Expr:
         """Estimate input-load pressure for persistent-reduction selection.
 
         Count each distinct external access as a full-R input in its source
@@ -362,7 +1155,7 @@ class NPULinearTritonKernel(_NPUTritonKernelBase):
         # produced by an earlier fused node can be reused without a load.
         reads = set()
         produced = set()
-        for node in EnableReduction.filter(node_schedule):
+        for node in EnableReduction.filter(self.features.node_schedule):
             for dep in node.read_writes.reads:
                 if (
                     isinstance(dep, MemoryDep)
@@ -376,30 +1169,28 @@ class NPULinearTritonKernel(_NPUTritonKernelBase):
         return reduction_numel * bytes_per_element
 
     def should_use_persistent_reduction(self) -> bool:
-        return (
-            self.features.is_reduction()
-            and all(
-                root.extent.is_Integer
-                for root in self._planned_roots if root.role == "reduction"
-            )
-            and self.select_persistent_reduction(self.features)
-        )
-
-    @classmethod
-    def select_persistent_reduction(cls, features) -> bool:
-        """Choose traversal from the features before binding execution to Roots."""
+        """
+        Heuristic to decide if a persistent reduction should be used.
+        """
+        if not self.inside_reduction:
+            return False
         if not config.triton.persistent_reductions:
             return False
-        reduction_numel = features.reduction_numel
+        reduction_numel = self.features.reduction_numel
+        if isinstance(reduction_numel, NumelList):
+            # Multiplying the extents can hide a symbolic axis.
+            if not all(isinstance(axis, (int, sympy.Integer)) for axis in reduction_numel):
+                return False
+            reduction_numel = reduction_numel.numels()
+        elif not isinstance(reduction_numel, (int, sympy.Integer)):
+            return False
         if npu_config.is_ascend950:
-            threshold = (
-                npu_config.a5_persistent_reduction_threshold
-                if features.get_reduction_hint() in (ReductionHint.INNER, ReductionHint.DEFAULT)
-                else 64
+            threshold = {ReductionHint.INNER: 4096, ReductionHint.DEFAULT: 4096}.get(
+                self.features.get_reduction_hint(), 64
             )
         else:
             threshold = {ReductionHint.INNER: 1024, ReductionHint.DEFAULT: 1024}.get(
-                features.get_reduction_hint(), 64
+                self.features.get_reduction_hint(), 64
             )
         # Many early loads over a large reduction can keep enough values live
         # to overflow UB. Use 256 KiB as an empirical input-pressure watermark,
@@ -409,13 +1200,21 @@ class NPULinearTritonKernel(_NPUTritonKernelBase):
             npu_config.is_ascend950
             and not V.graph.sizevars.statically_known_leq(reduction_numel, 1024)
             and V.graph.sizevars.statically_known_gt(
-                cls._estimate_reduction_input_bytes(
-                    features.node_schedule, reduction_numel
-                ),
-                256 * 1024,
+                self._estimate_reduction_input_bytes(reduction_numel), 256 * 1024
             )
         ):
+            # Reduce only the base threshold. Cooperative reduction and
+            # multi-kernel paths may have different resource requirements,
+            # so preserve their existing threshold adjustments below.
             threshold = min(threshold, 1024)
+        if self.cooperative_reduction:
+            # The RSPLIT of cooperative reductions means each thread block is operating on fewer elements
+            try:
+                threshold *= 32 // min(
+                    V.graph.sizevars.optimization_hint(self.features.numel), 32
+                )
+            except ValueError:
+                pass  # unbacked symint
 
         if config.triton.multi_kernel:
             threshold *= 16
@@ -424,80 +1223,158 @@ class NPULinearTritonKernel(_NPUTritonKernelBase):
     def _get_grid_type(self) -> type[triton_heuristics.GridExpr]:
         return npu_triton_heuristics.GridNpu
 
-    def _should_vectorize_welford_rows(self):
-        if not (
-            npu_config.enable_welford
-            and self.persistent_reduction
-            and all(
-                root.extent.is_Integer
-                for root in self._planned_roots if root.role == "reduction"
+    @classmethod
+    def is_compatible(
+        cls,
+        groups: Iterable[sympy.Expr],
+        lengths: Sequence[Sequence[sympy.Expr]],
+        reduction_numel: sympy.Expr = sympy.S.One,
+    ):
+        # Fill in the reduction numel, in case the node is missing it.
+        sizevars = V.graph.sizevars
+        if len(lengths[1]) == 0 and (
+            sizevars.statically_known_equals(
+                sympy_product(groups),
+                sympy_product(lengths[0]) * reduction_numel,
             )
         ):
+            lengths = (lengths[0], [reduction_numel])
+
+        try:
+            groups = flatten(groups)
+            NPUIndexTritonKernel._split_iteration_ranges(groups, lengths)
+            return True
+        except CantSplit:
             return False
-        # Match the legacy selector's first reduction in schedule order.
-        reduction = next(
-            (
-                node.node.data for node in self.features.scheduler_nodes()
-                if isinstance(getattr(node.node, "data", None), ir.Reduction)
-            ),
-            None,
-        )
-        return getattr(reduction, "reduction_type", None) == "welford_reduce"
 
-    def _prepare_execution_plan(self):
-        self.execution_plan, self._logical_accesses = SplitTiling.execution_for_schedule(
-            self.coordinate_plan, self._planned_roots,
-            self.features, self.persistent_reduction,
-            vectorize_welford_rows=self._should_vectorize_welford_rows(),
-            allow_grouped_autotune=self.allow_grouped_autotune,
-            shared_combo=self.is_combo_kernel and not self.per_subkernel_blocks,
-            prefer_contiguous_rows=(
-                self.features.is_reduction()
-                and not self.is_native_matmul
-                and not config.triton.use_tensor_descriptor
-            ),
-        )
-        self.loop_emitter = LoopEmitter(self.execution_plan)
+    def decide_codegen_dims_in_kernel(self):
+        with self:
+            self._mark_store_index_keys()
+            self._transform_schedule_indexing()
+            self._remove_unused_dim_up_axes()
+            self._record_store_unified_indexing()
+            self._remove_substituted_dims_from_kernel()
+            self._finalize_kernel_codegen_dims()
 
-    def _bind_execution_entries(self):
-        plan = self.execution_plan
-        trees = self.range_trees[: len(plan.roots)]
-        entries = {
-            root.axis_id: tree.full_range()
-            for root, tree in zip(plan.roots, trees, strict=True)
+
+    def _index_symbol_users(self):
+        """
+        Map every symbol the scheduled nodes' indices reference to the index keys
+        using it, or None when a node has no transformed indexing yet.
+
+        indexing_exprs are still expressed in loop-body vars instead of kernel
+        axes, so a node without transformed indexing carries no usable axis
+        information and a partial map would make the missing axes look unused.
+        """
+        axis_users = collections.defaultdict(list)
+        for node in self._iter_schedule_nodes(self.node_schedule):
+            indexing = node._body.indexing
+            if indexing is None:
+                log.warning("%s has no transformed indexing", node)
+                return None
+            for key, index in indexing.items():
+                for sym in getattr(index, "free_symbols", set()):
+                    axis_users[sym].append(key)
+        return axis_users
+
+
+    def _drop_dead_substitution_candidates(self, removed_axes):
+        """
+        Forget parent expansions that rebuild a removed axis.
+
+        Their axes no longer exist in the kernel, so substituting such an
+        expansion into an index would reference a variable codegen never defines.
+        """
+        for var in list(self.range_tree_nodes_substituted):
+            candidates = self.range_tree_nodes_substituted[var]
+            alive = [
+                candidate
+                for candidate in candidates
+                if not getattr(candidate[1], "free_symbols", set()) & removed_axes
+            ]
+            if len(alive) == len(candidates):
+                continue
+            if alive:
+                self.range_tree_nodes_substituted[var] = alive
+            else:
+                del self.range_tree_nodes_substituted[var]
+
+            log.info(
+                "Dropped expansion candidates of %s rebuilding removed axes: %s",
+                var,
+                [candidate for candidate in candidates if candidate not in alive],
+            )
+
+
+    def _remove_unused_dim_up_axes(self):
+        """
+        Drop rebuilt (dim-up) axes that no index expression references any more.
+
+        An axis survives exactly when some index still references it, so codegen
+        always defines the axes the generated index expressions use, and nothing
+        else. Must run after substituted_dims_in_indexing has expanded the parent
+        axes: a rebuilt axis may only show up once its parent is expanded, e.g. a
+        broadcast dim that the Store index alone uses. Judging it any earlier
+        drops an axis that is still needed, and codegen then emits no definition
+        for a variable the Store index already references.
+        """
+        axis_users = self._index_symbol_users()
+        if axis_users is None:
+            log.warning("Keep all dim-up axes, transformed indexing is incomplete")
+            return
+
+        unused_dims = {
+            v for v in self.expr_substituted.values() if v not in axis_users
         }
-        grid_roots = sorted(
-            (root for root in plan.roots if root.grid_dim is not None),
-            key=lambda root: root.grid_dim,
+        log.debug(
+            "dim-up axes: unused=%s, kept=%s",
+            sorted(unused_dims, key=str),
+            {
+                str(v): axis_users[v]
+                for v in self.expr_substituted.values()
+                if v in axis_users
+            },
         )
-        self.split_axis = [entries[r.axis_id] for r in grid_roots]
-        ordered = [entries[axis] for axis in plan.ordered_root_ids]
-        # Launch metadata and block arguments are indexed in logical Root order.
-        self.tiling_axis = [entries[r.axis_id] for r in plan.roots if r.tensor_dim is not None]
-        self._planned_entry_symbols = tuple(entry.symbol() for entry in entries.values())
-        variables = tuple(root.index for root in self._planned_roots)
-        substitutions = dict(zip(variables, self._planned_entry_symbols, strict=True))
-        self.load_store_indexing = [
-            expr.xreplace(substitutions) for expr in self._logical_accesses
+        if not unused_dims:
+            return
+
+        self.dim_up_temp.update(unused_dims)
+        keys_to_remove = [
+            k for k, v in self.expr_substituted.items() if v in unused_dims
         ]
-        del self._logical_accesses
-        self.low_dims = set(
-            _low_axis_ids(
-                self.load_store_indexing,
-                tuple((i, e.symbol()) for i, e in enumerate(ordered)),
-            )
-        )
-        if self.allow_grouped_autotune and npu_config.enable_symbolic_shape_group_autotune:
-            SplitTiling(self).prepare_grouped_meta()
+        for expr in keys_to_remove:
+            del self.expr_substituted[expr]
+        for var in unused_dims:
+            node = self.range_tree_nodes.get(var)
+            if node is not None:
+                node.parent.remove_entry(var)
+        self._drop_dead_substitution_candidates(unused_dims)
+        log.info("Removed unused dim-up axes: %s", sorted(unused_dims, key=str))
 
-    def ordered_entries(self):
-        by_root = {
-            root.axis_id: self.range_tree_nodes[symbol]
-            for root, symbol in zip(
-                self.execution_plan.roots, self._planned_entry_symbols, strict=True
-            )
-        }
-        return tuple(by_root[axis] for axis in self.execution_plan.ordered_root_ids)
+
+    def _store_keeps_unified_anchor(self, var, index):
+        """
+        Check if a Store index keeps the unified axis as the only axis with the same prefix.
+
+        Args:
+            var: The unified axis symbol to check.
+            index: The Store index expression to analyze.
+
+        Returns:
+            True if the Store index contains only ``var`` as the axis with the same prefix.
+        """
+        if var not in index.free_symbols:
+            return False
+        prefix = str(var)[0]
+        same_prefix_symbols = sorted(
+            [
+                sym
+                for sym in index.free_symbols
+                if getattr(sym, "name", str(sym)).startswith(prefix)
+            ],
+            key=str,
+        )
+        return len(same_prefix_symbols) == 1 and same_prefix_symbols[0] == var
 
     def _iter_schedule_nodes(self, node_schedule):
         """
@@ -507,46 +1384,14 @@ class NPULinearTritonKernel(_NPUTritonKernelBase):
             if node not in (EnableReduction, DisableReduction):
                 yield node
 
-    def _mutation_alias_groups(self):
-        groups = []
-        mutated_buffers = OrderedSet()
-        for node in self._iter_schedule_nodes(self.node_schedule):
-            for output in node.get_outputs():
-                mutations = OrderedSet(output.get_mutations())
-                group = OrderedSet(
-                    [output.get_name(), *output.get_aliases(), *mutations]
-                )
-                if len(group) > 1:
-                    groups.append(group)
-                if mutations:
-                    mutated_buffers.update(group)
-
-        for output_name, input_name in self.inplace_update_buffers.items():
-            group = OrderedSet([output_name, input_name])
-            groups.append(group)
-            mutated_buffers.update(group)
-        mutated_buffers.update(self.mutations)
-        return groups, mutated_buffers
-
-    @staticmethod
-    def _expand_buffer_aliases(buffer_names, groups):
-        expanded = OrderedSet(buffer_names)
-        changed = True
-        while changed:
-            changed = False
-            for group in groups:
-                if expanded & group and group - expanded:
-                    expanded.update(group)
-                    changed = True
-        return expanded
-
     def _full_static_welford_mutation_hazards(self) -> OrderedSet[str]:
         """Find mutated buffers whose values are used across the reduction."""
         reduction_buffers = OrderedSet()
         post_reduction_buffers = OrderedSet()
         welford_source_buffers = OrderedSet()
         welford_post_buffers = OrderedSet()
-        alias_groups, mutated_buffers = self._mutation_alias_groups()
+        alias_groups: list[OrderedSet[str]] = []
+        mutated_buffers = OrderedSet()
         inside_reduction = True
         seen_welford = False
 
@@ -559,35 +1404,55 @@ class NPULinearTritonKernel(_NPUTritonKernelBase):
                 continue
 
             used_buffers = node.used_buffer_names()
-            input_buffers = OrderedSet(dep.name for dep in node.read_writes.reads)
             if inside_reduction:
-                reduction_buffers.update(input_buffers)
+                reduction_buffers.update(used_buffers)
             else:
                 post_reduction_buffers.update(used_buffers)
 
             reduction = getattr(node.node, "data", None)
-            if getattr(reduction, "reduction_type", None) in ("welford_reduce", "welford_combine"):
-                welford_source_buffers.update(input_buffers)
+            if getattr(reduction, "reduction_type", None) == "welford_reduce":
+                welford_source_buffers.update(used_buffers)
                 seen_welford = True
             elif seen_welford:
                 welford_post_buffers.update(used_buffers)
 
+            for output in node.get_outputs():
+                mutations = OrderedSet(output.get_mutations())
+                group = OrderedSet(
+                    [output.get_name(), *output.get_aliases(), *mutations]
+                )
+                if len(group) > 1:
+                    alias_groups.append(group)
+                if mutations:
+                    mutated_buffers.update(group)
+
+        for output_name, input_name in self.inplace_update_buffers.items():
+            group = OrderedSet([output_name, input_name])
+            alias_groups.append(group)
+            mutated_buffers.update(group)
+        mutated_buffers.update(self.mutations)
+
         # Scheduler names may refer to either a logical output or the physical
         # input it aliases. Expand both sets to the same transitive alias closure.
-        reduction_buffers = self._expand_buffer_aliases(reduction_buffers, alias_groups)
-        post_reduction_buffers = self._expand_buffer_aliases(
-            post_reduction_buffers, alias_groups
-        )
-        welford_source_buffers = self._expand_buffer_aliases(
-            welford_source_buffers, alias_groups
-        )
-        welford_post_buffers = self._expand_buffer_aliases(
-            welford_post_buffers, alias_groups
-        )
+        def expand_aliases(buffer_names: Iterable[str]) -> OrderedSet[str]:
+            expanded = OrderedSet(buffer_names)
+            changed = True
+            while changed:
+                changed = False
+                for group in alias_groups:
+                    if expanded & group and group - expanded:
+                        expanded.update(group)
+                        changed = True
+            return expanded
+
+        reduction_buffers = expand_aliases(reduction_buffers)
+        post_reduction_buffers = expand_aliases(post_reduction_buffers)
+        welford_source_buffers = expand_aliases(welford_source_buffers)
+        welford_post_buffers = expand_aliases(welford_post_buffers)
         cross_reduction_buffers = (
             reduction_buffers & post_reduction_buffers
         ) | (welford_source_buffers & welford_post_buffers)
-        mutated_buffers = self._expand_buffer_aliases(mutated_buffers, alias_groups)
+        mutated_buffers = expand_aliases(mutated_buffers)
         hazards = cross_reduction_buffers & mutated_buffers
         log.debug(
             "full-static Welford mutation analysis: reduction=%s, post=%s, "
@@ -605,125 +1470,215 @@ class NPULinearTritonKernel(_NPUTritonKernelBase):
 
     def finalize_indexing(self, indices: Sequence[sympy.Expr]) -> None:
         super().finalize_indexing(indices)
-        if (
-            any(
-                plan.coverage == "whole" and is_welford_reduction(plan.fact.kind)
-                for plan in self.reduction_plans.values()
+        if self.full_static_welford_reduction:
+            # The first scheduler pass has now finalized buffer reuse and
+            # in-place updates, while load codegen has not started yet.
+            self.full_static_welford_reduction = not (
+                self._full_static_welford_mutation_hazards()
             )
-            and self._full_static_welford_mutation_hazards()
-        ):
-            raise CannotPlanReduction("welford_whole_alias", "whole Welford crosses a mutation")
-        # Exhaust validation even for pointwise kernels and disabled mask
-        # elision. Only distinct writes feed the row-mask proof. The second
-        # pass uses Root/Entry and community CSE directly.
-        stores = {
-            access.key: access
-            for access in self._plan_accesses()
-            if self.reduction_plans and access.key.kind in ("store", "store_reduction")
-        }
-        self._reduction_row_masks = self._plan_reduction_masks(stores.values())
-        self.loop_emitter.begin_codegen()
 
-    def _plan_accesses(self) -> Iterator[AccessPlan]:
-        execution = self.execution_plan
-        full_layout = execution.value_layout
-        roots = execution.roots
-        spatial, _ = self.coordinate_plan.kernel_ranges
-        sizevars = V.graph.sizevars
-        coordinate_maps = {
-            mapping.node_name: mapping for mapping in self.coordinate_plan.node_maps
-        }
-        for node in self.features.scheduler_nodes():
-            body = node._body
-            mapping = coordinate_maps[node.get_name()]
-            layout = dataclasses.replace(full_layout, region_id=mapping.region_id)
-            bound_roots = roots
-            if layout.phase == "main" and mapping.new_ranges == (spatial, ()):
-                bound_roots = roots[:len(spatial)]
-                kept = layout.result_projection
-                layout = dataclasses.replace(
-                    layout,
-                    phase="post",
-                    axes=tuple(layout.axes[i] for i in kept),
-                    shape=tuple(layout.shape[i] for i in kept),
-                    result_projection=tuple(range(len(kept))),
+    def _iter_store_indices(self):
+        """
+        Yield Store key/index pairs from scheduled nodes.
+        """
+        for node in self._iter_schedule_nodes(self.node_schedule):
+            for key in self.store_index_keys:
+                if key in node._body.indexing:
+                    yield key, node._body.indexing[key]
+
+    def _mark_store_index_keys(self):
+        """
+        Collect Store index keys before any indexing transformation happens.
+        """
+        self.store_index_keys = set()  # noqa: set_linter
+        for node in self._iter_schedule_nodes(self.node_schedule):
+            from torch._inductor.loop_body import MemoryUsageType
+
+            names = []
+            for write in node._body.memory_usage[MemoryUsageType.STORE]:
+                names.append(write.index_name)
+            for write in node._body.memory_usage[MemoryUsageType.STORE_REDUCTION]:
+                names.append(write.index_name)
+            indexing_dict = node._body.indexing
+            if indexing_dict is None:
+                indexing_dict = node._body.indexing_exprs
+                log.debug("Fallback to indexing_exprs for early Store key detection")
+            for key in indexing_dict:
+                if key in names:
+                    self.store_index_keys.add(key)
+                    log.info("Marked Store index key early: %s", key)
+
+    def _transform_schedule_indexing(self):
+        """
+        Transform loop-body indexing and collect substitution candidates.
+        """
+        stack = contextlib.ExitStack()
+        for node in self.node_schedule:
+            if node is DisableReduction:
+                stack.enter_context(self.disable_reduction())
+            elif node is EnableReduction:
+                stack.close()
+            else:
+                index_vars = self.split_and_set_ranges(node.get_ranges())
+                node._body.transform_dims_in_indexing(index_vars)
+
+        self.additional_nodes_to_be_subs()
+
+        for node in self._iter_schedule_nodes(self.node_schedule):
+            indexing = node._body.indexing
+            node._body.substituted_dims_in_indexing(
+                indexing, self, self.range_tree_nodes_substituted
+            )
+
+    def _record_store_unified_indexing(self):
+        """
+        Record Store indexing expressions used by unified-axis guards.
+        """
+        self.store_unified_indexing = []
+        for key, index in self._iter_store_indices():
+            self.store_unified_indexing.append(index)
+            log.debug("Recorded Store unified indexing: key=%s, index=%s", key, index)
+
+    def _should_preserve_substituted_var(self, var, candidates):
+        """
+        Check whether a substituted parent axis should remain in the kernel.
+        """
+        if len(candidates) <= 1:
+            return False
+
+        for key, index in self._iter_store_indices():
+            if self._store_keeps_unified_anchor(var, index):
+                log.info(
+                    "Preserve substituted var %s because Store key %s keeps the unified anchor",
+                    var,
+                    key,
                 )
-            bindings = dict(zip(body.var_ranges, (root.axis_id for root in bound_roots)))
-            facts = IndexAnalysis.collect_access_facts(
-                body, node.get_name(), layout.region_id, sizevars, V.graph.get_dtype
-            )
-            if not facts:
+                return True
+        return False
+
+    def _remove_substituted_dims_from_kernel(self):
+        """
+        Remove substituted parent dimensions unless a Store-side unified anchor preserves them.
+        """
+        for var, candidates in self.range_tree_nodes_substituted.items():
+            if self._should_preserve_substituted_var(var, candidates):
                 continue
-            analysis = IndexAnalysis(body.var_ranges, bindings, roots, layout, sizevars)
-            for fact in facts:
-                key = fact.key
+
+            if var in self.range_tree_nodes:
+                root = self.range_tree_nodes[var].parent
+                root.remove_entry(var)
+
+    def _finalize_kernel_codegen_dims(self):
+        """
+        Finalize split/tiling/no-loop axis metadata after substitutions are resolved.
+        """
+        split_tiling = SplitTiling(self)
+        split_tiling.select_split_tiling_axis()
+        self.load_store_indexing = split_tiling.indexing
+
+        if self.inside_reduction and self.find_reduction_node is not None:
+            from torch._inductor import ir
+
+            reduction_node = self.find_reduction_node()
+            if reduction_node is not None and isinstance(reduction_node, ir.Reduction):
+                self.reduce_analysis = ReductionAnalysis(self)
                 if (
-                    key.mode not in (None, "atomic_add")
-                    or (key.masks and key.kind != "load" and key.mode != "atomic_add")
+                    self.is_unified_simt_kernel()
+                    and self.reduction_dim() != len(self.golden_var_list) - 1
                 ):
-                    raise CannotPlanAccess("access_mode", f"unsupported {key.kind} of {key.buffer}")
-                yield analysis.plan_bound_access(fact)
+                    self.persistent_reduction = False
 
-    def _single_lane_indexing(
-        self, name: str, index: sympy.Expr
-    ) -> IndexingOptions | None:
-        """Select unmasked constant pointers that only need singleton dimensions."""
+        split_tiling.select_no_loop_axis()
+        self._select_vectorized_welford_axis()
+
+    def _select_vectorized_welford_axis(self):
         if (
-            not isinstance(index, sympy.Integer)
-            or self._load_mask is not None
-            or self._load_other is not None
-            or should_unwrap_unspec_arg(name)
+            not npu_config.enable_welford
+            or not self.persistent_reduction
         ):
-            return None
+            return
 
-        # A 1D kernel needs a dense block, which a one-element reshape cannot supply.
-        rank = self.triton_tensor_ndim()
-        if rank < 2:
-            return None
-
-        # Fixed and combo kernels can add a spatial mask even for a constant.
-        indexing = self.indexing(index, block_ptr=True)
-        if (
-            isinstance(indexing, IndexingOptions)
-            and not indexing.has_mask()
-            and indexing.expand_str is not None
-            and tuple(indexing.expand_shape or ()) == (1,) * rank
+        reduction_node = self.find_reduction_node()
+        if getattr(reduction_node, "reduction_type", None) != "welford_reduce":
+            return
+        if any(
+            not isinstance(
+                self.range_tree_nodes[axis].length, (int, sympy.Integer)
+            )
+            for axis in self.reduction_axis_list()
         ):
-            return indexing
-        return None
+            return
 
-    def load(self, name: str, index: sympy.Expr) -> TritonCSEVariable:
-        indexing = self._single_lane_indexing(name, index)
-        if indexing is None:
-            return super().load(name, index)
+        # The default A5 path is SIMT_TEMPLATE. The Welford rollout switch
+        # selects this SIMD implementation explicitly.
+        self.npu_kernel_type = NPUKernelType.SIMD
 
-        pointer = self.args.input(name)
-        if index != 0:
-            pointer = f"{pointer} + ({index})"
-        line = f"tl.load({pointer} + tl.arange(0, 1))"
+        candidates = [
+            axis
+            for axis in self.sorted_axis
+            if axis.prefix != "r" and not axis.is_no_loop_axis
+        ]
+        if not candidates:
+            return
 
-        # Match the pointer-load conversions in TritonKernel.load.
-        dtype = V.graph.get_dtype(name)
-        if dtype in (torch.float16, torch.bfloat16) and config.triton.codegen_upcast_to_fp32:
-            line += ".to(tl.float32)"
-            dtype = torch.float32
-        elif dtype == torch.bool:
-            line += ".to(tl.int1)"
-
-        buffer = self.get_load_buffer(indexing)
-        lane = self.cse.generate(buffer, line, dtype=dtype, shape=(1,))
-        if lane.use_count == 1:
-            self._load_counts[name] += 1
-        result = self.cse.generate(
-            buffer,
-            f"tl.reshape({lane}, {indexing.expand_str})",
-            dtype=dtype,
-            shape=indexing.expand_shape,
+        # Vectorize the split axis nearest to the reduction dimensions. This
+        # keeps adjacent LayerNorm rows in one SIMD tile (x1 in y0/x1/r3/r4).
+        axis = max(candidates, key=lambda candidate: candidate.sorted_order)
+        axis.is_vectorized_split = True
+        self.vectorized_welford_axis = axis
+        # A persistent SIMD tile covers every static reduction element. Loads
+        # may remain live unless a buffer used on both sides of the reduction
+        # is mutated by this kernel.
+        self.full_static_welford_reduction = all(
+            int(self.range_tree_nodes[reduction_axis].length) > 0
+            for reduction_axis in self.reduction_axis_list()
         )
-        # The reshape's CSE key contains the lane name. Keep both when hoisted.
-        if not self.inside_reduction or buffer is self.body:
-            self.outside_loop_vars.update((lane, result))
-        return result
+
+    def vectorized_welford_rank(self):
+        """Return the DSL rank after adding the vectorized outer axis."""
+        vector_axis = self.vectorized_welford_axis
+        if vector_axis is None:
+            return len(self.golden_var_list or ())
+        golden_vars = tuple(self.golden_var_list or ())
+        return len(golden_vars) + (vector_axis.symbol() not in golden_vars)
+
+    def _static_welford_reduction_numel(self):
+        if not self.full_static_welford_reduction:
+            return None
+        return math.prod(
+            int(self.range_tree_nodes[axis].length)
+            for axis in self.reduction_axis_list()
+        )
+
+    def additional_nodes_to_be_subs(self):
+        for node in self.range_tree_nodes.values():
+            if (
+                node.expr != sympy_index_symbol(f"{node.parent.prefix}index")
+                or len(node.parent.var_ranges) == 1
+                or node.symbol() in self.range_tree_nodes_substituted
+            ):
+                continue
+            numel = sympy.Integer(1)
+            new_var_expr = sympy.Integer(0)
+            for k, s in node.parent.var_ranges.items():
+                if k == node.symbol():
+                    continue
+                numel = numel * s
+                sub_node = self.range_tree_nodes[k]
+                new_var_expr = new_var_expr + sub_node.symbol() * sub_node.divisor
+
+            if numel == node.length:
+                self.range_tree_nodes_substituted[node.symbol()] = [
+                    (node.length, new_var_expr)
+                ]
+            else:
+                log.warning(
+                    "sub nodes (expr%s, numel:%s) can not make up parent node(%s:%s)",
+                    str(new_var_expr),
+                    str(numel),
+                    str(node.symbol()),
+                    str(node.length),
+                )
 
     def scan(
         self,
@@ -733,18 +1688,25 @@ class NPULinearTritonKernel(_NPUTritonKernelBase):
         ],
         values: tuple[CSEVariable, ...],
     ) -> tuple[CSEVariable, ...]:
-        assert self.inside_reduction  # noqa: S101
-        plan = self.reduction_plans[self.current_node.get_name()]
-        if (
-            plan.algorithm != "ordered_associative_scan"
-            or plan.fact.dtypes != tuple(map(str, dtypes))
-            or len(values) != len(plan.output_components)
-        ):
-            raise ValueError("emitted scan differs from its captured fact")
-        looped = plan.coverage == "loop"
+        """NPU override for ops.scan codegen.
 
-        # Keep tail masks for the axes bound by the execution plan.
-        masks = OrderedSet(tree.mask_name() for tree in self.active_range_trees())
+        Upstream TritonKernel.scan assumes the reduction/scan dimension is the
+        last dimension in the broadcasted tensor (layout [X, R]) and uses
+        `dim = triton_tensor_ndim() - num_reduction_dims`.
+
+        NPU index codegen may produce either an R-first ([R, X...]) or
+        R-last ([X..., R]) dense layout depending on how `golden_var_list` is
+        derived for the current kernel. We must scan along the actual reduction
+        ("r") axis position in the broadcasted dense tensor, instead of
+        hard-coding an axis.
+        """
+
+        assert self.inside_reduction  # noqa: S101
+        assert not self.cooperative_reduction, "TODO"  # noqa: S101
+
+        # Use the emitted NPU axis masks so scan results retain any required
+        # tail masks. filter_masks only removes masks proven to be redundant.
+        masks = OrderedSet(f"{node.symbol()}_mask" for node in self.sorted_axis)
         self.filter_masks(masks)
         masks = sorted(masks)
         assert not self._load_mask, "ops.scan not supported inside ops.masked"  # noqa: S101
@@ -752,28 +1714,53 @@ class NPULinearTritonKernel(_NPUTritonKernelBase):
         broadcasted_values: list[CSEVariable] = []
         accumulators: list[CSEVariable] = []
 
-        dtypes = tuple(getattr(torch, d.removeprefix("torch.")) for d in plan.accumulation_dtypes)
+        dtypes = tuple(upcast_compute_type(dtype) for dtype in dtypes)
         cse_compute = functools.partial(self.cse.generate, self.compute)
         combine_helper_fn = self._lift_helper(combine_fn, values, dtypes)
 
-        (r_axis,) = plan.layout.reduction_roots
-        dim = plan.layout.reduction_dim
-        scan_axis_sym = self._value_axis_symbols((r_axis,))[r_axis]
-        scan_axis_name = self.range_tree_nodes[scan_axis_sym].name
-        dense_shape = tuple(self.dense_size_list())
-        dense_ndim = len(dense_shape)
+        # Pick the scan dimension by locating the reduction axis in the dense
+        # layout used by dense_size_list()/dense_size_str().
+        #
+        # dense_size_list() orders dims according to reversed(golden_var_list),
+        # i.e. the i-th size corresponds to reversed(golden_var_list)[i].
+        _ = self.dense_size_list()
+        golden = list(self.golden_var_list or [])
+        dense_vars = list(reversed(golden))
+        reduction_dims = [i for i, v in enumerate(dense_vars) if str(v).startswith("r")]
+        # Scan is single-axis and only fuses with reductions on the same r-axis.
+        if reduction_dims:
+            dim = reduction_dims[-1]
+        else:
+            # Fallback to upstream heuristic if we failed to infer the layout.
+            dim = self.triton_tensor_ndim() - self.num_reduction_dims
+
+        # Derive per-axis reduction-loop symbol names from the scan dim.
+        dense_ndim = len(self.dense_size_list())
+        scan_axis_sym = dense_vars[dim] if 0 <= dim < len(dense_vars) else None
+        scan_axis = (
+            self.range_tree_nodes.get(scan_axis_sym)
+            if scan_axis_sym in self.range_tree_nodes
+            else None
+        )
+        scan_axis_name = getattr(scan_axis, "name", None) or (
+            str(scan_axis_sym) if scan_axis_sym is not None else "r"
+        )
         rbase_sym = f"base_{scan_axis_name}"
         rblock_sym = f"{scan_axis_name.upper()}BLOCK_SUB"
-        roffset_expr = f"(loop_{scan_axis_name} * {rblock_sym})"
+        if getattr(scan_axis, "is_split_axis", False):
+            roffset_expr = (
+                f"{scan_axis_name}_offset + (loop_{scan_axis_name} * {rblock_sym})"
+            )
+        else:
+            roffset_expr = f"(loop_{scan_axis_name} * {rblock_sym})"
         reshape_sizes = ["1"] * dense_ndim
-        reshape_sizes[dim] = rblock_sym
+        if 0 <= dim < dense_ndim:
+            reshape_sizes[dim] = rblock_sym
         rbase_broadcast = (
             f"tl.broadcast_to({rbase_sym}.reshape({', '.join(reshape_sizes)}), {self.dense_size_str()})"
             if dense_ndim > 1
             else rbase_sym
         )
-        if looped:
-            carry_lane = f"(tl.minimum({rblock_sym}, {scan_axis_name}_numel - ({roffset_expr})) - 1)"
 
         for value, dtype in zip(values, dtypes):
             value_dtype = self.cse.generate(
@@ -786,13 +1773,13 @@ class NPULinearTritonKernel(_NPUTritonKernelBase):
                 self.compute,
                 f"tl.broadcast_to({value_dtype}, {self.dense_size_str()})",
                 dtype=dtype,
-                shape=dense_shape,
+                shape=tuple(self.dense_size_list()),
             )
             broadcasted_values.append(value)
 
             acc_type = triton_acc_type(dtype)
 
-            if looped:
+            if not self.persistent_reduction:
                 reduced_size = self.dense_size_list()
                 reduced_size[dim] = "1"
                 accumulator = self.cse.newvar(dtype=dtype, shape=reduced_size)
@@ -831,13 +1818,20 @@ class NPULinearTritonKernel(_NPUTritonKernelBase):
             dtypes,
         )
 
-        if looped:
-            carry_shape = tuple(1 if i == dim else size for i, size in enumerate(dense_shape))
+        if not self.persistent_reduction:
+            def _partial_scan_shape(var):
+                if var.shape is None:
+                    return None
+                shape = list(var.shape)
+                # NPU layouts can place the scan axis before pointwise axes.
+                shape[dim] = "1"
+                return shape
+
             partial_reduce_vars = [
                 cse_compute(
-                    f"triton_helpers.select_one(({var}), ({rbase_broadcast}) == {carry_lane}, dim={dim}, keep_dims=True)",
+                    f"triton_helpers.select_one(({var}), ({rbase_broadcast}) == ({rblock_sym} - 1), dim={dim}, keep_dims=True)",
                     dtype=upcast_compute_type(var.dtype),
-                    shape=carry_shape,
+                    shape=_partial_scan_shape(var),
                 )
                 for var in partial_scan_vars
             ]
@@ -847,7 +1841,7 @@ class NPULinearTritonKernel(_NPUTritonKernelBase):
                 cse_compute(
                     f"tl.where(({roffset_expr}) > 0, {full_scan}, {partial_scan})",
                     dtype=partial_scan.dtype,
-                    shape=dense_shape,
+                    shape=partial_scan.shape,
                 )
                 for full_scan, partial_scan in zip(full_scan_vars, partial_scan_vars)
             ]
@@ -866,55 +1860,100 @@ class NPULinearTritonKernel(_NPUTritonKernelBase):
 
         return tuple(result_vars)
 
-    def codegen_range_tree(self):
-        """Defer the constructor's eager headers until Entry binding.
+    def numof_tiling_axis(self):
+        return len(self.tiling_axis)
 
-        TritonKernel.__init__ calls this before _bind_execution_entries().
-        A program can span several spatial tiles, each bounded by both its
-        program end and numel. LoopEmitter.finish emits those coordinates
-        around the tile. flush emits R coordinates and calls the community
-        codegen_reduction_indices inside each active reduction scope.
-        """
+    # do nothing in NpuTritonKernel
+    def codegen_range_tree(self):
+        pass
 
     def initialize_range_tree(self, pid_cache):
-        # SIMDKernel.construct_range_trees fixes the x/y/z grid and puts
-        # reduction dimensions last. The plan assigns grid and tensor axes
-        # independently, including scalar spatial loops and non-last R.
-        self._prepare_execution_plan()
-        for i, (prefix, extent) in enumerate(self.numels.items()):
-            root = self.execution_plan.roots[i] if i < len(self.execution_plan.roots) else None
-            tensor_dim = root.tensor_dim if root is not None else None
-            grid_dim = root.grid_dim if root is not None else None
-            is_loop = root is not None and root.role == "reduction" and root.traversal == "loop"
+        no_r_dim = not self.inside_reduction or self.numels["r"] == 1
+        prefixes = "wvtzyxr"
+        active_prefixes = prefixes[-len(self.numels) :]
+        # prefix can not be 's', 'u', 'ps' , 'i', 'z'
+        # prefix can not be 'p' but can be 'z' since 2.6
+        grid_dims = "xyztvw"
+        if self.no_x_dim:
+            tensor_dims = "r"
+        elif no_r_dim:
+            tensor_dims = "xyztvw"
+        else:
+            tensor_dims = "xyztvwr"
+        tensor_dims = "".join(p for p in tensor_dims if p in active_prefixes)
+        for i, prefix in enumerate(active_prefixes):
+            is_reduction = prefix_is_reduction(prefix)
+            tensor_dim = tensor_dims.find(prefix) if prefix in tensor_dims else None
+            grid_dim = None if is_reduction else grid_dims.find(prefix)
+            index = i if grid_dim is None else grid_dim
             self.range_trees.append(
-                NPUIterationRangesRoot(
+                IterationRangesRootNPUIndex(
                     f"{prefix}index",
-                    extent,
+                    self.numels[prefix],
                     prefix,
-                    i if grid_dim is None else grid_dim,
+                    index,
                     self,
                     pid_cache=pid_cache,
-                    is_loop=is_loop,
+                    is_loop=is_reduction and not self.persistent_reduction,
                     tensor_dim=tensor_dim,
                     grid_dim=grid_dim,
-                    has_zdim=False,
                 )
             )
-            self.range_trees[-1].plan = root
 
     def codegen_reduction_numels(self, buffer) -> None:
-        # Defer the constructor call until codegen_static_numels has declared
-        # the Entry-based numel aliases and whole-tile BLOCK_SUB constants.
-        if self._planned_entry_symbols and self.features.is_reduction():
-            super().codegen_reduction_numels(buffer)
+        reduction_trees = [tree for tree in self.range_trees if tree.is_reduction]
+        if len(reduction_trees) > 1:
+            raise AssertionError(
+                "Currently npu don't support multi-reduction ranges trees, e.g, r0, r1."
+            )
 
     def get_axis_dtype(self, axis):
-        if axis is None or axis.symbol() not in self._planned_entry_symbols:
+        dtypes = []
+        if axis is None:
             return None
-        # split_and_set_ranges binds each installed body's loop variables to a
-        # prefix of the planned entries. Post-reduction bodies omit the tail.
-        position = self._planned_entry_symbols.index(axis.symbol())
-        return get_axis_dtype(self.features.scheduler_nodes(), position)
+
+        def _lookup_dim(sym) -> Optional["IterationRangesEntryNPUIndex"]:
+            dim = self.range_tree_nodes.get(sym)
+            if dim is not None:
+                return dim
+            return self.range_tree_nodes_removed.get(sym)
+
+        def _iter_candidate_syms(key):
+            # indexing_map keys can be sympy.Symbol (common) or sympy.Expr (e.g. linearized indexing)
+            # Try direct lookup first, then fall back to free_symbols for Expr.
+            yield key
+            if isinstance(key, sympy.Expr) and not isinstance(key, sympy.Symbol):
+                for s in key.free_symbols:  # noqa: UP028
+                    yield s
+
+        for node in self.node_schedule:
+            if node in (EnableReduction, DisableReduction):
+                continue
+            if axis.symbol() in node._body.indexing_map:
+                dtypes.append(V.graph.get_dtype(node.node.name))
+        if not dtypes:
+            for node in self.node_schedule:
+                if node in (EnableReduction, DisableReduction):
+                    continue
+                for key in node._body.indexing_map:
+                    dim = None
+                    for cand in _iter_candidate_syms(key):
+                        dim = _lookup_dim(cand)
+                        if dim is not None:
+                            break
+                    if dim is None:
+                        continue
+
+                    if dim.parent == axis.parent:
+                        dtypes.append(V.graph.get_dtype(node.node.name))
+                        break
+        if not dtypes:
+            return None
+        return max(
+            (dtype for dtype in dtypes if dtype.itemsize != 8),
+            key=lambda dtype: dtype.itemsize,
+            default=torch.float32,
+        )
 
     def _kernel_cost_meta(self) -> dict[str, Any]:
         metadata = {}
@@ -927,10 +1966,6 @@ class NPULinearTritonKernel(_NPUTritonKernelBase):
         return metadata
 
     def create_inductor_meta(self):
-        # Adapted from TritonKernel.codegen_kernel. Upstream collects buffer
-        # mutations and ZERO_ON_CALL workspaces inline.
-        # Linear kernels share buffer mutations with combo members. Grouped benchmarks
-        # carry workspace zero_mode separately in their argument specs.
         mutated_args = set()  # noqa: set_linter
         for mutation in self.mutations:
             if mutation in self.args.input_buffers:
@@ -944,38 +1979,26 @@ class NPULinearTritonKernel(_NPUTritonKernelBase):
             if mutation in self.args.output_buffers:
                 mutated_args.add(self.args.output_buffers[mutation])
         mutated_args = sorted(mutated_args)
-        entries = self.ordered_entries()
-        positions = {entry: pos for pos, entry in enumerate(entries)}
-        tiling_axis = [positions[entry] for entry in self.tiling_axis]
-        no_loop_axis = [
-            positions[entry] for entry in self.tiling_axis
-            if entry.root.plan.traversal == "whole" and not entry.is_reduction
-        ]
-        split_axis = [positions[entry] for entry in self.split_axis]
-        axis_names = [x.name for x in entries]
+        tiling_axis = [x.sorted_order for x in self.tiling_axis]
+        if (
+            self.vectorized_welford_axis is not None
+            and self.vectorized_welford_axis.sorted_order not in tiling_axis
+        ):
+            tiling_axis.append(self.vectorized_welford_axis.sorted_order)
+        no_loop_axis = [x.sorted_order for x in self.tiling_axis if x.is_no_loop_axis]
+        split_axis = [x.sorted_order for x in self.split_axis]
+        axis_names = [x.name for x in self.sorted_axis]
         axis_static_values = []
-        for axis in entries:
+        for axis in self.sorted_axis:
             length = axis.length
             if isinstance(length, (int, sympy.Integer)):
                 axis_static_values.append((axis.name, int(length)))
         split_axis_dtype = (
             self.get_axis_dtype(self.split_axis[0]) if self.split_axis else None
         )
-        grid_symbols = tuple(
-            symbol for _, symbol in sorted(
-                (root.grid_dim, symbol)
-                for root, symbol in zip(
-                    self.execution_plan.roots, self._planned_entry_symbols, strict=True
-                )
-                if root.grid_dim is not None
-            )
+        runtime_block_arg_names = tuple(
+            f"{axis.name.upper()}BLOCK" for axis in self.split_axis
         )
-        axis_positions = {axis.symbol(): i for i, axis in enumerate(entries)}
-        runtime_grid_axes = tuple(
-            (f"{str(symbol).upper()}BLOCK", axis_positions[symbol])
-            for symbol in grid_symbols
-        )
-        runtime_block_arg_names = tuple(name for name, _ in runtime_grid_axes)
 
         inductor_meta = {
             "grid_type": self._get_grid_type().__name__,
@@ -1002,9 +2025,20 @@ class NPULinearTritonKernel(_NPUTritonKernelBase):
             "traced_graph_dir": "TRACED_GRAPH_DIR",
             "are_deterministic_algorithms_enabled": torch.are_deterministic_algorithms_enabled(),
             "runtime_block_arg_names": runtime_block_arg_names,
-            "runtime_grid_axes": runtime_grid_axes,
             **TritonKernel.inductor_meta_common(),
         }
+        vector_axis_length = (
+            self.vectorized_welford_axis.length
+            if self.vectorized_welford_axis is not None
+            else None
+        )
+        if (
+            self.full_static_welford_reduction
+            and isinstance(vector_axis_length, (int, sympy.Integer))
+        ):
+            inductor_meta["vectorized_welford_axis"] = (
+                self.vectorized_welford_axis.sorted_order
+            )
         grouped_meta = getattr(self, "grouped_autotune_meta", None)
         if grouped_meta is not None:
             inductor_meta.update(
@@ -1018,7 +2052,6 @@ class NPULinearTritonKernel(_NPUTritonKernelBase):
                     "group_features": tuple(
                         dataclasses.asdict(spec) for spec in grouped_meta.group_features
                     ),
-                    "axis_shape_multiples": self._grouped_axis_shape_multiples(),
                     "runtime_block_arg_names": grouped_meta.runtime_block_arg_names,
                 }
             )
@@ -1039,25 +2072,35 @@ class NPULinearTritonKernel(_NPUTritonKernelBase):
     # numels sent to autotune configs
     def get_size_hints(self):
         size_hints = {}
-        for node in self.ordered_entries():
-            numel_expr = node.length
+        if len(self.range_tree_nodes.values()) == 0:
+            return [v for _, v in self.numels.items()]
+
+        for _, node in enumerate(self.sorted_axis):
+            if isinstance(node.expr, ModularIndexing):
+                numel_expr = node.length
+            else:
+                numel_expr = node.expr.subs(
+                    {sympy_index_symbol(r.name): r.numel for r in self.range_trees}
+                )
+
             try:
                 raw_hint = V.graph.sizevars.shape_env.optimization_hint(numel_expr)
                 hint_val = int(raw_hint)
             except Exception:
                 hint_val = 4096
 
-            # A symbolic extent can be hinted as zero. Autotuning uses the
-            # hint as a block divisor, while launch uses the actual extent.
-            size_hints[node.name] = max(1, hint_val)
+            size_hints[node.name] = hint_val
         return size_hints
 
     def add_numel_to_call_args(self, name, call_args, arg_types):
-        # Adapted from TritonKernel.add_numel_to_call_args. Match gen_numel_args
-        # in launch order, using Entry lengths and the NPU wrapper's symbol
-        # names for compound extents. The pointwise R placeholder has no arg.
-        for node in self.ordered_entries():
-            numel_expr = node.length
+        for node in self.sorted_axis:
+            if isinstance(node.expr, ModularIndexing):
+                numel_expr = node.length
+            else:
+                numel_expr = node.expr.subs(
+                    {sympy_index_symbol(r.name): r.numel for r in self.range_trees}
+                )
+
             if isinstance(numel_expr, (sympy.Integer, sympy.Symbol)):
                 expr = numel_expr
             else:
@@ -1068,7 +2111,7 @@ class NPULinearTritonKernel(_NPUTritonKernelBase):
             arg_types.append(type(expr))
 
     def gen_numel_args(self, signature, triton_meta, triton_meta_signature, argdefs):
-        for node in self.ordered_entries():
+        for node in self.sorted_axis:
             arg_name = f"{node.name}_numel"
             sizearg = SizeArg(arg_name, node.length)
             signature.append(sizearg)
@@ -1088,16 +2131,30 @@ class NPULinearTritonKernel(_NPUTritonKernelBase):
             )
             argdefs.append(ArgName(arg_name))
 
-        for name in self.autotune_tile_args():
-            argdefs.append(ArgName(name, is_constexpr=True))
+        for axis in self.tiling_axis:
+            # Skip persistent_reduction reduction axis only if length is static (handled in codegen_static_numels)
+            if axis.name[0] == "r" and self.persistent_reduction:
+                simplified = V.graph.sizevars.simplify(axis.length)
+                if isinstance(simplified, (sympy.Integer, int)):
+                    continue  # Static length: handled by codegen_static_numels
+                # Dynamic length: need to pass as parameter
+            elif axis.is_no_loop_axis:
+                simplified = V.graph.sizevars.simplify(axis.length)
+                if isinstance(simplified, (sympy.Integer, int)):
+                    continue  # Static length: handled by codegen_static_numels
+                # Dynamic length: need to pass as parameter
+            argdefs.append(ArgName(f"{axis.name.upper()}BLOCK_SUB", is_constexpr=True))
 
-    def autotune_tile_args(self):
-        # Whole tiles are defined by codegen_static_numels for each member.
-        return tuple(
-            f"{axis.name.upper()}BLOCK_SUB" for axis in self.tiling_axis
-            if axis.root.plan.traversal != "whole"
-            or not isinstance(V.graph.sizevars.simplify(axis.length), (sympy.Integer, int))
-        )
+        if (
+            self.vectorized_welford_axis is not None
+            and self.vectorized_welford_axis not in self.tiling_axis
+        ):
+            argdefs.append(
+                ArgName(
+                    f"{self.vectorized_welford_axis.name.upper()}BLOCK_SUB",
+                    is_constexpr=True,
+                )
+            )
 
     def _disable_grouped_autotune(self, inductor_meta, reason: str):
         log.debug(
@@ -1112,7 +2169,6 @@ class NPULinearTritonKernel(_NPUTritonKernelBase):
         inductor_meta["static_split_axes"] = ()
         inductor_meta["secondary_runtime_symbolic_axes"] = ()
         inductor_meta["group_features"] = ()
-        inductor_meta["axis_shape_multiples"] = ()
 
     def _disable_grouped_autotune_if_unsupported(self, inductor_meta):
         if not inductor_meta.get("group_enabled", False):
@@ -1122,7 +2178,6 @@ class NPULinearTritonKernel(_NPUTritonKernelBase):
                 inductor_meta.get("group_features", ()),
                 inductor_meta.get("axis_names", ()),
                 inductor_meta.get("axis_static_values", ()),
-                inductor_meta.get("axis_shape_multiples", ()),
             )
         except UnsupportedGroupedPlan as exc:
             self._disable_grouped_autotune(inductor_meta, str(exc))
@@ -1140,7 +2195,6 @@ class NPULinearTritonKernel(_NPUTritonKernelBase):
                 inductor_meta.get("group_features", ()),
                 inductor_meta.get("axis_names", ()),
                 inductor_meta.get("axis_static_values", ()),
-                inductor_meta.get("axis_shape_multiples", ()),
             )
             footprint = estimate_grouped_benchmark_footprint(
                 representatives,
@@ -1185,7 +2239,7 @@ class NPULinearTritonKernel(_NPUTritonKernelBase):
         )
 
     def _has_dynamic_shape_axis(self):
-        for axis in self.ordered_entries():
+        for axis in self.sorted_axis:
             length = V.graph.sizevars.simplify(axis.length)
             if not isinstance(length, (int, sympy.Integer)):
                 return True
@@ -1204,15 +2258,6 @@ class NPULinearTritonKernel(_NPUTritonKernelBase):
     def _same_grouped_benchmark_expr(self, left, right) -> bool:
         return V.graph.sizevars.simplify(left - right) == 0
 
-    def _grouped_axis_shape_multiples(self):
-        multiples = []
-        for axis in self.ordered_entries():
-            extent = sympy.sympify(V.graph.sizevars.simplify(axis.length))
-            factor, shape = extent.as_coeff_Mul()
-            if shape.is_Symbol and factor.is_Integer and factor > 1:
-                multiples.append((axis.name, int(factor)))
-        return tuple(multiples)
-
     def _grouped_benchmark_affine_symbol_spec(self, symbol):
         """Recover a symbol that owns no axis from an axis that is affine in it.
 
@@ -1221,11 +2266,12 @@ class NPULinearTritonKernel(_NPUTritonKernelBase):
         no axis length equals s2. The axis still pins the symbol down, so encode it
         as that axis plus the offset between them.
 
-        A planned axis can also recover a symbol from a positive integer
-        multiple. Group representatives for that axis use the same multiple.
+        Only an offset is undone, never a coefficient: dividing would need the
+        quotient to be exact for every runtime size, which nothing here
+        establishes. Returning None leaves the caller to reject the plan, which
+        disables grouping for the kernel rather than mis-sizing its benchmark.
         """
-        axis_multiples = dict(self._grouped_axis_shape_multiples())
-        for node in self.ordered_entries():
+        for node in self.sorted_axis:
             length = V.graph.sizevars.simplify(node.length)
             if not isinstance(length, sympy.Expr):
                 continue
@@ -1239,13 +2285,6 @@ class NPULinearTritonKernel(_NPUTritonKernelBase):
                 continue
             coefficient = poly.coeff_monomial(symbol)
             offset = poly.coeff_monomial(1)
-            if offset == 0 and coefficient == axis_multiples.get(node.name):
-                return {
-                    "floordiv": (
-                        {"axis_name": node.name},
-                        {"const": int(coefficient)},
-                    )
-                }
             if coefficient != 1 or not offset.is_Integer:
                 continue
             if offset == 0:
@@ -1263,14 +2302,14 @@ class NPULinearTritonKernel(_NPUTritonKernelBase):
     ):
         runtime_arg_name_to_index = runtime_arg_name_to_index or {}
         expr = V.graph.sizevars.simplify(expr)
-        for node in self.ordered_entries():
+        for node in self.sorted_axis:
             if self._same_grouped_benchmark_expr(expr, node.length):
                 return {"axis_name": node.name}
         if isinstance(expr, (int, sympy.Integer)):
             return {"const": int(expr)}
         if isinstance(expr, sympy.Symbol):
             symbol_name = str(expr)
-            for node in self.ordered_entries():
+            for node in self.sorted_axis:
                 if symbol_name in (node.name, f"{node.name}_numel"):
                     return {"axis_name": node.name}
             if symbol_name in runtime_arg_name_to_index:
@@ -1435,9 +2474,7 @@ class NPULinearTritonKernel(_NPUTritonKernelBase):
         }
 
     def _get_heuristic(self):
-        # Adapted from TritonKernel._get_heuristic. Linear kernels have three launch
-        # modes, all taking size_hints. Even a fixed tile used to prove a
-        # mask constant must avoid the upstream fixed_config(config=...) ABI.
+        # not support fixed config and cooperative_reduction yet
         if self.persistent_reduction:
             if not self.inside_reduction:
                 raise RuntimeError("assert self.inside_reduction to be true")
@@ -1446,17 +2483,11 @@ class NPULinearTritonKernel(_NPUTritonKernelBase):
             return "reduction"
         return "pointwise"
 
+    # modify triton_meta, inductor_meta , etc.
     def codegen_kernel(self, name=None):
-        """Adapted from TritonKernel.codegen_kernel.
-
-        Upstream assembles the signature and decorator inline around one
-        constexpr BLOCK per Root. Finish planned loops before reading args,
-        specialize the original signature, then append Entry numels, runtime
-        program BLOCKs and constexpr BLOCK_SUB tiles. Grouped benchmarks need
-        the numels before tile args. NPU supplies its own runtime imports.
         """
-
-        self.codegen_body()
+        codegen triton kernel with linear and loop
+        """
 
         code = IndentedBuffer()
         size_hints = self.get_size_hints()
@@ -1491,9 +2522,12 @@ class NPULinearTritonKernel(_NPUTritonKernelBase):
         }
 
         inductor_meta = self.create_inductor_meta()
-        # Keep constants consistent with the specialized signature during TTIR checks.
+        # Keep equal-to-one arguments consistent with their specialized signature,
+        # including when the checker compiles TTIR before a runtime launch.
         for arg_num in equal_1_arg_indices(signature):
             triton_meta["constants"][signature[arg_num].name] = 1
+        self.triton_meta = triton_meta
+        self.inductor_meta = inductor_meta
         self._disable_grouped_autotune_if_unsupported(inductor_meta)
         inductor_meta.update(self._kernel_cost_meta())
 
@@ -1518,15 +2552,17 @@ class NPULinearTritonKernel(_NPUTritonKernelBase):
 
         # add in tiling args
         self.add_autotune_args(argdefs, signature, triton_meta_signature)
-        declarations = tuple(arg.full_name() for arg in argdefs)
-        aliases = tuple(self.args.aliases())
-        self.triton_meta = triton_meta
-        self.inductor_meta = inductor_meta
+        # for scalar codegen
+        if len(self.range_tree_nodes) == 0:
+            self.write_scalar()
+        else:
+            self.codegen_body()
 
         for helper in self.helper_functions:
             code.writeline("")
             code.splice(helper)
 
+        # Note: override original triton_heuristics
         if self.inside_reduction:
             reduction_hint = self.features.get_reduction_hint()
             heuristics_line = f"""
@@ -1540,8 +2576,12 @@ class NPULinearTritonKernel(_NPUTritonKernelBase):
                 @triton.jit
             """
         else:
-            hint = select_tile_hint(size_hints, signature)
-            tile_hint = f"tile_hint=TileHint.{hint.name}," if hint is not None else ""
+            tile_hint = ""
+            if len(size_hints) == 2:
+                if len(signature) == 4:  # input, output and 2 args
+                    tile_hint = "tile_hint=TileHint.SQUARE,"
+                else:
+                    tile_hint = "tile_hint=TileHint.DEFAULT,"
             heuristics_line = f"""
                 @triton_heuristics.{heuristics}(
                     size_hints={size_hints!r}, {tile_hint}
@@ -1554,11 +2594,11 @@ class NPULinearTritonKernel(_NPUTritonKernelBase):
             """
         code.splice(heuristics_line)
         code.writeline(
-            f"def {name or str(Placeholder.KERNEL_NAME)}({', '.join(declarations)}):"
+            f"def {name or str(Placeholder.KERNEL_NAME)}({', '.join(x.full_name() for x in argdefs)}):"
         )
         with code.indent():
             self.codegen_static_numels(code)
-            for old, new in aliases:
+            for old, new in self.args.aliases():
                 code.writeline(f"{old} = {new}")
             code.splice(self.body)
 
@@ -1568,19 +2608,1509 @@ class NPULinearTritonKernel(_NPUTritonKernelBase):
         return code.getvalue()
 
     def codegen_static_numels(self, code):
-        for root, symbol in zip(self.execution_plan.roots, self._planned_entry_symbols, strict=True):
-            if root.role != "reduction" or self.inside_reduction:
-                extent = V.graph.sizevars.simplify(root.extent)
-                if isinstance(extent, (sympy.Integer, int)):
-                    code.writeline(f"{symbol}_numel = {int(extent)}")
-            code.writeline(f"{root.prefix}numel = {symbol}_numel")
-            if root.traversal == "whole":
-                code.writeline(f"{str(symbol).upper()}BLOCK_SUB: tl.constexpr = {root.vector_block}")
-        self.codegen_reduction_numels(code)
+        for symbol in self.reduction_axis_list():
+            if symbol.name[0] != "r" or not self.persistent_reduction:
+                continue
+
+            node = self.range_tree_nodes[symbol]
+            val = self._get_static_reduction_block_size(node)
+            if val is None:
+                continue
+            code.writeline(f"{node.name.upper()}BLOCK_SUB: tl.constexpr = {val}")
+
+        for axis in self.sorted_axis:
+            if axis.is_no_loop_axis:
+                simplified_tree_numel = V.graph.sizevars.simplify(axis.length)
+                if isinstance(simplified_tree_numel, (sympy.Integer, int)):
+                    val = int(simplified_tree_numel)
+                else:
+                    continue
+                code.writeline(f"{axis.name}_numel = {val}")
+                code.writeline(f"{axis.name.upper()}BLOCK_SUB: tl.constexpr = {val}")
+
+    def lowest_axis_variable(self):
+        if len(self.tiling_axis) == 0:
+            return None
+        return self.tiling_axis[-1]
+
+    def is_isolated_symbol(self, input_str, range_val):
+        patterns = [r"\b" + re.escape(range_val.name) + r"\b"]
+        for var in range_val.var_directions:
+            pattern = r"\b" + re.escape(var.name) + r"\b"
+            patterns.append(pattern)
+
+        for pattern in patterns:
+            if re.search(pattern, input_str):
+                return True
+        return False
+
+    def _axis_used_in_coordinate_transforms(self, axis_name):
+        if not hasattr(self, "coordinate_transforms") or not self.coordinate_transforms:
+            return False
+        return any(
+            transform_info.get("unified_var") == axis_name
+            for transform_info in self.coordinate_transforms.values()
+        )
+
+    def _iter_codegen_lines(self):
+        loads = (
+            self._original_loads_buf
+            if self._original_loads_buf is not None
+            else self.loads
+        )
+        for line in loads._lines:
+            yield line
+        compute = (
+            self._original_compute_buf
+            if self._original_compute_buf is not None
+            else self.compute
+        )
+        for line in compute._lines:
+            yield line
+        for line in self.post_loop_store._lines:
+            yield line.line if isinstance(line, DeferredLine) else line
+        stores = (
+            self._original_stores_buf
+            if self._original_stores_buf is not None
+            else self.stores
+        )
+        for line in stores._lines:
+            yield line.line if isinstance(line, DeferredLine) else line
+
+    def _emit_coordinate_transforms(self):
+        """
+        Emit coordinate transformation code into the kernel body.
+        """
+        if not hasattr(self, "coordinate_transforms") or not self.coordinate_transforms:
+            return
+
+        self.body.writeline(
+            "# Coordinate transformation for different expansion patterns"
+        )
+        for name, transform_info in self.coordinate_transforms.items():
+            self.body.writeline(f"# Transform for {name}")
+            transform_lines = self._generate_coordinate_transform_lines(
+                transform_info["unified_var"],
+                transform_info["dims"],
+                transform_info["numels"],
+            )
+            for line in transform_lines:
+                self.body.writeline(line)
+
+    def find_axis_in_load_store(self, range_val):
+        if not range_val:
+            return False
+
+        if self._axis_used_in_coordinate_transforms(range_val.name):
+            return True
+
+        return any(
+            self.is_isolated_symbol(line, range_val)
+            for line in self._iter_codegen_lines()
+        )
+
+    def write_scalar(self):
+        self.body.splice(self.indexing_code)
+        self.body.splice(self.loads)
+        self.body.splice(self.compute)
+        self.body.splice(self.stores)
+        self.loads.clear()
+        self.compute.clear()
+        self.stores.clear()
+        self.post_loop_store.clear()
+        self.prefix.clear()
 
     def codegen_body(self):
-        cast = ".to(tl.int64)" if self.index_dtype == "tl.int64" and npu_config.is_ascend950 else ""
-        self.loop_emitter.finish(self, index_cast=cast)
+        """
+        codegen triton kernel body
+        """
+
+        if not (
+            self.loads
+            or self.stores
+            or self.compute
+            or self.post_loop_store
+            or self._deferred_reduction_stores  # Do not skip pending reduction stores.
+            or self._original_loads_buf
+            or self._original_compute_buf
+            or self._original_stores_buf
+        ):
+            return
+
+        def write_pointwise(allow_stores=None):
+            if allow_stores is None:
+                allow_stores = self.numof_reduction_axis() <= 1
+            self._emit_coordinate_transforms()
+            self.body.splice(self.indexing_code)
+            loads = (
+                self._original_loads_buf
+                if self._original_loads_buf is not None
+                else self.loads
+            )
+            self.body.splice(loads)
+            compute = (
+                self._original_compute_buf
+                if self._original_compute_buf is not None
+                else self.compute
+            )
+            self.body.splice(compute)
+            if allow_stores:
+                stores = (
+                    self._original_stores_buf
+                    if self._original_stores_buf is not None
+                    else self.stores
+                )
+                self.body.splice(stores)
+
+        def collect_store_unified_vars():
+            """
+            Collect unified axis names that are directly referenced by Store indices.
+
+            Returns:
+                A set of unified axis names used by Store indices.
+            """
+            if (
+                not hasattr(self, "store_unified_indexing")
+                or not self.store_unified_indexing
+            ):
+                return set()  # noqa: set_linter
+
+            store_unified_vars = set()  # noqa: set_linter
+            for store_index in self.store_unified_indexing:
+                store_unified_vars.update(str(sym) for sym in store_index.free_symbols)
+            return store_unified_vars
+
+        def build_sub_axis_to_unified_var(store_unified_vars):
+            """
+            Build a mapping from sub-axis names to their unified axis names.
+
+            Args:
+                store_unified_vars: Unified axis names that are directly used by Store indices.
+
+            Returns:
+                A dictionary mapping each sub-axis name to its unified axis name.
+            """
+            if (
+                not hasattr(self, "different_expansions")
+                or not self.different_expansions
+            ):
+                return {}
+            if (
+                not hasattr(self, "coordinate_transforms")
+                or not self.coordinate_transforms
+            ):
+                return {}
+
+            sub_axis_to_unified_var = {}
+            for expansion_list in self.different_expansions.values():
+                for exp in expansion_list:
+                    transform_info = self.coordinate_transforms.get(exp["name"])
+                    if not transform_info:
+                        continue
+
+                    unified_var = transform_info.get("unified_var")
+                    if unified_var not in store_unified_vars:
+                        continue
+
+                    for dim in exp["dims"]:
+                        sub_axis_to_unified_var[dim] = unified_var
+            return sub_axis_to_unified_var
+
+        store_unified_vars = collect_store_unified_vars()
+        sub_axis_to_unified_var = build_sub_axis_to_unified_var(store_unified_vars)
+
+        def write_post_reduction_indexing():
+            if not (
+                self.post_reduction_loads
+                or self.post_reduction_compute
+                or self.post_reduction_stores
+            ):
+                return
+            for axis in self.sorted_axis:
+                if axis.prefix == "r":
+                    self.body.splice(axis.indexing_code)
+
+        def codegen_range(index):
+            def is_1d_reduction():
+                return (
+                    V.graph.sizevars.statically_known_gt(self.numels["r"], 1)
+                    and len(self.numels) == 1
+                )
+
+            def loop_body(index, indexing_code, is_last_axis, do_indent=True):
+                if do_indent:
+                    self.body.do_indent()
+                if indexing_code:
+                    self.body.splice(indexing_code)
+                if is_last_axis:
+                    write_pointwise()
+                else:
+                    codegen_range(index + 1)
+                if do_indent:
+                    self.body.do_unindent()
+
+            def should_skip_loop_for_sub_axis(range_val):
+                """
+                Check if this axis is a sub-axis that should skip loop generation.
+
+                Returns:
+                    True if should skip loop generation, False otherwise
+                """
+                axis_name = range_val.name
+                unified_var = sub_axis_to_unified_var.get(axis_name)
+                if unified_var is None:
+                    return False
+
+                return True
+
+            if index < 0 or index >= len(self.range_tree_nodes):
+                return
+
+            range_val = self.sorted_axis[index]
+
+            if should_skip_loop_for_sub_axis(range_val):
+                # Skip loop generation, just process the next axis
+                loop_body(index, None, is_last_axis=False, do_indent=False)
+                return
+
+            numof_tilings = len(self.tiling_axis)
+            last_tiling = (
+                range_val.is_tiling_axis
+                and numof_tilings >= 1
+                and range_val.tiling_order == len(self.tiling_axis) - 1
+            )
+
+            is_last_axis = index == len(self.sorted_axis) - 1
+            indexing_code = range_val.indexing_code
+
+            reduction_1d = is_1d_reduction()
+            do_indent = False
+            is_first_reduction_tiling = (
+                self.numof_reduction_axis() > 1
+                and range_val.is_tiling_axis
+                and range_val.prefix == "r"
+                and not any(ax.prefix == "r" for ax in self.sorted_axis[:index])
+            )
+            use_outer_reduction_post_loop = (
+                self.numof_reduction_axis() > 1
+                and range_val.prefix == "r"
+                and (
+                    bool(self.prefix._lines)
+                    or self._original_compute_buf is not None
+                )
+            )
+
+            # tiling axis and last tiling
+            if range_val.is_tiling_axis and last_tiling:
+                do_indent = False
+                have_load_store = self.find_axis_in_load_store(range_val)
+                if not have_load_store:
+                    indexing_code = None
+                need_axis_loop = have_load_store and (not range_val.is_no_loop_axis)
+                if (
+                    range_val.prefix == "r"
+                    and self.persistent_reduction
+                    and self.numof_reduction_axis() <= 1
+                ):
+                    self.body.splice(self.prefix)
+                    self.prefix.clear()
+                if (
+                    range_val.prefix != "r" or not self.persistent_reduction
+                ) and need_axis_loop:
+                    if self.numof_reduction_axis() <= 1:
+                        self.body.splice(self.prefix)
+                        self.prefix.clear()
+                    if range_val._is_scalar_welford_outer_axis():
+                        if self.prefix._lines:
+                            self.body.splice(self.prefix)
+                            self.prefix.clear()
+                        self.body.writeline(
+                            f"for {range_val.name} in range("
+                            f"{range_val.name}_offset, min("
+                            f"{range_val.name}_offset + {range_val.name.upper()}BLOCK, "
+                            f"{range_val.name}_numel)):"
+                        )
+                    elif range_val.is_vectorized_split:
+                        block_sub = f"{range_val.name.upper()}BLOCK_SUB"
+                        if range_val.is_split_axis:
+                            loop_start = f"{range_val.name}_offset"
+                            loop_end = (
+                                f"min({loop_start} + {range_val.name.upper()}BLOCK, "
+                                f"{range_val.name}_numel)"
+                            )
+                        else:
+                            loop_start = "0"
+                            loop_end = f"{range_val.name}_numel"
+                        self.body.writeline(
+                            f"for {range_val.name}_loop_offset in range("
+                            f"{loop_start}, {loop_end}, {block_sub}):"
+                        )
+                    else:
+                        self.body.writeline(
+                            f"for loop_{range_val.name} in range(loops_{range_val.name}):"
+                        )
+                    do_indent = True
+                loop_body(index, indexing_code, is_last_axis, do_indent)
+                if use_outer_reduction_post_loop:
+                    pass
+                else:
+                    if self.numof_reduction_axis() <= 1 or range_val.prefix != "r":
+                        self.body.splice(self.post_loop_combine)
+                    write_post_reduction_indexing()
+                    self.body.splice(self.post_reduction_loads)
+                    self.body.splice(self.post_reduction_compute)
+                    self.body.splice(self.post_reduction_stores)
+                    self.body.splice(self.post_loop_store)
+                    # Output deferred reduction stores here (outside the loop).
+                    # body.writeline() controls indentation uniformly, keeping
+                    # these stores consistent with post_loop_store in both
+                    # static and dynamic modes.
+                    for store_line in self._deferred_reduction_stores:
+                        self.body.writeline(store_line)
+                    self._deferred_reduction_stores.clear()
+                    if self.numof_reduction_axis() > 1 and range_val.prefix == "r":
+                        stores = (
+                            self._original_stores_buf
+                            if self._original_stores_buf is not None
+                            else self.stores
+                        )
+                        self.body.splice(stores)
+                        self.stores.clear()
+                    self.post_reduction_loads.clear()
+                    self.post_reduction_compute.clear()
+                    self.post_reduction_stores.clear()
+                    self.post_loop_combine.clear()
+                    self.post_loop_store.clear()
+
+            # tiling axis and but not last tiling
+            elif range_val.is_tiling_axis:
+                do_indent = False
+                have_load_store = self.find_axis_in_load_store(range_val)
+                if not have_load_store:
+                    do_indent = False
+                    indexing_code = None
+                elide_full_reduction_loop = (
+                    (self.persistent_reduction or self.full_static_welford_reduction)
+                    and range_val.prefix == "r"
+                )
+                if elide_full_reduction_loop and is_first_reduction_tiling:
+                    self.body.splice(self.prefix)
+                    self.prefix.clear()
+                if not range_val.is_no_loop_axis and not elide_full_reduction_loop:
+                    do_indent = True
+                    if is_first_reduction_tiling:
+                        self.body.splice(self.prefix)
+                        self.prefix.clear()
+                    if range_val._is_scalar_welford_outer_axis():
+                        if self.prefix._lines:
+                            self.body.splice(self.prefix)
+                            self.prefix.clear()
+                        self.body.writeline(
+                            f"for {range_val.name} in range("
+                            f"{range_val.name}_offset, min("
+                            f"{range_val.name}_offset + {range_val.name.upper()}BLOCK, "
+                            f"{range_val.name}_numel)):"
+                        )
+                    elif range_val.is_vectorized_split:
+                        block_sub = f"{range_val.name.upper()}BLOCK_SUB"
+                        if range_val.is_split_axis:
+                            loop_start = f"{range_val.name}_offset"
+                            loop_end = (
+                                f"min({loop_start} + {range_val.name.upper()}BLOCK, "
+                                f"{range_val.name}_numel)"
+                            )
+                        else:
+                            loop_start = "0"
+                            loop_end = f"{range_val.name}_numel"
+                        self.body.writeline(
+                            f"for {range_val.name}_loop_offset in range("
+                            f"{loop_start}, {loop_end}, {block_sub}):"
+                        )
+                    else:
+                        self.body.writeline(
+                            f"for loop_{range_val.name} in range(loops_{range_val.name}):"
+                        )
+                loop_body(index, indexing_code, is_last_axis, do_indent=do_indent)
+                if is_first_reduction_tiling and use_outer_reduction_post_loop:
+                    self.body.splice(self.post_loop_combine)
+                    write_post_reduction_indexing()
+                    self.body.splice(self.post_reduction_loads)
+                    self.body.splice(self.post_reduction_compute)
+                    self.body.splice(self.post_reduction_stores)
+                    for store_line in self.post_loop_store._lines:
+                        self.body.writeline(store_line)
+                    stores = (
+                        self._original_stores_buf
+                        if self._original_stores_buf is not None
+                        else self.stores
+                    )
+                    for store_line in stores._lines:
+                        self.body.writeline(store_line)
+                    for store_line in self._deferred_reduction_stores:
+                        self.body.writeline(store_line)
+                    self._deferred_reduction_stores.clear()
+                    self.stores.clear()
+                    self.post_reduction_loads.clear()
+                    self.post_reduction_compute.clear()
+                    self.post_reduction_stores.clear()
+                    self.post_loop_combine.clear()
+                    self.post_loop_store.clear()
+
+            elif not is_last_axis:
+                do_indent = True
+                if range_val.is_vectorized_split:
+                    block_sub = f"{range_val.name.upper()}BLOCK_SUB"
+                    if range_val.is_split_axis:
+                        offset = f"{range_val.name}_offset"
+                        upper = (
+                            f"min({offset} + {range_val.name.upper()}BLOCK, "
+                            f"{range_val.name}_numel)"
+                        )
+                    else:
+                        offset = "0"
+                        upper = f"{range_val.name}_numel"
+                    self.body.writeline(
+                        f"for {range_val.name}_loop_offset in range("
+                        f"{offset}, {upper}, {block_sub}):"
+                    )
+                elif range_val.is_split_axis:
+                    offset = f"{range_val.name}_offset"
+                    self.body.writeline(
+                        f"for {range_val.name} in range({offset}, "
+                        f"min({offset} + {range_val.name.upper()}BLOCK, {range_val.name}_numel)):"
+                    )
+                else:
+                    self.body.writeline(
+                        f"for {range_val.name} in range({range_val.name}_numel):"
+                    )
+
+                is_last_outer_axis = range_val.prefix != "r" and not any(
+                    axis.prefix != "r" for axis in self.sorted_axis[index + 1 :]
+                )
+                if (
+                    not reduction_1d
+                    and self.persistent_reduction
+                    and is_last_outer_axis
+                ):
+                    self.body.do_indent()
+                    self.body.splice(self.prefix)
+                    self.prefix.clear()
+                    self.body.do_unindent()
+
+                loop_body(index, indexing_code, is_last_axis, do_indent=do_indent)
+            else:
+                write_pointwise()
+
+        if self.first_node:
+            for node in self.sorted_axis:
+                node.codegen_header(self.body)
+
+        while True:
+            if not self.sorted_axis[-1].is_tiling_axis:
+                x = self.sorted_axis[-1]
+                self.sorted_axis.pop(-1)
+                self.sorted_axis.insert(0, x)
+            else:
+                break
+
+        if self.first_node:
+            codegen_range(0)
+        else:
+            last_axis_order = self.tiling_axis[-1].sorted_order
+            skip_reduction_axes = False
+            if self.numof_reduction_axis() > 1:
+                last_axis_order = last_axis_order - self.numof_reduction_axis() + 1
+                skip_reduction_axes = not any(
+                    self.find_axis_in_load_store(axis)
+                    for axis in self.sorted_axis[last_axis_order:]
+                    if axis.prefix == "r"
+                )
+            for _ in range(last_axis_order):
+                self.body.do_indent()
+            if skip_reduction_axes:
+                write_pointwise(allow_stores=True)
+            else:
+                codegen_range(last_axis_order)
+            for _ in range(last_axis_order):
+                self.body.do_unindent()
+
+        self.cse.invalidate(self.outside_loop_vars)
+        if self._original_loads_buf is not None:
+            self.loads = self._original_loads_buf
+            self._original_loads_buf = None
+        if self._original_compute_buf is not None:
+            self.compute = self._original_compute_buf
+            self._original_compute_buf = None
+        if self._original_stores_buf is not None:
+            self.stores = self._original_stores_buf
+            self._original_stores_buf = None
+        self.loads.clear()
+        self.compute.clear()
+        self.stores.clear()
+        self.post_loop_store.clear()
+        self.prefix.clear()
+        self.outside_loop_vars.clear()
+        # Note: do NOT clear reduction_result_vars here. It must survive
+        # across multiple codegen_body() calls (one per node in node_schedule)
+        # because it's only populated once in reduction() and never re-filled.
+        # clearing it would cause the next node's store() check to fail.
+        self.first_node = False
+
+    # for creat constant tensor, if have two axis, constant=tl.full([1,1]) else  tl.full([1])
+    def triton_tensor_ndim(self):
+        if self._use_contiguous_sum_layout():
+            return len(self.golden_var_list) - self.numof_reduction_axis() + 1
+        if self.numof_reduction_axis() > 1:
+            if self.is_contiguous_reduction():
+                return len(self.tiling_axis) - self.numof_reduction_axis() + 1
+            return 1
+
+        return len(self.tiling_axis)
+
+    def _reduction_store_index(self, index_str):
+        # reduction_resize promotes a scalar reduction to a one-element tensor
+        # when the emitted tensor rank is one. Match that block-shaped value
+        # even for persistent reductions whose output index is a scalar loop.
+        if self.numof_reduction_axis() > 1 and (
+            not self.persistent_reduction or self.triton_tensor_ndim() == 1
+        ):
+            return f"{index_str} + tl.arange(0, 1)"
+        return index_str
+
+    #  indexing.mask_str is None , see varmean_test.py
+    def store_reduction(self, name: str, index: sympy.Expr, value: CSEVariable):
+        if not self.inside_reduction:
+            raise RuntimeError("assert self.inside_reduction")
+
+        self.inside_reduction = False
+        indexing = self.indexing(index, block_ptr=True)
+        self.inside_reduction = True
+        var = self.args.output(name)
+        if isinstance(indexing, BlockPtrOptions):
+            self.post_loop_store.writeline(
+                DeferredLine(
+                    name,
+                    self.codegen_block_ptr_store_line(
+                        name,
+                        indexing,
+                        indexing.format(var),
+                        value,
+                        f", boundary_check={indexing.boundary_check()!r}",
+                    ),
+                )
+            )
+        else:
+            if not isinstance(indexing, IndexingOptions):
+                raise RuntimeError("assert isinstance(indexing, IndexingOptions)")
+            index_str = self._reduction_store_index(indexing.index_str)
+            line = f"tl.store({var} + ({index_str}), {value}, {indexing.mask_str})"
+            self.post_loop_store.writeline(DeferredLine(name, line))
+
+    # apply new var in case dim are permuted/broadcast
+    def store(
+        self, name: str, index: sympy.Expr, value: CSEVariable, mode: StoreMode = None
+    ) -> None:
+        var = self.args.output(name)
+        value_str = f"{value}"
+        selected_indexing = None
+
+        dryrun_index_analyze = IndexAnalysis(self, index, is_store_index=True)
+        # First inspect the store index without materializing replacement axes.
+        # If the raw scheduler store layout already matches the RHS buffer
+        # layout, preserve the original store semantics and skip remapping.
+        # If layout metadata has already been dropped by an earlier update /
+        # inplace chain, we conservatively fall back to the remapped store path.
+        dryrun_index_analyze.analyze_index(materialize_var_directions=False)
+        if getattr(value, "layout_known", False) and dryrun_index_analyze.need_permute:
+            raw_indexing = self.indexing(
+                index,
+                dense_indexing=True,
+                block_ptr=False,
+                index_analyze=dryrun_index_analyze,
+                apply_var_replacements=False,
+                materialize_var_directions=False,
+            )
+            if self._can_preserve_store_semantics_with_value_layout(
+                value, raw_indexing, dryrun_index_analyze
+            ):
+                selected_indexing = raw_indexing
+
+        if selected_indexing is None:
+            # Fall back to the legacy remapped store path when raw scheduler
+            # semantics do not match the current RHS buffer layout.
+            index_analyze = IndexAnalysis(self, index, is_store_index=True)
+            index_analyze.analyze_index()
+            indexing = self.indexing(
+                index,
+                dense_indexing=True,
+                block_ptr=mode is None,
+                index_analyze=index_analyze,
+            )
+            if index_analyze.need_permute:
+                value_str = value_str.replace(
+                    f"{value}", f"{value}{index_analyze.generate_statement()}"
+                )
+            selected_indexing = indexing
+
+        index_str = selected_indexing.index_str
+        mask_str = selected_indexing.mask_str
+
+        advance_block_ptr = None
+        if isinstance(selected_indexing, BlockPtrOptions):
+            block_ptr, advance_block_ptr, other = self.codegen_block_ptr(
+                name, var, selected_indexing
+            )
+            # block_ptr stores don't do implicit casting
+            line = self.codegen_block_ptr_store_line(
+                name, selected_indexing, block_ptr, value, other
+            )
+        elif mode is None:
+            index_str = self._reduction_store_index(index_str)
+            line = f"tl.store({var} + ({index_str}), {value_str}, {mask_str})"
+
+        elif mode == "atomic_add":
+            line = f"tl.atomic_add({var} + ({index_str}), {value_str}, {selected_indexing.mask_str})"
+        else:
+            raise NotImplementedError(f"store mode={mode}")
+
+        if value in self.reduction_result_vars:
+            # Use plain list append (not IndentedBuffer.writeline) to avoid
+            # _indent being frozen at write time, which causes inconsistent
+            # indentation when splice() is called later.
+            self._deferred_reduction_stores.append(DeferredLine(name, line))
+            if advance_block_ptr:
+                self._deferred_reduction_stores.append(DeferredLine(name, advance_block_ptr))
+        else:
+            self.stores.writeline(DeferredLine(name, line))
+            if advance_block_ptr:
+                self.stores.writeline(advance_block_ptr)
+
+        if not self.inside_reduction:
+            self.outside_loop_vars.add(value)
+
+    def find_reduction_node(self):
+        node = self.current_node
+        if node is not None and isinstance(node, SchedulerNode):
+            reduction = node.node.data
+            if reduction is not None and isinstance(reduction, ir.Reduction):
+                return reduction
+
+        # Called during the base kernel constructor, before the subclass has
+        # assigned ``node_schedule``.
+        node_schedule = getattr(self, "node_schedule", self.features.node_schedule)
+        for node in node_schedule:
+            if node in (EnableReduction, DisableReduction):
+                continue
+            reduction = node.node.data
+            if reduction is not None and isinstance(reduction, ir.Reduction):
+                return reduction
+
+        return None
+
+    def get_template_shape_offset(self, analyzer):
+        tiling_offset = []
+        axis_shape = []
+        reshape_list = []
+        reshape_type = None
+
+        # analyzer.all_var_list have no tiling axis
+        # self.golden_var_list may have broadcast axis
+        # eg: analyzer.all_var_list: [z0, y1], golden_var_list[z0, y1, x2], insert x2
+        total_var_list = list(reversed(analyzer.all_var_list))
+        prev_var = None
+        for var in reversed(self.golden_var_list):
+            if var not in total_var_list:
+                insert_pos = 0
+                if prev_var:
+                    insert_pos = total_var_list.index(prev_var) + 1
+                total_var_list.insert(insert_pos, var)
+                reshape_type = "broadcast_to"
+            prev_var = var
+
+        for axis_key in total_var_list:
+            axis = self.range_tree_nodes[axis_key]
+            BLOCK_NAME = f"{axis.name.upper()}BLOCK"
+            BLOCK_NAME_SUB = f"{BLOCK_NAME}_SUB"
+            axis_offset = "0"
+            axis_numel = str(axis_key) + "_numel"
+            if axis.is_tiling_axis:
+                if axis.is_split_axis:
+                    offset = f"{axis.name}_offset"
+                    axis_offset = f"{offset} + (loop_{axis.name} * {BLOCK_NAME_SUB})"
+                    axis_numel = f"min({BLOCK_NAME} + {offset}, {axis_numel})"
+                else:
+                    axis_persistent_reduction = (
+                        axis.name[0] == "r" and self.persistent_reduction
+                    )
+                    if (not axis.is_no_loop_axis) and (not axis_persistent_reduction):
+                        axis_offset = f"(loop_{axis.name} * {BLOCK_NAME_SUB})"
+                reshape_list.append(BLOCK_NAME_SUB)
+            else:
+                axis_offset = f"{axis.name}"
+                if not reshape_type:
+                    reshape_type = "reshape"
+                reshape_list.append("1")
+            axis_shape.append(axis_numel)
+            tiling_offset.append(axis_offset)
+
+        return axis_shape, tiling_offset, reshape_type, reshape_list
+
+    def parse_golden_from_load_store_index(self):
+        load_store_indexing = getattr(self, "load_store_indexing", None)
+        if load_store_indexing:
+            return collect_stride_sorted_vars_from_indexings(load_store_indexing)
+        return collect_stride_sorted_vars_from_nodes(
+            self.node_schedule,
+            (EnableReduction, DisableReduction),
+        )
+
+    def get_reduction_layout_var_list(self):
+        if self.numof_reduction_axis() > 1:
+            stride_sorted_var_list = self.parse_golden_from_load_store_index()
+            if stride_sorted_var_list:
+                return tuple(stride_sorted_var_list)
+        if not self.golden_var_list:
+            self.select_golden_varlist()
+        if self.golden_var_list:
+            return tuple(self.golden_var_list)
+        return tuple([x.symbol() for x in self.tiling_axis]) if self.tiling_axis else ()
+
+    def load_store_index_in_all_tiling_list(self):
+        res = False
+        for index in self.load_store_indexing:
+            index = index.subs(V.graph.sizevars.backed_var_to_val)
+            analyze = IndexAnalysis(self, index)
+            res = res or self.all_tiling_in_var_list(analyze.var_list)
+        return res
+
+    def all_tiling_in_var_list(self, var_list):
+        return all(x in var_list for x in self.tiling_axis)
+
+    def _parse_expansion_from_index(self, index):
+        """
+        Parse index Expression to Extract Expansion Patterns.
+
+        CRITICAL FIX (v1.4):
+            Previous versions tried to derive dimension sizes from strides or
+            factorization, which is fragile and error-prone.
+
+            The correct approach: directly query V.kernel.range_tree_nodes,
+            which already stores each axis's size (length) as an authoritative
+            data source. No guessing needed.
+
+        Data source:
+            V.kernel.range_tree_nodes is a Dict[sympy.Symbol, IterationRangesEntryNPUIndex]
+            Each IterationRangesEntryNPUIndex has a .length attribute = axis size.
+
+            These nodes are created during scan() -> index_preparation() -> lookup(),
+            so they are already available when this function is called.
+
+        Args:
+            index: SymPy expression representing the index
+
+        Returns:
+            Dict mapping prefix to expansion info:
+            {
+                'x': {'dims': ['x3', 'x4'], 'numels': [32, 20]},
+                'y': {'dims': ['y1'], 'numels': [80]}
+            }
+
+        Example:
+            index = x4 + 20*y1 + 1600*x3 + 51200*z0
+
+            Direct query:
+                V.kernel.range_tree_nodes[x3].length = 32
+                V.kernel.range_tree_nodes[x4].length = 20
+
+            Returns:
+                {'x': {'dims': ['x3', 'x4'], 'numels': [32, 20]}}
+        """
+        result = {}
+        symbols = index.free_symbols
+
+        # Group symbols by prefix (x, y, z, r)
+        symbol_groups = {}
+        for sym in symbols:
+            sym_str = str(sym)
+            if len(sym_str) > 0:
+                prefix = sym_str[0]
+                if prefix not in symbol_groups:
+                    symbol_groups[prefix] = []
+                symbol_groups[prefix].append(sym)
+
+        # Analyze each group with multiple symbols
+        for prefix, syms in symbol_groups.items():
+            if len(syms) >= 2:
+                # Get strides for sorting (innermost dimension has smallest stride)
+                strides = []
+                for sym in syms:
+                    coeff = index.coeff(sym)
+                    if coeff is not None and coeff != 0:
+                        strides.append((sym, coeff))
+
+                if len(strides) >= 2:
+                    # Sort by stride (ascending) to get correct dimension order
+                    # Handle symbolic strides in dynamic shape mode
+                    def get_sort_key(item):
+                        sym, stride = item
+                        # If stride contains symbolic variables (dynamic shape)
+                        if hasattr(stride, "free_symbols") and stride.free_symbols:
+                            # Use sorted_order from range_tree_nodes for consistent ordering
+                            if sym in V.kernel.range_tree_nodes:
+                                return V.kernel.range_tree_nodes[sym].sorted_order or 0
+                            elif sym in V.kernel.range_tree_nodes_removed:
+                                return (
+                                    V.kernel.range_tree_nodes_removed[sym].sorted_order
+                                    or 0
+                                )
+                            else:
+                                # Fallback to string representation
+                                return str(sym)
+                        else:
+                            # For concrete values, use the stride value
+                            return stride if stride else 0
+
+                    sorted_strides = sorted(strides, key=get_sort_key)
+
+                    # Direct query from V.kernel.range_tree_nodes
+                    # Each axis (x3, x4, etc.) was registered during scan() phase
+                    dims = []
+                    numels = []
+
+                    for sym, _stride in sorted_strides:
+                        # Try range_tree_nodes first, then range_tree_nodes_removed
+                        # (axes may be moved to removed dict during processing)
+                        if sym in V.kernel.range_tree_nodes:
+                            size = V.kernel.range_tree_nodes[sym].length
+                        elif sym in V.kernel.range_tree_nodes_removed:
+                            size = V.kernel.range_tree_nodes_removed[sym].length
+                        else:
+                            log.warning(
+                                "Missing range tree node for symbol %s while parsing expansion",
+                                sym,
+                            )
+                            continue
+
+                        dims.append(str(sym))
+                        if isinstance(size, (int, sympy.Integer)):
+                            numels.append(int(size))
+                        else:
+                            numels.append(size)
+
+                    if len(dims) == len(sorted_strides):
+                        result[prefix] = {"dims": dims, "numels": numels}
+
+        return result
+
+    def _detect_different_expansions(self):
+        """
+        Detect if Same Output Dimension has Different Expansion Patterns.
+
+        Returns:
+            Dict mapping prefix to list of Expansion info if Different Patterns Exist, or None
+        """
+        expansions = {}  # prefix -> list of {name, dims, numels}
+
+        for idx, index in enumerate(self.load_store_indexing):
+            parsed = self._parse_expansion_from_index(index)
+
+            for prefix, info in parsed.items():
+                if prefix not in expansions:
+                    expansions[prefix] = []
+                expansions[prefix].append(
+                    {
+                        "name": f"index_{idx}",
+                        "dims": info["dims"],
+                        "numels": info["numels"],
+                    }
+                )
+
+        # Check for different patterns
+        different = {}
+        for prefix, expansion_list in expansions.items():
+            # Compare numels
+            numels_set = {tuple(e["numels"]) for e in expansion_list}  # noqa: set_linter
+
+            if len(numels_set) > 1:
+                different[prefix] = expansion_list
+                log.info(
+                    "Detected different expansions for prefix %s: %s",
+                    prefix,
+                    [
+                        {
+                            "name": e["name"],
+                            "dims": e["dims"],
+                            "numels": e["numels"],
+                        }
+                        for e in expansion_list
+                    ],
+                )
+
+        return different if different else None
+
+    def _find_store_unified_axis(self, prefix, dims_to_remove, total_size):
+        store_indexing = getattr(self, "store_unified_indexing", None)
+        if not store_indexing:
+            log.info(
+                "Skip special path for prefix %s because Store unified indexing is unavailable",
+                prefix,
+            )
+            return None
+
+        matched_axes = {}
+        for idx, store_index in enumerate(store_indexing):
+            prefix_symbols = []
+            for sym in sorted(store_index.free_symbols, key=str):
+                if not sym.name.startswith(prefix) or sym.name in dims_to_remove:
+                    continue
+                node = self.range_tree_nodes.get(
+                    sym
+                ) or self.range_tree_nodes_removed.get(sym)
+                if node is not None and node.length == total_size:
+                    prefix_symbols.append(node)
+            if len(prefix_symbols) == 1:
+                matched_axes[prefix_symbols[0].name] = prefix_symbols[0]
+
+        if len(matched_axes) == 1:
+            unified_axis = next(iter(matched_axes.values()))
+            log.info(
+                "Selected Store unified axis for prefix %s: %s (length=%s)",
+                prefix,
+                unified_axis.name,
+                unified_axis.length,
+            )
+            return unified_axis
+
+        if len(matched_axes) > 1:
+            log.warning(
+                "Ambiguous Store unified axis for prefix %s: %s",
+                prefix,
+                sorted(matched_axes.keys()),
+            )
+        else:
+            log.info(
+                "Skip special path for prefix %s because no valid Store unified axis exists",
+                prefix,
+            )
+        return None
+
+    def _get_range_tree_for_prefix(self, prefix):
+        """
+        Get the IterationRangesRoot for the Given Prefix.
+
+        The range_trees are created during initialize_range_tree() and contain one
+        IterationRangesRootNPUIndex per prefix (x, y, z, r).
+
+        Args:
+            prefix: Dimension prefix ('x', 'y', 'z', 'r')
+
+        Returns:
+            IterationRangesRootNPUIndex or None if not found
+        """
+        for tree in self.range_trees:
+            if hasattr(tree, "prefix") and tree.prefix == prefix:
+                return tree
+        return None
+
+    def _create_unified_dimension(self, prefix, expansion_list):
+        """
+        Create Unified Dimension Using Lookup.
+
+        Args:
+            prefix: Dimension prefix (e.g., 'x')
+            expansion_list: List of expansion info dicts
+
+        Returns:
+            Unified IterationRangesEntry or None if failed
+        """
+        # Calculate total size from the first expansion
+        total_size = 1
+        for numel in expansion_list[0]["numels"]:
+            total_size *= numel
+
+        # Verify total_size matches self.numels
+        expected_size = self.numels.get(prefix)
+        if expected_size is not None and total_size != expected_size:
+            log.warning(
+                "Adjust unified size for prefix %s from %s to %s",
+                prefix,
+                total_size,
+                expected_size,
+            )
+            total_size = expected_size
+
+        # Get the range tree for this prefix
+        root = self._get_range_tree_for_prefix(prefix)
+        if root is None:
+            log.warning(
+                "No range tree found for prefix %s while creating unified dimension",
+                prefix,
+            )
+            return None
+
+        # Use lookup to create unified dimension
+        # lookup(1, total_size) creates an IterationRangesEntry representing the entire dimension
+        # Expression: xindex // 1 = xindex (the entire x dimension)
+        unified_axis = root.lookup(1, total_size)
+        return unified_axis
+
+    def _generate_coordinate_transform_code(self, unified_var, dims, numels):
+        """
+        Generate Coordinate Transformation Code.
+
+        Args:
+            unified_var: Unified variable name (e.g., 'x')
+            dims: List of dimension names (e.g., ['x3', 'x4'])
+            numels: List of dimension sizes (e.g., [32, 20])
+
+        Returns:
+            String containing transformation code
+        """
+        code_lines = []
+
+        # dims/numels are ordered from smallest stride to largest stride.
+        # Example:
+        #   dims   = [x4, x3]
+        #   numels = [20, 32]
+        #   flat_x = x4 + 20 * x3
+        # Therefore:
+        #   x3 = flat_x // 20
+        #   x4 = flat_x % 20
+        remaining = unified_var
+        for i in range(len(dims) - 1, 0, -1):
+            factor = math.prod(numels[:i])
+            code_lines.append(f"{dims[i]} = {remaining} // {factor}")
+            remaining = f"({remaining} % {factor})"
+        code_lines.append(f"{dims[0]} = {remaining}")
+
+        return "\n".join(code_lines)
+
+    def _generate_coordinate_transform_lines(self, unified_var, dims, numels):
+        """
+        Generate coordinate transformation code lines.
+
+        Args:
+            unified_var: Unified variable name (e.g., 'x2')
+            dims: List of dimension names participating in the transform
+            numels: List of dimension sizes
+
+        Returns:
+            A list of code lines implementing the coordinate transform.
+        """
+        return self._generate_coordinate_transform_code(
+            unified_var, dims, numels
+        ).split("\n")
+
+    def _log_select_golden_varlist_inputs(self):
+        """
+        Log the current load/store indexing state before selecting golden vars.
+        """
+        log.debug(
+            "select_golden_varlist load_store_indexing=%s",
+            len(self.load_store_indexing),
+        )
+
+    def _build_guarded_expansions(self, different_expansions):
+        """
+        Filter different expansions to cases with a valid Store-side unified axis.
+
+        Args:
+            different_expansions: Expansion info detected from load/store indexing.
+
+        Returns:
+            A dictionary containing only guarded expansion groups.
+        """
+        guarded_expansions = {}
+        if not different_expansions:
+            return guarded_expansions
+
+        for prefix, expansion_list in different_expansions.items():
+            dims_to_remove = set()  # noqa: set_linter
+            for exp in expansion_list:
+                dims_to_remove.update(exp["dims"])
+            total_size = 1
+            for size in expansion_list[0]["numels"]:
+                total_size *= size
+            unified_axis = self._find_store_unified_axis(
+                prefix, dims_to_remove, total_size
+            )
+            if unified_axis is None:
+                continue
+            # A shared sub-axis must be split identically across expansions,
+            # i.e. generated as (u % length) // divisor with the same
+            # (divisor, length), or the later assignment clobbers the earlier.
+            dim_owner = {}
+            for exp in expansion_list:
+                divisor = 1
+                length = 1
+                idx = 0
+                for dim, numel in zip(exp["dims"], exp["numels"]):
+                    length *= numel
+                    idx += 1
+                    # the outermost axis is emitted as (u // divisor) without a
+                    # modulus, so its length does not take part in the signature
+                    if idx == len(exp["dims"]):
+                        length = 0
+                    owner = dim_owner.setdefault(dim, (divisor, length))
+                    if owner != (divisor, length):
+                        raise ValueError(
+                            f"Conflicting expansion orderings for {prefix}: "
+                            f"dim {dim} owned by {owner} and {divisor, length}"
+                        )
+                    divisor *= numel
+            guarded_expansions[prefix] = {
+                "expansion_list": expansion_list,
+                "dims_to_remove": dims_to_remove,
+                "unified_axis": unified_axis,
+            }
+        return guarded_expansions
+
+    def _remove_expansion_dims_from_axes(self, dims_to_remove):
+        """
+        Remove sub-axis dimensions from active tiling/sorted axes.
+
+        Args:
+            dims_to_remove: Dimension names to remove from active structure axes.
+        """
+        self.tiling_axis = [
+            axis for axis in self.tiling_axis if axis.name not in dims_to_remove
+        ]
+
+        if hasattr(self, "sorted_axis") and self.sorted_axis:
+            self.sorted_axis = [
+                axis for axis in self.sorted_axis if axis.name not in dims_to_remove
+            ]
+
+            for i, axis in enumerate(self.sorted_axis):
+                axis.sorted_order = i
+
+            self.low_dims = set()  # noqa: set_linter
+
+    def _append_unified_axis_to_active_axes(self, unified_axis):
+        """
+        Add the unified axis back into active tiling and sorted axes.
+
+        Args:
+            unified_axis: The Store-side unified axis.
+        """
+        if not unified_axis:
+            return
+
+        unified_axis.is_tiling_axis = True
+        unified_axis.is_no_loop_axis = False
+        if unified_axis not in self.tiling_axis:
+            unified_axis.tiling_order = len(self.tiling_axis)
+            self.tiling_axis.append(unified_axis)
+        else:
+            unified_axis.tiling_order = self.tiling_axis.index(unified_axis)
+
+        if (
+            hasattr(self, "sorted_axis")
+            and self.sorted_axis is not None
+            and unified_axis not in self.sorted_axis
+        ):
+            unified_axis.sorted_order = len(self.sorted_axis)
+            self.sorted_axis.append(unified_axis)
+        elif hasattr(self, "sorted_axis") and self.sorted_axis is not None:
+            unified_axis.sorted_order = self.sorted_axis.index(unified_axis)
+
+    def _clear_sub_axis_states(self, dims_to_remove):
+        """
+        Clear structure state for sub-axes that are kept only for indexing.
+
+        Args:
+            dims_to_remove: Dimension names whose structure state should be cleared.
+        """
+        for dim_name in dims_to_remove:
+            matched = False
+            for container_name, container in (
+                ("range_tree_nodes", self.range_tree_nodes),
+                ("range_tree_nodes_removed", self.range_tree_nodes_removed),
+            ):
+                for key, node in container.items():
+                    if str(key) != dim_name:
+                        continue
+                    node.is_tiling_axis = False
+                    node.is_no_loop_axis = False
+                    node.tiling_order = None
+                    node.directions = []
+                    node.var_directions = {}
+                    matched = True
+            if not matched:
+                log.warning(
+                    "Failed to clear sub-axis state for %s",
+                    dim_name,
+                )
+
+    def _update_coordinate_transforms(self, prefix, expansion_list, unified_axis):
+        """
+        Build coordinate transform metadata for a guarded expansion group.
+
+        Args:
+            prefix: Dimension prefix of the guarded expansion group.
+            expansion_list: Expansion metadata list.
+            unified_axis: The Store-side unified axis.
+        """
+        unified_var_name = unified_axis.name if unified_axis else prefix
+        for exp in expansion_list:
+            self.coordinate_transforms[exp["name"]] = {
+                "unified_var": unified_var_name,
+                "dims": exp["dims"],
+                "numels": exp["numels"],
+            }
+
+    def _apply_guarded_expansions(self, guarded_expansions):
+        """
+        Apply unified-axis special path using guarded expansion metadata.
+
+        Args:
+            guarded_expansions: Guarded expansion groups keyed by prefix.
+        """
+        self.coordinate_transforms = {}
+        self.unified_axis_by_sub_axis.clear()
+
+        for prefix, guarded_info in guarded_expansions.items():
+            expansion_list = guarded_info["expansion_list"]
+            dims_to_remove = guarded_info["dims_to_remove"]
+            unified_axis = guarded_info["unified_axis"]
+            self._remove_expansion_dims_from_axes(dims_to_remove)
+            self._append_unified_axis_to_active_axes(unified_axis)
+            self._clear_sub_axis_states(dims_to_remove)
+            self._update_coordinate_transforms(prefix, expansion_list, unified_axis)
+            self.unified_axis_by_sub_axis.update(dict.fromkeys(dims_to_remove, unified_axis))
+            log.info(
+                "Apply unified-axis special path for prefix %s: unified_axis=%s, removed_dims=%s",
+                prefix,
+                unified_axis.name if unified_axis else None,
+                sorted(dims_to_remove),
+            )
+
+        # The launch grid and the loop body must split the same active axes.
+        split_axes = {}
+        for axis in self.split_axis:
+            unified_axis = self.unified_axis_by_sub_axis.get(axis.name)
+            if unified_axis is not None:
+                axis.is_split_axis = False
+                axis.split_order = None
+                axis = unified_axis
+            split_axes[axis.name] = axis
+        self.split_axis = list(split_axes.values())
+        for i, axis in enumerate(self.split_axis):
+            axis.is_split_axis = True
+            axis.split_order = i
+        for i, axis in enumerate(self.tiling_axis):
+            axis.tiling_order = i
+
+        # A grouped plan selected before the rewrite describes the old axes.
+        self.grouped_autotune_meta = None
+        self.golden_var_list = tuple([x.symbol() for x in self.tiling_axis])
+        log.info(
+            "Unified-axis final structure: golden=%s, tiling_axis=%s, sorted_axis=%s",
+            self.golden_var_list,
+            [x.name for x in self.tiling_axis],
+            [x.name for x in self.sorted_axis] if self.sorted_axis else [],
+        )
+
+    def _select_golden_varlist_normal_case(self):
+        """
+        Run the original golden var selection logic for non-special cases.
+        """
+        longest = None
+        maximum_length = 0
+        for index in self.load_store_indexing:
+            index = index.subs(V.graph.sizevars.backed_var_to_val)
+            analyze = IndexAnalysis(self, index)
+            if len(analyze.var_list) > maximum_length and self.all_tiling_in_var_list(
+                analyze.var_list
+            ):
+                longest = analyze.var_list
+                maximum_length = len(longest)
+
+        if not longest:
+            if (
+                self.find_reduction_node is not None
+                and self.load_store_index_in_all_tiling_list() is False
+            ):
+                self.golden_var_list = self.parse_golden_from_load_store_index()
+            else:
+                self.golden_var_list = (
+                    tuple([x.symbol() for x in self.tiling_axis])
+                    if self.tiling_axis
+                    else []
+                )
+        else:
+            self.golden_var_list = (
+                tuple([x for x in longest if x in self.tiling_axis])
+                if self.tiling_axis
+                else []
+            )
+
+        if self.golden_var_list is not None and self.tiling_axis:
+            golden_list = list(self.golden_var_list)
+            for x in self.tiling_axis:
+                sym = x.symbol() if hasattr(x, "symbol") else x
+                if sym not in golden_list:
+                    golden_list.append(sym)
+            self.golden_var_list = tuple(golden_list)
+
+    def select_golden_varlist(self):
+        self.golden_var_list = None
+        self._log_select_golden_varlist_inputs()
+
+        different_expansions = self._detect_different_expansions()
+        guarded_expansions = self._build_guarded_expansions(different_expansions)
+
+        different_expansions = {
+            prefix: info["expansion_list"]
+            for prefix, info in guarded_expansions.items()
+        } or None
+
+        self.different_expansions = different_expansions
+        if different_expansions:
+            self._apply_guarded_expansions(guarded_expansions)
+        else:
+            self._select_golden_varlist_normal_case()
+
+        if self.golden_var_list is None:
+            raise RuntimeError("assert self.golden_var_list is None")
+
+        log.info(
+            "Selected golden vars: golden=%s, tiling_axis=%s, different_expansions=%s",
+            self.golden_var_list,
+            [x.name for x in self.tiling_axis] if self.tiling_axis else [],
+            different_expansions,
+        )
+
+    def dense_size_list(self) -> list[str]:
+        if self.find_reduction_node() is not None:
+            if not self.reduce_analysis:
+                self.reduce_analysis = ReductionAnalysis(self)
+            if self.is_contiguous_reduction():
+                return self.reduce_analysis.dense_post_reduction_list()
+            return self.reduce_analysis.dense_size_list()
+
+        if not self.golden_var_list:
+            self.select_golden_varlist()
+
+        golden_var_list = (
+            self.golden_var_list
+            if self.golden_var_list
+            else [x.symbol() for x in self.tiling_axis]
+        )
+        if golden_var_list is None:
+            raise RuntimeError("assert golden_var_list is None")
+        sizes = [None for _ in golden_var_list]
+        for i, var in enumerate(reversed(golden_var_list)):
+            axis = self.range_tree_nodes[var]
+            sizes[i] = f"{axis.name.upper()}BLOCK_SUB"
+        return sizes
+
+    def _use_contiguous_sum_layout(self):
+        # Limit the layout correction to sum kernels with adjacent value
+        # reduction axes and at least one preserved output axis. In particular,
+        # do not change indexed/statistical reductions or mixed reduction kernels.
+        num_red = self.numof_reduction_axis()
+        if num_red <= 1:
+            return False
+
+        node_schedule = getattr(self, "node_schedule", None)
+        if node_schedule is None:
+            node_schedule = self.features.node_schedule
+        reductions = [
+            node.node.data
+            for node in self._iter_schedule_nodes(node_schedule)
+            if isinstance(node.node.data, ir.Reduction)
+        ]
+        if not reductions or any(node.reduction_type != "sum" for node in reductions):
+            return False
+
+        if not self.golden_var_list:
+            self.select_golden_varlist()
+        reduction_dims = [
+            i for i, axis in enumerate(self.golden_var_list) if axis.name[0] == "r"
+        ]
+        return (
+            len(reduction_dims) == num_red
+            and num_red < len(self.golden_var_list)
+            and reduction_dims[-1] - reduction_dims[0] + 1 == num_red
+        )
+
+    def is_contiguous_reduction(self):
+        def is_contiguous_axis(axis_list):
+            axis_set = set(axis_list)  # noqa: set_linter
+            return len(axis_set) == (max(axis_set) - min(axis_set) + 1)
+
+        if self.numof_reduction_axis() > 1:
+            stride_sorted_var_list = self.parse_golden_from_load_store_index()
+            reduction_dim_list = []
+            if not stride_sorted_var_list:
+                if not self.golden_var_list:
+                    self.select_golden_varlist()
+                stride_sorted_var_list = (
+                    list(self.golden_var_list) if self.golden_var_list else []
+                )
+            for i, x in enumerate(reversed(stride_sorted_var_list)):
+                if x.name[0] == "r":
+                    reduction_dim_list.append(i)
+            return is_contiguous_axis(reduction_dim_list) or self._use_contiguous_sum_layout()
+        return False
+
+    def dense_size_str(self):
+        if self.find_reduction_node() is not None:
+            if not self.reduce_analysis:
+                self.reduce_analysis = ReductionAnalysis(self)
+            return self.reduce_analysis.dense_size_str()
+        # Scan fallback: generate dense shape directly.
+        sizes = self.dense_size_list()
+        return f"[{', '.join(sizes)}]"
+
+    # and add to shape to value
+    def reduction_resize(self, value, dim):
+        if self.vectorized_welford_axis is not None:
+            block_sub = f"{self.vectorized_welford_axis.name.upper()}BLOCK_SUB"
+            broadcast_dims = [block_sub] + ["1"] * max(
+                self.vectorized_welford_rank() - 1, 0
+            )
+            return f"{value}.reshape([{', '.join(broadcast_dims)}])"
+
+        ndims = self.triton_tensor_ndim()
+        if ndims == 1:
+            return f"triton_helpers.promote_to_tensor({value})"
+
+        if self.numof_reduction_axis() > 1 and self.is_contiguous_reduction():
+            if not self.golden_var_list:
+                self.select_golden_varlist()
+
+            dense_list = self.reduce_analysis.dense_size_list()
+            for i, axis in enumerate(reversed(self.golden_var_list)):
+                if axis.name[0] == "r":
+                    dense_list[i] = "1"
+
+            expand_str = ", ".join(dense_list)
+            return f"{value}.reshape({expand_str})"
+
+        dense_list = self.dense_size_list()
+        dense_list[dim] = "1"
+        contiguous_reduction = self.is_contiguous_reduction()
+        if contiguous_reduction:
+            residual_shape_length = len(self.golden_var_list) - len(dense_list)
+            for i in range(residual_shape_length):
+                dense_list.insert(dim + i + 1, "1")
+        expand_str = ", ".join(dense_list)
+        return f"{value}.reshape({expand_str})"
+
+    # to determine reduction_dim
+    def reduction_dim(self):
+        if not self.reduce_analysis:
+            self.reduce_analysis = ReductionAnalysis(self)
+        return self.reduce_analysis.reduced_dim
+
+    def _reduction_tile_size(self):
+        reduction_blocks = [
+            f"{self.range_tree_nodes[axis].name.upper()}BLOCK_SUB"
+            for axis in self.reduction_axis_list()
+        ]
+        return " * ".join(reduction_blocks) if reduction_blocks else "1"
 
     def is_unified_simt_kernel(self):
         return (
@@ -1588,206 +4118,130 @@ class NPULinearTritonKernel(_NPUTritonKernelBase):
             or self.npu_kernel_type == NPUKernelType.SIMD_SIMT_MIX
         )
 
-    def _has_constant_mask(self, tree):
-        # Adapted from TritonKernel._has_constant_mask. Upstream uses a
-        # power-of-two block bound. An NPU program can span several BLOCK_SUB
-        # tiles, so both the axis extent and any program BLOCK must be exact
-        # multiples of BLOCK_SUB. Otherwise a tile can cross the program
-        # boundary even when every lane is within the axis extent.
-        root = tree.plan
-        if root is None or root.tensor_dim is None:
-            # The pointwise R placeholder has no lanes. Scalar loops enforce
-            # their own bounds in LoopEmitter.
-            return True
-        if not self.optimize_mask:
+    def _get_static_reduction_block_size(self, node):
+        numel = V.graph.sizevars.simplify(node.length)
+        return int(numel) if isinstance(numel, (int, sympy.Integer)) else None
+
+    def _has_constant_axis_mask(self, node):
+        if (
+            not self.optimize_mask
+            or not self.persistent_reduction
+            or not node.is_reduction
+            or node.is_vectorized_split
+        ):
             return False
-        vector = root.vector_block
-        program = root.program_block
-        if self.fixed_config is not None:
-            if root.traversal != "whole":
-                vector = self.fixed_config.config.get(tree.block_size_str(), vector)
-            if program is not None:
-                program = self.fixed_config.config.get(
-                    f"{tree.var_list[0].name.upper()}BLOCK", program
-                )
-        sizevars = V.graph.sizevars
-        return sizevars.statically_known_multiple_of(root.extent, vector) and (
-            program is None or sizevars.statically_known_multiple_of(program, vector)
+        # Match CUDA's divisibility proof, using the BLOCK_SUB actually emitted
+        # for this axis. NPU autotuning does not require power-of-two blocks.
+        # Persistent split axes also cover the full extent: their runtime BLOCK
+        # is fixed to numel by set_reduction_runtime_blocks_to_numel, and their
+        # generated index has no program offset.
+        block = self._get_static_reduction_block_size(node)
+        return (
+            block is not None
+            and block > 0
+            and V.graph.sizevars.statically_known_gt(node.length, 0)
+            and V.graph.sizevars.statically_known_multiple_of(node.length, block)
         )
 
-    def filter_masks(self, mask_vars: OrderedSet[str]) -> None:
-        super().filter_masks(mask_vars)
-        # Reduction emission sets this scope after inputs and explicit indices have
-        # been emitted. Whole Welford's count expression also uses this scope.
-        mask_vars.difference_update(self._reduction_mask_rows)
+    def filter_masks(self, mask_vars, index_vars=None):
+        variable_mask_vars = {  # noqa: set_linter
+            mask_var
+            for mask_var in mask_vars
+            if isinstance(mask_var, TritonCSEVariable)
+        }
+        normal_mask_vars = mask_vars.copy() - variable_mask_vars
+        # This function is only allowed to remove *axis* masks that are known
+        # to be redundant/invalid for current kernel shape lowering.
+        #
+        # It must NOT drop "semantic" masks (e.g. tmp masks guarding padded
+        # loads/stores, indirect indexing validity masks, etc.), otherwise we
+        # can generate incorrect tl.load/tl.store.
+        masked_axis_name = []
+        # Size symbols are not loop axes: "y0 < s0" only constrains y0, and
+        # ops.masked skips them when it ands the axis masks in. Left in, they
+        # fail the subset test below for every load whose index does not spell
+        # the size symbol out, e.g. the first slice of a cat over a dynamic
+        # dimension, whose guarding mask would then be dropped.
+        subblock_axis = {  # noqa: set_linter
+            axis
+            for axis in V.kernel.current_subblock_axis
+            if not str(axis).startswith(("s", "ps", "i"))
+        }
+        save_variable_mask = True
+        if index_vars and subblock_axis:
+            save_variable_mask = subblock_axis.issubset(
+                {str(var) for var in index_vars}  # noqa: set_linter
+            )
 
-    def codegen_iteration_ranges_entry(self, entry):
-        # LoopEmitter declares full coordinates before their dependent fragments.
-        if entry.symbol() not in self._planned_entry_symbols:
-            super().codegen_iteration_ranges_entry(entry)
+        for node in self.sorted_axis:
+            if self._has_constant_axis_mask(node):
+                continue
+            if node.is_vectorized_split:
+                masked_axis_name.append(node.name)
+                continue
+            if self.is_unified_simt_kernel():
+                if not node.is_tiling_axis:
+                    continue
+            else:
+                if (
+                    not node.is_tiling_axis
+                    or (
+                        node.is_no_loop_axis
+                        and not is_dynamic_axis(node)
+                        and not (self.persistent_reduction and node.is_reduction)
+                    )
+                ):
+                    continue
+
+            if save_variable_mask and node.name in subblock_axis:
+                continue
+
+            masked_axis_name.append(node.name)
+
+        for mask_var in variable_mask_vars:
+            if save_variable_mask:
+                continue
+            mask_vars.discard(mask_var)
+
+        # Be careful when remove mask from load store
+        # 1. Current only leave axis mask from sorted axis
+        # 2. If z0 is permute, maybe have z0_mask, z0_1_mask
+        # 3. xmask, x0_mask: if axis is x, will not remove x0_mask, can't just use startswith
+        for mask_var in normal_mask_vars:
+            valid_mask_var = False
+            mask_var_str = str(mask_var)
+            for axis_name in masked_axis_name:
+                if mask_var_str == f"{axis_name}mask" or mask_var_str.startswith(
+                    f"{axis_name}_"
+                ):
+                    valid_mask_var = True
+
+            if not valid_mask_var:
+                mask_vars.discard(mask_var)
 
     def numof_reduction_axis(self):
-        return sum(root.role == "reduction" for root in self.execution_plan.roots)
+        root = self.range_trees[-1]
+        if root is None:
+            return 0
 
-    def _store_guard_masks(self, access: AccessPlan) -> OrderedSet[str]:
-        key = access.key
-        binding = dict(zip(
-            (root.index for root in self.execution_plan.roots),
-            self._planned_entry_symbols, strict=True,
-        ))
-        previous = self.inside_reduction
-        self.inside_reduction = access.value_layout.phase == "main"
-        try:
-            # Query actual community store options using full Root entries,
-            # whose declarations are owned by LoopEmitter.
-            indexing = self.indexing(
-                key.address.xreplace(binding),
-                dense_indexing=key.kind == "store",
-                block_ptr=key.mode is None,
-                mask_constant_index=key.mode == "atomic_add",
-            )
-        finally:
-            self.inside_reduction = previous
-        if isinstance(indexing, IndexingOptions):
-            return indexing.mask_vars
-        # Descriptor stores retain the full reduction contribution masks.
-        return OrderedSet()
+        result = len(root.var_list)
+        return result
 
-    def _spatial_masks(self) -> tuple[str, ...]:
-        return tuple(
-            tree.mask_name() for tree in self.range_trees
-            if not tree.is_reduction and not self._has_constant_mask(tree)
-        )
-
-    def _plan_reduction_masks(
-        self, stores: Iterable[AccessPlan]
-    ) -> dict[str, tuple[str, ...]]:
-        masks = self._spatial_masks()
-        if not self.reduction_plans or not masks or config.runtime_triton_nan_asserts:
-            return dict.fromkeys(self.reduction_plans, ())
-        nodes = list(self.features.scheduler_nodes())
-        store_masks = {node.get_name(): OrderedSet(masks) for node in nodes}
-        for access in stores:
-            store_masks[access.key.node_name].intersection_update(self._store_guard_masks(access))
-        return ReductionAnalysis.elidable_spatial_masks(
-            self.reduction_plans, nodes, masks, store_masks,
-        )
-
-    def _reduction_conditions(self):
-        masks = OrderedSet(tree.mask_name() for tree in self.range_trees)
-        self.filter_masks(masks)
-        conditions = sorted(masks)
-        if self._load_mask:
-            conditions.append(str(self._load_mask))
-        return masks, " & ".join(conditions)
-
-    def welford_reduce_fallback(self, dtype, value):
-        """Emit the NPU whole-tile statistics in the current spatial scope.
-
-        SIMDKernel.welford_reduce_fallback always takes two sums using the
-        logical reduction size. NPU also supports raw moments and computes
-        the scalar path's count from valid lanes to exclude padding.
-        """
-        masks, condition = self._reduction_conditions()
-
-        def masked(expression):
-            return f"tl.where({condition}, {expression}, 0.0)" if condition else expression
-
-        valid_value = self.cse.generate(
-            self.compute, masked(str(value)), dtype=value.dtype, shape=value.shape,
-        )
-        packed = self.reduction_collapse_dims(self.compute, valid_value, dtype)
-        dim = self._reduction_layout.reduction_dim
-        shape = (*packed.shape[:dim], 1, *packed.shape[dim + 1:])
-        acc_dtype = upcast_acc_dtype(dtype)
-        acc_type = triton_acc_type(dtype)
-        mean, m2, weight = (
-            self.cse.newvar(dtype=acc_dtype, shape=shape) for _ in range(3)
-        )
-        two_pass = npu_config.enable_welford_two_pass
-        acc_sum = f"{mean}_acc_sum"
-        acc_m2 = f"{mean}_acc_m2" if two_pass else f"{mean}_acc_sum_sq"
-        shape_str = f"[{', '.join(map(str, shape))}]"
-        # Whole R coverage completes in this tile. Initialize inside its
-        # spatial scope, including when this reduction is itself an epilogue.
-        for accumulator in (acc_sum, acc_m2):
-            self.compute.writeline(f"{accumulator} = tl.zeros({shape_str}, {acc_type})")
-        self.compute.writeline(
-            f"{acc_sum} += tl.sum({packed}, axis={dim}, keep_dims=True)"
-        )
-        if not two_pass:
-            self.compute.writeline(
-                f"{acc_m2} += tl.sum({packed} * {packed}, axis={dim}, keep_dims=True)"
-            )
-
-        vectorized_rows = self._should_vectorize_welford_rows() and any(
-            root.role == "spatial" and root.traversal == "loop"
-            and root.tensor_dim is not None for root in self.execution_plan.roots
-        )
-        if vectorized_rows:
-            count = f"{int(self.features.reduction_numel)}.0"
-            self.compute.writeline(f"{mean} = {acc_sum} / {count}")
-            self.compute.writeline(f"{weight} = tl.full({shape_str}, {count}, {acc_type})")
-        else:
-            # The baseline scalar path counts valid lanes and excludes padding.
-            valid = condition or f"tl.full({value}.shape, True, tl.int1)"
-            count_value = self.cse.generate(
-                self.compute,
-                f"tl.broadcast_to(({valid}).to({acc_type}), {self.dense_size_str()})",
-                dtype=acc_dtype, shape=value.shape,
-            )
-            count_value = self.reduction_collapse_dims(self.compute, count_value, acc_dtype)
-            count = f"{mean}_acc_count"
-            self.compute.writeline(f"{count} = tl.zeros({shape_str}, {acc_type})")
-            self.compute.writeline(
-                f"{count} += tl.sum({count_value}, axis={dim}, keep_dims=True)"
-            )
-            self.compute.writeline(f"{mean} = tl.where({count} == 0.0, 0.0, {acc_sum} / {count})")
-            self.compute.writeline(f"{weight} = {count}")
-
-        result_shape = self._reduction_layout.keepdims_shape(self.dense_size_list(), 1)
-        result_shape_str = f"[{', '.join(map(str, result_shape))}]"
-        if two_pass:
-            broadcast_mean = mean
-            if self.num_reduction_dims > 1:
-                broadcast_mean = self.cse.generate(
-                    self.compute, f"tl.reshape({mean}, {result_shape_str})",
-                    dtype=acc_dtype, shape=result_shape,
-                )
-            centered = self.cse.generate(
-                self.compute, masked(f"{valid_value} - {broadcast_mean}"),
-                dtype=acc_dtype, shape=value.shape,
-            )
-            centered = self.reduction_collapse_dims(self.compute, centered, acc_dtype)
-            self.compute.writeline(
-                f"{acc_m2} += tl.sum({centered} * {centered}, axis={dim}, keep_dims=True)"
-            )
-            self.compute.writeline(f"{m2} = {acc_m2}")
-        else:
-            self.compute.writeline(f"{m2} = {acc_m2} - {acc_sum} * {acc_sum} / {count}")
-        results = (mean, m2, weight)
-        if self.num_reduction_dims > 1:
-            results = tuple(
-                self.cse.generate(
-                    self.compute, f"tl.reshape({result}, {result_shape_str})",
-                    dtype=acc_dtype, shape=result_shape,
-                ) for result in results
-            )
-        for result in results:
-            result.mask_vars.update(
-                tree.mask_name() for tree in self.range_trees
-                if not tree.is_reduction and tree.mask_name() in masks
-            )
-        return results
+    def reduction_axis_list(self):
+        root = self.range_trees[-1]
+        if root is None:
+            return []
+        return root.var_list
 
     def welford_reduce(
         self, result_var, reduction_type, value, where_cond, acc_type, dtype
     ):
-        """Adapted from TritonKernel.welford_reduce.
+        """Accumulate Welford over the emitted NPU reduction loops.
 
-        Upstream uses roffset == 0 for the entire tile and finalizes over
-        trailing R dimensions. Initialize each lane on its first valid
-        sample and pass the physical R dimension to the shared finalizer.
+        Upstream assumes a single loop with an ``roffset`` variable and an
+        R-last layout. NPU loops may be nested and use a flattened R tile.
+        Use per-lane weight to initialize state, including masked tail lanes,
+        and finalize along the actual reduction dimension after all loops.
         """
         accumulator_shape = tuple(self.dense_size_list())
         accumulator_dtype = upcast_acc_dtype(dtype)
@@ -1801,7 +4255,7 @@ class NPULinearTritonKernel(_NPUTritonKernelBase):
         ]
         mean, m2, weight = accumulators
         for accumulator in accumulators:
-            self.body.writeline(
+            self.prefix.writeline(
                 f"{accumulator} = tl.zeros({self.dense_size_str()}, {acc_type})"
             )
 
@@ -1831,163 +4285,36 @@ class NPULinearTritonKernel(_NPUTritonKernelBase):
                 f"{accumulator} = {where_cond(f'{accumulator}_next', accumulator)}"
             )
 
-        dim = self._reduction_layout.reduction_dim
-        results = self.welford_reduce_final_reduction(
-            self.post_loop_combine, result_var, None, None,
-            mean, m2, weight, dim, dtype,
+        dim = self.reduction_dim()
+        reduced_shape = accumulator_shape[:dim] + accumulator_shape[dim + 1:]
+        reduced = [
+            self.cse.newvar(dtype=accumulator_dtype, shape=reduced_shape)
+            for _ in accumulators
+        ]
+        # Two-pass merge (global mean first, then centered M2) avoids the
+        # cancellation of the raw-moment form; keep both selectable.
+        welford_merge = (
+            "triton_helpers.welford"
+            if npu_config.enable_welford_two_pass
+            else "triton_helpers.welford_raw"
         )
+        self.post_loop_combine.writeline(
+            f"{', '.join(map(str, reduced))} = "
+            f"{welford_merge}({mean}, {m2}, {weight}, {dim})"
+        )
+        result_shape = list(accumulator_shape)
+        result_shape[dim] = "1"
+        results = (result_var,) + tuple(
+            self.cse.newvar(dtype=dtype, shape=tuple(result_shape))
+            for _ in range(2)
+        )
+        for result, reduced_value in zip(results, reduced):
+            self.post_loop_combine.writeline(
+                f"{result} = {self.reduction_resize(reduced_value, dim)}"
+            )
         self.outside_loop_vars.update(accumulators)
         self.outside_loop_vars.update(results)
         return results
-
-    @property
-    def _reduction_layout(self) -> ReductionLayout:
-        return self.reduction_plans[self.current_node.get_name()].layout
-
-    def _keepdims_view(self, expr: str) -> str:
-        slots = self._reduction_layout.keepdims_shape([":"] * self.triton_tensor_ndim(), "None")
-        return f"{expr}[{', '.join(slots)}]"
-
-    def reduction_collapse_dims(self, buffer, value, dtype):
-        # Work around an upstream PyTorch Inductor bug in multi-axis
-        # reductions. Reshape preserves the operand dtype, but Inductor can
-        # record the FP16 output dtype even when the operand is already FP32.
-        # Keep the caller's dtype for indices passed as variable names.
-        if isinstance(value, CSEVariable) and value.dtype is not None:
-            dtype = value.dtype
-        layout = self._reduction_layout
-        if len(layout.reduction_roots) > 1 and not layout.is_trailing:
-            old_shape = self.dense_size_list()
-            new_shape = layout.pack_shape(old_shape, "RBLOCK")
-            operand = self.cse.generate(
-                buffer,
-                triton_reshape(str(value), old_shape, list(new_shape)),
-                dtype=dtype,
-                shape=new_shape,
-            )
-        else:
-            operand = super().reduction_collapse_dims(buffer, value, dtype)
-        finalizer = self._reduction_finalizer
-        if finalizer is not None:
-            # PyTorch 2.13's TritonKernel.reduction.final_reduction calls this
-            # hook once before reduction_resize_and_shape. Recheck that order
-            # on upgrades for both the masked tile and the loop accumulator.
-            if finalizer.operand is not None:
-                raise CannotPlanReduction("value_layout", "unexpected second reduction operand")
-            finalizer.operand = operand
-        return operand
-
-    def reduction_resize_and_shape(self, value, shape):
-        finalizer = self._reduction_finalizer
-        if finalizer is not None:
-            operand = finalizer.operand
-            fn = get_triton_reduction_function(finalizer.kind)
-            # On PyTorch upgrades, verify that final_reduction still passes
-            # the preceding reduction_collapse_dims result here as fn(operand, dim)
-            # and operand.shape. Forward any new arguments when rebuilding the call.
-            if (
-                operand is None or shape != operand.shape
-                or value != f"{fn}({operand}, {self.triton_tensor_ndim() - self.num_reduction_dims})"
-            ):
-                raise CannotPlanReduction("value_layout", "unexpected community reduction finalizer")
-            finalizer.operand = None
-            expr = f"{fn}({operand}, {finalizer.dim})"
-            return self._keepdims_view(expr), finalizer.result_shape
-
-        expression, result_shape = super().reduction_resize_and_shape(value, shape)
-        if self.triton_tensor_ndim() == 1:
-            # Community promotes the scalar result to [1], but PyTorch 2.13
-            # returns the input R block shape, broadcasting constant stores.
-            result_shape = (1,)
-        return expression, result_shape
-
-    def _nonlast_argreduce(self, dtype, src_dtype, kind, values, dim, result_shape):
-        """Adapted from the argreduce branches of TritonKernel.reduction.
-
-        Its nested final_argreduce writes a trailing dim into *_with_index
-        before reduction_resize sees the result. Use the physical R axis in
-        both the helper and the singleton view, preserving logical indices.
-        """
-        value, index = values if isinstance(values, tuple) else (values, None)
-        index_dtype = self.features.select_index_dtype()
-        dense = self.dense_size_str()
-        shape = tuple(self.dense_size_list())
-        upcast = low_precision_fp(value.dtype)
-        if upcast:
-            value = V.ops.to_dtype(value, torch.float32)
-
-        def broadcast(operand, operand_dtype):
-            return self.cse.generate(
-                self.compute, f"tl.broadcast_to({operand}, {dense})",
-                dtype=operand_dtype, shape=shape,
-            )
-
-        value = broadcast(value, value.dtype)
-        cache_key = (src_dtype, kind, value)
-        if cache_key in self.cse.reduction_cache:
-            return self.cse.reduction_cache[cache_key]
-
-        _, condition = self._reduction_conditions()
-
-        def guarded(valid, other):
-            return TritonKernelOverrides.where(condition, valid, other) if condition else valid
-
-        op = "max" if kind.startswith("argmax") else "min"
-        acc_dtype = upcast_acc_dtype(value.dtype)
-        peak = self.cse.newvar(dtype=acc_dtype, shape=result_shape)
-        winner = self.cse.newvar(dtype=index_dtype, shape=result_shape)
-        if index is None:
-            # Match TritonKernel.reduction. LoopEmitter already emits rindex
-            # with the tile offset, and the loop update broadcasts it implicitly.
-            index = broadcast("rindex", index_dtype) if self.persistent_reduction else "rindex"
-        else:
-            index = broadcast(index, index.dtype)
-            if index.dtype != index_dtype:
-                index = f"({index}).to({self.dtype_to_str(index_dtype)})"
-
-        if self.persistent_reduction:
-            default = constant_repr(ir.Reduction.default_value(kind, value.dtype))
-            value = self.cse.generate(
-                self.compute, guarded(value, default), dtype=value.dtype, shape=shape,
-            )
-            buffer = self.compute
-        else:
-            acc, acc_index = f"_{peak}", f"_{winner}"
-            default = constant_repr(ir.Reduction.default_accumulator(kind, src_dtype))
-            self.body.writeline(f"{acc} = tl.full({dense}, {default}, {triton_acc_type(acc_dtype)})")
-            self.body.writeline(
-                f"{acc_index} = tl.full({dense}, {torch.iinfo(index_dtype).max}, "
-                f"{self.dtype_to_str(index_dtype)})"
-            )
-            self.compute.writeline(
-                f"{acc}_next, {acc_index}_next = triton_helpers.{op}imum_with_index("
-                f"{acc}, {acc_index}, {value}, {index})"
-            )
-            for name in (acc, acc_index):
-                self.compute.writeline(f"{name} = {guarded(f'{name}_next', name)}")
-            value, index = acc, acc_index
-            buffer = self.post_loop_combine
-
-        buffer.writeline(f"{peak}, {winner} = triton_helpers.{op}_with_index({value}, {index}, {dim})")
-        if kind.endswith("_with_value"):
-            result = (peak, winner)
-        elif kind.endswith("_value"):
-            result = peak
-        else:
-            result = winner
-
-        components = result if isinstance(result, tuple) else (result,)
-        for component in components:
-            buffer.writeline(f"{component} = {self._keepdims_view(str(component))}")
-        # Match the community cast for the first output. A paired index uses
-        # the independently selected index dtype throughout the reduction.
-        first = components[0]
-        target_dtype = src_dtype if first is peak else dtype
-        if upcast and first.dtype != target_dtype:
-            self.post_loop_combine.writeline(f"{first} = {first}.to({triton_compute_type(target_dtype)})")
-        self.cse.reduction_cache[cache_key] = result
-        self.outside_loop_vars.update(components)
-        return result
 
     def reduction(
         self,
@@ -1996,100 +4323,1545 @@ class NPULinearTritonKernel(_NPUTritonKernelBase):
         reduction_type: ReductionType,
         value: CSEVariable | tuple[CSEVariable, ...],
     ) -> CSEVariable | tuple[CSEVariable, ...]:
-        is_argreduce = reduction_type.startswith(("argmin", "argmax"))
-        rows = self._reduction_row_masks[self.current_node.get_name()]
-        layout = self._reduction_layout
-        dim = layout.reduction_dim
-        result_shape = None
-        if not layout.is_trailing:
-            result_shape = layout.keepdims_shape(self.dense_size_list(), "1")
+        if not self.inside_reduction:
+            raise RuntimeError("assert self.inside_reduction")
+        masks = {f"{node.symbol()}_mask" for node in self.sorted_axis}  # noqa: set_linter
+        self.filter_masks(masks)
+        masks = sorted(masks)
+        if self._load_mask:
+            masks.append(self._load_mask)
+        if not self.reduce_analysis:
+            self.reduce_analysis = ReductionAnalysis(self)
 
-        previous_rows = self._reduction_mask_rows
-        previous_index = self._reduction_index
-        previous_finalizer = self._reduction_finalizer
-        self._reduction_mask_rows = rows
-        self._reduction_index = value[1] if is_argreduce and isinstance(value, tuple) else None
-        self._reduction_finalizer = None
-        try:
-            if result_shape is not None and is_argreduce:
-                result = self._nonlast_argreduce(dtype, src_dtype, reduction_type, value, dim, result_shape)
+        dense_size_str = self.dense_size_str()
+        value_shape = tuple(self.dense_size_list())
+        use_contiguous_sum_layout = self._use_contiguous_sum_layout()
+        broadcast_shape = (
+            tuple(self.reduce_analysis.dense_size_list())
+            if use_contiguous_sum_layout else value_shape
+        )
+        broadcast_size_str = (
+            f"[{', '.join(broadcast_shape)}]" if use_contiguous_sum_layout else dense_size_str
+        )
+        permute_order = None
+        need_permute = False
+        axis_list = []
+        for index in self.load_store_indexing:
+            for axis in V.kernel.range_tree_nodes:
+                if str(axis) in str(index) and (axis not in axis_list):
+                    axis_list.append(axis)
+
+        target_shape = tuple(str(s) for s in broadcast_shape)
+        need_broadcast = False
+        if len(axis_list) < len(broadcast_shape):
+            need_broadcast = True
+        elif self.vectorized_welford_axis is None or not self.persistent_reduction:
+            # The vectorized Welford tile is reshaped below; its shape is not
+            # the generic reduction's broadcast shape.
+            for v in (value if isinstance(value, tuple) else (value,)):
+                v_shape = getattr(v, "shape", None)
+                if v_shape is None:
+                    continue
+                if tuple(str(s) for s in v_shape) != target_shape:
+                    need_broadcast = True
+                    break
+
+        if need_broadcast:
+            value = self._map_tuple_or_scalar(
+                lambda v: self.cse.generate(
+                    self.compute,
+                    f"tl.broadcast_to({v}, {broadcast_size_str})",
+                    dtype=v.dtype,
+                    shape=broadcast_shape,
+                ),
+                value,
+            )
+
+        if self.vectorized_welford_axis is not None and self.persistent_reduction:
+            vector_block = (
+                f"{self.vectorized_welford_axis.name.upper()}BLOCK_SUB"
+            )
+            reduction_blocks = [
+                f"{self.range_tree_nodes[axis].name.upper()}BLOCK_SUB"
+                for axis in self.reduction_axis_list()
+            ]
+            reduction_size = " * ".join(reduction_blocks)
+            vectorized_shape = f"[{vector_block}, {reduction_size}]"
+            vectorized_value_shape = (vector_block, reduction_size)
+            value = self._map_tuple_or_scalar(
+                lambda v: self.cse.generate(
+                    self.compute,
+                    f"tl.reshape({v}, {vectorized_shape})",
+                    dtype=v.dtype,
+                    shape=vectorized_value_shape,
+                ),
+                value,
+            )
+        elif (
+            len(dense_size_str) > 2
+            and (
+                not self.persistent_reduction or self.numof_reduction_axis() != 1
+            )
+        ):
+            if self.numof_reduction_axis() > 1 and self.is_contiguous_reduction():
+                value_order = list(reversed(self.golden_var_list))
+                target_order = [x for x in value_order if x.name[0] != "r"] + [
+                    x for x in value_order if x.name[0] == "r"
+                ]
+                permute_order = [value_order.index(x) for x in target_order]
+                current_order = list(range(len(value_order)))
+                need_permute = permute_order != current_order
+
+            if need_permute:
+                value = self._map_tuple_or_scalar(
+                    lambda v: self.cse.generate(
+                        self.compute,
+                        f"tl.reshape({v}.permute({permute_order}), {dense_size_str})",
+                        dtype=v.dtype,
+                        shape=value_shape,
+                    ),
+                    value,
+                )
             else:
-                if result_shape is not None and not is_welford_reduction(reduction_type):
-                    self._reduction_finalizer = _ReductionFinalizer(reduction_type, dim, result_shape)
-                result = super().reduction(dtype, src_dtype, reduction_type, value)
-            if self._reduction_finalizer is not None and self._reduction_finalizer.operand is not None:
-                raise CannotPlanReduction("value_layout", "missing community reduction resize")
-        finally:
-            self._reduction_finalizer = previous_finalizer
-            self._reduction_index = previous_index
-            self._reduction_mask_rows = previous_rows
-        results = result if isinstance(result, tuple) else (result,)
-        if result_shape is not None:
-            rows = self._spatial_masks()
-        for component in results:
-            if result_shape is not None:
-                # final_reduction_define discards the returned shape and
-                # assigns to a variable preallocated with trailing R slots.
-                component.shape = result_shape
-            component.mask_vars.update(rows)
+                value = self._map_tuple_or_scalar(
+                    lambda v: self.cse.generate(
+                        self.compute,
+                        f"tl.reshape({v}, {dense_size_str})",
+                        dtype=v.dtype,
+                        shape=value_shape,
+                    ),
+                    value,
+                )
+
+        # For arg reductions on non-contiguous inputs, upstream lowering returns
+        # a (value, logical_index) tuple loader to keep row-major index
+        # semantics (see _make_reduction_inner). The tuple goes through the
+        # broadcast/reshape maps above so value and index stay shape-aligned.
+        # The type set mirrors upstream arg_reduction_types.
+        arg_index_types = {"argmax", "argmin"}
+        arg_value_types = {"argmax_value", "argmin_value"}
+        arg_with_value_types = {"argmax_with_value", "argmin_with_value"}
+        arg_types = arg_index_types | arg_value_types | arg_with_value_types
+        arg_root_ops = {
+            name: "max" if name.startswith("argmax") else "min"
+            for name in arg_types
+        }
+        logical_index = None
+        if reduction_type in arg_types and isinstance(value, tuple):
+            value, logical_index = value
+
+        dim: int
+        root_op: str
+
+        def final_reduction(value):
+            if reduction_type in {"max", "min"} and src_dtype.is_floating_point:
+                # Upstream max2/min2 use comparison/select combines, which
+                # scalarize on NPU. Share the native floating-extremum path
+                # with arg reductions without computing their indices.
+                return self.reduction_resize(
+                    f"triton_helpers._extremum({value}, {dim}, {reduction_type == 'max'})",
+                    dim,
+                )
+            use_helper = reduction_type in {"any", "prod"}
+            module = "triton_helpers" if use_helper else "tl"
+            if reduction_type in {"max"}:
+                return self.reduction_resize(
+                    f"{module}.{reduction_type}({value}, {dim}, propagate_nan=True)",
+                    dim,
+                )
+            return self.reduction_resize(
+                f"{module}.{reduction_type}({value}, {dim})", dim
+            )
+
+        def final_argreduce(buffer, result_var, value, index):
+            if reduction_type in arg_with_value_types:
+                result_value, result_index = result_var
+                buffer.splice(
+                    f"""\
+                    {result_value}, {result_index} = triton_helpers.{root_op}_with_index({value}, {index}, {dim})
+                    {result_value} = {self.reduction_resize(result_value, dim)}
+                    {result_index} = {self.reduction_resize(result_index, dim)}
+                    """
+                )
+            else:
+                result = "value" if reduction_type in arg_value_types else "index"
+                buffer.splice(
+                    f"""\
+                    {result_var}_value, {result_var}_index = triton_helpers.{root_op}_with_index({value}, {index}, {dim})
+                    {result_var} = {self.reduction_resize(f"{result_var}_{result}", dim)}
+                    """
+                )
+
+        def get_reduction_axis():
+            reduce_dim = self.reduction_dim()
+            axis_key = self.golden_var_list[::-1][reduce_dim]
+            reduced_axis = self.range_tree_nodes[axis_key]
+            return reduced_axis
+
+        cache_key = (src_dtype, reduction_type, value)
+        if cache_key in self.cse.reduction_cache:
+            return self.cse.reduction_cache[cache_key]
+
+        dim = self.reduction_dim()
+        acc_type = triton_acc_type(src_dtype)
+        torch_acc_type = upcast_acc_dtype(src_dtype)
+        index_dtype = self.features.select_index_dtype() if reduction_type in arg_types else None
+        if use_contiguous_sum_layout:
+            result_shape = [
+                "1" if axis.name[0] == "r" else size
+                for axis, size in zip(reversed(self.golden_var_list), broadcast_shape)
+            ]
+        else:
+            result_shape = list(self.dense_size_list())
+            result_shape[dim] = "1"
+        result_masks = {var for var in masks if var[0] != "r"}  # noqa: set_linter
+        result_var: Any
+        if reduction_type in arg_with_value_types:
+            assert index_dtype is not None
+            result_var = (
+                self.cse.newvar(dtype=torch_acc_type, shape=tuple(result_shape)),
+                self.cse.newvar(dtype=index_dtype, shape=tuple(result_shape)),
+            )
+            for var in result_var:
+                var.mask_vars = result_masks
+        else:
+            result_dtype = index_dtype if reduction_type in arg_index_types else torch_acc_type
+            assert result_dtype is not None
+            result_var = self.cse.newvar(dtype=result_dtype, shape=tuple(result_shape))
+            result_var.mask_vars = result_masks
+        cond_expr = " & ".join(masks)
+        if not cond_expr:
+            cond = ""
+        else:
+            num_reduction_axes = self.numof_reduction_axis()
+            vectorized_welford = (
+                self.persistent_reduction and self.vectorized_welford_axis is not None
+            )
+            mask_size_str = vectorized_shape if vectorized_welford else dense_size_str
+            rebuild_axis_masks = self.persistent_reduction or num_reduction_axes > 1
+            if rebuild_axis_masks:
+                value_order = list(reversed(self.golden_var_list))
+                full_shape = self.reduce_analysis.dense_size_list()
+                if vectorized_welford:
+                    # Match the [outer block, flattened reduction] value layout.
+                    value_order = [self.vectorized_welford_axis.symbol()] + list(
+                        self.reduction_axis_list()
+                    )
+                    full_shape = [vector_block] + reduction_blocks
+                mask_terms = []
+                for node in self.sorted_axis:
+                    mask_name = f"{node.symbol()}_mask"
+                    if mask_name not in masks or node.symbol() not in value_order:
+                        continue
+                    mask_shape = ["1"] * len(value_order)
+                    mask_shape[value_order.index(node.symbol())] = (
+                        f"{node.name.upper()}BLOCK_SUB"
+                    )
+                    mask_terms.append(
+                        # Axis masks may be scalar True or already have
+                        # singleton dimensions. Normalize to one axis before
+                        # restoring the reduction value's broadcast layout.
+                        f"(tl.ravel(triton_helpers.promote_to_tensor({mask_name})) & "
+                        f"tl.full([{node.name.upper()}BLOCK_SUB], True, tl.int1))"
+                        f".reshape([{', '.join(mask_shape)}])"
+                    )
+                if mask_terms:
+                    cond_expr = " & ".join(mask_terms)
+                    if num_reduction_axes > 1 or vectorized_welford:
+                        cond_expr = f"tl.broadcast_to(({cond_expr}), [{', '.join(full_shape)}])"
+                    else:
+                        cond_expr = f"({cond_expr})"
+            else:
+                cond_expr = f"({cond_expr})"
+            if need_permute:
+                cond_expr = f"({cond_expr}).permute({permute_order})"
+            if self.persistent_reduction and num_reduction_axes == 1:
+                cond = f"tl.broadcast_to({cond_expr}, {mask_size_str})"
+            else:
+                cond = f"tl.reshape({cond_expr}, {mask_size_str})"
+            if rebuild_axis_masks:
+                axis_mask_names = {f"{node.symbol()}_mask" for node in self.sorted_axis}
+                for mask in masks:
+                    if mask not in axis_mask_names:
+                        cond = f"({cond}) & ({mask})"
+
+        def where_cond(tval, fval):
+            if not cond:
+                return tval
+            return TritonKernelOverrides.where(cond, tval, fval)
+
+        if self.persistent_reduction:
+            if reduction_type == "welford_reduce":
+                # NPU's dedicated SIMD Welford path covers the full static
+                # reduction and handles its outer-axis layout separately.
+                masked_value = value
+            else:
+                default = ir.Reduction.default_value(reduction_type, src_dtype)
+
+                def update_constant_dtype(constant, src_dtype, dst_dtype):
+                    # Match upstream: an integer extremum must match the actual
+                    # value dtype, which can differ from the reduction source.
+                    if src_dtype.is_floating_point or src_dtype == torch.bool:
+                        return constant
+                    if src_dtype == dst_dtype or constant == 0:
+                        return constant
+                    if constant == torch.iinfo(src_dtype).max:
+                        return torch.iinfo(dst_dtype).max
+                    if constant == torch.iinfo(src_dtype).min:
+                        return torch.iinfo(dst_dtype).min
+                    return constant
+
+                def mask_value(current_value, current_default):
+                    current_default = update_constant_dtype(current_default, src_dtype, current_value.dtype)
+                    default_str = self._map_tuple_or_scalar(constant_repr, current_default)
+                    return self.cse.generate(
+                        self.compute,
+                        where_cond(current_value, default_str),
+                        dtype=current_value.dtype,
+                        shape=current_value.shape,
+                    )
+
+                if isinstance(value, tuple):
+                    masked_value = [mask_value(v, d) for v, d in zip(value, default)]
+                else:
+                    masked_value = mask_value(value, default)
+
+            if reduction_type in arg_types | {"max", "min"}:
+                if reduction_type in arg_types:
+                    assert index_dtype is not None
+                    index_type = self.dtype_to_str(index_dtype)
+                    if logical_index is not None:
+                        # Non-contiguous input: use the loader-computed
+                        # logical row-major index instead of the axis-derived
+                        # physical one
+                        accumulator_index = str(
+                            self.cse.generate(
+                                self.compute,
+                                f"({str(logical_index)}).to({index_type})",
+                                dtype=index_dtype,
+                                shape=masked_value.shape,
+                            )
+                        )
+                    else:
+                        reduce_axis = get_reduction_axis()
+                        broadcast_string: str
+                        reshape_str = self.reduce_analysis.get_reduce_dim_reshape(
+                            reduce_axis
+                        )
+                        broadcast_string = (
+                            f"tl.broadcast_to({reduce_axis.symbol()}.to({index_type}).reshape({reshape_str}), "
+                            f"{masked_value}.shape)"
+                        )
+                        accumulator_index = str(
+                            self.cse.generate(
+                                self.compute, broadcast_string, dtype=index_dtype, shape=masked_value.shape,
+                            )
+                        )
+                    root_op = arg_root_ops[reduction_type]
+                    final_argreduce(
+                        self.compute, result_var, masked_value, accumulator_index
+                    )
+                elif reduction_type == "max" or reduction_type == "min":
+                    result_var = self.cse.generate(
+                        self.compute,
+                        final_reduction(masked_value),
+                        dtype=masked_value.dtype,
+                        shape=masked_value.shape,
+                    )
+            elif reduction_type == "welford_reduce":
+                # A fused reduction in the epilogue consumes values emitted
+                # there. Finalize it after its accumulation, rather than in
+                # the first reduction's earlier post_loop_combine buffer.
+                combine_buffer = (
+                    self.compute
+                    if self._original_compute_buf is not None
+                    else self.post_loop_combine
+                )
+                two_pass = npu_config.enable_welford_two_pass
+                acc_sum = f"{result_var}_acc_sum"
+                # Two-pass mode accumulates the centered second moment; the
+                # legacy mode accumulates the raw second moment and cancels
+                # two large numbers after the loop.
+                acc_m2 = (
+                    f"{result_var}_acc_m2"
+                    if two_pass
+                    else f"{result_var}_acc_sum_sq"
+                )
+                acc_count = f"{result_var}_acc_count"
+                vector_axis = self.vectorized_welford_axis
+                static_count = self._static_welford_reduction_numel()
+
+                if vector_axis is not None:
+                    block_sub = f"{vector_axis.name.upper()}BLOCK_SUB"
+                    acc_shape = f"[{block_sub}, 1]"
+                    self.welford_acc_type = acc_type
+                    self.welford_acc_shape = acc_shape
+                    accumulator_shape = (block_sub, "1")
+                    resized_shape = tuple(
+                        [block_sub]
+                        + ["1"] * max(self.vectorized_welford_rank() - 1, 0)
+                    )
+                    reduce_dim = 1
+                    keep_dims = ", keep_dims=True"
+                else:
+                    acc_shape = "[1]"
+                    accumulator_shape = ("1",)
+                    resized_shape = tuple(result_shape)
+                    reduce_dim = dim
+                    keep_dims = ""
+
+                valid = cond if cond else f"tl.full({masked_value}.shape, True, tl.int1)"
+                valid_value = where_cond(masked_value, "0.0")
+                count_increment = f"tl.sum(({valid}).to({acc_type}), axis={reduce_dim}{keep_dims})"
+                self.prefix.writeline(
+                    f"{acc_sum} = tl.zeros({acc_shape}, {acc_type})"
+                )
+                self.prefix.writeline(
+                    f"{acc_m2} = tl.zeros({acc_shape}, {acc_type})"
+                )
+                if static_count is None:
+                    self.prefix.writeline(
+                        f"{acc_count} = tl.zeros({acc_shape}, {acc_type})"
+                    )
+                self.compute.writeline(
+                    f"{acc_sum} += tl.sum({valid_value}, axis={reduce_dim}{keep_dims})"
+                )
+                if not two_pass:
+                    self.compute.writeline(
+                        f"{acc_m2} += tl.sum(({valid_value}) * ({valid_value}), "
+                        f"axis={reduce_dim}{keep_dims})"
+                    )
+                if static_count is None:
+                    self.compute.writeline(f"{acc_count} += {count_increment}")
+
+                self.outside_loop_vars |= {acc_sum, acc_m2}
+                self.reduction_result_vars |= {acc_sum, acc_m2}
+                if static_count is None:
+                    self.outside_loop_vars.add(acc_count)
+                    self.reduction_result_vars.add(acc_count)
+
+                mean = self.cse.newvar(
+                    dtype=torch_acc_type, shape=accumulator_shape
+                )
+                m2 = self.cse.newvar(
+                    dtype=torch_acc_type, shape=accumulator_shape
+                )
+                weight = self.cse.newvar(
+                    dtype=torch_acc_type, shape=accumulator_shape
+                )
+                # The two-pass path reuses the mean inside the same tile, so it
+                # has to stay in the compute buffer; the legacy path only needs
+                # it once the accumulation is done.
+                mean_buffer = self.compute if two_pass else combine_buffer
+                if static_count is None:
+                    count_value = acc_count
+                    mean_buffer.writeline(
+                        f"{mean} = tl.where({acc_count} == 0.0, 0.0, "
+                        f"{acc_sum} / {acc_count})"
+                    )
+                else:
+                    count_value = f"{static_count}.0"
+                    mean_buffer.writeline(
+                        f"{mean} = {acc_sum} / {count_value}"
+                    )
+                if two_pass:
+                    # Persistent reductions cover the whole R extent in one
+                    # tile. Reuse that tile for a second, centered sum instead
+                    # of subtracting two large raw moments. Mask AFTER
+                    # centering so padded lanes do not contribute mean**2 to
+                    # M2.
+                    broadcast_mean = (
+                        str(mean)
+                        if vector_axis is not None
+                        else f"triton_helpers._restore_reduced_dim("
+                        f"{mean}, {reduce_dim}, len({masked_value}.shape))"
+                    )
+                    centered = self.cse.generate(
+                        self.compute,
+                        where_cond(f"{masked_value} - {broadcast_mean}", "0.0"),
+                        dtype=torch_acc_type,
+                        shape=masked_value.shape,
+                    )
+                    self.compute.writeline(
+                        f"{acc_m2} += tl.sum({centered} * {centered}, "
+                        f"axis={reduce_dim}{keep_dims})"
+                    )
+                    combine_buffer.writeline(
+                        f"{m2} = {acc_m2}"
+                    )
+                else:
+                    combine_buffer.writeline(
+                        f"{m2} = {acc_m2} - {acc_sum} * {acc_sum} / {count_value}"
+                    )
+                if static_count is None:
+                    combine_buffer.writeline(f"{weight} = {count_value}")
+                else:
+                    combine_buffer.writeline(
+                        f"{weight} = tl.full({acc_shape}, {count_value}, {acc_type})"
+                    )
+
+                result_mean = self.cse.newvar(
+                    dtype=torch_acc_type, shape=resized_shape
+                )
+                result_m2 = self.cse.newvar(
+                    dtype=torch_acc_type, shape=resized_shape
+                )
+                result_weight = self.cse.newvar(
+                    dtype=torch_acc_type, shape=resized_shape
+                )
+                combine_buffer.writeline(
+                    f"{result_mean} = {self.reduction_resize(mean, reduce_dim)}"
+                )
+                combine_buffer.writeline(
+                    f"{result_m2} = {self.reduction_resize(m2, reduce_dim)}"
+                )
+                combine_buffer.writeline(
+                    f"{result_weight} = {self.reduction_resize(weight, reduce_dim)}"
+                )
+                self.outside_loop_vars |= {
+                    mean,
+                    m2,
+                    weight,
+                    result_mean,
+                    result_m2,
+                    result_weight,
+                }
+
+                result_var = (result_mean, result_m2, result_weight)
+            elif reduction_type == "welford_combine":
+                raise RuntimeError(
+                    "assert False, welford_combine and is not supported now.."
+                )
+            else:
+                result_var = self.cse.generate(
+                    self.compute,
+                    final_reduction(masked_value),
+                    dtype=masked_value.dtype,
+                    shape=tuple(result_shape) if use_contiguous_sum_layout else masked_value.shape,
+                )
+        else:
+            result_prefix = result_var[0] if reduction_type in arg_with_value_types else result_var
+            accumulator = self.cse.namedvar(f"_{result_prefix}", dtype=torch_acc_type, shape=tuple(self.dense_size_list()))
+            default = ir.Reduction.default_accumulator(reduction_type, src_dtype)
+            default = self._map_tuple_or_scalar(constant_repr, default)
+            if not isinstance(default, tuple):
+                self.prefix.writeline(
+                    f"{accumulator} = tl.full({self.dense_size_str()}, {default}, {acc_type})"
+                )
+
+            if reduction_type in arg_types:
+                assert index_dtype is not None
+                index_type = self.dtype_to_str(index_dtype)
+                accumulator_index = f"_{result_prefix}_index"
+                self.prefix.writeline(
+                    f"{accumulator_index} = tl.full({self.dense_size_str()}, "
+                    f"{torch.iinfo(index_dtype).max}, {index_type})"
+                )
+                root_op = arg_root_ops[reduction_type]
+                # Non-contiguous input: combine with the loader-computed
+                # logical row-major index; fall back to the axis-derived
+                # physical index otherwise
+                index_arg = (
+                    str(logical_index)
+                    if logical_index is not None
+                    else get_reduction_axis().name
+                )
+                index_arg = f"({index_arg}).to({index_type})"
+
+                self.compute.splice(
+                    f"""\
+                {accumulator}_next, {accumulator_index}_next = triton_helpers.{root_op}imum_with_index(
+                    {accumulator}, {accumulator_index}, {value}, {index_arg}
+                )
+                {accumulator} = {where_cond(f"{accumulator}_next", accumulator)}
+                {accumulator_index} = {where_cond(f"{accumulator_index}_next", accumulator_index)}
+                """
+                )
+                final_argreduce(
+                    self.post_loop_combine, result_var, accumulator, accumulator_index
+                )
+            elif is_welford_reduction(reduction_type):
+                result_var = self.welford_reduce(
+                    result_var, reduction_type, value, where_cond, acc_type, dtype
+                )
+            else:
+                combine_fn = ir.get_reduction_combine_fn(reduction_type, src_dtype)
+                updated = combine_fn(accumulator, value)
+                self.compute.writeline(
+                    f"{accumulator} = {where_cond(updated, accumulator)}"
+                )
+
+                if src_dtype == torch.bool:
+                    accumulator = f"{accumulator}.to(tl.int8)"
+                    result_type = triton_compute_type(dtype)
+                    self.post_loop_combine.writeline(
+                        f"{result_var} = {final_reduction(accumulator)}.to({result_type})"
+                    )
+                else:
+                    self.post_loop_combine.writeline(
+                        f"{result_var} = {final_reduction(accumulator)}"
+                    )
+
+        self.cse.reduction_cache[cache_key] = result_var
+
+        if isinstance(result_var, tuple):
+            self.outside_loop_vars |= set(result_var)  # noqa: set_linter
+            self.reduction_result_vars |= set(result_var)
+        else:
+            self.outside_loop_vars.add(result_var)
+            self.reduction_result_vars.add(result_var)
+
+        if not self.persistent_reduction and is_welford_reduction(reduction_type):
+            # Looped reductions may flush their body before DisableReduction
+            # is scheduled. Preserve the accumulation buffers now so the
+            # innermost loop cannot consume and clear their finalization.
+            self._activate_post_reduction_codegen(invalidate_cse=False)
+
+        return result_var
+
+    # IR ops that perform no arithmetic: pure data movement plus index and mask
+    # construction.  A kernel built only from these is a pure copy, where the
+    # fp16/bf16 -> fp32 promotion on load only adds a conversion pair.
+    _PURE_COPY_OPS = frozenset(
+        {
+            "load",
+            "store",
+            "where",
+            "get_index",
+            "index_expr",
+            "constant",
+            "masked_subblock",
+            "ge",
+            "gt",
+            "lt",
+            "le",
+            "eq",
+            "ne",
+            "and_",
+            "or_",
+            "not_",
+        }
+    )
+    # Structural nodes carry no computation: `ops` is the handler every block
+    # calls its ops on, `output` only marks the block result.  Skip them by
+    # node kind instead of listing their names as if they were ops.
+    _PURE_COPY_STRUCTURAL = frozenset({"placeholder", "output"})
+    # IR node names are uniquified per graph (constant_1, masked_subblock1, ...).
+    # Strip that suffix before the exact lookup.
+    _PURE_COPY_SUFFIX = re.compile(r"_?\d+$")
+
+    def _kernel_is_pure_copy(self) -> bool:
+        """fp16->fp32 upcast is wasted on load/store-only kernels (pure copies)."""
+        cached = getattr(self, "_pure_copy_cache", None)
+        if cached is not None:
+            return cached
+        result = True
+        try:
+            for entry in V.kernel.node_schedule:
+                # SchedulerNode carries the LoopBody directly on ._body.
+                body = getattr(entry, "_body", None)
+                if body is None:
+                    result = False
+                    break
+                graphs = [body.root_block.graph]
+                graphs += [blk.graph for blk in body.subblocks.values()]
+                for graph in graphs:
+                    for ir_op in graph.nodes:
+                        if ir_op.op in self._PURE_COPY_STRUCTURAL:
+                            continue
+                        base = self._PURE_COPY_SUFFIX.sub("", ir_op.name)
+                        if base not in self._PURE_COPY_OPS:
+                            result = False
+                            break
+                    if not result:
+                        break
+                if not result:
+                    break
+        except Exception:
+            result = False
+        self._pure_copy_cache = result
         return result
 
-    def _welford(self, buffer, mean, m2, weight, dim, dtype):
-        nonlast = not self._reduction_layout.is_trailing
-        two_pass = npu_config.enable_welford_two_pass
-        if two_pass and not nonlast:
-            return super()._welford(buffer, mean, m2, weight, dim, dtype)
+    # broadcast, permute handling
+    def load(self, name: str, index: sympy.Expr):
+        """
+        NPU implement of load ops, add nddma feature
+        """
 
-        # Adapted from TritonKernel._welford. Upstream fixes the helper
-        # name and restores trailing singleton axes. Raw moments
-        # require welford_raw and a non-last R needs its original slot back.
-        values = tuple(
-            self.reduction_collapse_dims(buffer, value, dtype)
-            for value in (mean, m2, weight)
+        var = self.args.input(name)
+        original_index = index
+        store_cache = self.cse.store_cache
+        if name in store_cache:
+            result_var = store_cache[name]
+            return result_var
+
+        index_analyze = IndexAnalysis(self, index)
+        nddma_switch = npu_config.nddma_switch
+        indirect_indexing = self.is_indirect_indexing(index)
+        indexing = self.indexing(
+            index,
+            nddma=nddma_switch,
+            block_ptr=True,
+            index_analyze=index_analyze,
         )
-        results = tuple(
-            self.cse.newvar(dtype=dtype, shape=value.shape[:dim] + value.shape[dim + 1:])
-            for value in values
-        )
-        helper = "welford" if two_pass else "welford_raw"
-        buffer.writeline(
-            f"{', '.join(map(str, results))} = triton_helpers.{helper}("
-            f"{', '.join(map(str, values))}, {dim})"
-        )
-        if nonlast:
-            return tuple(
-                (self._keepdims_view(str(value)), (*value.shape[:dim], 1, *value.shape[dim:]))
-                for value in results
+        has_rindex = indexing.has_rindex()
+        has_tmpmask = indexing.has_tmpmask()
+        ep = ""
+        if (
+            V.graph.get_dtype(name) != torch.bool
+            and indexing.has_mask()
+            and (
+                self._load_other is not None
+                or has_tmpmask
+                or has_rindex
+                or isinstance(original_index, sympy.Integer)
             )
-        return tuple(self.reduction_resize_and_shape(value, value.shape) for value in results)
+        ):
+            # Honor ops.masked's fill value, including signed zero. Retain the
+            # NPU bool-load exclusion; its explicit fill is selected below.
+            if self._load_other is not None:
+                other = f", other={constant_repr(self._load_other)}"
+            else:
+                other = ", other=0.0"
+        else:
+            other = ""
 
-    def _value_axis_symbols(self, axes):
-        symbols = {
-            root.axis_id: symbol
-            for root, symbol in zip(
-                self.execution_plan.roots, self._planned_entry_symbols, strict=True
+        advance_block_ptr = None
+        append_broadcast = None
+        dtype = V.graph.get_dtype(name)
+        shape: BlockShapeType = None
+
+        if V.graph.is_unspec_arg(name):
+            line = var
+            shape = ()
+        else:
+            if isinstance(indexing, BlockPtrOptions):
+                block_ptr, advance_block_ptr, other = self.codegen_block_ptr(
+                    name, var, indexing, other
+                )
+                line = f"tl.load({block_ptr}{other}{ep})"
+                # add needed size=1 dimensions
+                line = triton_reshape(
+                    line, indexing.block_shape, indexing.reshape_suffix
+                )
+                shape = indexing.final_shape
+            elif isinstance(original_index, sympy.Integer):
+                # Retain NPU's size-1 tensor pointer rather than importing
+                # upstream's scalar load/broadcast path. A masked read must
+                # guard the access itself: NPU indexing can retain negative
+                # boundary offsets. The mask can expand the result shape, so
+                # only unmasked reads use the original size-1 reshape below.
+                if indexing.has_mask():
+                    line = (
+                        f"tl.load({var} + tl.arange(0,1) + ({original_index}), "
+                        f"{indexing.mask_str}{ep}{other})"
+                    )
+                    shape = indexing.expand_shape or NPUTritonSymbols.get_block_shape(indexing.index)
+                else:
+                    line = f"tl.load({var} + tl.arange(0,1) +  ({original_index}))"
+                    full_list = ["1"] * (len(self.tiling_axis) if self.tiling_axis else 1)
+                    append_broadcast = f"[{', '.join(full_list)} ]"
+                    shape = ()
+            else:
+                index_str = indexing.index_str
+                mask_str = indexing.mask_str
+                line = f"tl.load({var} + ({index_str}), {mask_str}{ep}{other})"
+                if indexing.expand_shape:
+                    shape = indexing.expand_shape
+                else:
+                    shape = NPUTritonSymbols.get_block_shape(indexing.index)
+
+        if (
+            dtype in (torch.float16, torch.bfloat16)
+            and config.triton.codegen_upcast_to_fp32
+            and not self._kernel_is_pure_copy()
+        ):
+            line += ".to(tl.float32)"
+            dtype = torch.float32
+
+        if has_tmpmask:
+            # Masked loads must come after the mask is computed
+            load_buffer = self.compute
+        elif (
+            self.inside_reduction
+            and self.range_trees[-1].is_loop
+            and not indirect_indexing
+            and not has_rindex
+        ):
+            # can lift a common load outside of reduction loop
+            # One exception is when this is an indirect_load.
+            load_buffer = self.prefix
+
+        else:
+            load_buffer = self.loads
+
+        result_var = self.cse.generate(load_buffer, line, dtype=dtype, shape=shape)
+        if not (isinstance(result_var, TritonCSEVariable)):
+            raise RuntimeError("assert isinstance(result_var, TritonCSEVariable)")
+        if dtype == torch.bool and indexing.has_mask() and self._load_other is not None:
+            # Preserve NPU's no-other bool load policy without losing the
+            # upstream fill semantics. The load itself is still masked, so
+            # where is not relied on to protect out-of-bounds addresses.
+            other_val = constant_repr(bool(self._load_other))
+            line = f"tl.where({indexing.mask_str}, {result_var}, {other_val})"
+            result_var = self.cse.generate(
+                load_buffer, line, dtype=dtype, shape=result_var.shape
             )
-        }
-        return {axis: symbols[axis] for axis in axes}
+        result_var.mask_vars = indexing.mask_vars  # type: ignore[assignment]
+        # Track the buffer layout produced by the finalized load indexing.
+        loaded_layout_axes = (
+            self._infer_layout_axes_from_expr(indexing.index, index_analyze=index_analyze)
+            if isinstance(indexing, IndexingOptions)
+            else None
+        )
+        self._set_layout_axes(result_var, loaded_layout_axes)
 
-    def split_and_set_ranges(self, lengths: Sequence[Sequence[sympy.Expr]]):
-        # The installed body already has the proven logical Root order.
-        # Re-splitting by extent can change Entry identity on singleton axes.
-        iters, reductions = lengths
-        symbols = self._planned_entry_symbols
-        num_iters = len(iters)
-        return [list(symbols[:num_iters]), list(symbols[num_iters:num_iters + len(reductions)])]
+        if append_broadcast and append_broadcast != "[]":
+            line = f"tl.reshape({result_var}, {append_broadcast})"
+            result_var = self.cse.generate(load_buffer, line, dtype=dtype, shape=indexing.expand_shape)
+            # Once a scalar/degenerate load is reshaped, we no longer trust the
+            # direct axis-to-slot mapping for scheduler-semantic store checks.
+            self._mark_layout_unknown(result_var)
+        # triton can handle broadcast
+        elif index_analyze.need_permute:
+            line = f"{result_var}{index_analyze.generate_statement()}"
+            result_var = self.cse.generate(self.loads, line, dtype=dtype, shape=result_var.shape)
+            if index_analyze.need_reshape or index_analyze.need_broadcast:
+                # Mixed reshape/broadcast/permute transforms are conservatively
+                # treated as layout-unknown.
+                self._mark_layout_unknown(result_var)
+            else:
+                permuted_layout = self._permute_layout_axes(
+                    loaded_layout_axes, index_analyze.permute_shape
+                )
+                self._set_layout_axes(result_var, permuted_layout)
 
-    def call_kernel(
+        if advance_block_ptr:
+            load_buffer.writeline(advance_block_ptr)
+
+        if (
+            (self.full_static_welford_reduction and not indirect_indexing)
+            or not self.inside_reduction
+            or (not indexing.has_rmask() and not has_rindex)
+        ):
+            self.outside_loop_vars.add(result_var)
+
+        return result_var
+
+    # don't call simplify_indexing
+    def prepare_indexing(
         self,
-        name: str,
-        node: IRNode | None = None,
-        deallocate_ws: bool = True,
-        origin_node=None,
+        index: sympy.Expr,
+        index_analyze,
+        is_index_expr=False,
+        nddma=False,
+        materialize_var_directions=True,
     ):
-        if not is_multi_stream():
-            return super().call_kernel(name, node, deallocate_ws)
-        # The same scheduled node owns the launch and both workspace events.
-        # TritonKernel.call_kernel controls their order and deallocate_ws.
-        with V.graph.wrapper_code.triton_kernel_origin(origin_node):
-            return super().call_kernel(name, node, deallocate_ws)
+        index = sympy_subs(index, V.graph.sizevars.precomputed_replacements)
+        # if simple replacements didn't get rid of floor/ceil, try full subs
+        if len(index.atoms(sympy.floor)) or len(index.atoms(sympy.ceiling)):
+            index = index.subs(V.graph.sizevars.precomputed_replacements)
+
+        if len(index.atoms(sympy.ceiling)):
+            for a in index.atoms(sympy.ceiling):
+                # for nested exprs, atoms yields top level first (?)
+                # so if everything goes fine, lower level replacements will come up empty
+                symbols = a.free_symbols
+                if len(symbols) > 0 and all(
+                    symbol_is_type(s, (NPUSymT.SIZE, NPUSymT.PRECOMPUTED_SIZE))
+                    for s in symbols
+                ):
+                    replacements = {a: V.graph.sizevars.lookup_precomputed_size(a)}
+                    index = sympy_subs(index, replacements)
+
+        simp_index = index
+
+        simp_index = (
+            simp_index if not isinstance(simp_index, Identity) else simp_index.args[0]
+        )
+
+        # to generate range.var_directions for permuted axis
+        index_analyze.analyze_index(
+            nddma, materialize_var_directions=materialize_var_directions
+        )
+        return self.codegen_indexing(simp_index)
+
+    def replace_index_vars(self, index, index_analyze):
+        new_index = index
+        if index_analyze.nddma_var_replacements:
+            new_index = sympy_subs(index, index_analyze.nddma_var_replacements)
+        elif not index_analyze.processed_nddma and index_analyze.var_replacements:
+            new_index = sympy_subs(index, index_analyze.var_replacements)
+        return new_index
+
+    def index_to_str(self, index: sympy.Expr) -> str:
+        if isinstance(index, list):
+            return f"[{', '.join(map(self.index_to_str, index))}]"
+        index = self.rename_indexing(index)
+        return self.kexpr(index)  # type: ignore[call-arg]
+
+    # 1. only remove the line which asserts index var should be in "xyr"
+    # 2. don't do simplify_indexing, which combine continuous dims
+    # 3. removed block_ptr, removed dense mask/broadcast support
+    #  dense_mask_vars should be generated from sorted_axis
+    # upgraded to torch251
+    def indexing(
+        self,
+        index: sympy.Expr,
+        *,
+        copy_shape=None,
+        dense_indexing=False,
+        override_mask=None,
+        nddma=False,
+        block_ptr=False,
+        index_analyze=None,
+        is_index_expr=False,
+        tma_compatibility_checker: TMACompatibilityChecker | None = None,
+        apply_var_replacements=True,
+        materialize_var_directions=True,
+    ) -> IndexingOptions | BlockPtrOptions:
+        """
+        Compute the index and mask to pass to tl.load() or tl.store()
+        """
+        if not index_analyze:
+            index_analyze = IndexAnalysis(self, index, is_index_expr=is_index_expr)
+        index_analyze.analyze_index(
+            nddma, materialize_var_directions=materialize_var_directions
+        )
+
+        index = self.prepare_indexing(
+            index,
+            index_analyze,
+            is_index_expr,
+            nddma=nddma,
+            materialize_var_directions=materialize_var_directions,
+        )
+        index_vars = index.free_symbols
+        has_rindex = False
+        index = sympy_subs(index, V.graph.sizevars.precomputed_replacements)
+        # if simple replacements didn't get rid of floor/ceil, try full subs
+        if len(index.atoms(sympy.floor)) or len(index.atoms(sympy.ceiling)):
+            index = index.subs(V.graph.sizevars.precomputed_replacements)
+        if len(index.atoms(sympy.ceiling)):
+            for a in index.atoms(sympy.ceiling):
+                # for nested exprs, atoms yields top level first (?)
+                # so if everything goes fine, lower level replacements will come up empty
+                symbols = a.free_symbols
+                if len(symbols) > 0 and all(
+                    s.name.startswith("s") or s.name.startswith("ps") for s in symbols
+                ):
+                    replacements = {a: V.graph.sizevars.lookup_precomputed_size(a)}
+                    index = sympy_subs(index, replacements)
+
+        # if not self.inside_reduction :
+        if apply_var_replacements:
+            index = self.replace_index_vars(index, index_analyze)
+        index_vars = index.free_symbols
+        has_rindex = False
+
+        expand_shape = None if copy_shape else tuple(self.dense_size_list())
+        mask_vars = OrderedSet()  # noqa: set_linter
+        for var in index_vars:
+            if not (isinstance(var, sympy.Symbol)):
+                raise RuntimeError("assert isinstance(var, sympy.Symbol)")
+
+            has_rindex = has_rindex or var.name.startswith("r")
+            if override_mask:
+                pass
+            elif var.name.startswith("tmp"):
+                # indirect indexing
+                cse_var = self.cse.varname_map[var.name]
+                mask_vars.update(cse_var.mask_vars)
+            elif var.name.startswith(("s", "ps", "i")):
+                pass
+            else:
+                # Coordinates reconstructed from a flat axis share its bounds.
+                axis = self.unified_axis_by_sub_axis.get(var.name)
+                mask_vars.add(f"{axis.name if axis is not None else var.name}_mask")
+
+        expand_str = None
+        index_str = self.index_to_str(index)
+
+        if isinstance(index, sympy.Integer):
+            expand_str = f"{copy_shape}.shape" if copy_shape else self.dense_size_str()
+            if index != 0:
+                if npu_config.is_ascend950:
+                    index_str = (
+                        f"tl.full({expand_str}, {index_str}, {V.kernel.index_dtype})"
+                    )
+                else:
+                    index_str = f"tl.full({expand_str}, {index_str}, tl.int32)"
+            else:
+                index_str = "tl.arange(0,1)"
+            # Like upstream, retain the masked-load context for constant
+            # indices. An explicit indexing mask must also survive this return.
+            mask_vars = OrderedSet()
+            if override_mask:
+                mask_vars.add(override_mask)
+            if self._load_mask is not None:
+                mask_vars.add(self._load_mask)
+            return IndexingOptions(
+                index_str, mask_vars, expand_str, has_rindex, index, expand_shape=expand_shape
+            )
+
+        if override_mask:
+            mask_vars = {override_mask}  # noqa: set_linter
+        if self._load_mask:
+            mask_vars.add(self._load_mask)
+        self.filter_masks(mask_vars, index_vars)
+        return IndexingOptions(index_str, mask_vars, expand_str, has_rindex, index, expand_shape=expand_shape)  # type: ignore[arg-type]
+
+    def codegen_indexing(self, expr: sympy.Expr):
+        expr = V.graph.sizevars.simplify_with_ranges(expr, self.var_ranges())
+        for sym in sorted(expr.free_symbols, key=str):
+            if sym in self.range_tree_nodes:
+                # if indexing expression is complicated, we precompute it on the host side
+                # and send the result as a kernel argument
+                replacements = {}
+                for ps in self.range_tree_nodes[sym].precomputed_args():  # type: ignore[index]
+                    replacements[ps] = V.graph.sizevars.lookup_precomputed_size(ps)
+                if len(replacements) > 0:
+                    self.range_tree_nodes[sym].expr = sympy_subs(  # type: ignore[index]
+                        self.range_tree_nodes[sym].expr,
+                        replacements,  # type: ignore[index]
+                    )
+                self.range_tree_nodes[sym].codegen()  # type: ignore[index]
+        return expr
+
+    @staticmethod
+    def _direction_slot_from_str(direction_str: Optional[str]) -> Optional[int]:
+        if not direction_str:
+            return None
+        stripped = direction_str.strip()
+        if not (stripped.startswith("[") and stripped.endswith("]")):
+            return None
+        dims = [x.strip() for x in stripped[1:-1].split(",")]
+        slots = [idx for idx, dim in enumerate(dims) if dim == ":"]
+        if len(slots) != 1:
+            return None
+        return slots[0]
+
+    def _lookup_symbol_direction(
+        self, sym: sympy.Symbol, index_analyze: Optional[IndexAnalysis] = None
+    ) -> Optional[str]:
+        if index_analyze is not None:
+            if sym in index_analyze.var_directions:
+                return index_analyze.var_directions[sym]
+            if sym in index_analyze.nddma_var_directions:
+                return index_analyze.nddma_var_directions[sym]
+        if sym in self.range_tree_nodes:
+            return self.range_tree_nodes[sym].get_axis_direction()
+        if sym in self.range_tree_nodes_removed:
+            return self.range_tree_nodes_removed[sym].get_axis_direction()
+        for node in itertools.chain(
+            self.range_tree_nodes.values(), self.range_tree_nodes_removed.values()
+        ):
+            if sym in node.var_directions:
+                return node.var_directions[sym]
+        return None
+
+    def _lookup_semantic_axis_name(
+        self, sym: sympy.Symbol, index_analyze: Optional[IndexAnalysis] = None
+    ) -> Optional[str]:
+        if sym in self.range_tree_nodes:
+            return self.range_tree_nodes[sym].name
+        if sym in self.range_tree_nodes_removed:
+            return self.range_tree_nodes_removed[sym].name
+        if index_analyze is not None:
+            for original, replacement in itertools.chain(
+                index_analyze.var_replacements.items(),
+                index_analyze.nddma_var_replacements.items(),
+            ):
+                if replacement == sym:
+                    return str(original)
+        for node in itertools.chain(
+            self.range_tree_nodes.values(), self.range_tree_nodes_removed.values()
+        ):
+            if sym in node.var_directions:
+                return node.name
+        return None
+
+    def _infer_layout_axes_from_expr(
+        self, expr: Optional[sympy.Expr], index_analyze: Optional[IndexAnalysis] = None
+    ) -> Optional[tuple[str, ...]]:
+        if expr is None:
+            return None
+        # Recover buffer layout from broadcast directions, not from memory
+        # stride magnitude. The same address order can still materialize into a
+        # different logical axis-to-slot mapping.
+        slot_to_axis: dict[int, str] = {}
+        found_layout_axis = False
+        layout_basis = {str(axis) for axis in (self.golden_var_list or ())}
+        for sym in sorted(expr.free_symbols, key=str):
+            semantic_axis = self._lookup_semantic_axis_name(sym, index_analyze)
+            if semantic_axis is None:
+                continue
+            if layout_basis and semantic_axis not in layout_basis:
+                # This symbol contributes to pointer arithmetic, but it is not
+                # part of the dense-layout axis basis for the current kernel.
+                # Layout inference must conservatively give up here and let
+                # store codegen fall back to the remapped path.
+                return None
+            direction = self._lookup_symbol_direction(sym, index_analyze)
+            if direction is None:
+                return None
+            slot = self._direction_slot_from_str(direction)
+            if slot is None:
+                return None
+            previous_axis = slot_to_axis.get(slot)
+            if previous_axis is not None and previous_axis != semantic_axis:
+                return None
+            slot_to_axis[slot] = semantic_axis
+            found_layout_axis = True
+        if not found_layout_axis:
+            return None
+        return tuple(axis for _, axis in sorted(slot_to_axis.items()))
+
+    @staticmethod
+    def _permute_layout_axes(
+        layout_axes: Optional[tuple[str, ...]], permute_shape: Sequence[int]
+    ) -> Optional[tuple[str, ...]]:
+        if layout_axes is None:
+            return None
+        if len(layout_axes) != len(permute_shape):
+            return None
+        return tuple(layout_axes[idx] for idx in permute_shape)
+
+    @staticmethod
+    def _mark_layout_unknown(var: TritonCSEVariable) -> None:
+        var.layout_axes = None
+        var.layout_known = False
+
+    @staticmethod
+    def _set_layout_axes(
+        var: TritonCSEVariable, layout_axes: Optional[tuple[str, ...]]
+    ) -> None:
+        var.layout_axes = layout_axes
+        var.layout_known = layout_axes is not None
+
+    def _update_layout_on_args(
+        self,
+        csevar: TritonCSEVariable,
+        args: Sequence[object],
+        kwargs: dict[str, object],
+    ) -> None:
+        # Preserve layout only across simple pointwise expressions where all
+        # tensor inputs agree on the same buffer layout.
+        # Known limitation: update / inplace lowering chains (for example,
+        # permute -> add_ / mutate_to -> clone) may still drop layout metadata
+        # here and force store emission to fall back to the remapped path.
+        candidate_layouts = []
+        for arg in itertools.chain(args, kwargs.values()):
+            if isinstance(arg, TritonCSEVariable):
+                if not getattr(arg, "layout_known", False):
+                    self._mark_layout_unknown(csevar)
+                    return
+                candidate_layouts.append(getattr(arg, "layout_axes", None))
+        if not candidate_layouts:
+            self._mark_layout_unknown(csevar)
+            return
+        first_layout = candidate_layouts[0]
+        if first_layout is None or any(layout != first_layout for layout in candidate_layouts[1:]):
+            self._mark_layout_unknown(csevar)
+            return
+        self._set_layout_axes(csevar, first_layout)
+
+    def _can_preserve_store_semantics_with_value_layout(
+        self,
+        value: CSEVariable,
+        raw_indexing: IndexingOptions | BlockPtrOptions,
+        index_analyze: IndexAnalysis,
+    ) -> bool:
+        if not isinstance(raw_indexing, IndexingOptions):
+            return False
+        # Only preserve the raw scheduler store path when the target layout
+        # implied by the raw store index matches the RHS buffer layout exactly.
+        raw_store_layout = self._infer_layout_axes_from_expr(
+            raw_indexing.index, index_analyze=index_analyze
+        )
+        return (
+            raw_store_layout is not None
+            and raw_store_layout == getattr(value, "layout_axes", None)
+        )
+
+    #  when xindex(16) -> x2:2,x3:8, when new length:16 in , should return (x2,x3)
+    def split_and_set_ranges(self, lengths: Sequence[Sequence[sympy.Expr]]):
+        groups = [rt.numel for rt in self.range_trees]
+        if not self.inside_reduction:
+            groups[-1] = sympy.S.One
+
+        return self.map_kernel_groups_to_node_sizes(groups, lengths, self.set_ranges)
+
+    # support split multiple ranges (instead of double) from one flatten range, triple-ranges are needed in mamba model
+    @staticmethod
+    def _split_iteration_ranges(
+        groups: Iterable[sympy.Expr], lengths: Sequence[Sequence[sympy.Expr]]
+    ):
+        sv = V.graph.sizevars
+        new_ranges: list[list[sympy.Expr]] = [[] for _ in groups]
+        remaining = [sv.simplify(g) for g in groups]
+        for i, group in enumerate(remaining):
+            if isinstance(group, (list, tuple)):
+                remaining[i] = NumelList(group).numels()
+
+        var_count = itertools.count()
+
+        def add_range(i, expr):
+            expr = sv.simplify(expr)
+            if sv.statically_known_equals(remaining[i], expr):
+                pass
+            elif not sv.statically_known_multiple_of(remaining[i], expr):
+                raise CantSplit(remaining[i], expr)
+            # guard on the last item out
+            remaining[i] = FloorDiv(remaining[i], expr)
+            new_ranges[i].append(expr)
+            return next(var_count)
+
+        def make_combined(strides, index_list):
+            def getter(flat_vars):
+                expr = sympy.Integer(0)
+                for stride, index in zip(strides, index_list):
+                    expr = stride * flat_vars[index] + expr
+                return expr
+
+            return getter
+
+        def size_hints(group):
+            if isinstance(group, (list, tuple)):
+                return sv.optimization_hint(NumelList(group).numels())
+            return sv.optimization_hint(group)
+
+        def add_multiple_range(size, return_getters):
+            # need to break size in multiple
+            index_list = []
+            stride_list = []
+            group = current_group
+            remained_size = size
+            # Two checks:
+            # 1. remaining sizes to be merged
+            # 2. remained_size is already divided to 1
+            while (
+                group < len(remaining)
+                and sv.statically_known_gt(remaining[group], 1)
+                and sv.statically_known_gt(remained_size, 1)
+            ):
+                group_size = remaining[group]
+                # size should be divisible by group_size
+                if not sv.statically_known_multiple_of(remained_size, group_size):
+                    raise CantSplit(remained_size, group_size)
+                index_list.append(add_range(group, group_size))
+                remained_size = FloorDiv(remained_size, group_size)
+                stride_list.append(remained_size)
+                group = group + 1
+            if remained_size != 1:
+                raise CantSplit(remained_size, 1)
+            return_getters.append(make_combined(stride_list, index_list))
+
+        def safe_size_hint_is_one(expr):
+            try:
+                return int(sv.optimization_hint(expr)) == 1
+            except (TypeError, ValueError):
+                return False
+
+        return_getters_groups = []
+        current_group = 0
+
+        for length_group in lengths:
+            return_getters = []
+            for size in length_group:
+                if sv.statically_known_equals(size, 1):  # type: ignore[arg-type]
+                    return_getters.append(lambda _: sympy.S.Zero)
+                    continue
+
+                while current_group < len(remaining) and (
+                    sv.statically_known_equals(remaining[current_group], 1)
+                    or safe_size_hint_is_one(remaining[current_group])
+                ):
+                    # scroll to next group with remaining elements
+                    current_group += 1
+                if current_group >= len(remaining):
+                    raise CantSplit(size, 0)
+                if sv.statically_known_gt(size, remaining[current_group]):
+                    # add multiple ranges (two or more) to the list, as well as the getter funcs
+                    add_multiple_range(size, return_getters)
+                else:
+                    return_getters.append(
+                        operator.itemgetter(add_range(current_group, size))
+                    )
+            return_getters_groups.append(return_getters)
+
+        if not (all(V.graph.sizevars.optimization_hint(s) == 1 for s in remaining)):
+            raise RuntimeError(
+                "assert all(V.graph.sizevars.optimization_hint(s) == 1 for s in remaining)"
+            )
+
+        return new_ranges, return_getters_groups
+
+    # torch260 done
+    # just to override load method of CSEProxy, however, CSEProxy is an inner which can not be monkey patched,
+    # we need to override the whole inner class
+    def __enter__(self):
+        class CSEProxy:
+            self.name = "CSEProxy"
+            vr_analysis = ValueRangeAnalysis()
+
+            @staticmethod
+            def __getattr__(name: str) -> Callable[..., CSEVariable]:  # type: ignore[misc]
+                def inner(*args, **kwargs):
+                    bounds = CSEProxy._bound_variable(name, *args, **kwargs)
+
+                    value = getattr(parent_handler, name)(*args, **kwargs)  # type: ignore[has-type]
+                    dtype_handler = DtypePropagationOpsHandler()
+                    shape_handler = ShapePropagationOpsHandler()
+
+                    output_idx = 0
+
+                    def do_cse(v):
+                        # cpp backend doesn't set current device
+                        if V.graph.current_device is not None:
+                            device_str = V.graph.get_current_device_or_throw().type
+                            triton_backend = (
+                                config.cpu_backend == "triton"
+                                if device_str == "cpu"
+                                else config.cuda_backend == "triton"
+                            )
+                        else:
+                            triton_backend = False
+
+                        # only triton backend tracks dtype currently
+                        if triton_backend:
+                            if name == "masked":
+                                output_dtype = value.dtype
+                                output_shape = value.shape
+                            else:
+                                output_dtype = getattr(
+                                    dtype_handler,
+                                    name,
+                                )(*args, **kwargs)
+
+                                output_shape = ()
+                        else:
+                            # cpp backend doesn't track dtype yet
+                            output_dtype = None
+                            output_shape = None
+
+                        csevar = V.kernel.cse.generate(
+                            V.kernel.compute,
+                            v,
+                            bounds=bounds,
+                            dtype=output_dtype,
+                            shape=output_shape,
+                        )
+
+                        nonlocal output_idx
+                        if (
+                            config.test_configs.runtime_triton_dtype_assert
+                            and triton_backend
+                        ):
+                            from torch._inductor.codegen.triton import triton_type
+
+                            # we tree_map over the output, so we need to fetch corresponding dtype
+                            if isinstance(output_dtype, (list, tuple)):
+                                output_dtype = output_dtype[output_idx]
+
+                            V.kernel.compute.writeline(
+                                f"tl.static_assert({csevar}.dtype == {triton_type(output_dtype)})"
+                            )
+                        output_idx += 1
+
+                        csevar.update_on_args(name, args, kwargs)
+                        V.kernel._update_layout_on_args(csevar, args, kwargs)
+
+                        return csevar
+
+                    return pytree.tree_map(do_cse, value)
+
+                return inner
+
+            @staticmethod
+            def _bound_variable(name, *args, **kwargs):
+                """
+                If the variable comes from an FX node, we forward the bound we have already computed
+                Else, if the variable when codegen'ing another op, we try to compute its bounds
+                """
+                from torch._inductor.select_algorithm import TritonTemplateKernel
+
+                if isinstance(V.kernel, TritonTemplateKernel):
+                    return ValueRanges.unknown()
+
+                fx_node = V.interpreter.current_node
+                if fx_node.target == name and self.node_to_bounds is not None:
+                    if not (isinstance(self.node_to_bounds, dict)):
+                        raise RuntimeError(
+                            "assert isinstance(self.node_to_bounds, dict)"
+                        )
+
+                    return self.node_to_bounds.get(fx_node, ValueRanges.unknown())
+                elif config.compute_all_bounds and hasattr(ValueRangeAnalysis, name):
+                    # These create lots of inner strings. We would need to compute the bounds at the ops
+                    # We will also likely not get much from computing VRs on these nodes
+                    if any(
+                        s in fx_node.target
+                        for s in ("set_indirect", "reduction", "scan")
+                    ):
+                        return ValueRanges.unknown()
+
+                    # We assume that the inputs come from `ops.` and are not strings. If you want to generate
+                    # intermediary strings, wrap them in CSE variables with properly initialised bounds.
+
+                    # If there is no FX bound but we know how to compute one we do so
+                    if kwargs:
+                        raise RuntimeError("assert not kwargs")
+
+                    def arg_to_bound(x):
+                        if isinstance(x, CSEVariable):
+                            return x.bounds
+                        elif isinstance(x, sympy.Expr):
+                            return bound_sympy(x)
+                        else:
+                            return x
+
+                    arg_bounds = list(map(arg_to_bound, args))
+                    return getattr(CSEProxy.vr_analysis, name)(*arg_bounds)
+                return ValueRanges.unknown()
+
+            @staticmethod
+            def check_bounds(
+                expr: sympy.Expr, size: sympy.Expr, lower: bool, upper: bool
+            ):
+                return self.check_bounds(expr, size, lower, upper)
+
+            @staticmethod
+            def load(name: str, index: sympy.Expr) -> CSEVariable:
+                if name in self.cse.invalidated_stores:
+                    # A load from an invalidated store requires us to
+                    # keep the actual buffer around
+                    V.kernel.must_keep_buffers.add(name)
+                if free_symbol_is_type(index, NPUSymT.TMP):
+                    return self.indirect_load(name, index)
+                store_cache = self.cse.store_cache
+                if name in store_cache:
+                    return self.load(name, index)
+                out = self.load(name, index)
+                # count load that is not in the store_cache, and also not in the
+                # cse cache.
+                if out.use_count == 1:
+                    self.num_load += 1
+                return out
+
+            @staticmethod
+            def _update_store_cache(name: str, value: CSEVariable):
+                self.cse.store_cache[name] = value
+                if self.current_node and name in V.graph.name_to_buffer:
+                    buf = self.current_node.get_output(name)
+                    for other_name in buf.get_mutations():
+                        self.cse.store_cache[other_name] = value
+
+            @staticmethod
+            def store(
+                name: str, index: sympy.Expr, value: CSEVariable, mode: StoreMode = None
+            ) -> None:
+                self.store_buffer_names.add(name)
+                if mode is None:
+                    CSEProxy._update_store_cache(name, value)
+                if name not in V.graph.removed_buffers:
+                    return self.store(name, index, value, mode=mode)
+                return None  # type: ignore[return-value]
+
+            @staticmethod
+            def store_reduction(name: str, index: sympy.Expr, value: CSEVariable):
+                self.store_buffer_names.add(name)
+                CSEProxy._update_store_cache(name, value)
+
+                if name not in V.graph.removed_buffers:
+                    return self.store_reduction(name, index, value)
+                raise RuntimeError("store_reduction")
+
+            @staticmethod
+            def reduction(
+                dtype: torch.dtype,
+                src_dtype: torch.dtype,
+                reduction_type: ReductionType,
+                value: CSEVariable | tuple[CSEVariable, ...],
+            ) -> CSEVariable | tuple[CSEVariable, ...]:
+                self.num_reduction += 1
+                return self.reduction(dtype, src_dtype, reduction_type, value)
+
+            @staticmethod
+            def scan(
+                dtypes: tuple[torch.dtype, ...],
+                combine_fn: Callable[
+                    [tuple[CSEVariable, ...], tuple[CSEVariable, ...]],
+                    tuple[CSEVariable, ...],
+                ],
+                values: tuple[CSEVariable, ...],
+            ) -> tuple[CSEVariable, ...]:
+                return self.scan(dtypes, combine_fn, values)
+
+            @staticmethod
+            def sort(
+                dtypes: tuple[torch.dtype, ...],
+                values: tuple[CSEVariable, ...],
+                stable: bool,
+                descending: bool,
+            ) -> tuple[CSEVariable, ...]:
+                return self.sort(dtypes, values, stable, descending)
+
+            @staticmethod
+            def bucketize(
+                values: CSEVariable,
+                boundaries: tuple[str, sympy.Expr, sympy.Expr, sympy.Expr],
+                boundary_indices: CSEVariable,
+                indexing_dtype: torch.dtype,
+                right: bool,
+                sorter: tuple[str, sympy.Expr] | None = None,
+                sorter_indices: CSEVariable | None = None,
+            ) -> CSEVariable:
+                return self.bucketize(
+                    values,
+                    boundaries,
+                    boundary_indices,
+                    indexing_dtype,
+                    right,
+                    sorter,
+                    sorter_indices,
+                )
+
+
+
+
+
+        super().__enter__()
+        if not self.overrides:
+            raise RuntimeError("assert self.overrides")
+        parent_handler = self.overrides()
+        CSEProxy.indirect_indexing = staticmethod(V.get_ops_handler().indirect_indexing)
+        self.exit_stack.enter_context(V.set_ops_handler(CSEProxy()))
+        self.exit_stack.enter_context(V.set_kernel_handler(self))
+        return self
+
+    def call_kernel(self, name: str, node: IRNode | None = None, deallocate_ws: bool = True, origin_node=None):
+        if is_multi_stream():
+            wrapper = V.graph.wrapper_code
+            wrapper.write_triton_header_once()
+            _, call_args, _, arg_types = self.args.python_argdefs()
+            self.add_numel_to_call_args(name, call_args, arg_types)
+
+            for ws in self.args.workspace_args:
+                wrapper.generate_workspace_allocation(ws, origin_node)
+            wrapper.generate_kernel_call(
+                name,
+                call_args,
+                origin_node,
+                triton=True,
+                arg_types=arg_types,
+                triton_meta=self.triton_meta,
+                inductor_meta=self.inductor_meta,
+            )
+
+            for ws in reversed(self.args.workspace_args):
+                wrapper.generate_workspace_deallocation(ws, origin_node)
+            if deallocate_ws:
+                self.deallocate_workspaces()
+        else:
+            super().call_kernel(name, node, deallocate_ws)
