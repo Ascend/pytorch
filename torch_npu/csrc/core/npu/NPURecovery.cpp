@@ -3,6 +3,9 @@
 #include "torch_npu/csrc/core/npu/DeviceUtils.h"
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
 #include "torch_npu/csrc/core/npu/NPUException.h"
+#include "torch_npu/csrc/core/npu/NPUFunctions.h"
+#include "torch_npu/csrc/core/npu/NPUStream.h"
+#include "torch_npu/csrc/core/npu/interface/AclInterface.h"
 #include "torch_npu/csrc/core/npu/NPURecovery.h"
 
 namespace c10_npu {
@@ -102,4 +105,23 @@ void check_and_update_npu_tensor_for_copy(const at::TensorList& dsts, const at::
     return;
 }
 
+}
+
+extern "C" int torch_npu_set_device(int device_id) {
+  try {
+    int ret = c10_npu::SetDevice(device_id);
+    ASCEND_LOGI("NPU set device, device is %d, ret is %d.", device_id, ret);
+    return (ret == 0) ? 0 : 1;
+  } catch (const std::exception& e) {
+    ASCEND_LOGE("NPU set device failed, device is %d, error is %s.", device_id, e.what());
+    return 1;
+  }
+}
+
+extern "C" int torch_npu_stop_device(int device_id) {
+  c10_npu::setDefaultStreamsStatus(device_id, c10_npu::RepoStatus::STOP_EXIT);
+  ASCEND_LOGI("NPU stop device start, device is %d.", device_id);
+  int ret = c10_npu::acl::AclrtDeviceTaskAbort(device_id);
+  ASCEND_LOGI("NPU stop device end, device is %d, ret is %d.", device_id, ret);
+  return (ret == 0) ? 0 : 1;
 }
