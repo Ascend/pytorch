@@ -4,8 +4,6 @@ from functools import partial
 from textwrap import dedent
 
 import torch
-import torch_npu
-import torch_npu.testing
 from torch.testing import FileCheck
 from torch.testing._internal.common_utils import \
     (run_tests, IS_SANDCASTLE, clone_input_helper, first_sample, TestCase)
@@ -15,6 +13,7 @@ from torch.testing._internal.common_jit import JitCommonTestCase, check_against_
 from torch.testing._internal.jit_metaprogramming_utils import create_script_fn, create_traced_fn, check_alias_annotation
 from torch.testing._internal.jit_utils import disable_autodiff_subgraph_inlining, is_lambda
 from torch.testing._internal.common_utils import unMarkDynamoStrictTest
+from version_mark import runIfVersion
 
 # variant testing is only done with torch.float and torch.cfloat to avoid
 #   excessive test times and maximize signal to noise ratio
@@ -27,6 +26,7 @@ _variant_ops = partial(ops, dtypes=OpDTypes.supported,
 #   autodifferentiation behavior.
 # Inherits from JitCommonTestCase instead of TestCase directly to share
 #   functionality with original test_jit.py method operator tests
+@runIfVersion(max="2.15")
 @unMarkDynamoStrictTest
 class TestJit(JitCommonTestCase):
     exact_dtype = True

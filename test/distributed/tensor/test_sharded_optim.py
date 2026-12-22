@@ -14,8 +14,19 @@ from torch.testing._internal.distributed._shard.sharded_tensor import (
     with_comms,
 )
 
-import torch_npu
-from torch_npu.contrib import transfer_to_npu
+import torch_npu  # noqa: F401
+from torch_npu._compat.version import CURRENT_VERSION
+from torch_npu.contrib import transfer_to_npu  # noqa: F401
+
+
+def _to_npu(module):
+    if CURRENT_VERSION < (2, 14):
+        # torch < 2.14 relies on the torch_npu ShardedTensor.npu() patch.
+        return module.npu()
+    # ShardedTensor.npu() is no longer patched on torch >= 2.14; its
+    # hardware-agnostic to() handles NPU. Avoid Module.to(), which passes
+    # positional arguments ShardedTensor.to() does not accept.
+    return module._apply(lambda t: t.to("npu"))
 
 
 class MyShardedModel(torch.nn.Module):
@@ -95,8 +106,8 @@ class TestShardedOptimizer(ShardedTensorTestBase):
                 "rank:1/npu:1",
             ],
         )
-        local_model = MyShardedModel().npu()
-        sharded_model = MyShardedModel(spec=rowwise_spec).npu()
+        local_model = _to_npu(MyShardedModel())
+        sharded_model = _to_npu(MyShardedModel(spec=rowwise_spec))
 
         # copy the parameters from local model
         sharded_model.sharded_param.local_shards()[0].tensor = (
@@ -152,14 +163,14 @@ class TestShardedOptimizer(ShardedTensorTestBase):
                 "rank:1/npu:1",
             ],
         )
-        sharded_model = MyShardedModel(spec=rowwise_spec).npu()
+        sharded_model = _to_npu(MyShardedModel(spec=rowwise_spec))
         sharded_model_params = dict(sharded_model.named_parameters())
         param_keys = list(sharded_model_params.keys())
         self.assertEqual(len(param_keys), 2)
         self.assertTrue("param" in param_keys)
         self.assertTrue("sharded_param" in param_keys)
 
-        sharded_linear = MyShardedLinear(rank=self.rank).npu()
+        sharded_linear = _to_npu(MyShardedLinear(rank=self.rank))
         sharded_linear.shard_parameter()
         sharded_linear_params = dict(sharded_linear.named_parameters())
         param_keys = list(sharded_linear_params.keys())

@@ -58,12 +58,22 @@ def restore_fp32_precision():
 
     Since the fp32_precision API landed, torch.set_float32_matmul_precision()
     is layered on top of torch.backends.*.fp32_precision, and setting a
-    precision string is not reversible: the untouched default is "none"
-    (unset), while an explicit set_float32_matmul_precision("highest") stores
-    "ieee". common_utils asserts in tearDown that these flags did not change,
-    so snapshot and restore them explicitly. Backends absent from an
-    individual build are skipped.
+    precision string is not reversible by writing back the resolved getter
+    value: an inherited "default"/"none" would be pinned to an explicit value.
+    Snapshot the stored state through torch.backends when that API is
+    available, and fall back to per-backend snapshots for older PyTorch builds.
+    common_utils asserts in tearDown that these flags did not change.
     """
+    get_state = getattr(torch.backends, "_get_fp32_precision_state", None)
+    set_state = getattr(torch.backends, "_set_fp32_precision_state", None)
+    if get_state is not None and set_state is not None:
+        state = get_state()
+        try:
+            yield
+        finally:
+            set_state(state)
+        return
+
     saved = []
     for attr in _FP32_PRECISION_ATTRS:
         try:

@@ -354,7 +354,11 @@ def _wrapper_profiler(fn):
     return decorated
 
 
-_real_jit_script = torch.jit.script
+# Public TorchScript APIs such as torch.jit.script and torch.jit.script_method
+# were removed in newer upstream PyTorch. Keep the stubs installed below so that
+# transfer_to_npu can still disable them for legacy scripts.
+_torch_jit = getattr(torch, 'jit', None)
+_real_jit_script = getattr(_torch_jit, 'script', None)
 _warned_jit_fallback = False
 
 
@@ -367,6 +371,10 @@ def _jit_script(obj, *args, **kwargs):
                 "torch.jit.script is in use.",
                 RuntimeWarning,
             )
+        if _real_jit_script is None:
+            raise RuntimeError(
+                "torch.jit.script is not available in this PyTorch build; "
+                "guard calls to it or upgrade the PyTorch version.")
         return _real_jit_script(obj, *args, **kwargs)
     else:
         return obj
@@ -378,12 +386,15 @@ def _jit_script_method(fn):
 
 
 def _patch_jit_script():
+    jit = getattr(torch, 'jit', None)
+    if jit is None:
+        return
     msg = ('torch.jit.script and torch.jit.script_method will be disabled by transfer_to_npu, '
            'which currently does not support them. If you need to enable them, '
            'please do not use transfer_to_npu.')
     warnings.warn(msg, RuntimeWarning)
-    torch.jit.script = _jit_script
-    torch.jit.script_method = _jit_script_method
+    jit.script = _jit_script
+    jit.script_method = _jit_script_method
 
 
 def _patch_forward_ad():
