@@ -690,6 +690,24 @@ class BdistWheelBuild(bdist_wheel):
             "libunified_dlog.so", "libc_sec.so",
             "liberror_manager.so", "libprofapi.so", "libmmpa.so", "libascend_dump.so",
         ]
+        # auditwheel also resolves dependencies of the excluded CANN libraries
+        # above. List those transitive CANN dependencies explicitly so they are
+        # not copied into torch_npu.libs; they must be provided by the installed
+        # CANN package at runtime.
+        cann_dependencies += [
+            "lib_caffe_parser.so", "libacl_mdl.so", "libacl_mdl_impl.so",
+            "libacl_mdl_impl_om2.so", "libacl_op_executor.so",
+            "libacl_op_executor_impl.so", "libacl_rt.so", "libacl_rt_impl.so",
+            "libaihac_autofusion.so", "libaihac_codegen.so", "libaihac_ir.so",
+            "libaihac_ir_register.so", "libaihac_symbolizer_af.so",
+            "libascend_hal.so", "libascend_trace.so", "libascend_watchdog.so",
+            "libascendalog.so", "libcustom_op_runtime.so",
+            "libdata_flow_base.so", "libdavinci_executor.so",
+            "libdflow_runner.so", "libexe_graph.so", "libflow_graph.so",
+            "libge_compiler.so", "libgraph_af.so", "libgraph_base_af.so",
+            "libhybrid_executor.so", "libmsprofiler.so",
+            "libparser_common.so", "libruntime_common.so",
+        ]
         other_dependencies = ["libtorch_npu.so", "libnpu_profiler.so", "libgomp.so.1", "libatb.so"]
 
         dependencies = torch_dependencies + cann_dependencies + other_dependencies

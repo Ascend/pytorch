@@ -214,6 +214,25 @@ function main()
                   liblowering.so libge_runner_v2.so libunified_dlog.so libc_sec.so
                   liberror_manager.so libprofapi.so libmmpa.so libascend_dump.so
                   libtorch_npu.so libnpu_profiler.so libgomp.so.1 libatb.so)
+            # auditwheel also resolves dependencies of the excluded CANN
+            # libraries above. Keep those transitive CANN dependencies out of
+            # torch_npu.libs as well; they must come from the installed CANN
+            # package at runtime.
+            cann_transitive_deps=(
+                lib_caffe_parser.so libacl_mdl.so libacl_mdl_impl.so
+                libacl_mdl_impl_om2.so libacl_op_executor.so
+                libacl_op_executor_impl.so libacl_rt.so libacl_rt_impl.so
+                libaihac_autofusion.so libaihac_codegen.so libaihac_ir.so
+                libaihac_ir_register.so libaihac_symbolizer_af.so
+                libascend_hal.so libascend_trace.so libascend_watchdog.so
+                libascendalog.so libcustom_op_runtime.so
+                libdata_flow_base.so libdavinci_executor.so
+                libdflow_runner.so libexe_graph.so libflow_graph.so
+                libge_compiler.so libgraph_af.so libgraph_base_af.so
+                libhybrid_executor.so libmsprofiler.so
+                libparser_common.so libruntime_common.so
+            )
+            deps+=("${cann_transitive_deps[@]}")
             exclude_args=()
             for dep in "${deps[@]}"; do
                 exclude_args+=("--exclude" "${dep}")
