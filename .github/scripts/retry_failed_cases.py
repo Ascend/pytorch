@@ -114,6 +114,37 @@ ENV_OVERRIDES_DENYLIST = (
     "PYTORCH_TESTING_DEVICE_ONLY_FOR",
 )
 
+# Env var NAME markers whose VALUES are masked in every log print: the
+# retry log rides the workflow step log and the error-logs/test-reports
+# artifacts, so a future secret-shaped value (token/key/password) must
+# never land there even though the committed config itself is public.
+# Benign control flags (TASK_QUEUE_ENABLE=0 etc.) print in full — they are
+# exactly what the log is for. Matching is on the uppercased var name,
+# substring semantics.
+SENSITIVE_ENV_NAME_MARKERS = (
+    "TOKEN",
+    "SECRET",
+    "PASSWORD",
+    "PASSWD",
+    "CREDENTIAL",
+    "ACCESSKEY",
+    "ACCESS_KEY",
+    "APIKEY",
+    "API_KEY",
+    "PRIVATE",
+)
+
+
+def format_env_for_log(env: Dict[str, str]) -> str:
+    """Render an env dict for logs with secret-shaped values masked."""
+    parts = []
+    for var in sorted(env):
+        value = env[var]
+        if any(marker in var.upper() for marker in SENSITIVE_ENV_NAME_MARKERS):
+            value = "***"
+        parts.append(f"{var!r}: {value!r}")
+    return "{" + ", ".join(parts) + "}"
+
 
 def parse_args():
     """Parse command line arguments."""
@@ -283,7 +314,7 @@ def load_env_overrides(path: Path) -> Dict[str, Dict[str, str]]:
         overrides[nodeid] = dict(env)
     print(f"Env overrides config loaded from {path}: {len(overrides)} case(s)")
     for nodeid, env in sorted(overrides.items()):
-        print(f"  {nodeid}: {env}")
+        print(f"  {nodeid}: {format_env_for_log(env)}")
     return overrides
 
 
@@ -574,7 +605,7 @@ def main() -> int:
                     "separate worker subprocesses without the vars):"
                 )
                 for t in flagged_tasks:
-                    print(f"  {t.nodeid}: {t.env_extras}")
+                    print(f"  {t.nodeid}: {format_env_for_log(t.env_extras)}")
 
             worker_count = worker_plan[attempt_no - 1]
             attempt_desc = (
