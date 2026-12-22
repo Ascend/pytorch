@@ -1,0 +1,5 @@
+{
+  "test/distributed/test_c10d_logger.py::C10dErrorLoggerTest::test_exception_logger": {
+    "TASK_QUEUE_ENABLE": "0"
+  }
+}

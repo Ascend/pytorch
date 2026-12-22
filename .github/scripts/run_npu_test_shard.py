@@ -156,6 +156,14 @@ class CaseExecutionTask:
     case_idx: int
     nodeid: str
     test_file: str
+    # Optional per-case env overrides. Currently attached only by
+    # retry_failed_cases.py (from the retry_case_env_overrides.json config):
+    # some cases require an extra env var to execute, and the retry is where
+    # it is applied. Worker-level injection: sort_and_batch_tasks groups by
+    # env signature so the extras reach exactly the flagged cases' worker
+    # subprocess (Popen env + batch_input env_updates). None (every
+    # main-run constructor) keeps the historical no-override behavior.
+    env_extras: Optional[Dict[str, str]] = None
 
 
 # ==============================================================================
@@ -1026,30 +1034,54 @@ def _recover_result_from_junit_xml(
 # ==============================================================================
 
 
+def _env_signature(task: CaseExecutionTask) -> tuple:
+    """
+    Stable sort/batch key component for a task's env overrides.
+
+    None (no overrides, all main-run tasks) normalizes to () so historical
+    batching is unchanged: every None task shares one signature. Tasks with
+    identical overrides batch together; a task with overrides never shares
+    a batch with tasks without them (or with different overrides), which is
+    what scopes the per-worker env injection to exactly the flagged cases.
+    """
+    if not task.env_extras:
+        return ()
+    return tuple(sorted(task.env_extras.items()))
+
+
 def sort_and_batch_tasks(
     tasks: List[CaseExecutionTask],
     max_cases_per_batch: int = 100,
 ) -> List[List[CaseExecutionTask]]:
     """
-    Sort tasks by test_file then nodeid, group into same-file batches <= max_cases_per_batch.
+    Sort tasks by test_file/env-signature then nodeid, group into
+    same-file, same-signature batches <= max_cases_per_batch.
 
     This ensures:
     - All cases in a batch share the same test file (required for safe pytest.main() reuse)
+    - All cases in a batch share the same env_extras signature, so one
+      env union describes the whole worker subprocess (see
+      _execute_worker_batch). Tasks without extras (the main run) have a
+      constant signature, so their batching is byte-identical to before.
     - No batch exceeds max_cases_per_batch (process restart boundary)
     - Cases within each file are ordered by nodeid for deterministic execution
     """
     if not tasks:
         return []
 
-    sorted_tasks = sorted(tasks, key=lambda t: (t.test_file, t.nodeid))
+    sorted_tasks = sorted(
+        tasks, key=lambda t: (t.test_file, _env_signature(t), t.nodeid)
+    )
     batches = []
     i = 0
     while i < len(sorted_tasks):
         current_file = sorted_tasks[i].test_file
+        current_sig = _env_signature(sorted_tasks[i])
         batch = []
         while (
             i < len(sorted_tasks)
             and sorted_tasks[i].test_file == current_file
+            and _env_signature(sorted_tasks[i]) == current_sig
             and len(batch) < max_cases_per_batch
         ):
             batch.append(sorted_tasks[i])
@@ -1702,11 +1734,31 @@ def _execute_worker_batch(
     # Consecutive exit-70 restarts that completed zero cases; reset to 0
     # whenever a restart makes progress (see FATAL_NO_PROGRESS_LIMIT).
     fatal_no_progress = 0
+
+    # Per-case env overrides (CaseExecutionTask.env_extras, attached by the
+    # caller — currently retry_failed_cases.py). sort_and_batch_tasks groups
+    # by env signature, so every task in this batch carries the same extras
+    # and one union describes the whole worker subprocess. Injected at both
+    # levels: the worker's Popen env (present from interpreter start, so
+    # vars read at C-extension import/init time are covered, and visible in
+    # /proc/<pid>/environ for crash forensics) and batch_input's
+    # env_updates (recorded in the JSON for reproducibility; the worker
+    # re-applies it to os.environ at startup). The restart loop below only
+    # rewrites the "cases" key and re-Popens with the same env, so crash
+    # restarts keep the overrides. An empty union is exactly the historical
+    # behavior ({} env_updates + unmodified merged_env).
+    batch_extras: Dict[str, str] = {}
+    for task in batch:
+        if task.env_extras:
+            batch_extras.update(task.env_extras)
+
     batch_input = _build_batch_input_json(
         batch, batch_id, test_dir, report_dir,
-        {},  # env_updates already merged by caller
+        batch_extras,  # per-batch env overrides; {} = none (historical)
         timeout, verbose, shard, shard_type, npu_device_id,
     )
+    worker_env = dict(merged_env)
+    worker_env.update(batch_extras)
 
     while remaining_cases:
         batch_input["cases"] = [
@@ -1744,7 +1796,7 @@ def _execute_worker_batch(
             proc = subprocess.Popen(
                 worker_cmd,
                 cwd=str(test_dir),
-                env=merged_env,
+                env=worker_env,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 text=True,

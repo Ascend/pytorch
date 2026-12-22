@@ -38,8 +38,28 @@ those results, so flaky/infra-transient failures get second chances:
     - The shard cases.json / stats.json summary counts are recomputed after
       the merge so every downstream consumer (parse step, report generator,
       upstream dashboard) sees post-retry numbers.
-    - The script ALWAYS exits 0: case failures are recorded in cases.json,
-      the shard's pass/fail verdict is decided by the later workflow steps.
+    - Per-case env overrides (default-on): when
+      .github/config/retry_case_env_overrides.json exists (nodeid ->
+      {VAR: value}), every retried case listed there carries its env vars
+      into its own worker subprocess (Popen env + batch_input env_updates;
+      env-signature batching in sort_and_batch_tasks keeps unflagged
+      same-file cases in separate workers without the vars). The config is
+      global to every pipeline running this script — the env var is an
+      execution requirement of the case itself, not a pipeline knob. A
+      listed case that passed the main run is untouched (retry-only
+      mechanism: the first attempt still verifies the clean environment).
+      A retry pass under overrides still counts as passed, with a
+      retry_env_overrides marker on the cases.json entry and a separate
+      recovered_with_env_overrides count in retry_summary.json, so
+      downstream accounting can tell env-assisted passes from true flake
+      recoveries. --no-env-overrides disables; --env-overrides-file points
+      elsewhere.
+    - The script ALWAYS exits 0 for case failures (they are recorded in
+      cases.json, the shard's verdict is decided by the later workflow
+      steps). The one deliberate exception: a broken env-overrides config
+      (unparseable JSON, wrong shape, non-string values, runner-owned
+      vars) raises and fails the step loudly — silently dropping the env a
+      case requires would turn the retry into a doomed rerun.
 
 Usage:
     python retry_failed_cases.py \
@@ -72,6 +92,27 @@ import parse_test_results
 # not passed" after one (mirrors the workflow's failed+errors+timeout
 # total_failed bucket in the parse step).
 RETRY_STATUSES = ("failed", "error", "timeout")
+
+# Default per-case env overrides config: nodeid -> {VAR: value}. Loaded
+# automatically when the file exists (missing file = no overrides =
+# historical behavior). Deliberately global to every pipeline that runs
+# this script: the env var is an execution requirement of the case itself,
+# not a per-pipeline knob. --env-overrides-file points elsewhere;
+# --no-env-overrides disables (ablation).
+DEFAULT_ENV_OVERRIDES_PATH = (
+    Path(__file__).resolve().parent.parent / "config" / "retry_case_env_overrides.json"
+)
+
+# Runner-owned env vars a per-case override must not touch: NPU device
+# visibility (set per worker from the batch's round-robin npu_device_id),
+# module lookup, and the --device-env device filter. Overriding any of
+# these would corrupt execution or retry/main-run comparability, so the
+# config loader refuses them.
+ENV_OVERRIDES_DENYLIST = (
+    "ASCEND_RT_VISIBLE_DEVICES",
+    "PYTHONPATH",
+    "PYTORCH_TESTING_DEVICE_ONLY_FOR",
+)
 
 
 def parse_args():
@@ -118,6 +159,18 @@ def parse_args():
                              "comments ignored). When set, only failed cases "
                              "whose nodeid appears in this list are retried; "
                              "other failed cases keep their original results.")
+    parser.add_argument("--env-overrides-file", type=str, default="",
+                        help="Path to the per-case env overrides JSON "
+                             "(nodeid -> {VAR: value}). Empty (the default) "
+                             "uses the repo config "
+                             "retry_case_env_overrides.json located next to "
+                             "this script's checkout; a missing file means "
+                             "no overrides.")
+    parser.add_argument("--no-env-overrides", action="store_true",
+                        help="Disable per-case env overrides entirely, even "
+                             "when the config file exists (ablation "
+                             "control). Takes precedence over "
+                             "--env-overrides-file.")
     parser.add_argument("--verbose", "-v", action="store_true", help="Verbose output")
     args = parser.parse_args()
 
@@ -192,6 +245,46 @@ def load_nodeid_list(path: Path) -> Set[str]:
             continue
         nodeids.add(line)
     return nodeids
+
+
+def load_env_overrides(path: Path) -> Dict[str, Dict[str, str]]:
+    """
+    Load and validate the per-case env overrides config (nodeid -> {VAR: value}).
+
+    Returns {} when the file is missing (historical behavior). Any other
+    problem raises ValueError (JSONDecodeError included): every pipeline
+    shares this file, so a broken config must fail the retry step loudly
+    instead of silently running flagged cases without the env they require.
+    """
+    if not path.exists():
+        print(f"Env overrides config not found ({path}); no per-case env will be applied")
+        return {}
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(raw, dict):
+        raise ValueError(
+            f"{path}: top level must be a JSON object of nodeid -> {{VAR: value}}"
+        )
+    overrides: Dict[str, Dict[str, str]] = {}
+    for nodeid, env in raw.items():
+        if not isinstance(nodeid, str) or not nodeid.strip():
+            raise ValueError(f"{path}: nodeid keys must be non-empty strings, got {nodeid!r}")
+        if not isinstance(env, dict) or not env:
+            raise ValueError(f"{path}: {nodeid}: value must be a non-empty object of VAR -> value")
+        for var, value in env.items():
+            if not isinstance(var, str) or not var.strip():
+                raise ValueError(f"{path}: {nodeid}: env var names must be non-empty strings, got {var!r}")
+            if not isinstance(value, str):
+                raise ValueError(f"{path}: {nodeid}: {var}: values must be strings, got {value!r}")
+            if var in ENV_OVERRIDES_DENYLIST:
+                raise ValueError(
+                    f"{path}: {nodeid}: {var} is runner-owned (device/PATH/"
+                    "device-filter control); per-case override refused"
+                )
+        overrides[nodeid] = dict(env)
+    print(f"Env overrides config loaded from {path}: {len(overrides)} case(s)")
+    for nodeid, env in sorted(overrides.items()):
+        print(f"  {nodeid}: {env}")
+    return overrides
 
 
 def write_github_outputs(pairs) -> None:
@@ -320,8 +413,23 @@ def copy_back_case_artifacts(
 
 
 def main() -> int:
-    """Main entry point. Always returns 0 (see module docstring)."""
+    """Main entry point. Returns 0 for case failures (see module docstring)."""
     args = parse_args()
+
+    # Per-case env overrides: default-on repo config, --no-env-overrides
+    # ablation switch. Loaded (and validated) before anything runs so a
+    # broken config fails the step immediately with a pointed message
+    # instead of mid-run.
+    if args.no_env_overrides:
+        env_overrides: Dict[str, Dict[str, str]] = {}
+        print("Per-case env overrides disabled (--no-env-overrides)")
+    else:
+        env_path = (
+            Path(args.env_overrides_file).resolve()
+            if args.env_overrides_file
+            else DEFAULT_ENV_OVERRIDES_PATH
+        )
+        env_overrides = load_env_overrides(env_path)
 
     cases_file = Path(args.cases_file).resolve()
     report_dir = Path(args.report_dir).resolve()
@@ -455,7 +563,18 @@ def main() -> int:
                     case_idx=case.get("case_idx", idx + 1),
                     nodeid=case["nodeid"],
                     test_file=case.get("file", ""),
+                    env_extras=env_overrides.get(case["nodeid"]),
                 ))
+            flagged_tasks = [t for t in tasks if t.env_extras]
+            if flagged_tasks:
+                print(
+                    f"Env overrides active on {len(flagged_tasks)} retried "
+                    "case(s) this round (worker-level injection; "
+                    "env-signature batching keeps unflagged cases in "
+                    "separate worker subprocesses without the vars):"
+                )
+                for t in flagged_tasks:
+                    print(f"  {t.nodeid}: {t.env_extras}")
 
             worker_count = worker_plan[attempt_no - 1]
             attempt_desc = (
@@ -528,6 +647,7 @@ def main() -> int:
             final_attempt_dir=final_attempt_dir,
             attempts_meta=attempts_meta,
             max_attempts=max_attempts,
+            env_overrides=env_overrides,
         )
     except Exception as exc:
         # Best-effort by design: log the failure, keep whatever results are
@@ -570,6 +690,7 @@ def merge_and_save(
     final_attempt_dir: Optional[Dict[str, Path]] = None,
     attempts_meta: Optional[List[Dict]] = None,
     max_attempts: int = 1,
+    env_overrides: Optional[Dict[str, Dict[str, str]]] = None,
 ) -> Dict:
     """Merge retry outcomes into cases.json/stats.json and refresh files."""
     prefix = parse_test_results.get_shard_type_prefix(shard_type)
@@ -589,6 +710,22 @@ def merge_and_save(
         for case in merged["cases"]:
             if case.get("retried"):
                 case["retry_attempts"] = attempts_used.get(case.get("nodeid"), 1)
+
+    # Env-override evidence: a retry pass under extra env vars is NOT the
+    # same signal as a flake recovery (the pass may depend on the var), so
+    # every retried case that carried overrides is stamped with them —
+    # downstream consumers (report generators, regression triage) can tell
+    # env-assisted passes from true recoveries. Per the agreed semantics a
+    # pass still counts as passed; this marker is the audit trail.
+    env_overrides = env_overrides or {}
+    env_flagged = 0
+    env_recovered = 0
+    for case in merged["cases"]:
+        if case.get("retried") and case.get("nodeid") in env_overrides:
+            case["retry_env_overrides"] = dict(env_overrides[case["nodeid"]])
+            env_flagged += 1
+            if case.get("status") == "passed":
+                env_recovered += 1
 
     # Refresh the main-run result files only for cases whose outcome is no
     # longer failed/error/timeout (retry-passed, or newly skipped) so the
@@ -635,6 +772,8 @@ def merge_and_save(
         "excluded_by_cap": retry_block["excluded_by_cap"],
         "duration": retry_duration,
         "refreshed_files": refreshed_files,
+        "env_override_cases": env_flagged,
+        "recovered_with_env_overrides": env_recovered,
     }
     if attempts_meta:
         summary["attempts"] = attempts_meta
@@ -649,6 +788,9 @@ def merge_and_save(
           f"{retry_block['still_not_passed']} still failed/error/timeout"
           + (f", {retry_block['excluded_by_cap']} skipped by cap" if excluded_by_cap else ""))
     print(f"Refreshed {refreshed_files} result file(s) for recovered cases")
+    if env_recovered:
+        print(f"Note: {env_recovered} case(s) recovered under per-case env "
+              "overrides (see retry_env_overrides markers in cases.json)")
     print(f"Shard totals after retry: passed={merged['passed']}, "
           f"failed={merged['failed']}, errors={merged['errors']}, "
           f"timeout={merged['timeout']}, skipped={merged['skipped']}, "
