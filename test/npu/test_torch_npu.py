@@ -7,6 +7,7 @@ import sys
 import os
 from subprocess import check_output
 import subprocess
+import textwrap
 
 import torch
 import torch_npu
@@ -559,6 +560,33 @@ class TorchNPUApiTestCase(TestCase):
     def test_npu_get_aclnn_version(self):
         res = torch_npu.npu.aclnn.version()
         self.assertEqual(res, None)
+
+    def test_lazy_init_retries_after_reentrant_callback_failure(self):
+        # Start with a fresh native initialization flag and an empty device context.
+        script = textwrap.dedent("""
+            import unittest
+            import torch_npu
+
+            npu = torch_npu.npu
+            get_device = torch_npu._C._npu_getDevice
+            devices = []
+
+            def callback():
+                devices.append(get_device())
+                if len(devices) == 1:
+                    raise RuntimeError("deferred callback failed")
+
+            npu._lazy_call(callback)
+            check = unittest.TestCase()
+            with check.assertRaisesRegex(npu._DeferredNpuCallError, "deferred callback failed"):
+                get_device()
+            check.assertFalse(npu.is_initialized())
+
+            device = get_device()
+            check.assertTrue(npu.is_initialized())
+            check.assertEqual(devices, [device, device])
+        """)
+        subprocess.run([sys.executable, "-c", script], check=True, timeout=60)
 
     def test_lazy_init(self):
         def run(queue):
