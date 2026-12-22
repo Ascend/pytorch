@@ -2,6 +2,7 @@ import copy
 
 import torch
 import torch.utils._pytree as pytree
+from torch._functorch.compile_utils import fx_graph_cse
 from torch._inductor.utils import IndentedBuffer
 from torch.fx.node import Argument, Target
 
@@ -53,6 +54,7 @@ class DvmCodegenInterpreter(torch.fx.Interpreter):
         """Apply DVM-only transformations to the private codegen graph."""
         if not is_ascend950 or dvm_config.bf16_vector_keep_promoted:
             self._insert_bf16_concat_cast_pass(gm)
+        gm.graph = fx_graph_cse(gm.graph)
         return gm
 
     def _insert_bf16_concat_cast_pass(self, gm: torch.fx.GraphModule) -> None:
@@ -71,7 +73,6 @@ class DvmCodegenInterpreter(torch.fx.Interpreter):
             node.args = (inputs, *node.args[1:])
         if changed:
             graph.lint()
-            gm.recompile()
 
     def _analyze_graph(self, is_dynamic: bool | None = None) -> None:
         self.is_mix_kernel = annotate_mm_transpose_flags(self.gm)

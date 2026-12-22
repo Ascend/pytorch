@@ -465,6 +465,8 @@ def _npu_fix_qr_fallback_layouts():
 
     qr_ops = (aten.linalg_qr.default, aten.linalg_qr.out)
     pointwise_ops = (
+        aten.sin.default,
+        aten.cos.default,
         aten.asin.default,
         aten.erfc.default,
         aten.atan2.default,
