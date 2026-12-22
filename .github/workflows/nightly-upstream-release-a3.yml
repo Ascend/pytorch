@@ -118,7 +118,7 @@ on:
           list in either mode; full_scan collection is already
           unconditional, so only the execution set changes). Expect a
           large failure mass — cases outside the whitelist are the
-          not-yet-passing ones, and the retry mass-failure guard (>50
+          not-yet-passing ones, and the retry mass-failure guard (>1000
           per shard) will skip serial retries. Use it for whitelist
           refresh / coverage exploration, not regression gating.
         required: false
@@ -235,13 +235,13 @@ jobs:
       # reflects real regressions instead of flakes. Defaults apply for
       # the knobs (max cases unlimited, 3 attempts).
       retry_failed_cases: true
-      # Mass-failure guard: when a shard ends with more than 500
+      # Mass-failure guard: when a shard ends with more than 1000
       # failed/error/timeout cases, skip the serial retry entirely —
       # mass failure means an environmental/compat issue, not per-case
       # flakes (e.g. the triton cxx20 patch-off nights where graph
       # shards burned hours retrying 217-664 cases, runs 45697508551 /
       # 45751799950). Every case keeps its original result; the
-      # comparison is strictly greater-than, so exactly 500 still retries.
+      # comparison is strictly greater-than, so exactly 1000 still retries.
       # 2026-12-17: raised 50 -> 500. The fed-8 SIGKILL storm (run
       # 49765675574, 425 errors in graph-2, environment OOM) skipped
       # serial retry at the old threshold, leaving environment noise
@@ -249,7 +249,10 @@ jobs:
       # memory; graph concurrency is now 16 (peak mitigation), so the
       # retry loop no longer amplifies the failure mass it was guarding
       # against.
-      retry_skip_threshold: '500'
+      # 2026-12-22: raised 500 -> 1000 (run 50965724811's 767-case
+      # graph-2 mass, torch_npu inductor symt regression, tripped the
+      # 500 guard).
+      retry_skip_threshold: '1000'
       # triton-ascend -std=c++17 -> c++20 workaround. torch 2.16 headers
       # are further along the C++20 migration than the 2.15-era ones, so
       # npu_utils compile failures are more likely here — watch the
