@@ -530,6 +530,17 @@ class TestOptim(TestCase):
                 )
             )
 
+    def test_sgd_invalid_hyperparams(self):
+        for foreach in (False, True):
+            with self.assertRaisesRegex(ValueError, "Invalid learning rate: nan"):
+                SGD(None, lr=float("nan"), foreach=foreach)
+            with self.assertRaisesRegex(ValueError, "Invalid momentum value: nan"):
+                SGD(None, lr=1e-2, momentum=float("nan"), foreach=foreach)
+            with self.assertRaisesRegex(ValueError, "Invalid weight_decay value: nan"):
+                SGD(None, lr=1e-2, weight_decay=float("nan"), foreach=foreach)
+            with self.assertRaisesRegex(ValueError, "Invalid momentum value: -0.5"):
+                SGD(None, lr=1e-2, momentum=-0.5, foreach=foreach)
+
     def _test_derived_optimizers_varying_tensors(self, optimizer_with_kwargs, kwarg):
         if not torch.npu.is_available():
             return

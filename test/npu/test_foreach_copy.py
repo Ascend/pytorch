@@ -310,6 +310,26 @@ class TestForeachCopyNonContiguous(TestCase):
         with self.assertRaises(RuntimeError):
             torch._foreach_copy_([dst], [src])
 
+    def test_foreach_copy_mismatched_list_lengths(self):
+        """Out-of-place _foreach_copy checks list lengths like the in-place
+        variant: unequal lengths and empty lists are rejected."""
+        one = [torch.ones(2, device="npu")]
+        three = [torch.zeros(2, device="npu") for _ in range(3)]
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "Tensor lists must have the same number of tensors, got 1 and 3",
+        ):
+            torch.ops.aten._foreach_copy(one, three, False)
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "Tensor lists must have the same number of tensors, got 3 and 1",
+        ):
+            torch.ops.aten._foreach_copy(three, one, False)
+        with self.assertRaisesRegex(
+            RuntimeError, "Tensor list must have at least one tensor."
+        ):
+            torch.ops.aten._foreach_copy([], [], False)
+
 
 
 if __name__ == "__main__":
