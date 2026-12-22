@@ -9,9 +9,13 @@ from torch.testing._internal.common_utils import \
     (run_tests, IS_SANDCASTLE, clone_input_helper, first_sample, TestCase)
 from torch.testing._internal.common_methods_invocations import op_db
 from torch.testing._internal.common_device_type import instantiate_device_type_tests, ops, OpDTypes
-from torch.testing._internal.common_jit import JitCommonTestCase, check_against_reference
-from torch.testing._internal.jit_metaprogramming_utils import create_script_fn, create_traced_fn, check_alias_annotation
-from torch.testing._internal.jit_utils import disable_autodiff_subgraph_inlining, is_lambda
+
+import torch_npu  # noqa: F401
+from torch_npu._compat.version import CURRENT_VERSION
+if CURRENT_VERSION < (2, 16):
+    from torch.testing._internal.common_jit import JitCommonTestCase, check_against_reference
+    from torch.testing._internal.jit_metaprogramming_utils import create_script_fn, create_traced_fn, check_alias_annotation
+    from torch.testing._internal.jit_utils import disable_autodiff_subgraph_inlining, is_lambda
 from torch.testing._internal.common_utils import unMarkDynamoStrictTest
 from version_mark import runIfVersion
 
