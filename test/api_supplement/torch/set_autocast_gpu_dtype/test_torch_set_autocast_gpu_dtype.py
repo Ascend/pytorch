@@ -154,9 +154,13 @@ class Testset_autocast_gpu_dtype(TestCase):
 
     def test_emits_deprecation_warning(self):
         """The legacy setter is deprecated and emits a DeprecationWarning."""
+        setter = torch.set_autocast_gpu_dtype
+        if setter is not torch._C.set_autocast_gpu_dtype:
+            # transfer_to_npu 可能已全局重绑公开符号，回退到上游 C 绑定验证弃用告警契约
+            setter = torch._C.set_autocast_gpu_dtype
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
-            torch.set_autocast_gpu_dtype(torch.float16)
+            setter(torch.float16)
         messages = [str(w.message) for w in caught if issubclass(w.category, DeprecationWarning)]
         self.assertTrue(messages, "expected a DeprecationWarning from the legacy setter")
         self.assertIn("deprecated", messages[0].lower())
