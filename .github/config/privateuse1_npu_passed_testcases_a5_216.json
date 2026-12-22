@@ -300598,8 +300598,6 @@
   "test/test_testing.py::TestHardwareClassifications::test_hw_classification_test_loader_no_filter",
   "test/test_testing.py::TestImports::test_circular_dependencies",
   "test/test_testing.py::TestImports::test_import_aot_runtime_wrappers_before_dynamo",
-  "test/test_testing.py::TestImports::test_no_mutate_global_logging_on_import_path_functorch",
-  "test/test_testing.py::TestImports::test_no_mutate_global_logging_on_import_path_torch",
   "test/test_testing.py::TestImports::test_not_import_dynamo_from_user_kernel_hops",
   "test/test_testing.py::TestImports::test_reimport_after_failed_import",
   "test/test_testing.py::TestImports::test_reload_is_rejected",
