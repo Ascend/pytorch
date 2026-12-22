@@ -19,6 +19,7 @@ from torch.fx.immutable_collections import immutable_list
 from fxrt import _fxrt_ir
 from fxrt import config
 from fxrt.ir import GraphExecutor, Op
+from fxrt.view_offset import ViewOffsetSemantics, view_offset_semantics
 from fxrt.symbolic_shape import SymbolicShapeManager
 from fxrt.utils import (
     from_torch,
@@ -482,6 +483,17 @@ def div_mod_arg_hook(node, input_nodes, executor):
 
 
 # pylint: disable=unused-argument
+def as_strided_view_arg_hook(node, flat_args, executor):
+    """Pass Inductor's input-relative offset tag to the default executor."""
+    offset_semantics = view_offset_semantics(node)
+    if offset_semantics != ViewOffsetSemantics.IMMEDIATE_RELATIVE:
+        return flat_args
+    if len(flat_args) != 4:
+        raise ValueError("Expected explicit relative offset")
+    return [*flat_args, int(offset_semantics)]
+
+
+# pylint: disable=unused-argument
 def clone_hook(node, input_nodes, executor):
     """input[1] not use"""
     return [input_nodes[0]]
@@ -810,6 +822,7 @@ def moe_distribute_dispatch_v2_output_hook(node, op, input_nodes, executor, sym_
 
 def _init_arg_mapping_hooks():
     """register hooks for mapping input arguments"""
+    register_arg_mapping_hook(Op.as_strided_view, as_strided_view_arg_hook)
     register_arg_mapping_hook(Op.clone, clone_hook)
     register_arg_mapping_hook(Op.empty_like, empty_like_hook)
     register_arg_mapping_hook(Op.argsort, argsort_hook)
