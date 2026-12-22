@@ -11,8 +11,11 @@ import torch
 import torch.fx
 from torch._dynamo.utils import counters
 from torch._inductor.pattern_matcher import is_mutation_op
-from torch._prims_common import check_contiguous_sizes_strides, make_contiguous_strides_for
+from torch._prims_common import check_contiguous_sizes_strides, is_integer_dtype, make_contiguous_strides_for
 from torch._subclasses.fake_tensor import FakeTensor
+from torch.fx import Graph, Node
+from torch.fx.node import map_arg
+from torch.fx.passes.shape_prop import _extract_tensor_metadata
 from torch.utils._python_dispatch import _disable_current_modes
 from torch.utils._ordered_set import OrderedSet
 from torch.fx.operator_schemas import normalize_function
@@ -658,7 +661,7 @@ def fold_cat(graph: torch.fx.Graph) -> None:
     """Merge nested cats: when a cat input is itself a single-use cat on the same dim,
     flatten the inner cat's inputs into the outer one to save a concatenation.
 
-    LEVEL2 so remove_cast_after_slice_by_add_cat (LEVEL1) runs first: packing a
+    LEVEL2 so cat_cast_pass (LEVEL1) runs first: packing a
     same-dtype nested cat under one convert installs a cast barrier that this
     pass must not flatten away, or the conversion collapses back into per-input
     aclnn casts.
@@ -3543,18 +3546,20 @@ def _msc_build_node(graph, cat, run, cat_dim):
     return node
 
 
-_RCASC_FLOAT_DTYPES = (torch.float16, torch.bfloat16, torch.float32, torch.float64)
+def _cat_cast_smaller_dtype(dtype, other_dtype):
+    same_kind = (dtype.is_floating_point and other_dtype.is_floating_point
+                 or is_integer_dtype(dtype) and is_integer_dtype(other_dtype))
+    return same_kind and dtype.itemsize < other_dtype.itemsize
 
 
 def _rcasc_tensor(node, dtype=None, device=None):
-    """Require supported floating tensor metadata on NPU without device work."""
-    from torch._subclasses.fake_tensor import FakeTensor
+    """Require float or integer tensor metadata on NPU without device work."""
 
     val = node.meta.get("val") if isinstance(node, torch.fx.Node) else None
     if not isinstance(val, FakeTensor):
         return None
     if (
-        val.dtype not in _RCASC_FLOAT_DTYPES
+        not (val.dtype.is_floating_point or is_integer_dtype(val.dtype))
         or (dtype is not None and val.dtype != dtype)
         or val.layout != torch.strided
         or val.ndim < 1
@@ -3652,8 +3657,7 @@ def _rcasc_packable(node, dtype, out, cat_dim):
 def _rcasc_parts(node, out, cat_dim):
     """Return (source dtype, slices) for an implicit/explicit conversion run.
 
-    Group by source dtype. Packing FP16 and BF16 together would introduce an extra
-    FP32 promotion before an explicit narrowing cast, changing conversion semantics.
+    Group adjacent inputs by source dtype so the pack uses that dtype directly.
     Already packed cat -> cast nodes remain barriers so this rewrite is idempotent.
     """
     val = _rcasc_tensor(node, device=out.device)
@@ -3670,13 +3674,17 @@ def _rcasc_parts(node, out, cat_dim):
                 return None
             candidate = node.args[0]
     source = _rcasc_tensor(candidate, device=out.device)
-    if source is None or source.dtype == out.dtype:
+    if source is None or not _cat_cast_smaller_dtype(source.dtype, out.dtype):
         return None
     if candidate is not node:
         if val.dtype != out.dtype:
             return None
-    elif torch.promote_types(source.dtype, out.dtype) != out.dtype:
-        return None
+    else:
+        try:
+            if torch.promote_types(source.dtype, out.dtype) != out.dtype:
+                return None
+        except RuntimeError:
+            return None
     packable = _rcasc_packable(candidate, source.dtype, out, cat_dim)
     if packable is not None:
         return source.dtype, [packable]
@@ -3699,94 +3707,149 @@ def _rcasc_parts(node, out, cat_dim):
     return source.dtype, packed
 
 
-@register_custom_pass(PassType.POST, ignore_inference_check=True)
-def remove_cast_after_slice_by_add_cat(graph: torch.fx.Graph) -> None:
-    """Pack adjacent same-dtype slices before converting to the cat output dtype.
-
-    Supports floating promotion and explicit widening/narrowing at arbitrary rank
-    and concat axis. Conversion remains the same elementwise operation, applied once
-    after a same-dtype cat; no arithmetic or additional rounding is introduced.
-    Other users keep their original nodes. Runs after functionalization, including
-    AOT training graphs; a convert_element_type barrier prevents cat flattening.
-    """
-    if any(
-        n.op == "call_function"
-        and getattr(getattr(n.target, "_schema", None), "is_mutable", False)
-        for n in graph.nodes
-    ):
+@register_custom_pass(PassType.POST)
+def cat_reduce_cat_pass(graph: torch.fx.Graph) -> None:
+    """Eliminate a feature Cat feeding segmented temporal reductions and a temporal Cat."""
+    if _has_mutable_op(graph):
         return
-    changed = False
-    for cat in list(graph.nodes):
-        is_cat, dim = check_cat_op(cat)
-        out = _rcasc_tensor(cat)
-        if not is_cat or out is None or not cat.args or set(cat.kwargs) - {"dim"}:
+    changed = 0
+    for pool in reversed(list(graph.find_nodes(op='call_function', target=_CAT_REWRITE_CAT))):
+        if not pool.users:
             continue
-        cat_dim = normalize_dim(dim, out.ndim)
-        if not isinstance(cat_dim, int) or not 0 <= cat_dim < out.ndim:
+        match = _cat_reduce_cat_match(pool)
+        if match is None:
             continue
-        inputs = cat.args[0]
-        if not isinstance(inputs, (list, tuple)) or len(inputs) < 2:
+        sources, segments, interior = match
+        try:
+            candidate = _cat_reduce_cat_build(pool, sources, segments)
+        except (AssertionError, RuntimeError, TypeError, ValueError):
+            log.debug('Cat–Reduce–Cat: unsupported fake layout', exc_info=True)
             continue
-        vals = [_rcasc_tensor(n, device=out.device) for n in inputs]
-        if any(v is None or not _rcasc_compatible(v, out, cat_dim) for v in vals):
-            continue
-        promoted = vals[0].dtype
+        if candidate is not None:
+            _cat_rewrite_replace(pool, *candidate, interior)
+            changed += 1
+    if changed:
+        log.debug("[inductor_fx] cat_reduce_cat matched %d regions", changed)
+
+
+def _move_cast_before_cat(cat: Node, out: FakeTensor) -> bool:
+    """Distribute a sole narrowing cast onto the Cat inputs."""
+    if len(cat.users) != 1:
+        return False
+    cast = next(iter(cat.users))
+    if (cast.op != 'call_function' or cast.target != _CAT_REWRITE_CAST
+            or len(cast.args) != 2 or cast.args[0] is not cat or cast.kwargs):
+        return False
+    expected = _cat_rewrite_tensor(cast, cast.args[1])
+    if (expected is None or expected.device != out.device
+            or not _cat_cast_smaller_dtype(expected.dtype, out.dtype)):
+        return False
+    try:
+        candidate = _cast_before_cat_build(cast, out.dtype, expected)
+    except (AssertionError, RuntimeError, TypeError, ValueError):
+        log.debug('Cat Cast: skip narrowing move', exc_info=True)
+        return False
+    if candidate is None:
+        return False
+    _cat_rewrite_replace(cast, *candidate)
+    return True
+
+
+def _move_cast_after_cat(cat: Node, out: FakeTensor) -> bool:
+    """Pack adjacent same-dtype slices before converting to the cat output dtype."""
+    if not cat.args or 'tensors' in cat.kwargs:
+        return False
+    cat_dim = normalize_dim(_cat_rewrite_arg(cat, 1, 'dim', 0), out.ndim)
+    if cat_dim is None:
+        return False
+    inputs = cat.args[0]
+    if not isinstance(inputs, (list, tuple)) or len(inputs) < 2:
+        return False
+
+    vals = [_rcasc_tensor(n, device=out.device) for n in inputs]
+    if any(v is None or not _rcasc_compatible(v, out, cat_dim) for v in vals):
+        return False
+    promoted = vals[0].dtype
+    try:
         for val in vals[1:]:
             promoted = torch.promote_types(promoted, val.dtype)
-        if promoted != out.dtype:
+    except RuntimeError:
+        return False
+    if promoted != out.dtype:
+        return False
+
+    runs, parts, start, source_dtype = [], [], 0, None
+    for i, inp in enumerate(list(inputs) + [None]):
+        matched = _rcasc_parts(inp, out, cat_dim)
+        if matched is None or matched[0] != source_dtype:
+            if len(parts) >= 2:
+                runs.append((start, i, parts))
+            parts, source_dtype = [], None
+        if matched is not None:
+            if not parts:
+                start, source_dtype = i, matched[0]
+            parts.extend(matched[1])
+    graph = cat.graph
+    new_inputs = list(inputs)
+    for start, end, parts in reversed(runs):
+        try:
+            with out.fake_mode:
+                packed_val = torch.ops.aten.cat.default(
+                    [p.meta["val"] for p in parts], cat_dim
+                )
+                cast_val = torch.ops.prims.convert_element_type.default(
+                    packed_val, out.dtype
+                )
+        except (AssertionError, RuntimeError, TypeError, ValueError):
+            log.debug("Cat Cast: skip widening move", exc_info=True)
             continue
-        runs, parts, start, source_dtype = [], [], 0, None
-        for i, inp in enumerate(list(inputs) + [None]):
-            matched = _rcasc_parts(inp, out, cat_dim)
-            if matched is None or matched[0] != source_dtype:
-                if len(parts) >= 2:
-                    runs.append((start, i, parts))
-                parts, source_dtype = [], None
-            if matched is not None:
-                if not parts:
-                    start, source_dtype = i, matched[0]
-                parts.extend(matched[1])
-        new_inputs = list(inputs)
-        for start, end, parts in reversed(runs):
-            try:
-                with out.fake_mode:
-                    packed_val = torch.ops.aten.cat.default(
-                        [p.meta["val"] for p in parts], cat_dim
-                    )
-                    cast_val = torch.ops.prims.convert_element_type.default(
-                        packed_val, out.dtype
-                    )
-            except (AssertionError, RuntimeError, TypeError, ValueError):
-                log.debug(
-                    "remove_cast_after_slice_by_add_cat: skip",
-                    exc_info=True,
-                )
-                continue
-            with graph.inserting_before(cat):
-                packed = graph.call_function(
-                    torch.ops.aten.cat.default, (parts, cat_dim)
-                )
-                packed.meta["val"] = packed_val
-                cast = graph.call_function(
-                    torch.ops.prims.convert_element_type.default,
-                    (packed, out.dtype),
-                )
-                cast.meta["val"] = cast_val
-            new_inputs[start:end] = [cast]
-            changed = True
-            log.info(
-                "[inductor_fx] remove_cast_after_slice_by_add_cat: %s packed "
-                "%d %s slices into one %s conversion (rank=%d, dim=%d)",
-                cat.name,
-                len(parts),
-                packed_val.dtype,
-                out.dtype,
-                out.ndim,
-                cat_dim,
+        with graph.inserting_before(cat):
+            packed = graph.call_function(
+                torch.ops.aten.cat.default, (parts, cat_dim)
             )
-        if new_inputs != list(inputs):
-            cat.args = (new_inputs,) + tuple(cat.args[1:])
-    eliminate_dead_code(graph, changed, remove_cast_after_slice_by_add_cat.__name__)
+            packed.meta["val"] = packed_val
+            cast = graph.call_function(
+                torch.ops.prims.convert_element_type.default,
+                (packed, out.dtype),
+            )
+            cast.meta["val"] = cast_val
+        new_inputs[start:end] = [cast]
+        log.info(
+            "[inductor_fx] cat_cast_pass: %s packed "
+            "%d %s slices into one %s conversion (rank=%d, dim=%d)",
+            cat.name,
+            len(parts),
+            packed_val.dtype,
+            out.dtype,
+            out.ndim,
+            cat_dim,
+        )
+    if new_inputs != list(inputs):
+        cat.args = (new_inputs,) + tuple(cat.args[1:])
+        return True
+    return False
+
+
+@register_custom_pass(PassType.POST)
+def cat_cast_pass(graph: torch.fx.Graph) -> None:
+    """Place Cat on the smaller dtype side of a conversion."""
+    if _has_mutable_op(graph):
+        return
+    changed = False
+    for cat in graph.find_nodes(op='call_function', target=_CAT_REWRITE_CAT):
+        out = _rcasc_tensor(cat)
+        if out is None or set(cat.kwargs) - {'tensors', 'dim'}:
+            continue
+        # Move an output cast before Cat when its target dtype has a smaller itemsize.
+        # cat([slice0_fp32, slice1_fp32]).bfloat16()
+        #     -> cat([slice0_fp32.bfloat16(), slice1_fp32.bfloat16()])
+        # Move input casts with a larger target itemsize after packing the narrower inputs.
+        # cat([slice0_bf16.float(), slice1_bf16.float(), bias_fp32])
+        #     -> cat([cat([slice0_bf16, slice1_bf16]).float(), bias_fp32])
+        # A successful cast-before-Cat rewrite replaces the original Cat.
+        if _move_cast_before_cat(cat, out) or _move_cast_after_cat(cat, out):
+            changed = True
+    eliminate_dead_code(graph, changed, cat_cast_pass.__name__)
 
 
 _CAT_POINTWISE_ARGS = {
@@ -4233,6 +4296,290 @@ def _msc_replace_cat(graph, cat, inputs):
         graph.erase_node(cat)
     else:
         cat.args = (inputs,) + tuple(cat.args[1:])
+
+
+_CAT_REWRITE_CAT = torch.ops.aten.cat.default
+_CAT_REWRITE_REDUCTIONS = _REDUCE_OPS_DIM_LIST.keys() | _REDUCE_OPS_DIM_INT.keys()
+_CAT_REWRITE_VIEWS = (torch.ops.aten.view.default, torch.ops.aten.reshape.default)
+_CAT_REWRITE_MAX_BRANCHES = 64
+
+
+@dataclass(frozen=True)
+class _CatReduceCatSegment:
+    start: int
+    stop: int
+    rows: int
+    window: int
+    reduction: Node | None
+
+
+def _cat_rewrite_arg(node, index, name, default=None):
+    return node.args[index] if index < len(node.args) else node.kwargs.get(name, default)
+
+
+def _cat_rewrite_tensor(node, dtype=None):
+    value = node.meta.get('val') if isinstance(node, Node) else None
+    if (isinstance(value, FakeTensor) and value.layout == torch.strided and value.ndim > 0
+            and (dtype is None or value.dtype == dtype)
+            and all(type(size) is int and size > 0 for size in value.shape)
+            and all(type(stride) is int for stride in value.stride())):
+        return value
+    return None
+
+
+def _cat_reduce_cat_shape(node, rank=3):
+    value = _cat_rewrite_tensor(node, torch.float32)
+    return tuple(value.shape) if value is not None and value.ndim == rank else None
+
+
+def _cat_rewrite_inputs(node, dim):
+    if not isinstance(node, Node) or node.op != 'call_function' or node.target != _CAT_REWRITE_CAT:
+        return None
+    values = _cat_rewrite_arg(node, 0, 'tensors')
+    if (isinstance(values, (tuple, list)) and len(values) >= 2
+            and normalize_dim(_cat_rewrite_arg(node, 1, 'dim', 0), 3) == dim):
+        return values
+    return None
+
+
+def _cat_reduce_cat_slice_bounds(node):
+    if not isinstance(node, Node) or node.op != 'call_function' or node.target != _MSC_SLICE_TARGET:
+        return None
+    source = _cat_rewrite_arg(node, 0, 'self')
+    shape = _cat_reduce_cat_shape(source)
+    axis = normalize_dim(_cat_rewrite_arg(node, 1, 'dim', 0), 3)
+    step = _cat_rewrite_arg(node, 4, 'step', 1)
+    if shape is None or axis is None or type(step) is not int or step != 1:
+        return None
+    length = shape[axis]
+    start = _msc_bound(_cat_rewrite_arg(node, 2, 'start'), length, 0)
+    stop = _msc_bound(_cat_rewrite_arg(node, 3, 'end'), length, length)
+    if start is None or stop is None:
+        return None
+    return source, axis, start, stop, length
+
+
+def _cat_reduce_cat_strip_full_slices(node, interior):
+    while (bounds := _cat_reduce_cat_slice_bounds(node)) is not None:
+        source, _, start, stop, length = bounds
+        if start != 0 or stop != length:
+            break
+        interior.add(node)
+        node = source
+    return node
+
+
+def _cat_reduce_cat_match_segment(part, interior):
+    shape = _cat_reduce_cat_shape(part)
+    if shape is None:
+        return None
+    batch, rows, width = shape
+    node = _cat_reduce_cat_strip_full_slices(part, interior)
+    reduction = None
+    window = 1
+    if node.target in _CAT_REWRITE_REDUCTIONS:
+        reduction = node
+        axis = _cat_rewrite_arg(reduction, 1, 'dim')
+        if isinstance(axis, (tuple, list)):
+            axis = axis[0] if len(axis) == 1 else None
+        view = _cat_rewrite_arg(reduction, 0, 'self')
+        view_shape = _cat_reduce_cat_shape(view, rank=4)
+        if (normalize_dim(axis, 4) != 2 or _cat_rewrite_arg(reduction, 2, 'keepdim', False)
+                or reduction.kwargs.get('dtype') not in (None, torch.float32)
+                or view_shape is None or view.target not in _CAT_REWRITE_VIEWS):
+            return None
+        window = view_shape[2]
+        if window < 2 or view_shape != (batch, rows, window, width):
+            return None
+        interior.update((view, reduction))
+        node = _cat_reduce_cat_strip_full_slices(_cat_rewrite_arg(view, 0, 'self'), interior)
+
+    bounds = _cat_reduce_cat_slice_bounds(node)
+    if bounds is None:
+        return None
+    source, axis, start, stop, _ = bounds
+    if (axis != 1 or stop - start != rows * window
+            or _cat_reduce_cat_shape(node) != (batch, rows * window, width)):
+        return None
+    pack = _cat_reduce_cat_strip_full_slices(source, interior)
+    shape = _cat_reduce_cat_shape(pack)
+    if shape is None or (shape[0], shape[2]) != (batch, width):
+        return None
+    interior.update((node, pack))
+    return pack, _CatReduceCatSegment(start, stop, rows, window, reduction)
+
+
+def _cat_reduce_cat_match(pool):
+    value = _cat_rewrite_tensor(pool, torch.float32)
+    if value is None or value.ndim != 3 or value.device.type != 'npu':
+        return None
+    parts = _cat_rewrite_inputs(pool, 1)
+    if parts is None:
+        return None
+    interior = set()
+    pack = None
+    segments = []
+    for part in parts:
+        match = _cat_reduce_cat_match_segment(part, interior)
+        if match is None:
+            return None
+        source_pack, segment = match
+        if pack is None:
+            pack = source_pack
+        elif source_pack is not pack:
+            return None
+        segments.append(segment)
+    sources = _cat_rewrite_inputs(pack, 2)
+    if sources is None or len(sources) * len(parts) > _CAT_REWRITE_MAX_BRANCHES:
+        return None
+    batch, length, width = _cat_reduce_cat_shape(pack)
+    total_width = 0
+    for source in sources:
+        operand = _cat_rewrite_tensor(source, torch.float32)
+        if (operand is None or operand.ndim != 3 or operand.shape[:2] != (batch, length)
+                or operand.device != value.device or operand.fake_mode is not value.fake_mode):
+            return None
+        # Restrict replay to affine slices of an already available input.
+        base = source
+        while (bounds := _cat_reduce_cat_slice_bounds(base)) is not None:
+            base = bounds[0]
+        if base.op not in ('placeholder', 'get_attr'):
+            return None
+        total_width += operand.shape[2]
+    if total_width != width:
+        return None
+    if value.shape != (batch, sum(s.rows for s in segments), width):
+        return None
+    if not any(s.reduction is not None for s in segments):
+        return None
+    # Avoid repeating reads, while preserving the actual Cat operand order.
+    end = 0
+    for segment in sorted(segments, key=lambda s: s.start):
+        if segment.start < end:
+            return None
+        end = segment.stop
+    if any(user not in interior and user is not pool for n in interior for user in n.users):
+        return None
+    return sources, tuple(segments), interior
+
+
+def _has_mutable_op(graph):
+    return any(node.op == 'call_function'
+               and getattr(getattr(node.target, '_schema', None), 'is_mutable', False)
+               for node in graph.nodes)
+
+
+def _cat_rewrite_emit(graph, target, args, kwargs, reference):
+    value = target(*map_arg(args, _cat_rewrite_tensor), **map_arg(kwargs, _cat_rewrite_tensor))
+    node = graph.call_function(target, args, kwargs)
+    node.meta = {key: reference.meta[key] for key in
+                 ('stack_trace', 'nn_module_stack', 'source_fn_stack') if key in reference.meta}
+    node.meta.update(val=value, tensor_meta=_extract_tensor_metadata(value))
+    return node
+
+
+def _cat_rewrite_same_layout(value, expected):
+    return (value.dtype == expected.dtype and value.device == expected.device
+            and value.shape == expected.shape and value.stride() == expected.stride()
+            and value.storage_offset() == expected.storage_offset())
+
+
+def _cat_reduce_cat_build(pool, sources, segments):
+    fragment = Graph()
+    inputs = {}
+    expected = _cat_rewrite_tensor(pool)
+    with expected.fake_mode:
+        columns = []
+        for source in sources:
+            arg = fragment.placeholder(source.name)
+            value = _cat_rewrite_tensor(source)
+            arg.meta['val'] = value
+            inputs[arg] = source
+            batch, _, width = value.shape
+            parts = []
+            for segment in segments:
+                part = _cat_rewrite_emit(
+                    fragment, _MSC_SLICE_TARGET, (arg, 1, segment.start, segment.stop, 1), {}, pool
+                )
+                reduction = segment.reduction
+                if reduction is not None:
+                    # view proves there is no hidden reshape copy on a strided input.
+                    part = _cat_rewrite_emit(
+                        fragment, torch.ops.aten.view.default,
+                        (part, [batch, segment.rows, segment.window, width]), {}, reduction,
+                    )
+                    args = _reduce_call_args(reduction.target, part, 2)
+                    dtype = reduction.kwargs.get('dtype')
+                    part = _cat_rewrite_emit(
+                        fragment, reduction.target, (*args, False),
+                        {'dtype': dtype} if dtype is not None else {}, reduction,
+                    )
+                parts.append(part)
+            columns.append(_cat_rewrite_emit(fragment, _CAT_REWRITE_CAT, (parts, 1), {}, pool))
+        result = _cat_rewrite_emit(fragment, _CAT_REWRITE_CAT, (columns, 2), {}, pool)
+        if not _cat_rewrite_same_layout(_cat_rewrite_tensor(result), expected):
+            return None
+        fragment.output(result)
+    return fragment, inputs
+
+
+def _cat_rewrite_replace(pool, fragment, inputs, interior):
+    graph = pool.graph
+    with graph.inserting_before(pool):
+        replacement = graph.graph_copy(fragment, inputs)
+    pool.replace_all_uses_with(replacement)
+    graph.erase_node(pool)
+    for node in sorted(interior, reverse=True):
+        graph.erase_node(node)
+
+
+_CAT_REWRITE_CAST = torch.ops.prims.convert_element_type.default
+
+
+def _cast_before_cat_build(cast, source_dtype, expected):
+    """Move a narrowing cast through one or two consecutive Cat levels."""
+    fragment = Graph()
+    inputs = {}
+    emitted = {}
+    interior = set()
+
+    def distribute(node, depth):
+        if node in emitted:
+            return emitted[node]
+        # Preserve the source Cat's dtype. A promoted operand needs its original cast.
+        value = _cat_rewrite_tensor(node, source_dtype)
+        if value is None or value.device != expected.device or value.fake_mode is not expected.fake_mode:
+            return None
+        if node.target != _CAT_REWRITE_CAT:
+            # Cast the producer's output without changing its computation.
+            arg = fragment.placeholder(node.name)
+            arg.meta['val'] = value
+            inputs[arg] = node
+            emitted[node] = _cat_rewrite_emit(fragment, _CAT_REWRITE_CAST, (arg, expected.dtype), {}, cast)
+            return emitted[node]
+        if depth > 2 or len(node.users) != 1:
+            return None
+        axis = normalize_dim(_cat_rewrite_arg(node, 1, 'dim', 0), value.ndim)
+        operands = _cat_rewrite_arg(node, 0, 'tensors')
+        if axis is None or not isinstance(operands, (list, tuple)) or len(operands) < 2:
+            return None
+        parts = []
+        for operand in operands:
+            part = distribute(operand, depth + 1)
+            if part is None:
+                return None
+            parts.append(part)
+        result = _cat_rewrite_emit(fragment, _CAT_REWRITE_CAT, (parts, axis), {}, node)
+        interior.add(node)
+        emitted[node] = result
+        return result
+
+    with expected.fake_mode:
+        result = distribute(cast.args[0], depth=1)
+        if result is None or not _cat_rewrite_same_layout(_cat_rewrite_tensor(result), expected):
+            return None
+        fragment.output(result)
+    return fragment, inputs, interior
 
 
 @register_custom_pass(PassType.POST, ignore_inference_check=True)

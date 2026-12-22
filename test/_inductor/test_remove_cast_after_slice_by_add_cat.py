@@ -8,13 +8,14 @@ from torch.fx.experimental.proxy_tensor import make_fx
 
 import torch_npu
 import torch_npu._inductor  # noqa: F401 - initialize the NPU Inductor backend
+from torch_npu._inductor import config as npu_config
 from torch_npu._inductor.fx_passes.ascend_custom_passes.ascend_graph_pass import (
     INDEXED_SLICE_CONCAT_TARGET,
     MULTI_SLICE_CONCAT_TARGET,
+    cat_cast_pass as rewrite,
     fold_cat,
     indexed_slice_concat_table_pass,
     multi_slice_concat_pass,
-    remove_cast_after_slice_by_add_cat as rewrite,
 )
 from torch_npu._inductor.fx_passes.ascend_custom_passes.register_custom_pass import (
     ASCEND_CUSTOME_PASS_REGISTER,
@@ -168,8 +169,8 @@ class TestGraph(unittest.TestCase):
             for fns in levels.values()
             for fn in fns
         ]
-        self.assertIn(rewrite.__name__, names)
-        if multi_slice_concat_pass.__name__ in names:
+        self.assertEqual(rewrite.__name__ in names, npu_config.is_ascend950)
+        if npu_config.is_ascend950:
             self.assertLess(
                 names.index(rewrite.__name__),
                 names.index(multi_slice_concat_pass.__name__),
@@ -197,6 +198,7 @@ class TestGraph(unittest.TestCase):
         self.assertEqual(count(gm, MULTI_SLICE_CONCAT_TARGET), 11)
         torch.testing.assert_close(gm(x, z), expected, rtol=0, atol=0)
 
+    @unittest.skipUnless(npu_config.is_ascend950, "cat_cast_pass requires Ascend950")
     def test_pass_switch_changes_fx_cache_key(self):
         from torch_npu._inductor.fx_passes.graph_match_pass import AscendCustomPostPass
 
@@ -255,7 +257,8 @@ class TestGraph(unittest.TestCase):
         gm.recompile()
         self.assertEqual(gm.code, before)
 
-    def test_remove_cast_runs_before_fold_cat(self):
+    @unittest.skipUnless(npu_config.is_ascend950, "cat_cast_pass requires Ascend950")
+    def test_cat_cast_runs_before_fold_cat(self):
         names = [
             fn.__name__
             for level in sorted(ASCEND_CUSTOME_PASS_REGISTER[PassType.POST])
@@ -274,7 +277,7 @@ def spy_pass():
             n for n in graph.nodes if n.target == CAST and n.args[0].target == CAT
         )
 
-    spy.ignore_inference_check = True
+    spy.ignore_inference_check = rewrite.ignore_inference_check
     for levels in ASCEND_CUSTOME_PASS_REGISTER.values():
         for level, fns in levels.items():
             originals.append((levels, level, fns))
@@ -286,25 +289,19 @@ def spy_pass():
             levels[level] = fns
 
 
+@unittest.skipUnless(npu_config.is_ascend950, "cat_cast_pass requires Ascend950")
 class TestCompile(unittest.TestCase):
-    @unittest.skip("currently not passing")
-    def test_dynamic_batch_and_backward(self):
+    def test_dynamic_batch_inference(self):
         torch._dynamo.reset()
-        with spy_pass() as seen:
+        with torch.no_grad(), spy_pass() as seen:
             compiled = torch.compile(pattern, fullgraph=True, dynamic=True)
             for rows in (7, 17):
-                x = torch.randn(
-                    rows, 19, device="npu", dtype=torch.bfloat16, requires_grad=True
-                )
-                y = torch.randn(rows, 1, device="npu", requires_grad=True)
+                x = torch.randn(rows, 19, device="npu", dtype=torch.bfloat16)
+                y = torch.randn(rows, 1, device="npu")
                 torch._dynamo.mark_static(x, 1)
                 expected = pattern(x, y)
                 actual = compiled(x, y)
                 torch.testing.assert_close(actual, expected, rtol=0, atol=0)
-                grad = torch.ones_like(actual)
-                ref_grad = torch.autograd.grad(expected, (x, y), grad)
-                got_grad = torch.autograd.grad(actual, (x, y), grad)
-                torch.testing.assert_close(got_grad, ref_grad, rtol=0, atol=0)
             self.assertTrue(seen, "compiled graph must actually hit the pass")
 
 
@@ -334,14 +331,19 @@ class TestGeneralizedGraph(unittest.TestCase):
             )
         x = torch.randn(shape).to(source_dtype)
         y = torch.randn(y_shape).to(output_dtype)
-        x.flatten()[:4] = torch.tensor(
-            [float("nan"), float("inf"), -0.0, -float("inf")]
-        )
+        if source_dtype.is_floating_point:
+            x.flatten()[:4] = torch.tensor(
+                [float("nan"), float("inf"), -0.0, -float("inf")]
+            )
         expected = gm(x, y)
+        before = gm.code
         rewrite(gm.graph)
         gm.graph.lint()
         gm.recompile()
-        self.assertEqual(count(gm, CAST), 1)
+        if source_dtype.itemsize < output_dtype.itemsize:
+            self.assertEqual(count(gm, CAST), 1)
+        else:
+            self.assertEqual(gm.code, before)
         actual = gm(x, y)
         torch.testing.assert_close(actual, expected, rtol=0, atol=0, equal_nan=True)
         self.assertTrue(torch.equal(torch.signbit(actual), torch.signbit(expected)))
@@ -350,7 +352,7 @@ class TestGeneralizedGraph(unittest.TestCase):
         gm.recompile()
         self.assertEqual(gm.code, code)
 
-    def test_all_floating_conversion_pairs(self):
+    def test_floating_conversion_pairs_respect_itemsize(self):
         dtypes = (torch.float16, torch.bfloat16, torch.float32, torch.float64)
         for src in dtypes:
             for dst in dtypes:
@@ -362,6 +364,11 @@ class TestGeneralizedGraph(unittest.TestCase):
                     with self.subTest(src=src, dst=dst, explicit=explicit):
                         self.verify((5, 7), 1, src, dst, explicit)
 
+    def test_integer_widening(self):
+        for explicit in (True, False):
+            with self.subTest(explicit=explicit):
+                self.verify((5, 7), 1, torch.int8, torch.int32, explicit)
+
     def test_rank_one_to_four_and_every_concat_axis(self):
         for shape in ((7,), (5, 7), (5, 6, 7), (5, 6, 7, 8)):
             for axis in range(len(shape)):
@@ -369,23 +376,23 @@ class TestGeneralizedGraph(unittest.TestCase):
                     with self.subTest(shape=shape, dim=dim):
                         self.verify(shape, dim, torch.float16, torch.float32, False)
         # A slice along a different axis is also a valid same-dtype concat input.
-        self.verify((5, 6, 7), 2, torch.float32, torch.bfloat16, True, slice_dim=1)
+        self.verify((5, 6, 7), 2, torch.bfloat16, torch.float32, True, slice_dim=1)
 
     def test_source_dtype_changes_split_runs(self):
         def fn(a, b, c):
             parts = [
-                a[:, :1].bfloat16(),
-                a[:, 1:2].bfloat16(),
-                b[:, :1].bfloat16(),
-                b[:, 1:2].bfloat16(),
+                a[:, :1].float(),
+                a[:, 1:2].float(),
+                b[:, :1].float(),
+                b[:, 1:2].float(),
             ]
             return torch.cat(parts + [c], 1)
 
         with FakeTensorMode():
             gm = make_fx(fn)(
-                torch.empty(5, 7, device="npu"),
+                torch.empty(5, 7, device="npu", dtype=torch.bfloat16),
                 torch.empty(5, 7, device="npu", dtype=torch.float16),
-                torch.empty(5, 1, device="npu", dtype=torch.bfloat16),
+                torch.empty(5, 1, device="npu"),
             )
         # Remove identity row slices as the post-grad pipeline does.
         for n in list(gm.graph.nodes):
@@ -394,9 +401,9 @@ class TestGeneralizedGraph(unittest.TestCase):
                 gm.graph.erase_node(n)
         gm.recompile()
         inputs = (
-            torch.randn(5, 7),
+            torch.randn(5, 7).bfloat16(),
             torch.randn(5, 7).half(),
-            torch.randn(5, 1).bfloat16(),
+            torch.randn(5, 1),
         )
         expected = gm(*inputs)
         rewrite(gm.graph)
@@ -405,7 +412,7 @@ class TestGeneralizedGraph(unittest.TestCase):
         self.assertEqual(count(gm, CAST), 2)
         torch.testing.assert_close(gm(*inputs), expected, rtol=0, atol=0)
 
-    def test_nonfloating_and_device_copy_are_left_unchanged(self):
+    def test_cross_kind_and_device_copy_are_left_unchanged(self):
         for dtype in (torch.int32, torch.int64, torch.bool, torch.complex64):
             gm = trace(pattern, dtype=dtype)
             before = gm.code
@@ -423,12 +430,12 @@ class TestGeneralizedGraph(unittest.TestCase):
         self.assertEqual(before, gm.code)
 
 
+@unittest.skipUnless(npu_config.is_ascend950, "cat_cast_pass requires Ascend950")
 class TestGeneralizedCompile(unittest.TestCase):
-    @unittest.skip("currently not passing")
-    def test_rank_three_fp16_promotion_and_fp32_narrowing(self):
+    def test_rank_three_widening(self):
         for source_dtype, output_dtype in (
             (torch.float16, torch.float32),
-            (torch.float32, torch.bfloat16),
+            (torch.bfloat16, torch.float32),
         ):
 
             def fn(x, y):
@@ -436,22 +443,14 @@ class TestGeneralizedCompile(unittest.TestCase):
                 return torch.cat(parts + [y], 1)
 
             torch._dynamo.reset()
-            with spy_pass() as seen:
+            with torch.no_grad(), spy_pass() as seen:
                 compiled = torch.compile(fn, fullgraph=True, dynamic=True)
                 for rows in (5, 9):
-                    x = torch.randn(
-                        rows, 7, 3, device="npu", dtype=source_dtype, requires_grad=True
-                    )
-                    y = torch.randn(
-                        rows, 1, 3, device="npu", dtype=output_dtype, requires_grad=True
-                    )
+                    x = torch.randn(rows, 7, 3, device="npu", dtype=source_dtype)
+                    y = torch.randn(rows, 1, 3, device="npu", dtype=output_dtype)
                     torch._dynamo.mark_static(x, 1)
                     expected, actual = fn(x, y), compiled(x, y)
                     torch.testing.assert_close(actual, expected, rtol=0, atol=0)
-                    grad = torch.ones_like(actual)
-                    reference = torch.autograd.grad(expected, (x, y), grad)
-                    result = torch.autograd.grad(actual, (x, y), grad)
-                    torch.testing.assert_close(result, reference, rtol=0, atol=0)
                 self.assertTrue(seen, "generalized compiled graph must hit the pass")
 
 

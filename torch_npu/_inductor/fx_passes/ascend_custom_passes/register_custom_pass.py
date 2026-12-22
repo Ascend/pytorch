@@ -18,9 +18,12 @@ ASCEND_CUSTOME_PASS_REGISTER = {
 
 # The slice-cat fusion and grouped_matmul_fusion_pass rewrite onto operators that
 # only exist on Ascend950, so they stay unregistered on older SoCs: there the graph
-# keeps the form it had before these passes were added.
+# keeps the form it had before these passes were added. The Cat rewrites also
+# stay on the Ascend950 path, where Cat lowering can plan the output slices.
 ASCEND950_ONLY_PASSES = (
     "sink_pointwise_cat_pass",
+    "cat_reduce_cat_pass",
+    "cat_cast_pass",
     "multi_slice_concat_pass",
     "indexed_slice_concat_table_pass",
     "grouped_matmul_fusion_pass",
@@ -30,8 +33,6 @@ ASCEND950_ONLY_PASSES = (
 # registered, so neither the inference nor the training path runs it.
 # On Ascend950 the passes above are on by default and SHUT_DOWN_FX_PASS_LIST is the
 # only way to turn them off.
-# remove_cast_after_slice_by_add_cat is an independent, SoC agnostic rewrite that
-# stays on; keep its existing behavior when the slice-cat passes are shut down.
 DEFAULT_SHUT_DOWN_PASSES = (
     (() if enable_fused_matmul_relu else ("fused_matmul_relu_pass",))
     + (() if enable_grad_matmul_transpose_opt else ("grad_matmul_transpose_opt_pass",))

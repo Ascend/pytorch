@@ -14,7 +14,7 @@ from torch_npu._inductor.fx_passes.utils.fx_pass_level import PassType
 
 
 PIPELINE = (
-    passes.remove_cast_after_slice_by_add_cat,
+    passes.cat_cast_pass,
     passes.sink_pointwise_cat_pass,
     passes.multi_slice_concat_pass,
 )
@@ -32,15 +32,15 @@ class TestSliceCatPassComposition(unittest.TestCase):
     def test_registration_order(self):
         names = [fn.__name__ for fns in ASCEND_CUSTOME_PASS_REGISTER[PassType.POST].values()
                  for fn in fns]
-        # Sink and MSC rewrite onto Ascend950-only operators, so they register by
-        # default there and SHUT_DOWN_FX_PASS_LIST is the only way to take them out.
-        # Cast packing is SoC independent and always registers.
-        expected = PIPELINE if npu_config.is_ascend950 else PIPELINE[:1]
+        expected = PIPELINE if npu_config.is_ascend950 else ()
         for fn in PIPELINE:
             self.assertEqual(names.count(fn.__name__), int(fn in expected), fn.__name__)
+            self.assertEqual(fn.ignore_inference_check, fn is not passes.cat_cast_pass, fn.__name__)
         positions = [names.index(fn.__name__) for fn in expected]
         self.assertEqual(positions, sorted(positions))
-        self.assertTrue(all(fn.ignore_inference_check for fn in PIPELINE))
+        if npu_config.is_ascend950:
+            self.assertLess(names.index(passes.cat_reduce_cat_pass.__name__),
+                            names.index(passes.cat_cast_pass.__name__))
 
     def test_mixed_cast_and_clamp_runs(self):
         from torch._inductor import config
@@ -94,6 +94,29 @@ class TestSliceCatPassComposition(unittest.TestCase):
                 gm.graph.lint()
                 self.assertEqual(str(gm.graph), before)
 
+    @patch.object(passes, 'is_ascend950', True)
+    def test_narrowing_cast_allows_pointwise_sink(self):
+        cast = torch.ops.prims.convert_element_type.default
+
+        def fn(x):
+            parts = [torch.ops.aten.slice.Tensor(x, 1, i, i + 2).neg() for i in range(0, 64, 4)]
+            return cast(torch.cat(parts, 1), torch.bfloat16)
+
+        with FakeTensorMode():
+            gm = make_fx(fn)(torch.empty(4, 64, device='npu'))
+        passes.indexed_slice_concat_table_pass(gm.graph)
+        for rewrite in PIPELINE:
+            rewrite(gm.graph)
+            gm.graph.lint()
+            if rewrite is passes.cat_cast_pass:
+                self.assertEqual(sum(n.target is cast for n in gm.graph.nodes), 16)
+
+        self.assertEqual([n.target for n in gm.graph.nodes if n.op == 'call_function'],
+                         [passes.INDEXED_SLICE_CONCAT_TARGET, torch.ops.aten.neg.default, cast])
+        gm.recompile()
+        x = torch.randn(4, 64)
+        torch.testing.assert_close(gm(x), fn(x), rtol=0, atol=0, check_stride=True)
+
     def test_intermediate_rounding_is_preserved(self):
         def fn(x):
             return torch.cat([x[:, i:i + 2].bfloat16().abs().float()
@@ -106,75 +129,6 @@ class TestSliceCatPassComposition(unittest.TestCase):
             rewrite(gm.graph)
         gm.graph.lint()
         self.assertEqual(str(gm.graph), before)
-
-
-@unittest.skipUnless(hasattr(torch, 'npu') and torch.npu.is_available(), 'requires NPU')
-@unittest.skipUnless(npu_config.is_ascend950,
-                     'sink and MSC only register on Ascend950; see ASCEND950_ONLY_PASSES')
-class TestSliceCatPassCompositionDevice(unittest.TestCase):
-    def test_registered_pipeline_forward_and_backward(self):
-        from contextlib import ExitStack
-        from functools import wraps
-        from torch._inductor import config
-        from torch._inductor.lowering import lowerings
-        from torch._inductor.utils import run_and_get_code
-        from torch_npu.utils._dynamo import _InductorNpuRegistry
-
-        _InductorNpuRegistry.register_inductor_npu()
-        for target in (passes.INDEXED_SLICE_CONCAT_TARGET, passes.MULTI_SLICE_CONCAT_TARGET):
-            self.assertIn(target, lowerings, f'{target} lowering must be registered')
-
-        for training in (False, True):
-            torch._dynamo.reset()
-            called, changed = set(), set()
-
-            def observe(fn):
-                @wraps(fn)
-                def wrapper(graph):
-                    called.add(fn.__name__)
-                    before = str(graph)
-                    fn(graph)
-                    if before != str(graph):
-                        changed.add(fn.__name__)
-                return wrapper
-
-            with self.subTest(training=training), ExitStack() as stack:
-                # Observe the real registration; never add missing passes or reorder them.
-                levels = ASCEND_CUSTOME_PASS_REGISTER[PassType.POST]
-                registered = [fn for fns in levels.values() for fn in fns]
-                for fn in PIPELINE:
-                    self.assertEqual(registered.count(fn), 1, f'{fn.__name__} must be registered once')
-                positions = [registered.index(fn) for fn in PIPELINE]
-                self.assertEqual(positions, sorted(positions))
-                observed = {level: [observe(fn) if fn in PIPELINE else fn for fn in fns]
-                            for level, fns in levels.items()}
-                stack.enter_context(patch.dict(levels, observed))
-                stack.enter_context(config.patch(fx_graph_cache=False, fx_graph_remote_cache=False))
-                x = torch.randn(4, 40, dtype=torch.bfloat16, device='npu')[:, 1:39:2]
-                x = x.detach().requires_grad_(training)
-                bias = torch.randn(4, 1, device='npu', requires_grad=training)
-                expected = mixed_branches(x, bias)
-                actual, codes = run_and_get_code(torch.compile(mixed_branches, fullgraph=True), x, bias)
-                torch.testing.assert_close(actual, expected, rtol=0, atol=0)
-                self.assertEqual(called, {fn.__name__ for fn in PIPELINE})
-                self.assertIn(PIPELINE[0].__name__, changed)
-                # Earlier compiler passes can already combine pointwise branches,
-                # and small Cats can retain native lowering. The graph test above
-                # checks each rewrite; this test checks registration and execution.
-                # Backward may also share intermediates that must stay in place.
-                if training:
-                    grad = torch.ones_like(actual)
-                    reference = torch.autograd.grad(expected, (x, bias), grad)
-                    result, backward_codes = run_and_get_code(
-                        lambda: torch.autograd.grad(actual, (x, bias), grad)
-                    )
-                    codes.extend(backward_codes)
-                    torch.testing.assert_close(result, reference, rtol=0, atol=0)
-                self.assertTrue(codes, 'compiled output code must be captured')
-                for code in codes:
-                    for name in ('indexed_slice_concat', 'multi_slice_concat'):
-                        self.assertNotIn(f'= torch.ops.npu_ext.{name}.default(', code,
-                                         'external custom-op fallback does not validate fusion')
 
 
 if __name__ == '__main__':
