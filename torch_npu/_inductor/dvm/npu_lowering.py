@@ -15,10 +15,6 @@ from torch_npu._inductor.lowering_common import run_once
 
 logger = logging.getLogger(__name__)
 
-aten = torch.ops.aten
-tr_c10d = torch.ops.tr_c10d
-prims = torch.ops.prims
-
 
 @run_once
 def _register_npu_inductor_fallbacks():

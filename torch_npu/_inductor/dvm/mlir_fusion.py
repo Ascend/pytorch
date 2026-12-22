@@ -46,8 +46,6 @@ from .template import (
 from .util import can_use_view_load
 
 aten = torch.ops.aten
-prims = torch.ops.prims
-
 
 
 def _is_clone_supported_by_view_level(node):
@@ -387,10 +385,7 @@ class NpuDvmScheduling(SIMDScheduling):
                 kernel_meta = {
                     "npu_fx_asset_id": fx_asset_id,
                     "device_str": current_device.type,
-                    "device_index": current_device.index,
                     "num_outputs": mlir_kernel.num_outputs,
-                    "traced_graph_cache": "traced_graph_cache",
-                    "traced_graph_hash": traced_graph_hash,
                     "num_call_functions": get_num_call_functions(mlir_kernel._gm),
                 }
                 # FX fallback does not need autotuning. gpu=False keeps its definition

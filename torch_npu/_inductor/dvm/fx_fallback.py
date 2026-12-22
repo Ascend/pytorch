@@ -1,8 +1,5 @@
 """FX graph fallback loading and execution, with PyTorch async compile support."""
 
-import importlib
-import os
-import sys
 from typing import Any, Callable, List, Optional, Tuple
 
 import torch
@@ -14,7 +11,6 @@ class FxGraphFallback:
     def __init__(self, kernel_name="", kernel_meta=None):
         self.kernel_name = kernel_name
         self.kernel_meta = kernel_meta or {}
-        self.device_index = self.kernel_meta.get("device_index", 0)
         self._nc_input_indices = None
         self._nc_output_indices = None
         self._launcher: Optional[Callable[..., Any]] = None
@@ -96,43 +92,17 @@ class FxGraphFallback:
                     out2.copy_(out1)
         return module_call
 
-    def _load_traced_graph_model(self) -> torch.nn.Module:
-        meta = self.kernel_meta or {}
-        if "npu_fx_asset_id" in meta:
-            from torch_npu._inductor.dvm.fx_asset import load_fx_asset
-
-            # The graph-owned asset is persisted by the wrapper and carries the
-            # real constants; a to_folder dump only rebuilds empty tensors.
-            return load_fx_asset(meta["npu_fx_asset_id"])
-        traced_graph_hash = meta.get("traced_graph_hash")
-        if not traced_graph_hash:
-            raise RuntimeError("traced_graph_hash missing, cannot build FX fallback")
-
-        traced_graph_cache = meta.get("traced_graph_cache")
-        if traced_graph_cache is None:
-            raise RuntimeError("traced_graph_cache missing, cannot locate traced graph dump")
-
-        base_cache = os.getenv("TORCHINDUCTOR_CACHE_DIR", "")
-        dump_root = os.path.join(base_cache, traced_graph_cache)
-        dump_path = os.path.join(dump_root, str(self.device_index), traced_graph_hash)
-
-        sys.path.append(dump_path)
-        try:
-            module = importlib.import_module(traced_graph_hash)
-        finally:
-            sys.path.remove(dump_path)
-
-        Model = getattr(module, traced_graph_hash, None)
-        if Model is None:
-            raise RuntimeError("Cannot find valid graph module class in traced graph dump")
-
-        return Model()
-
     def register_fx_fallback(self, kernel_meta) -> None:
+        from torch_npu._inductor.dvm.fx_asset import load_fx_asset
         from torch_npu.dynamo._package_compat.format import PackageCompatibilityError
 
+        asset_id = kernel_meta.get("npu_fx_asset_id")
+        if not asset_id:
+            raise PackageCompatibilityError(
+                f"Missing FX asset ID for kernel {self.kernel_name}. Recompile the graph."
+            )
         try:
-            model = self._load_traced_graph_model()
+            model = load_fx_asset(asset_id)
         except PackageCompatibilityError as error:
             # The cached FX entry outlived its assets (partial cache cleanup or
             # corruption); a fresh compile rebuilds both.
@@ -155,25 +125,11 @@ class FxGraphFallback:
         return ret
 
 
-def _load_fx_graph(kernel_name: str, kernel_meta: dict[str, Any]) -> FxGraphFallback:
-    kernel = FxGraphFallback(kernel_name, kernel_meta=kernel_meta)
-    kernel.register_fx_fallback(kernel_meta)
-    os.makedirs(
-        os.path.join(
-            os.getenv("TORCHINDUCTOR_CACHE_DIR", ""),
-            kernel_meta.get("traced_graph_cache"),
-            str(kernel_meta.get("device_index")),
-            kernel_meta.get("traced_graph_hash"),
-            "keep",
-        ),
-        exist_ok=True,
-    )
-    return kernel
-
-
 class CustomAsyncCompile(AsyncCompile):
     def import_fx(self, module_name: str, kernel_meta: dict[str, Any]) -> FxGraphFallback:
         device_interface = get_interface_for_device(kernel_meta.get("device_str"))
         device_interface.current_device()
         _compile_start()
-        return _load_fx_graph(module_name, kernel_meta=kernel_meta)
+        kernel = FxGraphFallback(module_name, kernel_meta)
+        kernel.register_fx_fallback(kernel_meta)
+        return kernel

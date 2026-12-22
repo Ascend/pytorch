@@ -18,8 +18,6 @@ from torch_npu.utils._dynamo import run_once
 from . import config as dvm_config, is_ascend950
 
 aten = torch.ops.aten
-prims = torch.ops.prims
-quantized = torch.ops.quantized
 
 # Operators whose decompositions DVM overrides by default.
 dvm_decomp = [
