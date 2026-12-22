@@ -1923,6 +1923,28 @@ print(prof.key_averages().table())
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id165 -->
 
+<a class="method_anchor" id="torch_autograd_grad_mode_set_multithreading_enabled_clone"></a>
+
+> <font size="3">clone()</font>
+
+<div style="margin-left: 2em">
+
+**原生文档**：[torch.autograd.grad_mode.set_multithreading_enabled.clone](https://docs.pytorch.org/docs/2.11/generated/torch.autograd.grad_mode.set_multithreading_enabled.html#torch.autograd.grad_mode.set_multithreading_enabled.clone)
+
+**产品支持情况**：
+
+<!-- npu="910b" id568 -->
+- <term>Atlas A2训练系列产品</term>：支持
+<!-- end id568 -->
+<!-- npu="A3" id569 -->
+- <term>Atlas A3训练系列产品</term>：支持
+<!-- end id569 -->
+<!-- npu="950" id570 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id570 -->
+
+</div>
+
 </div>
 
 ## Autograd graph
