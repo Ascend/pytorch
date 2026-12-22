@@ -11,6 +11,7 @@ import torch.distributed as dist
 import torch.multiprocessing as mp
 import torch_npu
 
+from torch_npu.npu.utils import _is_gte_cann_version, get_soc_version
 from torch_npu.testing.testcase import TestCase, run_tests
 
 
@@ -126,7 +127,10 @@ class ScalableRootInfoTest(TestCase):
         return f"{base}-{base + 99}"
 
     @staticmethod
-    def _has_scalable_interfaces():
+    def _supports_scalable_rootinfo():
+        if get_soc_version() >= 260:  # SocVersion::Ascend950
+            return _is_gte_cann_version("9.3.0")
+
         # Query the same library as the HCCL loader, including dependency symbols.
         # Failure to load HCCL itself is an environment error, not a fallback case.
         hccl = ctypes.CDLL("libhccl.so")
@@ -154,7 +158,7 @@ class ScalableRootInfoTest(TestCase):
         use_scalable_path = (
             isinstance(effective_ranks_per_root, int)
             and 0 < effective_ranks_per_root < world_size
-            and self._has_scalable_interfaces()
+            and self._supports_scalable_rootinfo()
         )
         expected_roots = (
             self._expected_roots(world_size, effective_ranks_per_root) if use_scalable_path else {}
@@ -276,9 +280,9 @@ class ScalableRootInfoTest(TestCase):
     def test_explicit_default_ranks_per_root_uses_original_path(self):
         self._run_case(ranks_per_root=128, run_all_collectives=True)
 
-    def test_missing_scalable_interfaces_falls_back(self):
-        if self._has_scalable_interfaces():
-            self.skipTest("Requires an HCCL library missing scalable RootInfo interfaces")
+    def test_unsupported_scalable_rootinfo_falls_back(self):
+        if self._supports_scalable_rootinfo():
+            self.skipTest("Scalable RootInfo is supported on this device and CANN version")
         self._run_case(ranks_per_root=2, run_all_collectives=True)
 
     def test_repeated_create_and_destroy(self):
