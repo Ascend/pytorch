@@ -940,6 +940,28 @@
 
 </div>
 
+<a class="method_anchor" id="torch_autograd_function_InplaceFunction_vmap"></a>
+
+> <font size="3">vmap()</font>
+
+<div style="margin-left: 2em">
+
+**原生文档**：[torch.autograd.function.InplaceFunction.vmap](https://docs.pytorch.org/docs/2.14/generated/torch.autograd.function.InplaceFunction.html#torch.autograd.function.InplaceFunction.vmap)
+
+**产品支持情况**：
+
+<!-- npu="910b" id337 -->
+- <term>Atlas A2训练系列产品</term>：支持
+<!-- end id337 -->
+<!-- npu="A3" id338 -->
+- <term>Atlas A3训练系列产品</term>：支持
+<!-- end id338 -->
+<!-- npu="950" id339 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id339 -->
+
+</div>
+
 </div>
 
 ### <code><i>class</i></code> torch.autograd.function.NestedIOFunction
