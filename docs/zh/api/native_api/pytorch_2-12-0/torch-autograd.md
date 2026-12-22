@@ -241,6 +241,50 @@
 
 </div>
 
+<a class="method_anchor" id="torch_autograd_forward_ad_UnpackedDualTensor_index"></a>
+
+> <font size="3">index()</font>
+
+<div style="margin-left: 2em">
+
+**原生文档**：[torch.autograd.forward_ad.UnpackedDualTensor.index](https://pytorch.org/docs/2.12/generated/torch.autograd.forward_ad.UnpackedDualTensor.html#torch.autograd.forward_ad.UnpackedDualTensor.index)
+
+**产品支持情况**：
+
+<!-- npu="910b" id612 -->
+- <term>Atlas A2训练系列产品</term>：支持
+<!-- end id612 -->
+<!-- npu="A3" id613 -->
+- <term>Atlas A3训练系列产品</term>：支持
+<!-- end id613 -->
+<!-- npu="950" id614 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id614 -->
+
+</div>
+
+<a class="method_anchor" id="torch_autograd_forward_ad_UnpackedDualTensor_tangent"></a>
+
+> <font size="3">tangent</font>
+
+<div style="margin-left: 2em">
+
+**原生文档**：[torch.autograd.forward_ad.UnpackedDualTensor.tangent](https://pytorch.org/docs/2.12/generated/torch.autograd.forward_ad.UnpackedDualTensor.html#torch.autograd.forward_ad.UnpackedDualTensor.tangent)
+
+**产品支持情况**：
+
+<!-- npu="910b" id615 -->
+- <term>Atlas A2训练系列产品</term>：支持
+<!-- end id615 -->
+<!-- npu="A3" id616 -->
+- <term>Atlas A3训练系列产品</term>：支持
+<!-- end id616 -->
+<!-- npu="950" id617 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id617 -->
+
+</div>
+
 </div>
 
 ## Functional higher level API
@@ -847,6 +891,28 @@
 <!-- npu="950" id277 -->
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id277 -->
+
+</div>
+
+<a class="method_anchor" id="torch_autograd_function_InplaceFunction_save_for_backward"></a>
+
+> <font size="3">save_for_backward()</font>
+
+<div style="margin-left: 2em">
+
+**原生文档**：[torch.autograd.function.InplaceFunction.save_for_backward](https://pytorch.org/docs/2.12/generated/torch.autograd.function.InplaceFunction.html#torch.autograd.function.InplaceFunction.save_for_backward)
+
+**产品支持情况**：
+
+<!-- npu="910b" id618 -->
+- <term>Atlas A2训练系列产品</term>：支持
+<!-- end id618 -->
+<!-- npu="A3" id619 -->
+- <term>Atlas A3训练系列产品</term>：支持
+<!-- end id619 -->
+<!-- npu="950" id620 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id620 -->
 
 </div>
 
