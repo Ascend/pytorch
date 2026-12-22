@@ -2,6 +2,7 @@
 #include <chrono>
 #include <thread>
 #include <torch/csrc/jit/serialization/pickler.h>
+#include "torch_npu/csrc/_compat/version.h"
 #include "torch_npu/csrc/core/npu/impl/NPUGuardImpl.h"
 #include "torch_npu/csrc/core/npu/interface/AsyncTaskQueueInterface.h"
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
@@ -101,12 +102,26 @@ c10::DeviceIndex NPUGuardImpl::deviceCount() const noexcept {
 // Event-related functions
 void NPUGuardImpl::createEvent(aclrtEvent* acl_event, const c10::EventFlag flag) const {
   auto flag_ = ACL_EVENT_DEFAULT;
+  // COMPAT(>= 2.16): upstream changed c10::EventFlag to a bitmask (TIMING/BLOCKING/
+  // INTERPROCESS) and made BACKEND_DEFAULT a deprecated alias of TIMING. A bitwise TIMING
+  // test keeps combined flags (e.g. TIMING|BLOCKING) mapping to the timeline capability;
+  // unsupported bits are ignored per Note [Flags defining the behavior of events]. On
+  // < 2.16, c10::EventFlag is a sentinel enum without TIMING and BACKEND_DEFAULT marks
+  // the enable-timing flag.
+  // CAN REMOVE the version branches below when MIN_SUPPORTED >= (2, 16).
+#if TORCH_NPU_VERSION_GE(2, 16)
   if (c10_npu::acl::IsExistCreateEventExWithFlag()) {
-    // BACKEND_DEFAULT is a enable-timing flag
+    flag_ = (flag & c10::EventFlag::TIMING) ? (ACL_EVENT_TIME_LINE | ACL_EVENT_SYNC) : ACL_EVENT_SYNC;
+  } else {
+    flag_ = (flag & c10::EventFlag::TIMING) ? ACL_EVENT_TIME_LINE : ACL_EVENT_DEFAULT;
+  }
+#else
+  if (c10_npu::acl::IsExistCreateEventExWithFlag()) {
     flag_ = (flag == c10::EventFlag::BACKEND_DEFAULT) ? (ACL_EVENT_TIME_LINE | ACL_EVENT_SYNC) : ACL_EVENT_SYNC;
   } else {
     flag_ = (flag == c10::EventFlag::BACKEND_DEFAULT) ? ACL_EVENT_TIME_LINE : ACL_EVENT_DEFAULT;
   }
+#endif
   ASCEND_LOGI("Event: Mapped ACL event flag = 0x%x", flag_);
   NPU_CHECK_ERROR_WITHOUT_UCE(c10_npu::acl::AclrtCreateEventWithFlag(acl_event, flag_));
   ASCEND_LOGI("Event: aclrtCreateEventWithFlag is successfully executed, event=%p", *acl_event);
