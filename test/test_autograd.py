@@ -1,4 +1,25 @@
+# Copyright (c) 2026 Huawei Technologies Co., Ltd
+# All rights reserved.
+#
+# Licensed under the BSD 3-Clause License  (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+# https://opensource.org/licenses/BSD-3-Clause
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
 # Owner(s): ["module: autograd"]
+
+"""
+Add validation cases for torch.autograd APIs on NPU:
+1. Existing InplaceFunction tests lack direct NPU validation and checks for both
+   output gradients, so additional validation cases are added to this file.
+2. This file validates torch.autograd.function.InplaceFunction (extendable).
+"""
 
 import contextlib
 import gc
@@ -25,13 +46,12 @@ from typing import List, Tuple, TYPE_CHECKING
 import weakref
 import collections
 import pickle
+
 import torch
 from torch.utils.cpp_extension import load_inline
 from torch.utils.flop_counter import FlopCounterMode
 from torch.utils.checkpoint import checkpoint, checkpoint_sequential, CheckpointPolicy, \
     create_selective_checkpoint_contexts
-import torch_npu
-import torch_npu.testing
 from torch import nn
 from torch import inf, nan
 from torch.autograd.function import once_differentiable
@@ -56,6 +76,9 @@ from torch.testing._internal.common_dtype import floating_types_and
 from torch.utils._mode_utils import no_dispatch
 from torch.utils._python_dispatch import TorchDispatchMode
 from version_mark import runIfVersion
+
+import torch_npu
+import torch_npu.testing
 
 if TYPE_CHECKING:
     from torch.utils.hooks import RemovableHandle
@@ -3214,10 +3237,21 @@ class TestAutograd(TestCase):
         gradcheck(inplace_fn, [x])
         gradgradcheck(inplace_fn, [x])
 
-        # Can't modify leaf variables in-place
-        self.assertRaises(RuntimeError, lambda: InplaceFunction.apply(x))
-        # Functions which modify views in-place must return only one output
-        self.assertRaises(RuntimeError, lambda: InplaceFunction.apply(x.clone()[0]))
+        class InvalidInplace(InplaceFunction):
+            @staticmethod
+            def forward(ctx, x):
+                x.mul_(2)
+                ctx.mark_dirty(x)
+                return x, x
+
+            @staticmethod
+            def backward(ctx, grad1, grad2):
+                return grad1 + grad2
+
+        with self.assertRaisesRegex(RuntimeError, "leaf.*in-place"):
+            InvalidInplace.apply(x)
+        with self.assertRaisesRegex(RuntimeError, "cannot return more than one Tensor"):
+            InvalidInplace.apply(x.clone()[0])
 
     def _test_setitem(self, size, index):
         x = torch.ones(*size, requires_grad=True)
@@ -10087,6 +10121,63 @@ class TestAutogradForwardMode(TestCase):
 
 # Generic device type autograd tests.
 class TestAutogradDeviceType(TestCase):
+
+    def test_inplace_function_multi_output_backward(self, device):
+        class InplaceAdd(InplaceFunction):
+            @staticmethod
+            def forward(ctx, a, b):
+                ctx.mark_dirty(a)
+                return a.add_(b), b + 2
+
+            @staticmethod
+            def backward(ctx, grad_a, grad_b):
+                return grad_a, grad_a + grad_b
+
+        a = torch.ones(5, 5, device=device)
+        b = torch.full((5, 5), 3.0, device=device, requires_grad=True)
+        q, p = InplaceAdd.apply(a, b)
+
+        self.assertIs(q, a)
+        self.assertEqual(q.device.type, "npu")
+        self.assertEqual(p.device.type, "npu")
+        self.assertEqual(q, torch.full((5, 5), 4.0, device=device))
+        self.assertEqual(p, torch.full((5, 5), 5.0, device=device))
+
+        (q.sum() + p.sum()).backward()
+        self.assertEqual(b.grad, torch.full((5, 5), 2.0, device=device))
+
+    def test_inplace_function_rejects_leaf_mutation(self, device):
+        class InplaceAdd(InplaceFunction):
+            @staticmethod
+            def forward(ctx, a, b):
+                ctx.mark_dirty(a)
+                return a.add_(b)
+
+            @staticmethod
+            def backward(ctx, grad_output):
+                return grad_output, grad_output
+
+        a = torch.ones(5, 5, device=device, requires_grad=True)
+        b = torch.ones(5, 5, device=device)
+        with self.assertRaisesRegex(RuntimeError, "leaf.*in-place"):
+            InplaceAdd.apply(a, b)
+
+    def test_inplace_function_rejects_multi_output_view_mutation(self, device):
+        class InplaceDuplicate(InplaceFunction):
+            @staticmethod
+            def forward(ctx, x):
+                x.mul_(2)
+                ctx.mark_dirty(x)
+                return x, x
+
+            @staticmethod
+            def backward(ctx, grad1, grad2):
+                return grad1 + grad2
+
+        base = torch.ones(5, 5, device=device, requires_grad=True)
+        view = (base * 2)[:, 0]
+        with self.assertRaisesRegex(RuntimeError, "cannot return more than one Tensor"):
+            InplaceDuplicate.apply(view)
 
     def test_min_max_median_backprops_to_all_values(self, device):
         for f in [torch.min, torch.max, torch.median, torch.nanmedian]:
