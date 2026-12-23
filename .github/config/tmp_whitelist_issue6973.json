@@ -1,4 +1,0 @@
-[
-  "test/test_testing.py::TestImports::test_no_mutate_global_logging_on_import_path_functorch",
-  "test/test_testing.py::TestImports::test_no_mutate_global_logging_on_import_path_torch"
-]
