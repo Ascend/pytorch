@@ -23,10 +23,10 @@ from torch.testing._internal.common_utils import (
     run_tests,
 )
 from torch.distributed.distributed_c10d import ReduceOp
-from torch.testing._internal.common_utils import run_tests
 from torch.testing._internal.distributed._tensor.common_dtensor import DTensorTestBase
 
 import torch_npu
+from torch_npu._compat.version import CURRENT_VERSION
 from torch_npu.testing.common_distributed import with_comms, skipIfUnsupportMultiNPU
 npu = torch.ops.npu
 
@@ -302,24 +302,37 @@ class DistElementwiseOpsTest(DTensorTestBase):
     @with_comms
     @parametrize("op,reduce_op", [(torch.maximum, "max"), (torch.minimum, "min")])
     def test_partial_propagation(self, op, reduce_op):
-        # Test that torch.maximum/minimum preserves Partial("max"/"min") placements
-        # since max(max(a), max(b)) == max(a, b) and min(min(a), min(b)) == min(a, b)
-        device_mesh = self.build_device_mesh()
-        comm_mode = CommDebugMode()
-
         input1 = torch.rand(8, 8) * self.rank
         input2 = torch.rand(8, 8) * (self.world_size - self.rank)
+        self._check_partial_propagation(op, reduce_op, input1, input2)
 
+    @with_comms
+    @parametrize("op,reduce_op", [(torch.maximum, "max"), (torch.minimum, "min")])
+    def test_partial_propagation_with_nan(self, op, reduce_op):
+        # A local NaN can hide the other input's global maximum or minimum.
+        extreme = 9.0 if reduce_op == "max" else -9.0
+        input1 = torch.tensor([torch.nan, torch.nan] if self.rank == 0 else [5.0, -3.0])
+        input2 = torch.full((2,), extreme if self.rank == 0 else 2.0)
+        self._check_partial_propagation(op, reduce_op, input1, input2)
+
+    def _check_partial_propagation(self, op, reduce_op, input1, input2):
+        device_mesh = self.build_device_mesh()
         d_input1 = DTensor.from_local(input1, device_mesh, [Partial(reduce_op)])
         d_input2 = DTensor.from_local(input2, device_mesh, [Partial(reduce_op)])
 
-        with comm_mode:
+        with CommDebugMode() as comm_mode:
             result = op(d_input1, d_input2)
 
-        # Should not require any communication
-        self.assertEqual(comm_mode.get_total_counts(), 0)
-        # Result should still be Partial with the same reduce_op
         self.assertEqual(result.placements, (Partial(reduce_op),))
+        # COMPAT(>=2.16): max/min reduce one partial first to preserve NaN semantics.
+        if CURRENT_VERSION >= (2, 16):
+            self.assertEqual(comm_mode.get_total_counts(), 1)
+            self.assertEqual(
+                result.full_tensor(), op(d_input1.full_tensor(), d_input2.full_tensor())
+            )
+        else:
+            self.assertEqual(comm_mode.get_total_counts(), 0)
+
 
 instantiate_parametrized_tests(DistElementwiseOpsTest)
 
