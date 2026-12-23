@@ -46,6 +46,29 @@ def _get_physical_core_count(mix_mode: str) -> int:
     return npu_config.num_cube_core
 
 
+def _map_buffer_preserving_type(buffer, func):
+    """Rewrite buffer lines while preserving the buffer's codegen type.
+
+    The base IndentedBuffer.map() hardcodes a plain IndentedBuffer result, so
+    a DualIndentedBuffer loses its AOTI half (and _generate_end_aoti then
+    fails its type assertion) and an AotOnlyBuffer loses its pure-AOTI
+    semantics -- later splice_aot calls would silently drop AOTI content.
+    Rebuild the same concrete type and map both halves of a dual buffer.
+    """
+    # Imported here rather than at module scope: every torch version this
+    # build supports ships the symbol, but a module-level import would turn
+    # any older environment into a whole-backend import failure instead of a
+    # contained error at first use.
+    from torch._inductor.utils import DualIndentedBuffer
+
+    res = type(buffer)(initial_indent=buffer._indent)
+    res._lines = [func(line) for line in buffer._lines]
+    if isinstance(buffer, DualIndentedBuffer):
+        res.aot._indent = buffer.aot._indent
+        res.aot._lines = [func(line) for line in buffer.aot._lines]
+    return res
+
+
 # follow triton-ascend implement, except torch.bfloat16
 # torch.bfloat16 -> "float" will be specially deal in codegen_tensor_item_npu
 DTYPE_TO_TA_TYPE = {
@@ -113,6 +136,25 @@ class DeferredNpuTritonCallWrapper(DeferredTritonCallWrapper):
             self.arg_types = original_arg_types
 
     def generate(self, wrapper: CppWrapperGpu):
+        if (
+            V.graph.aot_mode
+            and V.graph.is_dual_wrapper_mode
+            and not CudaKernelParamCache.get(self.kernel_name)
+        ):
+            # Dual-wrapper AOTI with a lazy Triton kernel: upstream's lazy
+            # launch emits a generic kernel_args array + launchKernel pair,
+            # while the NPU launch consumes a packed aclrt struct whose
+            # workspace/sync-block-lock/mix-mode parameters only exist in the
+            # tuned cache entry, which is empty before the JIT-variant
+            # autotune run. Keep the config explicitly rejected until the NPU
+            # lazy launch chain is complete; aten-only dual compiles (no
+            # deferred Triton calls) stay allowed.
+            raise NotImplementedError(
+                "triton_experimental AOTI dual-wrapper does not support "
+                "Triton kernels with triton.autotune_at_compile_time=False; "
+                "set the flag to True for AOTI compiles that launch Triton "
+                "kernels"
+            )
         additional_files = V.graph.wrapper_code.additional_files
         existing_files = OrderedSet(additional_files)
         with self._patch_runtime_block_params() as params:
@@ -593,7 +635,8 @@ class CppWrapperNpu(CppWrapperGpu):
             #include <torch_npu/csrc/inductor/aoti_torch/generated/c_shim_{self.device}.h>
         """)
         super().write_header()
-        self.header = self.header.map(
+        self.header = _map_buffer_preserving_type(
+            self.header,
             lambda line: line.replace(
                 "<torch/csrc/inductor/aoti_include/common.h>",
                 "<torch_npu/csrc/inductor/aoti_include/common.h>") if isinstance(line, str) else line)
@@ -726,14 +769,23 @@ class CppWrapperNpu(CppWrapperGpu):
 
     def _write_aoti_interface_header(self):
         super()._write_aoti_interface_header()
-        self.header = self.header.map(
-            lambda line: line.replace(
+
+        def _rewrite(line):
+            if not isinstance(line, str):
+                return line
+            # NPU container include: swap the torch header for the torch_npu fork.
+            line = line.replace(
                 "<torch/csrc/inductor/aoti_runtime/model_container.h>",
-                "<torch_npu/csrc/inductor/aoti_runtime/model_container.h>") if isinstance(line, str) else line)
-        self.header = self.header.map(
-            lambda line: line.replace(
-                "cuda",
-                "npu") if isinstance(line, str) else line)
+                "<torch_npu/csrc/inductor/aoti_runtime/model_container.h>")
+            # Device-name rewrite, scoped to the quoted string literal: the only
+            # intended target is interface.cpp's `is_cpu ? "cpu" : "cuda"` device
+            # string (the quoted form cannot match identifiers or comments, so no
+            # unrelated "cuda" substring is silently rewritten).
+            return line.replace('"cuda"', '"npu"')
+
+        # One pass over the buffer keeps the concrete codegen-buffer type
+        # (Dual / AotOnly / plain) instead of two consecutive rebuilds.
+        self.header = _map_buffer_preserving_type(self.header, _rewrite)
 
     def generate(self, is_inference):
         with dynamo_timed("CppWrapperNpu.generate", log_pt2_compile_event=True):
@@ -765,7 +817,10 @@ class CppWrapperNpu(CppWrapperGpu):
         is_mix_map = getattr(V.graph.wrapper_code, "_catlass_kernel_is_mix", {})
 
         # Generate C++ declarations for CATLASS kernels.
-        self.prefix = IndentedBuffer()
+        # Keep the buffer type: in dual-wrapper mode self.prefix is a
+        # DualIndentedBuffer and a plain IndentedBuffer would break the
+        # two-half protocol.
+        self.prefix = type(self.prefix)()
         if not V.graph.aot_mode and self.initialized_kernels:
             import textwrap as _textwrap
             from torch_npu._inductor.codecache import CATLASSCodeCache
@@ -845,7 +900,7 @@ static inline void load_{kernel_name}() {{
         # In AOT mode, this calls codegen_model_kernels() which emits
         # extern "C" declarations and function-pointer bindings for
         # initialized_kernels — the same flow as community CUTLASS.
-        self.prefix = IndentedBuffer()
+        self.prefix = type(self.prefix)()
         super().finalize_prefix()
 
         # Prepend our CATLASS declarations.

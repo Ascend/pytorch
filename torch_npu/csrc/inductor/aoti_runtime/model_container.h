@@ -18,6 +18,16 @@
 #include <torch_npu/csrc/inductor/aoti_runtime/model.h>
 
 namespace torch::aot_inductor {
+
+// Mirror of the upstream stable-interface constant AOTI_STREAM_AFFINITY_DISABLED
+// (interface.h, torch 2.15+, value -2). Defined locally under a distinct
+// _NPU-suffixed name -- so the two can never collide in a translation unit
+// that sees both -- so builds against torch versions whose interface.h does
+// not carry the constant still compile. If upstream ever changes the value,
+// update this mirror in the same change; -2 must remain the only "disabled"
+// answer of get_stream_affinity_model_index().
+inline constexpr int64_t AOTI_STREAM_AFFINITY_DISABLED_NPU = -2;
+
 // The state transition is done by:
 // (1) NONE state: The default state when created. This state should only exist
 // when model_container is created and no constants are being loaded or updated.
@@ -199,11 +209,32 @@ class AOTInductorModelContainer {
       m->update_constants_map(buffers_[0].map);
     }
 
-    // Retain shallow handles while preserving the caller's tensor storage.
-    update_constant_buffer(constants, false, false, /*user_managed=*/true);
+    // Fail fast when a required constant is missing: with user-managed
+    // handles a missing entry would otherwise be silently skipped and only
+    // crash at inference time with an empty handle. Retain shallow handles
+    // while preserving the caller's tensor storage.
+    // validate_full_update=true makes update_constant_buffer run
+    // assert_all_constants on the user-managed map: it throws for missing
+    // non-folded constants and only warns for tensor-constant/module-
+    // buffer/empty-parameter kinds (upstream semantics: tracing sometimes
+    // creates tensors that do not exist in the original graph).
+    update_constant_buffer(constants, false, /*validate_full_update=*/true, /*user_managed=*/true);
 
     // Run constant folding and mark as done so run() won't re-fold.
     run_const_fold(false, nullptr, nullptr);
+
+    // run_const_fold() parks the folding model in pending_models_; restore
+    // the "all models available after construction" invariant, which
+    // run_single_threaded() (indexing available_models_ directly) and the
+    // stream-affinity quiescent check both rely on. Safe here: this is
+    // single-threaded setup and the fold has already been waited on.
+    {
+      std::lock_guard lk(models_mutex_);
+      while (!pending_models_.empty()) {
+        available_models_.push_back(pending_models_.front());
+        pending_models_.pop_front();
+      }
+    }
 
     in_spec_ = model->get_in_spec();
     out_spec_ = model->get_out_spec();
@@ -395,6 +426,28 @@ class AOTInductorModelContainer {
       throw std::runtime_error("No available models in container!");
     }
     return models_[0]->constant_blob_size();
+  }
+
+  // NOTE(torch_npu): NPU runtime does not support stream binding yet, so only
+  // disabling is accepted, mirroring upstream behavior for runtimes without
+  // stream binding support.
+  void set_use_stream_affinity(bool use_stream_affinity) {
+    std::lock_guard lk(models_mutex_);
+    AOTI_RUNTIME_CHECK(
+        available_models_.size() == models_.size() && pending_models_.empty(),
+        "Stream affinity can only be reconfigured while the model pool is "
+        "quiescent");
+    // Diverges from upstream's "only supported for device runtimes" wording
+    // on purpose: NPU IS a device runtime, so upstream's message would read
+    // misleading here. No upstream/NPU unit test matches this string.
+    AOTI_RUNTIME_CHECK(!use_stream_affinity, "Stream affinity is not supported on NPU yet");
+  }
+
+  int64_t get_stream_affinity_model_index(DeviceStreamType stream) {
+    // Constant answer for runtimes without stream binding; touches no shared
+    // state, so no models_mutex_ acquisition is needed on this hot path.
+    (void)stream;
+    return AOTI_STREAM_AFFINITY_DISABLED_NPU;
   }
 
   bool did_call_load_constants() const {

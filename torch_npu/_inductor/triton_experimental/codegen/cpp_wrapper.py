@@ -10,6 +10,7 @@ from collections.abc import Mapping
 import torch
 from torch._inductor import config as inductor_config
 from torch._inductor.codegen.cpp_wrapper_gpu import DeferredTritonCallWrapper
+from torch._inductor.virtualized import V
 
 from torch_npu._inductor.codegen.cpp_wrapper_npu import (
     CppWrapperNpu,
@@ -239,6 +240,9 @@ class TritonDeferredNpuCallWrapper(DeferredNpuTritonCallWrapper):
         if not getattr(wrapper, "_te_downcast_helpers_emitted", False):
             wrapper.prefix.splice(_DOWNCAST_HELPERS)
             wrapper._te_downcast_helpers_emitted = True
+        # NOTE(torch_npu): no flag patch here -- the shared generate() already
+        # selects not V.graph.aot_mode; patching True here would be masked by
+        # it, and compile-time emission in AOTI would bypass the dual protocol.
         super().generate(wrapper)
 
     def _generate_single_kernel_launch(self, prefix, wrapper, kernel_var_name, params):
@@ -292,12 +296,26 @@ class TritonDeferredNpuCallWrapper(DeferredNpuTritonCallWrapper):
 class TritonCppWrapperNpu(CppWrapperNpu):
     """Reuse the NPU host ABI and override only experimental kernel selection."""
 
+    # NOTE(torch_npu): do NOT flip triton.autotune_at_compile_time here --
+    # graph.py assembles wrapper_code._aot_output from it, flipping would
+    # leave the AOT half empty. The gate only admits the AOTI dual-wrapper;
+    # plain AOTI (upstream generate_lazy needs a lazy-kernel runtime NPU
+    # lacks) and out-of-context uses are rejected. A JIT compile with an
+    # explicitly False flag is flipped by the compat-layer entry patch
+    # (torch_npu/_compat/inductor.py), which wraps GraphLowering.codegen --
+    # spanning init_wrapper_code() through generate() -- in a standard
+    # lexically-scoped with-block.
     def __init__(self):
         if not inductor_config.triton.autotune_at_compile_time:
-            raise NotImplementedError(
-                "triton_experimental C++ wrapper requires "
-                "triton.autotune_at_compile_time=True; lazy compilation is not supported"
-            )
+            graph = V.graph
+            if not (
+                getattr(graph, "aot_mode", False)
+                and getattr(graph, "is_dual_wrapper_mode", False)
+            ):
+                raise NotImplementedError(
+                    "triton_experimental C++ wrapper requires "
+                    "triton.autotune_at_compile_time=True; lazy compilation is not supported"
+                )
         super().__init__()
 
     @staticmethod

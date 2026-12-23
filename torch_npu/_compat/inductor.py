@@ -66,7 +66,46 @@ pop_compiled_triton_kernel_loader = compat_impl_container[
 # for C++ wrapper routing and device properties.
 @compat_impl(key="patch_codegen_with_cpp_wrapper", ge=(2, 15))
 def patch_codegen_with_cpp_wrapper_upstream():
-    return
+    """torch >= 2.15: upstream owns the cpp_wrapper flow. The te backend has
+    no lazy-kernel runtime, so a JIT cpp_wrapper compile with an explicitly
+    False triton.autotune_at_compile_time (e.g. the upstream
+    test_memory_planning fixture) cannot emit deferred kernels. Wrap
+    GraphLowering.codegen -- it spans init_wrapper_code() through
+    wrapper.generate() -- in a standard lexically-scoped with-block that
+    flips the flag for that case only. AOTI compiles keep the flag False
+    (the dual-wrapper protocol reads it to select the two halves), so the
+    wrap must not touch aot_mode.
+    """
+    from torch._inductor import config as inductor_config
+    from torch._inductor import graph as inductor_graph
+
+    graph_lowering = inductor_graph.GraphLowering
+    if getattr(graph_lowering, "_npu_te_entry_patch", False):
+        return
+
+    orig_codegen = graph_lowering.codegen
+
+    @functools.wraps(orig_codegen)
+    def codegen(self, *args, **kwargs):
+        if (
+            inductor_config.cpp_wrapper
+            and "npu" in self.device_types
+            and not inductor_config.triton.autotune_at_compile_time
+            and not getattr(self, "aot_mode", False)
+        ):
+            # Resolve the backend through the same chain the compile used
+            # (compile options > global config > env), so selections made via
+            # torch.compile options or config.patch("npu_backend", ...) are
+            # covered as well as TORCHINDUCTOR_NPU_BACKEND.
+            from torch_npu.utils._dynamo import _resolve_npu_backend
+
+            if _resolve_npu_backend() == "triton_experimental":
+                with inductor_config.patch("triton.autotune_at_compile_time", True):
+                    return orig_codegen(self, *args, **kwargs)
+        return orig_codegen(self, *args, **kwargs)
+
+    graph_lowering.codegen = codegen
+    graph_lowering._npu_te_entry_patch = True
 
 
 @compat_impl(key="patch_codegen_with_cpp_wrapper", lt=(2, 15))

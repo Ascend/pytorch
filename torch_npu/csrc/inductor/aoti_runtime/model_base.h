@@ -310,6 +310,8 @@ inline void setUsePinnedAsyncConstantsCopy(bool enabled);
 inline bool usePinnedAsyncConstantsCopy();
 inline void setPinnedAsyncConstantsCopyStageBufferBytes(size_t bytes);
 inline size_t pinnedAsyncConstantsCopyStageBufferBytes();
+inline void setPinnedAsyncConstantsCopyCpuThreads(size_t threads);
+inline size_t pinnedAsyncConstantsCopyCpuThreads();
 } // namespace torch::aot_inductor
 
 // S646785: env-gated logging for the AOTI constant-load pipeline. Emits when
@@ -395,6 +397,20 @@ inline void setPinnedAsyncConstantsCopyStageBufferBytes(size_t bytes) {
 
 inline size_t pinnedAsyncConstantsCopyStageBufferBytes() {
   return pinnedAsyncConstantsCopyStageBufferBytesSetting().load(std::memory_order_relaxed);
+}
+
+inline std::atomic<size_t>& pinnedAsyncConstantsCopyCpuThreadsSetting() {
+  // 0: use env/default fallback. Nonzero: pinned-copy worker thread count.
+  static std::atomic<size_t> threads{0};
+  return threads;
+}
+
+inline void setPinnedAsyncConstantsCopyCpuThreads(size_t threads) {
+  pinnedAsyncConstantsCopyCpuThreadsSetting().store(threads, std::memory_order_relaxed);
+}
+
+inline size_t pinnedAsyncConstantsCopyCpuThreads() {
+  return pinnedAsyncConstantsCopyCpuThreadsSetting().load(std::memory_order_relaxed);
 }
 
 using ConstantMap = std::unordered_map<std::string, RAIIAtenTensorHandle>;

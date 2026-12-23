@@ -1,4 +1,10 @@
 import contextlib
+import importlib.util
+import os
+import subprocess
+import sys
+import textwrap
+import unittest
 from types import SimpleNamespace
 from unittest import mock
 
@@ -12,6 +18,15 @@ import torch_npu  # noqa: F401
 from torch_npu._inductor.codegen import cpp_wrapper_npu as cw
 
 from testutils import TestUtils
+
+
+def te_cpp_wrapper():
+    # Imported lazily: test collection must not require the
+    # triton_experimental backend module; only the gate/lifecycle tests need
+    # it, and a collection-time failure there would take down the whole file.
+    from torch_npu._inductor.triton_experimental.codegen import cpp_wrapper
+
+    return cpp_wrapper
 
 CUBIN_PATH_NAME = "cubin_path"
 
@@ -307,6 +322,231 @@ class TestCppWrapperCompile(TestUtils):
 
         self.assertEqual(actual, expected, atol=1e-2, rtol=1e-2)
         self.assertTrue(hits, "cpp_wrapper codegen never ran")
+
+
+class TestTritonCppWrapperNpuGate(TestUtils):
+    """Mode-gate tests for TritonCppWrapperNpu.__init__ (triton_experimental).
+
+    The dynamo integration setdefaults triton.autotune_at_compile_time=True
+    for te + cpp_wrapper compiles, so the gate only engages when the flag is
+    explicitly False: the dual-wrapper path is allowed through, plain AOTI
+    and out-of-compile-context construction are rejected, and the gate never
+    mutates the global flag.
+    """
+
+    def setUp(self):
+        # Pin the flag explicitly instead of relying on the process default:
+        # the gate only engages when it is False.
+        self._flag_restore = config.triton.autotune_at_compile_time
+        config.triton.autotune_at_compile_time = False
+
+    def tearDown(self):
+        config.triton.autotune_at_compile_time = self._flag_restore
+
+    def _construct(self):
+        # Stub the heavy base construction: only the mode gate under test runs.
+        with mock.patch.object(cw.CppWrapperGpu, "__init__", return_value=None):
+            return te_cpp_wrapper().TritonCppWrapperNpu()
+
+    def test_out_of_compile_context_rejected(self):
+        # V.graph is the real NullHandler here (no aot_mode attribute).
+        with self.assertRaises(NotImplementedError):
+            self._construct()
+
+    def test_plain_aoti_rejected(self):
+        graph = mock.Mock(aot_mode=True, is_dual_wrapper_mode=False)
+        with mock.patch.object(te_cpp_wrapper(), "V") as v:
+            v.graph = graph
+            with self.assertRaises(NotImplementedError):
+                self._construct()
+
+    def test_dual_wrapper_allowed_without_config_pollution(self):
+        graph = mock.Mock(aot_mode=True, is_dual_wrapper_mode=True)
+        before = config.triton.autotune_at_compile_time
+        with mock.patch.object(te_cpp_wrapper(), "V") as v:
+            v.graph = graph
+            self._construct()  # must not raise
+        self.assertEqual(config.triton.autotune_at_compile_time, before)
+
+    def test_compile_time_flag_skips_gate(self):
+        graph = mock.Mock(aot_mode=False)
+        with mock.patch.object(te_cpp_wrapper(), "V") as v:
+            v.graph = graph
+            with config.patch("triton.autotune_at_compile_time", True):
+                self._construct()  # must not raise
+
+    def test_explicit_false_jit_rejected_without_config_pollution(self):
+        # A JIT compile with an explicitly False flag is rejected on direct
+        # construction; the real compile path is owned by the compat-layer
+        # entry patch (torch_npu/_compat/inductor.py), so no cross-method
+        # flag flip exists that could leak.
+        graph = mock.Mock(aot_mode=False)
+        before = config.triton.autotune_at_compile_time
+        with mock.patch.object(te_cpp_wrapper(), "V") as v:
+            v.graph = graph
+            with self.assertRaises(NotImplementedError):
+                self._construct()
+        self.assertEqual(config.triton.autotune_at_compile_time, before)
+
+
+class TestMapBufferPreservingType(TestUtils):
+    """_map_buffer_preserving_type keeps the concrete buffer type, indent and
+    both halves' content for the three codegen buffer shapes."""
+
+    def _mapped(self, buf):
+        return cw._map_buffer_preserving_type(
+            buf, lambda line: ("X" + line) if isinstance(line, str) else line
+        )
+
+    def test_plain_buffer_preserved(self):
+        from torch._inductor.utils import DualIndentedBuffer
+
+        buf = IndentedBuffer()
+        buf.writeline("jit-line")
+        res = self._mapped(buf)
+        self.assertIsInstance(res, IndentedBuffer)
+        self.assertNotIsInstance(res, DualIndentedBuffer)
+        self.assertEqual(res._indent, buf._indent)
+        self.assertEqual([str(line) for line in res._lines], ["Xjit-line"])
+
+    def test_aot_only_buffer_preserved(self):
+        from torch._inductor.utils import AotOnlyBuffer
+
+        buf = AotOnlyBuffer()
+        buf.writeline_aot("aot-line")
+        res = self._mapped(buf)
+        self.assertIsInstance(res, AotOnlyBuffer)
+        self.assertEqual(res._indent, buf._indent)
+        self.assertEqual([str(line) for line in res._lines], ["Xaot-line"])
+        # The pure-AOTI semantics survive the rewrite: later splice_aot calls
+        # still land in the buffer instead of being dropped.
+        res.splice_aot("late-aot-include")
+        self.assertIn("late-aot-include", res.getvalue())
+
+    def test_dual_buffer_both_halves_mapped(self):
+        from torch._inductor.utils import DualIndentedBuffer
+
+        buf = DualIndentedBuffer()
+        buf.writeline_jit("jit-line")
+        buf.writeline_aot("aot-line")
+        buf.aot._indent = 2
+        res = self._mapped(buf)
+        self.assertIsInstance(res, DualIndentedBuffer)
+        self.assertEqual(res._indent, buf._indent)
+        self.assertEqual(res.aot._indent, buf.aot._indent)
+        self.assertEqual([str(line) for line in res._lines], ["Xjit-line"])
+        self.assertEqual([str(line) for line in res.aot._lines], ["Xaot-line"])
+
+
+class TestFinalizePrefixDualGuard(TestUtils):
+    """finalize_prefix must keep the two-half protocol: rebuilding the prefix
+    buffers preserves the concrete type (type(self.prefix)()), and the merged
+    result keeps both the JIT and the AOTI halves of the old prefix."""
+
+    def test_finalize_prefix_keeps_dual_type_and_content(self):
+        from torch._inductor.utils import DualIndentedBuffer
+
+        dummy = cw.CppWrapperNpu.__new__(cw.CppWrapperNpu)
+        old_prefix = DualIndentedBuffer()
+        old_prefix.writeline_jit("old-jit")
+        old_prefix.writeline_aot("old-aot")
+        dummy.prefix = old_prefix
+        dummy.initialized_kernels = {}
+        with mock.patch.object(cw, "V") as v:
+            v.graph = mock.Mock(
+                aot_mode=True,
+                wrapper_code=mock.Mock(_catlass_kernel_is_mix={}),
+            )
+            with mock.patch.object(
+                cw.CppWrapperGpu, "finalize_prefix", lambda self: None
+            ):
+                dummy.finalize_prefix()
+        self.assertIsInstance(dummy.prefix, DualIndentedBuffer)
+        self.assertIn("old-jit", dummy.prefix.getvalue())
+        self.assertIn("old-aot", dummy.prefix.aot.getvalue())
+
+
+class TestDualWrapperLazyKernelGate(TestUtils):
+    """Dual-wrapper AOTI with a lazy Triton kernel stays explicitly rejected:
+    upstream's lazy launch pair (kernel_args array + launchKernel) does not
+    fit the NPU packed-struct launch, whose workspace/sync-block-lock/mix-mode
+    parameters only exist in the tuned cache entry."""
+
+    def test_dual_wrapper_lazy_kernel_rejected_with_actionable_error(self):
+        te_cpp_wrapper()
+        call = make_deferred("kernel0")
+        graph = mock.Mock(aot_mode=True, is_dual_wrapper_mode=True)
+        with patch_graph(graph):
+            cw.CudaKernelParamCache.cache.pop("kernel0", None)
+            with self.assertRaises(NotImplementedError) as ctx:
+                call.generate(make_header_wrapper())
+        self.assertIn("autotune_at_compile_time", str(ctx.exception))
+
+
+class TestTeAotiFullChainWithTritonKernel(TestUtils):
+    """Full-chain reviewer case: the te backend taking a real Triton kernel
+    through an AOTI dual-wrapper compile with
+    triton.autotune_at_compile_time=False must fail with the actionable
+    rejection, not the generic CudaKernelParamCache error."""
+
+    @unittest.skipUnless(torch.npu.device_count() > 0, "requires NPU")
+    @unittest.skipUnless(
+        importlib.util.find_spec("triton"), "requires triton-ascend"
+    )
+    def test_te_aoti_dual_wrapper_lazy_kernel_rejected_full_chain(self):
+        script = textwrap.dedent(
+            """
+            import torch
+            import torch_npu
+
+            import torch._inductor  # noqa: F401  (cpp wrapper machinery)
+            from torch._inductor import config as inductor_config
+            from torch._inductor import aoti_compile_and_package
+
+
+            class Model(torch.nn.Module):
+                def forward(self, x):
+                    return torch.sin(x) + x * x
+
+
+            model = Model().npu().eval()
+            inputs = (torch.randn(4096, device="npu", dtype=torch.float32),)
+
+            import tempfile
+            with tempfile.TemporaryDirectory() as tmp:
+                pkg = tempfile.mkstemp(dir=tmp, suffix=".pt2")[1]
+                with inductor_config.patch({"triton.autotune_at_compile_time": False}):
+                    ep = torch.export.export(model, inputs)
+                    try:
+                        aoti_compile_and_package(ep, package_path=pkg)
+                    except Exception as error:
+                        # compile_fx wraps the rejection in InductorError.
+                        assert (
+                            "triton.autotune_at_compile_time" in str(error)
+                        ), str(error)
+                        print("REJECTED_OK")
+                    else:
+                        raise AssertionError(
+                            "dual-wrapper AOTI with a lazy Triton kernel must be "
+                            "rejected"
+                        )
+            """
+        )
+        env = os.environ.copy()
+        env["TORCHINDUCTOR_NPU_BACKEND"] = "triton_experimental"
+        result = subprocess.run(
+            [sys.executable, "-c", script],
+            capture_output=True,
+            env=env,
+            text=True,
+            timeout=900,
+        )
+        self.assertEqual(
+            result.returncode,
+            0,
+            f"Subprocess failed:\nSTDOUT:\n{result.stdout}\nSTDERR:\n{result.stderr}",
+        )
+        self.assertIn("REJECTED_OK", result.stdout)
 
 
 if __name__ == "__main__":
