@@ -472,7 +472,62 @@ def _npu_fix_qr_fallback_layouts():
         aten.atan2.default,
         aten.fmod.Tensor,
     )
+    # Same mismatch, single-tensor output: the ATen meta for prims.rev allocates with
+    # MemoryFormat::Preserve, so for a non-contiguous input it declares the input's
+    # stride permutation, while the eager kernel returns a row-major contiguous buffer.
+    # Inductor then expresses the permutation as a reinterpret of that buffer, which
+    # reads the storage in the wrong order (silent wrong values). torch.rot90's backward
+    # hits this: prims.rev on a transposed tangent.
+    #
+    # Restricted to a non-empty `dims`, where both op-plugin implementations allocate the
+    # output from sizes alone and are therefore row-major whichever one is live: the opapi
+    # path via `gen_opapi out: size: self`, the aclop path via OpPreparation::apply_tensor
+    # -> unsafe_empty_with_format. For an empty `dims` they disagree -- aclop returns
+    # self.clone(), which keeps the input's permutation -- so that case is not normalised
+    # here and is handled on the input side instead.
+    #
+    # For an empty `dims` the declared layout is made true rather than guessed.
+    # The two op-plugin implementations disagree there and which one runs is decided at
+    # run time -- op_plugin::flip picks op_api only when jit compile is disabled AND the
+    # input is in base ACL format, and op_api::flip itself falls back to acl_op when the
+    # aclnnFlip symbols do not resolve -- so the compiled graph cannot know the eager
+    # output layout: an ACL format or a jit_compile setting is not part of the fake
+    # tensors or the guards. Realize the input contiguous first; then self.clone() and a
+    # from-sizes allocation agree (both contiguous row-major), which is exactly what the
+    # ATen MemoryFormat::Preserve meta declares for a contiguous input. Values are
+    # untouched (rev over an empty dims is a copy); the cost is one copy of an input that
+    # was not already contiguous.
+    preserve_ops = (torch.ops.prims.rev.default,)
     orig = ir.FallbackKernel.process_kernel.__func__
+
+    def _dims_arg(args, kwargs):
+        return args[1] if len(args) > 1 else kwargs.get("dims")
+
+    def _has_nonempty_dims(args, kwargs):
+        dims = _dims_arg(args, kwargs)
+        return isinstance(dims, (tuple, list)) and len(dims) > 0
+
+    def _has_empty_dims(args, kwargs):
+        dims = _dims_arg(args, kwargs)
+        return isinstance(dims, (tuple, list)) and len(dims) == 0
+
+    def _npu_input(x):
+        # npu only: a CPU node in a mixed graph keeps the upstream behaviour.
+        if not isinstance(x, ir.IRNode):
+            return None
+        device = x.get_device()
+        return x if device is not None and device.type == "npu" else None
+
+    def _with_contiguous_input(args, kwargs):
+        # prims.rev's schema is rev(Tensor a, int[] dims), so the tensor may be spelled
+        # either way. require_contiguous returns the node unchanged when it is already
+        # contiguous (or still flexible), so this only copies a genuinely permuted input.
+        if args and _npu_input(args[0]) is not None:
+            return (ir.ExternKernel.require_contiguous(args[0]), *args[1:]), kwargs
+        x = _npu_input(kwargs.get("a"))
+        if x is not None:
+            return args, {**kwargs, "a": ir.ExternKernel.require_contiguous(x)}
+        return args, kwargs
 
     def _rowmajor(t):
         if not isinstance(t, torch.Tensor) or t.dim() == 0:
@@ -485,6 +540,8 @@ def _npu_fix_qr_fallback_layouts():
         return t.as_strided(t.shape, strides, t.storage_offset())
 
     def process_kernel(cls, kernel, *args, **kwargs):
+        if kernel in preserve_ops and _has_empty_dims(args, kwargs):
+            args, kwargs = _with_contiguous_input(args, kwargs)
         result = orig(cls, kernel, *args, **kwargs)
         # These functional NPU kernels allocate dense row-major outputs from
         # sizes. FakeTensor pointwise propagation can instead preserve a
@@ -507,6 +564,19 @@ def _npu_fix_qr_fallback_layouts():
             if isinstance(eo, (tuple, list)):
                 fixed = type(eo)(_rowmajor(t) for t in eo)
                 result = _replace_qr_fallback_example_output(result, fixed)
+        elif kernel in preserve_ops and _has_nonempty_dims(args, kwargs):
+            eo = (
+                result.example_output
+                if hasattr(result, "example_output")
+                else result[0]
+            )
+            if isinstance(eo, torch.Tensor) and eo.device.type == "npu":
+                contiguous = make_contiguous_strides_for(eo.shape)
+                if not all(statically_known_true(actual == expected)
+                           for actual, expected in zip(eo.stride(), contiguous)):
+                    result = _replace_qr_fallback_example_output(
+                        result, _rowmajor(eo)
+                    )
         return result
 
     ir.FallbackKernel.process_kernel = classmethod(process_kernel)
