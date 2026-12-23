@@ -1,0 +1,7 @@
+[
+  "test/test_nn.py::TestNNDeviceTypePRIVATEUSE1::test_upsamplingLinear1d_kernel_paths_shape0_output_width_12_npu",
+  "test/test_ops.py::TestFakeTensorNPU::test_fake_crossref_backward_amp_cholesky_inverse_npu_float32",
+  "test/test_ops.py::TestFakeTensorNPU::test_fake_crossref_backward_no_amp_cholesky_inverse_npu_float32",
+  "test/distributed/test_c10d_logger.py::C10dErrorLoggerTest::test_exception_logger",
+  "test/test_torch.py::TestTorchDeviceTypePRIVATEUSE1::test_ternary_op_mem_overlap_npu_float64"
+]
