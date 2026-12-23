@@ -37,5 +37,6 @@
   "test/test_ops.py::TestCommonPRIVATEUSE1::test_python_ref_torch_fallback__refs_special_multigammaln_mvlgamma_p_1_npu_uint8",
   "test/test_nn.py::TestNNDeviceTypePRIVATEUSE1::test_upsamplingLinear1d_kernel_paths_shape0_output_width_12_npu",
   "test/test_ops.py::TestFakeTensorNPU::test_fake_crossref_backward_amp_cholesky_inverse_npu_float32",
-  "test/test_ops.py::TestFakeTensorNPU::test_fake_crossref_backward_no_amp_cholesky_inverse_npu_float32"
+  "test/test_ops.py::TestFakeTensorNPU::test_fake_crossref_backward_no_amp_cholesky_inverse_npu_float32",
+  "test/test_meta.py::TestMetaPRIVATEUSE1::test_meta_outplace_put_npu_int64"
 ]
