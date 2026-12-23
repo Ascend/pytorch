@@ -1,4 +1,7 @@
 import functools
+import subprocess
+import sys
+import textwrap
 
 import torch
 import torch_npu  # noqa: F401
@@ -58,6 +61,64 @@ class TestFlexAttention(TestCase):
         )
 
         FileCheck().check("BLOCK_M : tl.constexpr = 16").run(code[0])
+
+    def test_score_mod_without_wrapper_metadata(self):
+        if not torch.npu.is_available():
+            self.skipTest("requires an NPU")
+
+        # Keep this import order: the flex_attention reference must exist
+        # before NPU inductor installs its FlexAttention wrapper.
+        code = """
+            import torch
+            from torch.nn.attention.flex_attention import (
+                create_block_mask,
+                flex_attention,
+                noop_mask,
+            )
+            import torch_npu  # noqa: F401
+            import torch_npu._inductor  # noqa: F401
+
+            torch.manual_seed(0)
+            batch, heads, sequence, head_dim = 1, 1, 128, 64
+
+            def score_mod(score, _batch, _head, _q_idx, _kv_idx):
+                return score * 2
+
+            block_mask = create_block_mask(
+                noop_mask, batch, heads, sequence, sequence, device="npu"
+            )
+            q = torch.randn(batch, heads, sequence, head_dim, device="npu")
+            k = torch.randn_like(q)
+            v = torch.randn_like(q)
+            grad_out = torch.randn_like(q)
+
+            def run(fn):
+                q_ = q.detach().clone().requires_grad_(True)
+                k_ = k.detach().clone().requires_grad_(True)
+                v_ = v.detach().clone().requires_grad_(True)
+                output = fn(q_, k_, v_, score_mod=score_mod, block_mask=block_mask)
+                output.backward(grad_out)
+                return q_.grad, k_.grad, v_.grad
+
+            eager_grads = run(flex_attention)
+            compiled_grads = run(torch.compile(flex_attention, fullgraph=True))
+            for name, eager, compiled in zip(
+                ("dQ", "dK", "dV"), eager_grads, compiled_grads
+            ):
+                torch.testing.assert_close(
+                    eager,
+                    compiled,
+                    atol=2e-5,
+                    rtol=2e-5,
+                    msg=lambda msg: f"{name}: {msg}",
+                )
+        """
+        result = subprocess.run(
+            [sys.executable, "-c", textwrap.dedent(code)],
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
 
 if __name__ == "__main__":

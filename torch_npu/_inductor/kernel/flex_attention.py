@@ -231,7 +231,6 @@ def _ir_has_dynamic_shape(*nodes_or_dims: Any) -> bool:
     return False
 
 
-_EXPLICIT_SCORE_MOD_OPTION = "_NPU_EXPLICIT_SCORE_MOD"
 _FWD_WORKSPACE_OPTION = "_NPU_FWD_MASK_WORKSPACE_BYTES"
 _STREAMING_BLOCK_MASK_TARGET_BYTES = 256 * 1024 * 1024
 _STREAMING_BLOCK_MASK_BYTES_PER_ELEMENT = 8
@@ -751,7 +750,7 @@ def _should_use_streaming_block_mask(args, kwargs) -> bool:
 
 
 def patch_flex_attention() -> None:
-    """Patch Python entries for score-mod routing and streaming BlockMask creation."""
+    """Patch Python entries for NPU kernel options and streaming BlockMask creation."""
     current_flex_attention = flex_attention_module.flex_attention
     current_create_block_mask = flex_attention_module.create_block_mask
     if (
@@ -773,11 +772,10 @@ def patch_flex_attention() -> None:
         *,
         return_aux: Any = None,
     ):
-        """Record whether score_mod was explicitly supplied."""
+        """Include NPU configuration in the graph's kernel options."""
         updated_kernel_options = (
             {} if kernel_options is None else dict(kernel_options)
         )
-        updated_kernel_options[_EXPLICIT_SCORE_MOD_OPTION] = score_mod is not None
         # Carry the config value in the graph so cache entries follow the switch.
         updated_kernel_options["enable_outer_main_loop"] = (
             npu_config.flex_attention.enable_outer_main_loop
@@ -2210,9 +2208,6 @@ def _register_npu_inductor_flex_attention():
         # WRITE_DQ and OUTPUT_MAX are consumed by FlexAttention templates.
         for _unsupported in ("BACKEND", "generate_with_caching"):
             kernel_options.pop(_unsupported, None)
-        has_explicit_score_mod = bool(
-            kernel_options.pop(_EXPLICIT_SCORE_MOD_OPTION, False)
-        )
         workspace_budget = int(kernel_options.pop(
             _FWD_WORKSPACE_OPTION, npu_config.flex_attention.fwd_mask_workspace_bytes
         ))
@@ -2228,7 +2223,6 @@ def _register_npu_inductor_flex_attention():
         }
         _set_flex_attention_float32_precision(kernel_options, query.get_dtype())
         score_mod_is_identity = _is_score_mod_identity_graph(subgraph)
-        has_score_mod = has_explicit_score_mod and not score_mod_is_identity
         enable_gqa = V.graph.sizevars.evaluate_expr(
             sympy.Ne(query.get_size()[1], key.get_size()[1])
         )
@@ -2263,7 +2257,7 @@ def _register_npu_inductor_flex_attention():
         use_fwd_dispatch = flexattention_dispatch_strategy == "fwd"
         use_mask_out = (
             _supports_flex_attention_mask_out()
-            and not has_score_mod
+            and score_mod_is_identity
             and _has_sparse_block_mask(
                 SPARSE_Q_BLOCK_SIZE, SPARSE_KV_BLOCK_SIZE
             )
@@ -2955,9 +2949,6 @@ def _register_npu_inductor_flex_attention():
         # WRITE_DQ and OUTPUT_MAX are valid FlexAttention template options.
         for _unsupported in ("BACKEND", "generate_with_caching"):
             kernel_options.pop(_unsupported, None)
-        has_explicit_score_mod = bool(
-            kernel_options.pop(_EXPLICIT_SCORE_MOD_OPTION, False)
-        )
         # Strip GPU-specific backend selector (e.g. "TRITON"/"FLASH"/"CUDNN") that
         # has no meaning on NPU and would leak into Triton constexpr parameters.
         kernel_options.pop("BACKEND", None)
@@ -3031,11 +3022,10 @@ def _register_npu_inductor_flex_attention():
             mask_graph_placeholder_inps + list(mask_mod_other_buffers), mask_graph
         )
         freeze_irnodes(mask_graph_buffer)
-        has_score_mod = has_explicit_score_mod and not score_mod_is_identity
 
         flexattention_mask_out = (
             _supports_flex_attention_mask_out()
-            and not has_score_mod
+            and score_mod_is_identity
             and _has_sparse_block_mask(
                 SPARSE_Q_BLOCK_SIZE, SPARSE_KV_BLOCK_SIZE
             )
@@ -3044,10 +3034,8 @@ def _register_npu_inductor_flex_attention():
         use_dkdv_dispatch = flexattention_dispatch_strategy == "bwd_dkdv"
         log.info(
             "flex_attention_backward mask route: mask_out_supported=%s "
-            "has_explicit_score_mod=%s score_mod_is_identity=%s "
-            "flexattention_mask_out=%s",
+            "score_mod_is_identity=%s flexattention_mask_out=%s",
             _supports_flex_attention_mask_out(),
-            has_explicit_score_mod,
             score_mod_is_identity,
             flexattention_mask_out,
         )
