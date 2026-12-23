@@ -962,6 +962,28 @@
 
 </div>
 
+<a class="method_anchor" id="torch_autograd_function_InplaceFunction_setup_context"></a>
+
+> <font size="3">setup_context()</font>
+
+<div style="margin-left: 2em">
+
+**原生文档**：[torch.autograd.function.InplaceFunction.setup_context](https://pytorch.org/docs/2.10/generated/torch.autograd.function.InplaceFunction.html#torch.autograd.function.InplaceFunction.setup_context)
+
+**产品支持情况**：
+
+<!-- npu="910b" id283 -->
+- <term>Atlas A2训练系列产品</term>：支持
+<!-- end id283 -->
+<!-- npu="A3" id284 -->
+- <term>Atlas A3训练系列产品</term>：支持
+<!-- end id284 -->
+<!-- npu="950" id285 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id285 -->
+
+</div>
+
 </div>
 
 ### <code><i>class</i></code> torch.autograd.function.NestedIOFunction
@@ -1160,6 +1182,28 @@
 
 </div>
 
+<a class="method_anchor" id="torch_autograd_function_NestedIOFunction_saved_tensors"></a>
+
+> <font size="3"><code><i>property</i></code> saved_tensors</font>
+
+<div style="margin-left: 2em">
+
+**原生文档**：[torch.autograd.function.NestedIOFunction.saved_tensors](https://pytorch.org/docs/2.10/generated/torch.autograd.function.NestedIOFunction.html#torch.autograd.function.NestedIOFunction.saved_tensors)
+
+**产品支持情况**：
+
+<!-- npu="910b" id280 -->
+- <term>Atlas A2训练系列产品</term>：支持
+<!-- end id280 -->
+<!-- npu="A3" id281 -->
+- <term>Atlas A3训练系列产品</term>：支持
+<!-- end id281 -->
+<!-- npu="950" id282 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id282 -->
+
+</div>
+
 <a class="method_anchor" id="torch_autograd_function_NestedIOFunction_set_materialize_grads"></a>
 
 > <font size="3">set_materialize_grads()</font>
@@ -1170,15 +1214,15 @@
 
 **产品支持情况**：
 
-<!-- npu="910b" id536 -->
+<!-- npu="910b" id480 -->
 - <term>Atlas A2训练系列产品</term>：支持
-<!-- end id536 -->
-<!-- npu="A3" id537 -->
+<!-- end id480 -->
+<!-- npu="A3" id481 -->
 - <term>Atlas A3训练系列产品</term>：支持
-<!-- end id537 -->
-<!-- npu="950" id538 -->
+<!-- end id481 -->
+<!-- npu="950" id482 -->
 - <term>Ascend 950DT系列产品</term>：支持
-<!-- end id538 -->
+<!-- end id482 -->
 
 </div>
 

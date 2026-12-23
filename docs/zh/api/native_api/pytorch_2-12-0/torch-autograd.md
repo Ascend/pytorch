@@ -982,6 +982,28 @@
 
 </div>
 
+<a class="method_anchor" id="torch_autograd_function_InplaceFunction_setup_context"></a>
+
+> <font size="3">setup_context()</font>
+
+<div style="margin-left: 2em">
+
+**原生文档**：[torch.autograd.function.InplaceFunction.setup_context](https://pytorch.org/docs/2.12/generated/torch.autograd.function.InplaceFunction.html#torch.autograd.function.InplaceFunction.setup_context)
+
+**产品支持情况**：
+
+<!-- npu="910b" id289 -->
+- <term>Atlas A2训练系列产品</term>：支持
+<!-- end id289 -->
+<!-- npu="A3" id290 -->
+- <term>Atlas A3训练系列产品</term>：支持
+<!-- end id290 -->
+<!-- npu="950" id291 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id291 -->
+
+</div>
+
 </div>
 
 ### <code><i>class</i></code> torch.autograd.function.NestedIOFunction
@@ -1177,6 +1199,28 @@
 <!-- npu="950" id538 -->
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id538 -->
+
+</div>
+
+<a class="method_anchor" id="torch_autograd_function_NestedIOFunction_saved_tensors"></a>
+
+> <font size="3"><code><i>property</i></code> saved_tensors</font>
+
+<div style="margin-left: 2em">
+
+**原生文档**：[torch.autograd.function.NestedIOFunction.saved_tensors](https://pytorch.org/docs/2.12/generated/torch.autograd.function.NestedIOFunction.html#torch.autograd.function.NestedIOFunction.saved_tensors)
+
+**产品支持情况**：
+
+<!-- npu="910b" id283 -->
+- <term>Atlas A2训练系列产品</term>：支持
+<!-- end id283 -->
+<!-- npu="A3" id284 -->
+- <term>Atlas A3训练系列产品</term>：支持
+<!-- end id284 -->
+<!-- npu="950" id285 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id285 -->
 
 </div>
 
