@@ -209,7 +209,7 @@ jobs:
       # 重新引入 schedule/push 触发（inputs 上下文为空），行为退回当前
       # 基线而不是静默全量。正向 `inputs.x && 'path' || ''` 写法在这种
       # 场景会静默关掉白名单，勿改回。
-      case_whitelist: ${{ inputs.disable_case_whitelist != true && (inputs.case_whitelist_override || '.github/config/privateuse1_npu_passed_testcases_temp_216.json') || '' }}
+      case_whitelist: ${{ inputs.disable_case_whitelist != true && (inputs.case_whitelist_override || '.github/config/privateuse1_npu_passed_testcases_a5_216.json') || '' }}
       # Opt-in serial retry for failed/error/timeout cases (same
       # mechanism as the PR gate): transient NPU/infra flakes get up to 3
       # isolated rounds before their failure is finalized, so the report
