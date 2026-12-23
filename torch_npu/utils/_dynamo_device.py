@@ -99,6 +99,11 @@ class NpuInterface(DeviceInterface):
 
     @classmethod
     def raise_if_triton_unavailable(cls, device=None):
+        from torch_npu._compat.dynamo import should_check_triton_ascend_backend
+
+        if not should_check_triton_ascend_backend():
+            return
+
         from torch._dynamo.exc import TritonUnavailableError
 
         try:
