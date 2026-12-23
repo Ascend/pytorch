@@ -21,9 +21,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id3 -->
 
-**限制与说明**：
-
-- 支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64。
+**限制与说明**：支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64。
 
 </div>
 
@@ -43,9 +41,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id12 -->
 
-**限制与说明**：
-
-- 支持bf16、fp16、fp32、uint8、int8、int16、int32、int64、bool。
+**限制与说明**：支持bf16、fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -65,9 +61,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id15 -->
 
-**限制与说明**：
-
-- 支持bf16、fp16、fp32。
+**限制与说明**：支持bf16、fp16、fp32。
 
 </div>
 
@@ -87,9 +81,7 @@
 - <term>Ascend 950DT系列产品</term>：暂不支持
 <!-- end id18 -->
 
-**限制与说明**：
-
-- 支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool、complex64、complex128。
+**限制与说明**：支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -109,9 +101,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id21 -->
 
-**限制与说明**：
-
-- 支持bf16、fp16、fp32。
+**限制与说明**：支持bf16、fp16、fp32。
 
 </div>
 
@@ -131,9 +121,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id24 -->
 
-**限制与说明**：
-
-- 支持bf16、fp16、fp32、uint8、int8、int16、int32、int64、bool。
+**限制与说明**：支持bf16、fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -153,9 +141,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id27 -->
 
-**限制与说明**：
-
-- 支持bf16、fp16、fp32。
+**限制与说明**：支持bf16、fp16、fp32。
 
 </div>
 
@@ -175,9 +161,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id30 -->
 
-**限制与说明**：
-
-- 支持bf16、fp16、fp32。
+**限制与说明**：支持bf16、fp16、fp32。
 
 </div>
 
@@ -197,9 +181,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id33 -->
 
-**限制与说明**：
-
-- 支持fp16、fp32、uint8、int8、int16、int32、int64、bool。
+**限制与说明**：支持fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -219,9 +201,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id36 -->
 
-**限制与说明**：
-
-- 支持bf16、fp16、fp32、int32、bool。
+**限制与说明**：支持bf16、fp16、fp32、int32、bool。
 
 </div>
 
@@ -241,9 +221,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id39 -->
 
-**限制与说明**：
-
-- 支持bf16、fp16、fp32。
+**限制与说明**：支持bf16、fp16、fp32。
 
 </div>
 
@@ -263,9 +241,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id42 -->
 
-**限制与说明**：
-
-- 支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool、complex64、complex128。
+**限制与说明**：支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -379,9 +355,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id57 -->
 
-**限制与说明**：
-
-- 支持fp16、fp32。
+**限制与说明**：支持fp16、fp32。
 
 </div>
 
@@ -401,9 +375,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id60 -->
 
-**限制与说明**：
-
-- 支持fp32。
+**限制与说明**：支持fp32。
 
 </div>
 
@@ -427,9 +399,7 @@
 - <term>Ascend 950DT系列产品</term>：暂不支持
 <!-- end id63 -->
 
-**限制与说明**：
-
-- 此API自PyTorch 2.9.0版本开始修改为公开API。
+**限制与说明**：此API自PyTorch 2.9.0版本开始修改为公开API。
 
 </div>
 
@@ -451,9 +421,7 @@
 - <term>Ascend 950DT系列产品</term>：暂不支持
 <!-- end id66 -->
 
-**限制与说明**：
-
-- 此API自PyTorch 2.9.0版本开始修改为公开API。
+**限制与说明**：此API自PyTorch 2.9.0版本开始修改为公开API。
 
 </div>
 
@@ -475,9 +443,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id69 -->
 
-**限制与说明**：
-
-- 支持bf16、fp16、fp32、int8、int32、int64。
+**限制与说明**：支持bf16、fp16、fp32、int8、int32、int64。
 
 </div>
 
@@ -497,9 +463,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id72 -->
 
-**限制与说明**：
-
-- 支持fp16、fp32、int8、int32、int64。
+**限制与说明**：支持fp16、fp32、int8、int32、int64。
 
 </div>
 
@@ -519,9 +483,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id75 -->
 
-**限制与说明**：
-
-- 支持fp16、fp32、uint8、int8、int32、int64、bool、complex64。
+**限制与说明**：支持fp16、fp32、uint8、int8、int32、int64、bool、complex64。
 
 </div>
 
@@ -541,9 +503,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id78 -->
 
-**限制与说明**：
-
-- 支持bf16、fp16、fp32、fp64、uint8、int8、int32、int64、bool、complex64、complex128。
+**限制与说明**：支持bf16、fp16、fp32、fp64、uint8、int8、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -565,9 +525,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id81 -->
 
-**限制与说明**：
-
-- 支持fp16、fp32、uint8、int8、int32、int64、bool、complex64。
+**限制与说明**：支持fp16、fp32、uint8、int8、int32、int64、bool、complex64。
 
 </div>
 
@@ -589,9 +547,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id84 -->
 
-**限制与说明**：
-
-- 支持bf16、fp16、fp32、fp64、uint8、int8、int32、int64、bool。
+**限制与说明**：支持bf16、fp16、fp32、fp64、uint8、int8、int32、int64、bool。
 
 </div>
 
@@ -611,9 +567,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id87 -->
 
-**限制与说明**：
-
-- 支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool、complex64、complex128。
+**限制与说明**：支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 

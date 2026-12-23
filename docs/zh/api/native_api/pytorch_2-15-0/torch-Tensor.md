@@ -3,8 +3,8 @@
 > [!NOTE]
 >
 > - 若API标注有“限制与说明”，表示该API在昇腾NPU上的支持度和原生版本存在差异，请务必查阅具体说明，以确保适配昇腾NPU平台。
-> - 本支持清单的范围以[PyTorch社区文档](https://docs.pytorch.org/docs/2.15/)为准，社区文档中未列出的接口不在本清单范围内；已在社区文档中存在但未收录于本清单的API尚未验证，请谨慎使用，我们将在验证完成后更新文档。
-> - 产品支持范围说明：文档中仅提供已验证的产品信息，未经过验证的产品暂不纳入。
+> - 本支持清单的范围以[PyTorch原生文档](https://docs.pytorch.org/docs/2.15/)为准，原生文档中未列出的API不在本清单范围内；已在原生文档中存在但未收录于本清单的API尚未验证，请谨慎使用，我们将在验证完成后更新文档。
+> - 产品支持范围说明：本文档仅列出已验证的产品。
 > - 目录下罗列的模块和原生文档一致，对于模块的相关说明请查看原生文档[torch.Tensor](https://docs.pytorch.org/docs/2.15/tensors.html)。
 
 <div style="border:1px solid #d1d5da;margin:10px 0;padding:16px 20px;background-color:#f3f4f5;border-radius:.25rem">
@@ -61,7 +61,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1630 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -635,7 +635,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id21 -->
 
-**限制与说明**： `self`仅支持int64
+**限制与说明**：`self`仅支持int64。
 
 </div>
 
@@ -659,7 +659,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id24 -->
 
-**限制与说明**： `self`仅支持fp32
+**限制与说明**：`self`仅支持fp32。
 
 </div>
 
@@ -683,7 +683,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id27 -->
 
-**限制与说明**： `self`仅支持fp32
+**限制与说明**：`self`仅支持fp32。
 
 </div>
 
@@ -707,7 +707,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id30 -->
 
-**限制与说明**： `self`仅支持fp32
+**限制与说明**：`self`仅支持fp32。
 
 </div>
 
@@ -820,7 +820,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id45 -->
 
-**限制与说明**： `self`仅支持fp32
+**限制与说明**：`self`仅支持fp32。
 
 </div>
 
@@ -844,7 +844,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id48 -->
 
-**限制与说明**： `self`仅支持fp32
+**限制与说明**：`self`仅支持fp32。
 
 </div>
 
@@ -1132,7 +1132,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id63 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -1156,7 +1156,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id66 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，uint8，int8，int16，int32，int64
+**限制与说明**：`self`仅支持bf16、fp16、fp32、uint8、int8、int16、int32、int64。
 
 </div>
 
@@ -1180,7 +1180,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id69 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -1204,7 +1204,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id72 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64。
 
 </div>
 
@@ -1230,8 +1230,8 @@
 
 **限制与说明**：
 
-- `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool
-- 可能回退至CPU执行
+- `self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool。
+- 可能回退至CPU执行。
 
 </div>
 
@@ -1257,10 +1257,10 @@
 
 **限制与说明**：
 
-- `self`仅支持fp16，fp32，fp64
+- `self`仅支持fp16、fp32、fp64。
 
 <!-- npu="A3" id79 -->
-- <term>Atlas A3训练系列产品</term>额外支持bf16
+- <term>Atlas A3训练系列产品</term>额外支持bf16。
 <!-- end id79 -->
 
 </div>
@@ -1285,7 +1285,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id82 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -1311,10 +1311,10 @@
 
 **限制与说明**：
 
-- `self`仅支持fp16，fp32，fp64
+- `self`仅支持fp16、fp32、fp64。
 
 <!-- npu="A3" id86 -->
-- <term>Atlas A3训练系列产品</term>额外支持bf16
+- <term>Atlas A3训练系列产品</term>额外支持bf16。
 <!-- end id86 -->
 
 </div>
@@ -1339,7 +1339,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id89 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持bf16、fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -1363,7 +1363,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id92 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持bf16、fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -1387,7 +1387,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id95 -->
 
-**限制与说明**： `self`仅支持fp16，fp32
+**限制与说明**：`self`仅支持fp16、fp32。
 
 </div>
 
@@ -1412,7 +1412,7 @@
 <!-- end id98 -->
 
 <!-- npu="910b,A3" id1634 -->
-**限制与说明**： `self`仅支持fp16，fp32
+**限制与说明**：`self`仅支持fp16、fp32。
 <!-- end id1634 -->
 
 </div>
@@ -1439,8 +1439,8 @@
 
 **限制与说明**：
 
-- `self`仅支持bf16，fp16，fp32，int64
-- int64类型不支持三个`tensor`同时广播
+- `self`仅支持bf16、fp16、fp32、int64。
+- int64类型不支持三个`tensor`同时广播。
 
 </div>
 
@@ -1467,9 +1467,9 @@
 **限制与说明**：
 
 <!-- npu="A3,910b" id105 -->
-- <term>Atlas A2训练系列产品</term>/<term>Atlas A3训练系列产品</term>：`self`仅支持bf16，fp16，fp32，fp64
+- <term>Atlas A2训练系列产品</term>/<term>Atlas A3训练系列产品</term>：`self`仅支持bf16、fp16、fp32、fp64。
 <!-- end id105 -->
-- int64类型不支持三个`tensor`同时广播
+- int64类型不支持三个`tensor`同时广播。
 
 </div>
 
@@ -1495,8 +1495,8 @@
 
 **限制与说明**：
 
-- `self`仅支持fp16，fp32，int64
-- int64类型不支持三个`tensor`同时广播
+- `self`仅支持fp16、fp32、int64。
+- int64类型不支持三个`tensor`同时广播。
 
 </div>
 
@@ -1523,9 +1523,9 @@
 **限制与说明**：
 
 <!-- npu="A3,910b" id113 -->
-- <term>Atlas A2训练系列产品</term>/<term>Atlas A3训练系列产品</term>：`self`仅支持bf16，fp16，fp32，fp64，uint8，int8，int32，int64
+- <term>Atlas A2训练系列产品</term>/<term>Atlas A3训练系列产品</term>：`self`仅支持bf16、fp16、fp32、fp64、uint8、int8、int32、int64。
 <!-- end id113 -->
-- int64类型不支持三个`tensor`同时广播
+- int64类型不支持三个`tensor`同时广播。
 
 </div>
 
@@ -1551,10 +1551,10 @@
 
 **限制与说明**：
 
-- `self`仅支持fp16，fp32
+- `self`仅支持fp16、fp32。
 
 <!-- npu="950" id1386 -->
-- 在<term>Ascend 950DT系列产品</term>上，使用默认高性能实现时，`fp32`或`complex64`输入的计算结果与GPU实现及<term>Atlas A2训练系列产品</term>/<term>Atlas A3训练系列产品</term>可能存在精度差异。可将`cube_math_type`设为`4`，切换至高精度模式以对齐精度，但性能会降低
+- 在<term>Ascend 950DT系列产品</term>上，使用默认高性能实现时，`fp32`或`complex64`输入的计算结果与GPU实现及<term>Atlas A2训练系列产品</term>/<term>Atlas A3训练系列产品</term>可能存在精度差异。可将`cube_math_type`设为`4`，切换至高精度模式以对齐精度，但性能会降低。
 <!-- end id1386 -->
 
 </div>
@@ -1579,7 +1579,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id120 -->
 
-**限制与说明**： `self`仅支持fp16，fp32
+**限制与说明**：`self`仅支持fp16、fp32。
 
 </div>
 
@@ -1603,7 +1603,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id126 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64。
 
 </div>
 
@@ -1627,7 +1627,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id129 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64。
 
 </div>
 
@@ -1651,7 +1651,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id132 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -1675,7 +1675,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id135 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -1721,7 +1721,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id141 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -1745,7 +1745,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id144 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -1769,7 +1769,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id147 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -1793,7 +1793,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id150 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -1817,7 +1817,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id153 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool，complex64
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool、complex64。
 
 </div>
 
@@ -1865,7 +1865,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id159 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64
+**限制与说明**：`self`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64。
 
 </div>
 
@@ -1889,7 +1889,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id162 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64。
 
 </div>
 
@@ -1915,10 +1915,10 @@
 
 **限制与说明**：
 
-- `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64
+- `self`仅支持fp16、fp32、uint8、int8、int16、int32、int64。
 
 <!-- npu="950" id166 -->
-- 针对<term>Ascend 950DT系列产品</term>，由于底层实现限制，`"stable"`仅支持True，若设置为False，执行时会被自动修改为True
+- 针对<term>Ascend 950DT系列产品</term>，由于底层实现限制，`"stable"`仅支持True，若设置为False，执行时会被自动修改为True。
 <!-- end id166 -->
 
 </div>
@@ -1943,7 +1943,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id169 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持bf16、fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -1967,7 +1967,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id172 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -1991,7 +1991,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id175 -->
 
-**限制与说明**： `self`仅支持fp16，fp32
+**限制与说明**：`self`仅支持fp16、fp32。
 
 </div>
 
@@ -2015,7 +2015,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id178 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -2039,7 +2039,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id181 -->
 
-**限制与说明**： `self`仅支持fp16，fp32
+**限制与说明**：`self`仅支持fp16、fp32。
 
 </div>
 
@@ -2063,7 +2063,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id184 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -2087,7 +2087,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id187 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -2111,7 +2111,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id190 -->
 
-**限制与说明**： `self`仅支持fp16，fp32
+**限制与说明**：`self`仅支持fp16、fp32。
 
 </div>
 
@@ -2135,7 +2135,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id193 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -2159,7 +2159,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id196 -->
 
-**限制与说明**： `self`仅支持fp16，fp32
+**限制与说明**：`self`仅支持fp16、fp32。
 
 </div>
 
@@ -2183,7 +2183,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id199 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -2209,8 +2209,8 @@
 
 **限制与说明**：
 
-- `self`仅支持fp16，fp32
-- 可能回退至CPU执行
+- `self`仅支持fp16、fp32。
+- 可能回退至CPU执行。
 
 </div>
 
@@ -2234,7 +2234,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id205 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -2258,7 +2258,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id208 -->
 
-**限制与说明**： `self`仅支持fp16，fp32
+**限制与说明**：`self`仅支持fp16、fp32。
 
 </div>
 
@@ -2282,7 +2282,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id211 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持bf16、fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -2306,7 +2306,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id214 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -2330,7 +2330,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id217 -->
 
-**限制与说明**： `self`仅支持fp32
+**限制与说明**：`self`仅支持fp32。
 
 </div>
 
@@ -2354,7 +2354,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id220 -->
 
-**限制与说明**： `self`仅支持fp16，fp32
+**限制与说明**：`self`仅支持fp16、fp32。
 
 </div>
 
@@ -2378,7 +2378,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id223 -->
 
-**限制与说明**： `self`仅支持fp16，fp32
+**限制与说明**：`self`仅支持fp16、fp32。
 
 </div>
 
@@ -2404,8 +2404,8 @@
 
 **限制与说明**：
 
-- `self`仅支持fp16，fp32
-- 可能回退至CPU执行
+- `self`仅支持fp16、fp32。
+- 可能回退至CPU执行。
 
 </div>
 
@@ -2431,10 +2431,10 @@
 
 **限制与说明**：
 
-- 可能回退至CPU执行
+- 可能回退至CPU执行。
 
 <!-- npu="950" id1388 -->
-- 在<term>Ascend 950DT系列产品</term>上，随机数生成行为与GPU实现一致，生成结果与<term>Atlas A2训练系列产品</term>/<term>Atlas A3训练系列产品</term>不同
+- 在<term>Ascend 950DT系列产品</term>上，随机数生成行为与GPU实现一致，生成结果与<term>Atlas A2训练系列产品</term>/<term>Atlas A3训练系列产品</term>不同。
 <!-- end id1388 -->
 
 </div>
@@ -2459,7 +2459,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id232 -->
 
-**限制与说明**： `self`仅支持fp16，fp32
+**限制与说明**：`self`仅支持fp16、fp32。
 
 </div>
 
@@ -2485,8 +2485,8 @@
 
 **限制与说明**：
 
-- `self`仅支持uint8，int8，int16，int32，int64
-- `weights`维度需与`input`维度一致
+- `self`仅支持uint8、int8、int16、int32、int64。
+- `weights`维度需与`input`维度一致。
 
 </div>
 
@@ -2510,7 +2510,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id238 -->
 
-**限制与说明**： `self`仅支持uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -2534,7 +2534,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id241 -->
 
-**限制与说明**： `self`仅支持uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -2558,7 +2558,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id244 -->
 
-**限制与说明**： `self`仅支持uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -2582,7 +2582,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id247 -->
 
-**限制与说明**： `self`仅支持uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -2606,7 +2606,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id250 -->
 
-**限制与说明**： `self`仅支持uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -2630,7 +2630,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id253 -->
 
-**限制与说明**： `self`仅支持uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -2654,7 +2654,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id256 -->
 
-**限制与说明**： `self`仅支持uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -2678,7 +2678,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id259 -->
 
-**限制与说明**： `self`仅支持uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -2726,7 +2726,7 @@
 
 **限制与说明**：
 
-- `self`仅支持fp16，fp32
+- `self`仅支持fp16、fp32。
 
 <!-- npu="950" id1389 -->
 - 在<term>Ascend 950DT系列产品</term>上，使用默认高性能实现时，`fp32`或`complex64`输入的计算结果与GPU实现及<term>Atlas A2训练系列产品</term>/<term>Atlas A3训练系列产品</term>可能存在精度差异。可将`cube_math_type`设为`4`，切换至高精度模式以对齐精度，但性能会降低。
@@ -2754,7 +2754,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id265 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -2778,7 +2778,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id268 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持bf16、fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -2802,7 +2802,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id271 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -2848,7 +2848,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id274 -->
 
-**限制与说明**： `self`仅支持fp16，fp32
+**限制与说明**：`self`仅支持fp16、fp32。
 
 </div>
 
@@ -2872,7 +2872,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id277 -->
 
-**限制与说明**： `self`仅支持fp16，fp32
+**限制与说明**：`self`仅支持fp16、fp32。
 
 </div>
 
@@ -2896,7 +2896,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id280 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -2942,7 +2942,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id283 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -2966,7 +2966,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id286 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，uint8，int8，int16，int32，int64
+**限制与说明**：`self`仅支持bf16、fp16、fp32、uint8、int8、int16、int32、int64。
 
 </div>
 
@@ -2990,7 +2990,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id289 -->
 
-**限制与说明**： 可能回退至CPU执行
+**限制与说明**：可能回退至CPU执行。
 
 </div>
 
@@ -3014,7 +3014,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id292 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64
+**限制与说明**：`self`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64。
 
 </div>
 
@@ -3038,7 +3038,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id295 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64。
 
 </div>
 
@@ -3062,7 +3062,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id298 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -3086,7 +3086,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id301 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -3112,8 +3112,8 @@
 
 **限制与说明**：
 
-- `self`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool，complex64，complex128
-- int16不支持5维以上
+- `self`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool、complex64、complex128。
+- int16不支持5维以上。
 
 </div>
 
@@ -3137,7 +3137,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id307 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -3183,7 +3183,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id310 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -3207,7 +3207,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id313 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -3280,7 +3280,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id319 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -3304,7 +3304,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id322 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、complex64、complex128。
 
 </div>
 
@@ -3328,7 +3328,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id325 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -3352,7 +3352,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id328 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，fp64，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、fp64、complex64、complex128。
 
 </div>
 
@@ -3398,7 +3398,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id331 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -3422,7 +3422,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id334 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，int16，int32，int64
+**限制与说明**：`self`仅支持fp16、fp32、int16、int32、int64。
 
 </div>
 
@@ -3448,8 +3448,8 @@
 
 **限制与说明**：
 
-- `self`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool，complex64，complex128
-- 可能回退至CPU执行
+- `self`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool、complex64、complex128。
+- 可能回退至CPU执行。
 
 </div>
 
@@ -3473,7 +3473,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id340 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，fp64，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、fp64、complex64、complex128。
 
 </div>
 
@@ -3497,7 +3497,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id343 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -3521,7 +3521,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id346 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，fp64，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、fp64、complex64、complex128。
 
 </div>
 
@@ -3569,8 +3569,8 @@
 
 **限制与说明**：
 
-- `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，complex64，complex128
-- 两个输入的shape要保持一致
+- `self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、complex64、complex128。
+- 两个输入的shape要保持一致。
 
 </div>
 
@@ -3594,7 +3594,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id355 -->
 
-**限制与说明**： NPU对应接口为`Tensor.npu`，其`memory_format`参数仅支持传入torch.contiguous_format
+**限制与说明**：NPU对应API为`Tensor.npu`，其`memory_format`参数仅支持传入torch.contiguous_format。
 
 </div>
 
@@ -3642,8 +3642,8 @@
 
 **限制与说明**：
 
-- `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool
-- 可能回退至CPU执行
+- `self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool。
+- 可能回退至CPU执行。
 
 </div>
 
@@ -3667,7 +3667,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id361 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -3737,8 +3737,8 @@
 
 **限制与说明**：
 
-- `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool，complex64，complex128
-- 支持Named Tensor
+- `self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool、complex64、complex128。
+- 支持Named Tensor。
 
 </div>
 
@@ -3762,7 +3762,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id367 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，int64，bool
+**限制与说明**：`self`仅支持fp16、fp32、int64、bool。
 
 </div>
 
@@ -3830,7 +3830,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id379 -->
 
-**限制与说明**： `self`仅支持fp32
+**限制与说明**：`self`仅支持fp32。
 
 </div>
 
@@ -3854,7 +3854,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id382 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -3878,7 +3878,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id385 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -3924,7 +3924,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id391 -->
 
-**限制与说明**： `self`仅支持fp32
+**限制与说明**：`self`仅支持fp32。
 
 </div>
 
@@ -3948,7 +3948,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id394 -->
 
-**限制与说明**： `self`仅支持fp32
+**限制与说明**：`self`仅支持fp32。
 
 </div>
 
@@ -3972,7 +3972,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id397 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool，complex64
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool、complex64。
 
 </div>
 
@@ -3996,7 +3996,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id400 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -4020,7 +4020,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id403 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool，complex64
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool、complex64。
 
 </div>
 
@@ -4044,7 +4044,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id406 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -4068,7 +4068,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id409 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持bf16、fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -4092,7 +4092,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id412 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -4160,7 +4160,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id415 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -4184,7 +4184,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id418 -->
 
-**限制与说明**： `self`仅支持fp32
+**限制与说明**：`self`仅支持fp32。
 
 </div>
 
@@ -4278,7 +4278,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id427 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持bf16、fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -4302,7 +4302,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id430 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，fp64
+**限制与说明**：`self`仅支持bf16、fp16、fp32、fp64。
 
 </div>
 
@@ -4326,7 +4326,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id433 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持bf16、fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -4350,7 +4350,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id436 -->
 
-**限制与说明**： `self`仅支持fp16，fp32
+**限制与说明**：`self`仅支持fp16、fp32。
 
 </div>
 
@@ -4374,7 +4374,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id439 -->
 
-**限制与说明**： `self`仅支持fp16，fp32
+**限制与说明**：`self`仅支持fp16、fp32。
 
 </div>
 
@@ -4400,9 +4400,9 @@
 
 **限制与说明**：
 
-- `self`仅支持bf16，fp16，fp32，uint8，int8，int16，int32，int64，bool，complex64，complex128
-- 当前NPU上部分接口暂不支持double类型，出于兼容性考虑默认返回fp32，后续完成支持后将正常返回fp64
-- 可能回退至CPU执行
+- `self`仅支持bf16、fp16、fp32、uint8、int8、int16、int32、int64、bool、complex64、complex128。
+- 当前NPU上部分API暂不支持double类型，出于兼容性考虑默认返回fp32，后续完成支持后将正常返回fp64。
+- 可能回退至CPU执行。
 
 </div>
 
@@ -4448,7 +4448,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id448 -->
 
-**限制与说明**： `self`仅支持fp32
+**限制与说明**：`self`仅支持fp32。
 
 </div>
 
@@ -4472,7 +4472,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id451 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -4496,7 +4496,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id454 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -4520,7 +4520,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id457 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -4544,7 +4544,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id460 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，int64，bool
+**限制与说明**：`self`仅支持fp16、fp32、int64、bool。
 
 </div>
 
@@ -4568,7 +4568,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id463 -->
 
-**限制与说明**： `self`仅支持fp16，fp32
+**限制与说明**：`self`仅支持fp16、fp32。
 
 </div>
 
@@ -4592,7 +4592,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id466 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，int64，bool
+**限制与说明**：`self`仅支持fp16、fp32、int64、bool。
 
 </div>
 
@@ -4616,7 +4616,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id469 -->
 
-**限制与说明**： `self`仅支持fp16，fp32
+**限制与说明**：`self`仅支持fp16、fp32。
 
 </div>
 
@@ -4640,7 +4640,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id472 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -4664,7 +4664,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id475 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32
+**限制与说明**：`self`仅支持bf16、fp16、fp32。
 
 </div>
 
@@ -4688,7 +4688,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id478 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -4712,7 +4712,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id481 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、complex64、complex128。
 
 </div>
 
@@ -4736,7 +4736,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id484 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，int64，bool
+**限制与说明**：`self`仅支持fp16、fp32、int64、bool。
 
 </div>
 
@@ -4760,7 +4760,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id487 -->
 
-**限制与说明**： `self`仅支持fp16，fp32
+**限制与说明**：`self`仅支持fp16、fp32。
 
 </div>
 
@@ -4784,7 +4784,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id490 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -4808,7 +4808,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id493 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -4834,7 +4834,7 @@
 
 **限制与说明**：
 
-- `self`仅支持bf16，fp16，fp32，fp64
+- `self`仅支持bf16、fp16、fp32、fp64。
 
 <!-- npu="950" id1391 -->
 - 在<term>Ascend 950DT系列产品</term>上，随机数生成行为与GPU实现一致，生成结果与<term>Atlas A2训练系列产品</term>/<term>Atlas A3训练系列产品</term>不同。
@@ -4862,7 +4862,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id499 -->
 
-**限制与说明**： `self`仅支持fp16，fp32
+**限制与说明**：`self`仅支持fp16、fp32。
 
 </div>
 
@@ -4886,7 +4886,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id502 -->
 
-**限制与说明**： `self`仅支持fp16，fp32
+**限制与说明**：`self`仅支持fp16、fp32。
 
 </div>
 
@@ -4910,7 +4910,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id505 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -4934,7 +4934,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id508 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -4958,7 +4958,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id511 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -4982,7 +4982,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id514 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -5006,7 +5006,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id517 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -5030,7 +5030,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id520 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -5054,7 +5054,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id523 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool，complex128
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool、complex128。
 
 </div>
 
@@ -5078,7 +5078,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id526 -->
 
-**限制与说明**： `self`仅支持double
+**限制与说明**：`self`仅支持double。
 
 </div>
 
@@ -5102,7 +5102,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id529 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64
+**限制与说明**：`self`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64。
 
 </div>
 
@@ -5126,7 +5126,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id532 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64
+**限制与说明**：`self`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64。
 
 </div>
 
@@ -5150,7 +5150,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id535 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64。
 
 </div>
 
@@ -5174,7 +5174,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id538 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64。
 
 </div>
 
@@ -5198,7 +5198,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id541 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int32，int64
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int32、int64。
 
 </div>
 
@@ -5222,7 +5222,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id544 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int32，int64
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int32、int64。
 
 </div>
 
@@ -5246,7 +5246,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id547 -->
 
-**限制与说明**： `self`仅支持fp16，fp32
+**限制与说明**：`self`仅支持fp16、fp32。
 
 </div>
 
@@ -5270,7 +5270,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id550 -->
 
-**限制与说明**： `self`仅支持fp16，fp32
+**限制与说明**：`self`仅支持fp16、fp32。
 
 </div>
 
@@ -5296,8 +5296,8 @@
 
 **限制与说明**：
 
-- `self`仅支持fp16，fp32，int64
-- `index`维度需与`input`维度一致
+- `self`仅支持fp16、fp32、int64。
+- `index`维度需与`input`维度一致。
 
 <!-- npu="950,A3,910b" id554 -->
 - 在<term>Ascend 950DT系列产品</term>上，输入包含重复索引时，计算结果与GPU实现及<term>Atlas A2训练系列产品</term>/<term>Atlas A3训练系列产品</term>可能存在精度差异。
@@ -5325,7 +5325,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id557 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持bf16、fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -5349,7 +5349,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id560 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -5373,7 +5373,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id563 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -5397,7 +5397,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id566 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -5487,7 +5487,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id578 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持bf16、fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -5511,7 +5511,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id581 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持bf16、fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -5535,7 +5535,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id584 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持bf16、fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -5559,7 +5559,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id587 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -5583,7 +5583,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id590 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -5607,7 +5607,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id593 -->
 
-**限制与说明**： `self`仅支持fp16，fp32
+**限制与说明**：`self`仅支持fp16、fp32。
 
 </div>
 
@@ -5631,7 +5631,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id596 -->
 
-**限制与说明**： 可能回退至CPU执行
+**限制与说明**：可能回退至CPU执行。
 
 </div>
 
@@ -5655,7 +5655,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id599 -->
 
-**限制与说明**： `self`仅支持fp16，fp32
+**限制与说明**：`self`仅支持fp16、fp32。
 
 </div>
 
@@ -5679,7 +5679,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id602 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -5857,7 +5857,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id605 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，int64，bool
+**限制与说明**：`self`仅支持fp16、fp32、int64、bool。
 
 </div>
 
@@ -5881,7 +5881,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id608 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64。
 
 </div>
 
@@ -5905,7 +5905,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id611 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，int16，int32，bool
+**限制与说明**：`self`仅支持fp16、fp32、int16、int32、bool。
 
 </div>
 
@@ -5929,7 +5929,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id614 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -5953,7 +5953,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id617 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，int32，int64，bool
+**限制与说明**：`self`仅支持fp16、fp32、int32、int64、bool。
 
 </div>
 
@@ -5977,7 +5977,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id620 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，int32，bool
+**限制与说明**：`self`仅支持fp16、fp32、int32、bool。
 
 </div>
 
@@ -6003,7 +6003,7 @@
 
 **限制与说明**：
 
-- `self`仅支持int64
+- `self`仅支持int64。
 
 <!-- npu="950,A3,910b" id624 -->
 - 在<term>Ascend 950DT系列产品</term>上，输入包含重复索引时，计算结果与GPU实现及<term>Atlas A2训练系列产品</term>/<term>Atlas A3训练系列产品</term>可能存在精度差异。
@@ -6033,7 +6033,7 @@
 
 **限制与说明**：
 
-- `self`仅支持int64
+- `self`仅支持int64。
 
 <!-- npu="950,A3,910b" id628 -->
 - 在<term>Ascend 950DT系列产品</term>上，输入包含重复索引时，计算结果与GPU实现及<term>Atlas A2训练系列产品</term>/<term>Atlas A3训练系列产品</term>可能存在精度差异。
@@ -6061,7 +6061,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id631 -->
 
-**限制与说明**： 可能回退至CPU执行
+**限制与说明**：可能回退至CPU执行。
 
 </div>
 
@@ -6085,7 +6085,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id634 -->
 
-**限制与说明**： 可能回退至CPU执行
+**限制与说明**：可能回退至CPU执行。
 
 </div>
 
@@ -6109,7 +6109,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id637 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，int16，int32，int64，bool
+**限制与说明**：`self`仅支持fp16、fp32、int16、int32、int64、bool。
 
 </div>
 
@@ -6156,7 +6156,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id643 -->
 
-**限制与说明**： `self`仅支持fp16，fp32
+**限制与说明**：`self`仅支持fp16、fp32。
 
 </div>
 
@@ -6180,7 +6180,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id646 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -6248,7 +6248,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id652 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int32，int64，bool
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int32、int64、bool。
 
 </div>
 
@@ -6272,7 +6272,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id655 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持bf16、fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -6296,7 +6296,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id658 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -6320,7 +6320,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id661 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -6344,7 +6344,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id664 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -6368,7 +6368,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id667 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -6392,7 +6392,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id670 -->
 
-**限制与说明**： `self`仅支持fp32
+**限制与说明**：`self`仅支持fp32。
 
 </div>
 
@@ -6416,7 +6416,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id673 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -6440,7 +6440,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id676 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -6464,7 +6464,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id679 -->
 
-**限制与说明**： `self`仅支持fp32
+**限制与说明**：`self`仅支持fp32。
 
 </div>
 
@@ -6488,7 +6488,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id682 -->
 
-**限制与说明**： `self`仅支持fp32
+**限制与说明**：`self`仅支持fp32。
 
 </div>
 
@@ -6534,7 +6534,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id688 -->
 
-**限制与说明**： `self`仅支持fp32
+**限制与说明**：`self`仅支持fp32。
 
 </div>
 
@@ -6558,7 +6558,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id691 -->
 
-**限制与说明**： `self`仅支持fp32
+**限制与说明**：`self`仅支持fp32。
 
 </div>
 
@@ -6604,7 +6604,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id697 -->
 
-**限制与说明**： `self`仅支持fp32
+**限制与说明**：`self`仅支持fp32。
 
 </div>
 
@@ -6628,7 +6628,7 @@
 <!-- end id699 -->
 
 <!-- npu="910b,A3" id1422 -->
-**限制与说明**： `self`仅支持fp32
+**限制与说明**：`self`仅支持fp32。
 
 </div>
 <!-- end id1422 -->
@@ -6653,7 +6653,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id703 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -6677,7 +6677,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id706 -->
 
-**限制与说明**： `self`仅支持fp32
+**限制与说明**：`self`仅支持fp32。
 
 </div>
 
@@ -6701,7 +6701,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id709 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，int32
+**限制与说明**：`self`仅支持fp16、fp32、int32。
 
 </div>
 
@@ -6747,7 +6747,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id712 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -6771,7 +6771,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id715 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，complex64，complex128
+**限制与说明**：`self`仅支持fp16、fp32、complex64、complex128。
 
 </div>
 
@@ -6795,7 +6795,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id718 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持bf16、fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -6819,7 +6819,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id721 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -6843,7 +6843,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id724 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -6867,7 +6867,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id727 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -6891,7 +6891,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id730 -->
 
-**限制与说明**： `self`仅支持fp16，fp32
+**限制与说明**：`self`仅支持fp16、fp32。
 
 </div>
 
@@ -6915,7 +6915,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id733 -->
 
-**限制与说明**： `self`仅支持fp16，fp32
+**限制与说明**：`self`仅支持fp16、fp32。
 
 </div>
 
@@ -6983,7 +6983,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id736 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -7007,7 +7007,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id739 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、complex64、complex128。
 
 </div>
 
@@ -7031,7 +7031,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id742 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -7055,7 +7055,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id745 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，fp64，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、fp64、complex64、complex128。
 
 </div>
 
@@ -7079,7 +7079,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id748 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -7103,7 +7103,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id751 -->
 
-**限制与说明**： `self`仅支持fp16，fp32
+**限制与说明**：`self`仅支持fp16、fp32。
 
 </div>
 
@@ -7127,7 +7127,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id754 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -7151,7 +7151,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id757 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，complex64，complex128
+**限制与说明**：`self`仅支持fp16、fp32、complex64、complex128。
 
 </div>
 
@@ -7175,7 +7175,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id760 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，int16，int32，int64，bool
+**限制与说明**：`self`仅支持fp16、fp32、int16、int32、int64、bool。
 
 </div>
 
@@ -7199,7 +7199,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id763 -->
 
-**限制与说明**： `self`仅支持fp16，fp32
+**限制与说明**：`self`仅支持fp16、fp32。
 
 </div>
 
@@ -7223,7 +7223,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id766 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -7247,7 +7247,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id769 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -7271,7 +7271,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id772 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -7295,7 +7295,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id775 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -7319,7 +7319,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id778 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -7343,7 +7343,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id781 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -7367,7 +7367,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id784 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -7393,8 +7393,8 @@
 
 **限制与说明**：
 
-- `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool，complex64，complex128
-- 可能回退至CPU执行
+- `self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool、complex64、complex128。
+- 可能回退至CPU执行。
 
 </div>
 
@@ -7418,7 +7418,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id790 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -7444,8 +7444,8 @@
 
 **限制与说明**：
 
-- `self`仅支持bf16，fp16，fp32
-- `eps`取值大于1时输出为nan，`eps`取值为1时输出为inf
+- `self`仅支持bf16、fp16、fp32。
+- `eps`取值大于1时输出为nan，`eps`取值为1时输出为inf。
 
 </div>
 
@@ -7471,8 +7471,8 @@
 
 **限制与说明**：
 
-- `self`仅支持bf16，fp16，fp32
-- `eps`取值大于1时输出为nan，`eps`取值为1时输出为inf
+- `self`仅支持bf16、fp16、fp32。
+- `eps`取值大于1时输出为nan，`eps`取值为1时输出为inf。
 
 </div>
 
@@ -7496,7 +7496,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id799 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -7520,7 +7520,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id802 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持bf16、fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -7544,7 +7544,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id805 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -7568,7 +7568,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id808 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持bf16、fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -7592,7 +7592,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id811 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -7662,7 +7662,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id820 -->
 
-**限制与说明**： `self`仅支持fp32，int64，bool
+**限制与说明**：`self`仅支持fp32、int64、bool。
 
 </div>
 
@@ -7688,10 +7688,10 @@
 
 **限制与说明**：
 
-- `self`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool
+- `self`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool。
 
 <!-- npu="950" id1397 -->
-- 在<term>Ascend 950DT系列产品</term>上，`mask`中`True`的数量不能超过`source`的元素数量，否则会报错，与GPU实现一致
+- 在<term>Ascend 950DT系列产品</term>上，`mask`中`True`的数量不能超过`source`的元素数量，否则会报错，与GPU实现一致。
 <!-- end id1397 -->
 
 </div>
@@ -7716,7 +7716,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id826 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，int8，int32，int64，bool
+**限制与说明**：`self`仅支持bf16、fp16、fp32、int8、int32、int64、bool。
 
 </div>
 
@@ -7740,7 +7740,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id829 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，int64，bool
+**限制与说明**：`self`仅支持fp16、fp32、int64、bool。
 
 </div>
 
@@ -7764,7 +7764,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id832 -->
 
-**限制与说明**： `self`仅支持fp32，bool
+**限制与说明**：`self`仅支持fp32、bool。
 
 </div>
 
@@ -7790,8 +7790,8 @@
 
 **限制与说明**：
 
-- `self`仅支持bf16，fp16，fp32
-- 支持Named Tensor
+- `self`仅支持bf16、fp16、fp32。
+- 支持Named Tensor。
 
 </div>
 
@@ -7815,7 +7815,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id838 -->
 
-**限制与说明**： `self`仅支持fp16，fp32
+**限制与说明**：`self`仅支持fp16、fp32。
 
 </div>
 
@@ -7839,7 +7839,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id841 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，int64，bool
+**限制与说明**：`self`仅支持bf16、fp16、fp32、int64、bool。
 
 </div>
 
@@ -7863,7 +7863,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id844 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持bf16、fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -7887,7 +7887,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id847 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、complex64、complex128。
 
 </div>
 
@@ -7911,7 +7911,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id850 -->
 
-**限制与说明**： `self`仅支持fp16，fp32
+**限制与说明**：`self`仅支持fp16、fp32。
 
 </div>
 
@@ -7937,8 +7937,8 @@
 
 **限制与说明**：
 
-- `self`仅支持bf16，fp16，fp32，uint8，int8，int16，int32，int64
-- `input`为bf16时，`dim`不取`input`轴值为1的维度
+- `self`仅支持bf16、fp16、fp32、uint8、int8、int16、int32、int64。
+- `input`为bf16时，`dim`不取`input`轴值为1的维度。
 
 </div>
 
@@ -7962,7 +7962,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id856 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，int64，bool
+**限制与说明**：`self`仅支持bf16、fp16、fp32、int64、bool。
 
 </div>
 
@@ -7986,7 +7986,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id859 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持bf16、fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -8012,7 +8012,7 @@
 
 **限制与说明**：
 
-- `self`仅支持fp16，fp32
+- `self`仅支持fp16、fp32。
 
 <!-- npu="950" id1398 -->
 - 在<term>Ascend 950DT系列产品</term>上，使用默认高性能实现时，`fp32`或`complex64`输入的计算结果与GPU实现及<term>Atlas A2训练系列产品</term>/<term>Atlas A3训练系列产品</term>可能存在精度差异。可将`cube_math_type`设为`4`，切换至高精度模式以对齐精度，但性能会降低。
@@ -8062,7 +8062,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id871 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -8086,7 +8086,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id874 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -8110,7 +8110,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id877 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64。
 
 </div>
 
@@ -8134,7 +8134,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id880 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -8158,7 +8158,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id883 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持bf16、fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -8182,7 +8182,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id886 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -8206,7 +8206,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id889 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -8230,7 +8230,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id892 -->
 
-**限制与说明**： `self`仅支持fp16，fp32
+**限制与说明**：`self`仅支持fp16、fp32。
 
 </div>
 
@@ -8300,10 +8300,10 @@
 
 **限制与说明**：
 
-- `self`仅支持bf16，fp16，fp32，uint8，int8，int16，int32，int64，bool
+- `self`仅支持bf16、fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 <!-- npu="950" id896 -->
-- <term>Ascend 950DT系列产品</term>：不支持uint8，int8，int16，int32，int64，bool
+- <term>Ascend 950DT系列产品</term>：不支持uint8、int8、int16、int32、int64、bool。
 <!-- end id896 -->
 
 </div>
@@ -8328,7 +8328,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id899 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -8352,7 +8352,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id902 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -8376,7 +8376,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id905 -->
 
-**限制与说明**： `self`仅支持fp32
+**限制与说明**：`self`仅支持fp32。
 
 </div>
 
@@ -8401,7 +8401,7 @@
 <!-- end id908 -->
 
 <!-- npu="950" id1385 -->
-**限制与说明**： <term>Ascend 950DT系列产品</term>：不支持fp64，complex64，complex128
+**限制与说明**：<term>Ascend 950DT系列产品</term>：不支持fp64、complex64、complex128。
 <!-- end id1385 -->
 
 </div>
@@ -8448,7 +8448,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id914 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -8472,7 +8472,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id917 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -8496,7 +8496,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id920 -->
 
-**限制与说明**： 回退至CPU执行
+**限制与说明**：回退至CPU执行。
 
 </div>
 
@@ -8522,8 +8522,8 @@
 
 **限制与说明**：
 
-- `self`仅支持bf16，fp16，fp32，uint8，int8，int16，int32，int64，bool，complex64，complex128
-- 可能回退至CPU执行
+- `self`仅支持bf16、fp16、fp32、uint8、int8、int16、int32、int64、bool、complex64、complex128。
+- 可能回退至CPU执行。
 
 </div>
 
@@ -8547,7 +8547,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id926 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -8571,7 +8571,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id929 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，int8，int32，int64，complex64，complex128
+**限制与说明**：`self`仅支持fp16、fp32、int8、int32、int64、complex64、complex128。
 
 </div>
 
@@ -8597,8 +8597,8 @@
 
 **限制与说明**：
 
-- `self`仅支持bf16，fp16，fp32，int8，int32，int64，complex64，complex128
-- 可能回退至CPU执行
+- `self`仅支持bf16、fp16、fp32、int8、int32、int64、complex64、complex128。
+- 可能回退至CPU执行。
 
 </div>
 
@@ -8622,7 +8622,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id935 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，int8，int32，int64，complex64，complex128
+**限制与说明**：`self`仅支持fp16、fp32、int8、int32、int64、complex64、complex128。
 
 </div>
 
@@ -8646,7 +8646,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id938 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，int8，int32，int64，complex64，complex128
+**限制与说明**：`self`仅支持fp16、fp32、int8、int32、int64、complex64、complex128。
 
 </div>
 
@@ -8694,8 +8694,8 @@
 
 **限制与说明**：
 
-- `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool
-- 不支持nan场景
+- `self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool。
+- 不支持nan场景。
 
 </div>
 
@@ -8721,10 +8721,10 @@
 
 **限制与说明**：
 
-- `self`仅支持bf16，fp16，fp32，fp64
+- `self`仅支持bf16、fp16、fp32、fp64。
 
 <!-- npu="950" id948 -->
-- <term>Ascend 950DT系列产品</term>：不支持fp64
+- <term>Ascend 950DT系列产品</term>：不支持fp64。
 <!-- end id948 -->
 
 </div>
@@ -8751,8 +8751,8 @@
 
 **限制与说明**：
 
-- `self`仅支持bf16，fp16，fp32
-- 可能回退至CPU执行
+- `self`仅支持bf16、fp16、fp32。
+- 可能回退至CPU执行。
 
 <!-- npu="950" id1401 -->
 - 在<term>Ascend 950DT系列产品</term>上，随机数生成行为与GPU实现一致，生成结果与<term>Atlas A2训练系列产品</term>/<term>Atlas A3训练系列产品</term>不同。
@@ -8780,7 +8780,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id954 -->
 
-**限制与说明**： `self`仅支持fp32
+**限制与说明**：`self`仅支持fp32。
 
 </div>
 
@@ -8804,7 +8804,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id957 -->
 
-**限制与说明**： `self`仅支持fp32
+**限制与说明**：`self`仅支持fp32。
 
 </div>
 
@@ -8828,7 +8828,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id960 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -8852,7 +8852,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id963 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -8964,7 +8964,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id966 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，complex64，complex128
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、complex64、complex128。
 
 </div>
 
@@ -8988,7 +8988,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id969 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，fp64，int16，int64
+**限制与说明**：`self`仅支持bf16、fp16、fp32、fp64、int16、int64。
 
 </div>
 
@@ -9012,7 +9012,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id972 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，fp64，int64
+**限制与说明**：`self`仅支持bf16、fp16、fp32、fp64、int64。
 
 </div>
 
@@ -9036,7 +9036,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id975 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -9060,7 +9060,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id978 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，complex64，complex128
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、complex64、complex128。
 
 </div>
 
@@ -9128,7 +9128,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id987 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -9154,7 +9154,7 @@
 
 **限制与说明**：
 
-- `self`仅支持bf16，fp16，fp32，uint8，int8，int16，int32，int64，bool
+- `self`仅支持bf16、fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 <!-- npu="950" id1402 -->
 - 在<term>Ascend 950DT系列产品</term>上，随机数生成行为与GPU实现一致，生成结果与<term>Atlas A2训练系列产品</term>/<term>Atlas A3训练系列产品</term>不同。
@@ -9182,7 +9182,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id993 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -9206,7 +9206,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id996 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -9230,7 +9230,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id999 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，complex64，complex128
+**限制与说明**：`self`仅支持fp16、fp32、complex64、complex128。
 
 </div>
 
@@ -9254,7 +9254,7 @@
 <!-- end id1001 -->
 
 <!-- npu="910b,A3" id1424 -->
-**限制与说明**： `self`仅支持fp32
+**限制与说明**：`self`仅支持fp32。
 
 </div>
 <!-- end id1424 -->
@@ -9279,7 +9279,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1005 -->
 
-**限制与说明**： `self`仅支持fp32
+**限制与说明**：`self`仅支持fp32。
 
 </div>
 
@@ -9325,7 +9325,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1011 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，int32，int64
+**限制与说明**：`self`仅支持fp16、fp32、int32、int64。
 
 </div>
 
@@ -9349,7 +9349,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1014 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，int32，int64
+**限制与说明**：`self`仅支持fp16、fp32、int32、int64。
 
 </div>
 
@@ -9395,7 +9395,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1017 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -9421,8 +9421,8 @@
 
 **限制与说明**：
 
-- `self`仅支持fp16，fp32，int16，int32，bool
-- 输入张量在重复后得到输出，输出中元素个数需小于$2^{22}$
+- `self`仅支持fp16、fp32、int16、int32、bool。
+- 输入张量在重复后得到输出，输出中元素个数需小于$2^{22}$。
 
 </div>
 
@@ -9490,7 +9490,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1029 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -9514,7 +9514,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1032 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -9540,8 +9540,8 @@
 
 **限制与说明**：
 
-- `self`仅支持bf16，fp16，fp32，uint8，int8，int16，int32，int64，bool，complex64，complex128
-- `memory_format`仅支持torch.contiguous_format和torch.preserve_format
+- `self`仅支持bf16、fp16、fp32、uint8、int8、int16、int32、int64、bool、complex64、complex128。
+- `memory_format`仅支持torch.contiguous_format和torch.preserve_format。
 
 </div>
 
@@ -9567,8 +9567,8 @@
 
 **限制与说明**：
 
-- `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool，complex64，complex128
-- `memory_format`仅支持torch.contiguous_format和torch.preserve_format
+- `self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool、complex64、complex128。
+- `memory_format`仅支持torch.contiguous_format和torch.preserve_format。
 
 </div>
 
@@ -9592,7 +9592,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1041 -->
 
-**限制与说明**： `self`仅支持fp32
+**限制与说明**：`self`仅支持fp32。
 
 </div>
 
@@ -9616,7 +9616,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1044 -->
 
-**限制与说明**： `self`仅支持fp32
+**限制与说明**：`self`仅支持fp32。
 
 </div>
 
@@ -9640,7 +9640,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1047 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，int32，int64，bool
+**限制与说明**：`self`仅支持fp16、fp32、int32、int64、bool。
 
 </div>
 
@@ -9664,7 +9664,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1050 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -9688,7 +9688,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1053 -->
 
-**限制与说明**： `self`仅支持fp16，fp32
+**限制与说明**：`self`仅支持fp16、fp32。
 
 </div>
 
@@ -9712,7 +9712,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1056 -->
 
-**限制与说明**： `self`仅支持fp16，fp32
+**限制与说明**：`self`仅支持fp16、fp32。
 
 </div>
 
@@ -9736,7 +9736,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1059 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -9760,7 +9760,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1062 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，complex64，complex128
+**限制与说明**：`self`仅支持fp16、fp32、complex64、complex128。
 
 </div>
 
@@ -9786,7 +9786,7 @@
 
 **限制与说明**：
 
-- `self`仅支持fp16，fp32，int16，int32，bool
+- `self`仅支持fp16、fp32、int16、int32、bool。
 
 <!-- npu="950" id1066 -->
 - 在<term>Ascend 950DT系列产品</term>上，输入包含重复索引时，计算结果与GPU实现及<term>Atlas A2训练系列产品</term>/<term>Atlas A3训练系列产品</term>可能存在精度差异。
@@ -9816,8 +9816,8 @@
 
 **限制与说明**：
 
-- `tensor`、`index`、`src`参数不能为空且不能为scalar
-- 可能回退至CPU执行
+- `tensor`、`index`、`src`参数不能为空且不能为scalar。
+- 可能回退至CPU执行。
 
 <!-- npu="950,A3,910b" id1070 -->
 - 在<term>Ascend 950DT系列产品</term>上，输入包含重复索引时，计算结果与GPU实现及<term>Atlas A2训练系列产品</term>/<term>Atlas A3训练系列产品</term>可能存在精度差异。
@@ -9847,7 +9847,7 @@
 
 **限制与说明**：
 
-- `self`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool
+- `self`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool。
 
 <!-- npu="950,A3,910b" id1074 -->
 - 在<term>Ascend 950DT系列产品</term>上，输入包含重复索引时，计算结果与GPU实现及<term>Atlas A2训练系列产品</term>/<term>Atlas A3训练系列产品</term>可能存在精度差异。
@@ -9877,7 +9877,7 @@
 
 **限制与说明**：
 
-- `self`仅支持fp32
+- `self`仅支持fp32。
 
 <!-- npu="950,A3,910b" id1078 -->
 - 在<term>Ascend 950DT系列产品</term>上，输入包含重复索引时，计算结果与GPU实现及<term>Atlas A2训练系列产品</term>/<term>Atlas A3训练系列产品</term>可能存在精度差异。
@@ -9936,7 +9936,7 @@
   - 输入数据类型为fp32。
 <!-- end id1082 -->
 <!-- npu="950,A3,910b" id1083 -->
-- 除上述场景外的<term>Atlas A2训练系列产品</term>/<term>Atlas A3训练系列产品</term>其他配置，以及全部<term>Ascend 950DT系列产品</term>场景，均回退至CPU执行（Fallback）
+- 除上述场景外的<term>Atlas A2训练系列产品</term>/<term>Atlas A3训练系列产品</term>其他配置，以及全部<term>Ascend 950DT系列产品</term>场景，均回退至CPU执行（Fallback）。
 <!-- end id1083 -->
 
 </div>
@@ -9961,7 +9961,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1086 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -9987,8 +9987,8 @@
 
 **限制与说明**：
 
-- `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool
-- 可能回退至CPU执行
+- `self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool。
+- 可能回退至CPU执行。
 
 </div>
 
@@ -10012,7 +10012,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1092 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -10058,7 +10058,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1098 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -10104,7 +10104,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1101 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，fp64，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、fp64、complex64、complex128。
 
 </div>
 
@@ -10128,7 +10128,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1104 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，int32，int64，bool
+**限制与说明**：`self`仅支持bf16、fp16、fp32、int32、int64、bool。
 
 </div>
 
@@ -10152,7 +10152,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1107 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，int32，int64，bool
+**限制与说明**：`self`仅支持fp16、fp32、int32、int64、bool。
 
 </div>
 
@@ -10176,7 +10176,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1110 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持fp16、fp32、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -10200,7 +10200,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1113 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，fp64，int32，int64，bool
+**限制与说明**：`self`仅支持fp16、fp32、fp64、int32、int64、bool。
 
 </div>
 
@@ -10246,7 +10246,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1116 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -10270,7 +10270,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1119 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、complex64、complex128。
 
 </div>
 
@@ -10338,7 +10338,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1122 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，fp64
+**限制与说明**：`self`仅支持fp16、fp32、fp64。
 
 </div>
 
@@ -10362,7 +10362,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1125 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，fp64
+**限制与说明**：`self`仅支持fp16、fp32、fp64。
 
 </div>
 
@@ -10386,7 +10386,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1128 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -10410,7 +10410,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1131 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，complex64，complex128
+**限制与说明**：`self`仅支持fp16、fp32、complex64、complex128。
 
 </div>
 
@@ -10434,7 +10434,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1134 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -10458,7 +10458,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1137 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，complex64，complex128
+**限制与说明**：`self`仅支持fp16、fp32、complex64、complex128。
 
 </div>
 
@@ -10504,7 +10504,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1143 -->
 
-**限制与说明**： `self`仅支持fp32
+**限制与说明**：`self`仅支持fp32。
 
 </div>
 
@@ -10528,7 +10528,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1146 -->
 
-**限制与说明**： `self`仅支持fp32，complex64，complex128
+**限制与说明**：`self`仅支持fp32、complex64、complex128。
 
 </div>
 
@@ -10552,7 +10552,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1149 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -10576,7 +10576,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1152 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，fp64
+**限制与说明**：`self`仅支持fp16、fp32、fp64。
 
 </div>
 
@@ -10602,10 +10602,10 @@
 
 **限制与说明**：
 
-- `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64
+- `self`仅支持fp16、fp32、uint8、int8、int16、int32、int64。
 
 <!-- npu="950" id1156 -->
-- 针对<term>Ascend 950DT系列产品</term>，由于底层实现限制，`"stable"`仅支持True，若设置为False，执行时会被自动修改为True
+- 针对<term>Ascend 950DT系列产品</term>，由于底层实现限制，`"stable"`仅支持True，若设置为False，执行时会被自动修改为True。
 <!-- end id1156 -->
 
 </div>
@@ -10630,7 +10630,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1159 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -10676,7 +10676,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1168 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -10700,7 +10700,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1171 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，fp64，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、fp64、complex64、complex128。
 
 </div>
 
@@ -10724,7 +10724,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1174 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -10748,7 +10748,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1177 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，complex64，complex128
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、complex64、complex128。
 
 </div>
 
@@ -10772,7 +10772,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1180 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -10796,7 +10796,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1183 -->
 
-**限制与说明**： `self`仅支持fp32
+**限制与说明**：`self`仅支持fp32。
 
 </div>
 
@@ -10822,9 +10822,9 @@
 
 **限制与说明**：
 
-- `self`仅支持bf16，fp16，fp32
-- `input`不支持标量`tensor`
-- `correction`参数值不能超过int32的最大值
+- `self`仅支持bf16、fp16、fp32。
+- `input`不支持标量`tensor`。
+- `correction`参数值不能超过int32的最大值。
 
 </div>
 
@@ -10870,7 +10870,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1189 -->
 
-**限制与说明**： `self`仅支持fp32
+**限制与说明**：`self`仅支持fp32。
 
 </div>
 
@@ -10916,7 +10916,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1192 -->
 
-**限制与说明**： `self`仅支持fp32
+**限制与说明**：`self`仅支持fp32。
 
 </div>
 
@@ -10940,7 +10940,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1195 -->
 
-**限制与说明**： `self`仅支持fp32
+**限制与说明**：`self`仅支持fp32。
 
 </div>
 
@@ -10964,7 +10964,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1198 -->
 
-**限制与说明**： `self`仅支持fp32
+**限制与说明**：`self`仅支持fp32。
 
 </div>
 
@@ -10989,7 +10989,7 @@
 <!-- end id1201 -->
 
 <!-- npu="910b,A3" id1632 -->
-**限制与说明**：在<term>Atlas A2训练系列产品</term>/<term>Atlas A3训练系列产品</term>上，该接口可读取张量实际的存储步长。部分算子处理非连续输入时，输出步长可能与原生PyTorch不同。
+**限制与说明**：在<term>Atlas A2训练系列产品</term>/<term>Atlas A3训练系列产品</term>上，该API可读取张量实际的存储步长。部分算子处理非连续输入时，输出步长可能与原生PyTorch不同。
 <!-- end id1632 -->
 
 </div>
@@ -11014,7 +11014,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1204 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64
+**限制与说明**：`self`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64。
 
 </div>
 
@@ -11038,7 +11038,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1207 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、complex64、complex128。
 
 </div>
 
@@ -11062,7 +11062,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1210 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64。
 
 </div>
 
@@ -11086,7 +11086,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1213 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，int32
+**限制与说明**：`self`仅支持bf16、fp16、fp32、int32。
 
 </div>
 
@@ -11110,7 +11110,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1216 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -11134,7 +11134,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1219 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -11158,7 +11158,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1222 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -11182,7 +11182,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1631 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、complex64、complex128。
 
 </div>
 
@@ -11206,7 +11206,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1228 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool，complex64
+**限制与说明**：`self`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool、complex64。
 
 </div>
 
@@ -11230,7 +11230,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1231 -->
 
-**限制与说明**： 仅CPU支持
+**限制与说明**：仅CPU支持。
 
 </div>
 
@@ -11256,11 +11256,11 @@
 
 **限制与说明**：
 
-- `self`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool，complex64，complex128
+- `self`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 - 若入参`dims`的长度小于`Tensor.shape`的长度，则会在`dims`前自动补全1，使其长度与`Tensor.shape`对齐。补全后的`dims`，需要满足如下限制：
-  - 当需要重复对齐后的第一个维度时，最多允许同时对4个维度进行重复操作（即`dims`中大于1的元素个数 ≤ 4），例如：不支持`Tensor.tile([2, 3, 4, 5, 6])`，支持`Tensor.tile([2, 3, 1, 5, 6])`
-  - 当无需重复对齐后的第一个维度时，最多允许同时对3个维度进行重复操作（即`dims`中大于1的元素个数 ≤ 3），例如：不支持`Tensor.tile([1, 3, 4, 5, 6])`，支持`Tensor.tile([1, 3, 1, 5, 6])`
-  - 若执行反向计算，`Tensor`的维度数与`dims`中大于1的元素个数之和不得超过8
+  - 当需要重复对齐后的第一个维度时，最多允许同时对4个维度进行重复操作（即`dims`中大于1的元素个数 ≤ 4），例如：不支持`Tensor.tile([2, 3, 4, 5, 6])`，支持`Tensor.tile([2, 3, 1, 5, 6])`。
+  - 当无需重复对齐后的第一个维度时，最多允许同时对3个维度进行重复操作（即`dims`中大于1的元素个数 ≤ 3），例如：不支持`Tensor.tile([1, 3, 4, 5, 6])`，支持`Tensor.tile([1, 3, 1, 5, 6])`。
+  - 若执行反向计算，`Tensor`的维度数与`dims`中大于1的元素个数之和不得超过8。
 
 </div>
 
@@ -11286,11 +11286,11 @@
 
 **限制与说明**：
 
-- `self`仅支持bf16，fp16，fp32，uint8，int8，int16，int32，int64，bool，complex64，complex128
-- 当前NPU设备仅支持设置`memory_format`为torch.contiguous_format或torch.preserve_format
+- `self`仅支持bf16、fp16、fp32、uint8、int8、int16、int32、int64、bool、complex64、complex128。
+- 当前NPU设备仅支持设置`memory_format`为torch.contiguous_format或torch.preserve_format。
 
 <!-- npu="950" id1408 -->
-- 在<term>Ascend 950DT系列产品</term>上，不支持转换为`double`数据类型
+- 在<term>Ascend 950DT系列产品</term>上，不支持转换为`double`数据类型。
 <!-- end id1408 -->
 
 </div>
@@ -11337,7 +11337,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1244 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，int16，int32，bool
+**限制与说明**：`self`仅支持fp16、fp32、int16、int32、bool。
 
 </div>
 
@@ -11361,7 +11361,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1247 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，int16，int32，int64，bool
+**限制与说明**：`self`仅支持fp16、fp32、int16、int32、int64、bool。
 
 </div>
 
@@ -11412,7 +11412,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1253 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，complex64，complex128
+**限制与说明**：`self`仅支持fp16、fp32、complex64、complex128。
 
 </div>
 
@@ -11438,10 +11438,10 @@
 
 **限制与说明**：
 
-- `self`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64
+- `self`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64。
 
 <!-- npu="950" id1257 -->
-- <term>Ascend 950DT系列产品</term>：不支持fp64
+- <term>Ascend 950DT系列产品</term>：不支持fp64。
 <!-- end id1257 -->
 
 </div>
@@ -11466,7 +11466,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1260 -->
 
-**限制与说明**： `self`仅支持fp16，fp32
+**限制与说明**：`self`仅支持fp16、fp32。
 
 </div>
 
@@ -11490,7 +11490,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1263 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -11514,7 +11514,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1266 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，complex64，complex128
+**限制与说明**：`self`仅支持fp16、fp32、complex64、complex128。
 
 </div>
 
@@ -11538,7 +11538,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1269 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -11562,7 +11562,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1272 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，complex64，complex128
+**限制与说明**：`self`仅支持fp16、fp32、complex64、complex128。
 
 </div>
 
@@ -11586,7 +11586,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1275 -->
 
-**限制与说明**： `self`仅支持fp32
+**限制与说明**：`self`仅支持fp32。
 
 </div>
 
@@ -11612,9 +11612,9 @@
 
 **限制与说明**：
 
-- `self`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64
-- 由于硬件差异，NPU `topk`索引结果与GPU/CPU不一致。当前NPU仅支持返回`sorted`为True的计算结果
-- 不支持标量`tensor`
+- `self`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64。
+- 由于硬件差异，NPU `topk`索引结果与GPU/CPU不一致。当前NPU仅支持返回`sorted`为True的计算结果。
+- 不支持标量`tensor`。
 
 </div>
 
@@ -11748,7 +11748,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1299 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -11772,7 +11772,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1302 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -11796,7 +11796,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1305 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持bf16、fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -11820,7 +11820,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1308 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持bf16、fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -11844,7 +11844,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1311 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持bf16、fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -11868,7 +11868,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1314 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持bf16、fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -11892,7 +11892,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1317 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -11916,7 +11916,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1320 -->
 
-**限制与说明**： `self`仅支持fp16，fp32
+**限制与说明**：`self`仅支持fp16、fp32。
 
 </div>
 
@@ -11940,7 +11940,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1323 -->
 
-**限制与说明**： `self`仅支持fp16，fp32
+**限制与说明**：`self`仅支持fp16、fp32。
 
 </div>
 
@@ -11964,7 +11964,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1326 -->
 
-**限制与说明**： `self`仅支持fp16，fp32
+**限制与说明**：`self`仅支持fp16、fp32。
 
 </div>
 
@@ -11988,7 +11988,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1329 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -12012,7 +12012,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1332 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -12036,7 +12036,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1335 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -12060,7 +12060,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1338 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -12084,7 +12084,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1341 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool。
 
 </div>
 
@@ -12110,8 +12110,8 @@
 
 **限制与说明**：
 
-- `self`仅支持fp16，fp32，fp64，uint8，int8，int16，int32，int64
-- 遵循PyTorch社区规范，不再支持对bool类型数据进行处理。针对存量bool类型数据可以通过如下方案进行替换：如果需要输出全True，可以采用`Tensor.bernoulli_(p=1.0)`。如果需要输出均匀分布的bool类型，则采用`Tensor.bernoulli_(p=0.5)`
+- `self`仅支持fp16、fp32、fp64、uint8、int8、int16、int32、int64。
+- 遵循PyTorch社区规范，不再支持对bool类型数据进行处理。针对存量bool类型数据可以通过如下方案进行替换：如果需要输出全True，可以采用`Tensor.bernoulli_(p=1.0)`。如果需要输出均匀分布的bool类型，则采用`Tensor.bernoulli_(p=0.5)`。
 
 <!-- npu="950" id1412 -->
 - 在<term>Ascend 950DT系列产品</term>上，随机数生成行为与GPU实现一致，生成结果与<term>Atlas A2训练系列产品</term>/<term>Atlas A3训练系列产品</term>不同。
@@ -12141,8 +12141,8 @@
 
 **限制与说明**：
 
-- `self`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool
-- 在输入包含0的情况下，输出中可能会包含正0和负0，而非只输出一个0
+- `self`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool。
+- 在输入包含0的情况下，输出中可能会包含正0和负0，而非只输出一个0。
 
 </div>
 
@@ -12188,7 +12188,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1353 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -12212,7 +12212,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1356 -->
 
-**限制与说明**： `self`仅支持fp32
+**限制与说明**：`self`仅支持fp32。
 
 </div>
 
@@ -12236,7 +12236,7 @@
 <!-- end id1358 -->
 
 <!-- npu="910b,A3" id1428 -->
-**限制与说明**： 依赖稀疏`tensor`
+**限制与说明**：依赖稀疏`tensor`。
 
 </div>
 <!-- end id1428 -->
@@ -12263,8 +12263,8 @@
 
 **限制与说明**：
 
-- `self`仅支持bf16，fp16，fp32
-- `correction`参数值不能超过int32的最大值
+- `self`仅支持bf16、fp16、fp32。
+- `correction`参数值不能超过int32的最大值。
 
 </div>
 
@@ -12310,7 +12310,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1365 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -12334,7 +12334,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1368 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -12358,7 +12358,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1371 -->
 
-**限制与说明**： `self`仅支持fp16，fp32，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持fp16、fp32、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -12382,7 +12382,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1374 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
@@ -12406,7 +12406,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1377 -->
 
-**限制与说明**： `self`仅支持fp16，fp32
+**限制与说明**：`self`仅支持fp16、fp32。
 
 </div>
 
@@ -12430,7 +12430,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1380 -->
 
-**限制与说明**： `self`仅支持fp16，fp32
+**限制与说明**：`self`仅支持fp16、fp32。
 
 </div>
 
@@ -12454,7 +12454,7 @@
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id1383 -->
 
-**限制与说明**： `self`仅支持bf16，fp16，fp32，fp64，uint8，int8，int16，int32，int64，bool，complex64，complex128
+**限制与说明**：`self`仅支持bf16、fp16、fp32、fp64、uint8、int8、int16、int32、int64、bool、complex64、complex128。
 
 </div>
 
