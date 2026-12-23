@@ -256,6 +256,28 @@
 
 </div>
 
+<a class="method_anchor" id="torch_nn_attention_flex_attention_BlockMask_full_kv_indices"></a>
+
+> <font size="3">full_kv_indices</font>
+
+<div style="margin-left: 2em">
+
+**原生文档**：[torch.nn.attention.flex\_attention.BlockMask.full\_kv\_indices](https://docs.pytorch.org/docs/2.12/nn.attention.flex_attention.html#torch.nn.attention.flex_attention.BlockMask.full_kv_indices)
+
+**产品支持情况**：
+
+<!-- npu="910b" id3012 -->
+- <term>Atlas A2训练系列产品</term>：支持
+<!-- end id3012 -->
+<!-- npu="A3" id3013 -->
+- <term>Atlas A3训练系列产品</term>：支持
+<!-- end id3013 -->
+<!-- npu="950" id3014 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id3014 -->
+
+</div>
+
 <a class="method_anchor" id="torch_nn_attention_flex_attention_BlockMask_full_q_indices"></a>
 
 > <font size="3">full_q_indices</font>
