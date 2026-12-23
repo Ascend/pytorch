@@ -13,7 +13,7 @@ API 签名：set_flags(_enabled: bool) -> tuple
 | 枚举选项     | _enabled 取值仅 True/False 两态               | 已覆盖（set_true/false_read_back_restore）      |
 | 参数类型     | _enabled 为必填位置参数，缺参抛 TypeError     | 已覆盖（missing_argument_raises_type_error）    |
 | 传参与不传参 | 传参设置形态；缺参为异常形态                  | 已覆盖（set_*、missing_argument_*）             |
-| 等价类/边界  | bool 等价类两个取值各自设置并读回             | 已覆盖（set_true/false_read_back_restore）      |
+| 等价类 | 两态设置读回；同值重复设置幂等（第二次返回前值） | 已覆盖 |
 | 正常传参     | 设置新值→读取一致→还原后读取原值三段          | 已覆盖（set_true/false_read_back_restore）      |
 | 异常传参     | 缺参抛 TypeError；返回值为旧值单元素元组      | 已覆盖（missing_argument_*、returns_original_flags_tuple）|
 | 混合设备类型 | 纯全局开关，与设备无关                        | 不适用                                          |
@@ -123,6 +123,21 @@ class TestNnpackSetFlags(TestCase):
         self._require_nnpack_bindings()
         with self.assertRaises(TypeError):
             torch.backends.nnpack.set_flags()
+
+    def test_double_set_same_value_is_idempotent(self):
+        """Setting the same value twice keeps the state; the second call
+        reports the pre-change value of the first call."""
+        self._require_nnpack_bindings()
+        orig = torch._C._get_nnpack_enabled()
+        try:
+            target = not orig
+            ret1 = torch.backends.nnpack.set_flags(target)
+            self.assertIs(ret1[0], orig)
+            ret2 = torch.backends.nnpack.set_flags(target)
+            self.assertIs(ret2[0], target)
+            self.assertIs(torch._C._get_nnpack_enabled(), target)
+        finally:
+            torch.backends.nnpack.set_flags(orig)
 
 
 if __name__ == "__main__":

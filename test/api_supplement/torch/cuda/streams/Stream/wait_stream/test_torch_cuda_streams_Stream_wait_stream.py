@@ -11,7 +11,7 @@ API 签名：wait_stream(self, other) -> None
 | 枚举选项     | 本接口无枚举入参                         | 不适用                             |
 | 参数类型     | other 须为 Stream 兼容对象               | 已覆盖（orders_streams）           |
 | 传参与不传参 | 无可选参数形态，仅单参调用               | 已覆盖（orders_streams）           |
-| 等价类/边界  | 多次调用（每次调用建立独立依赖）         | 已覆盖（repeated_calls_each_order）|
+| 等价类 | 多次调用独立依赖；三流链式；默认流等待后读可见；返回 None | 已覆盖 |
 | 正常传参     | 等待后本流按 other 流序读到其写入值      | 已覆盖（orders_streams）           |
 | 异常传参     | 非法 other 类型触发稳定异常              | 未覆盖及原因（见下）               |
 | 混合设备类型 | 跨设备类型流等待                         | 未覆盖及原因（见下）               |
@@ -132,6 +132,54 @@ class TestCudaStreamsStreamWaitStream(TestCase):
         # consumers independently observe the written value (8 * 7.0).
         self.assertEqual(copied_a.sum().item(), 56.0)
         self.assertEqual(copied_b.sum().item(), 56.0)
+
+    def test_chained_wait_stream_orders_across_three_streams(self):
+        """An A -> B -> C wait_stream chain delivers the write to the last
+        consumer in order."""
+        self._require_accelerator()
+        default_stream = torch.cuda.current_stream()
+        buf = torch.zeros(8, device=self.device_name)
+        s_a = torch.cuda.Stream()
+        s_b = torch.cuda.Stream()
+        s_c = torch.cuda.Stream()
+        with s_a:
+            s_a.wait_stream(default_stream)
+            buf.fill_(3.0)
+        s_b.wait_stream(s_a)
+        s_c.wait_stream(s_b)
+        with s_c:
+            copied = buf.clone()
+        torch.cuda.synchronize()
+        self.assertEqual(copied.sum().item(), 24.0)
+
+    def test_return_none_and_consumer_still_usable(self):
+        """wait_stream returns None; the consumer stays fully usable after."""
+        self._require_accelerator()
+        producer = torch.cuda.Stream()
+        consumer = torch.cuda.Stream()
+        buf = torch.zeros(4, device=self.device_name)
+        with producer:
+            buf.fill_(2.0)
+        ret = consumer.wait_stream(producer)
+        self.assertIsNone(ret)
+        with consumer:
+            copied = buf.clone()
+        consumer.synchronize()
+        self.assertIs(consumer.query(), True)
+        self.assertEqual(copied.sum().item(), 8.0)
+
+    def test_default_stream_wait_then_read(self):
+        """The default stream can wait too: after the wait, its own timeline
+        reads observe the producer's write."""
+        self._require_accelerator()
+        default_stream = torch.cuda.current_stream()
+        buf = torch.zeros(8, device=self.device_name)
+        producer = torch.cuda.Stream()
+        with producer:
+            buf.fill_(9.0)
+        default_stream.wait_stream(producer)
+        torch.cuda.synchronize()
+        self.assertEqual(buf.sum().item(), 72.0)
 
 
 if __name__ == "__main__":

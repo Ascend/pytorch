@@ -15,8 +15,7 @@ API 签名：has_rsample 类级布尔属性 = False
 | 传参与不传参 | 无参类级属性，仅默认读取                  | 已覆盖（各用例均直接读属性）           |
 | 等价类/边界  | 类级取值与实例级取值两个访问面；与成分分  | 已覆盖（test_class_and_instance_false、|
 |              | 布有 rsample 的对照边界                   | test_component_has_rsample_contrast）  |
-| 正常传参     | 与源码声明（False）一致，并以 sample 结果 | 已覆盖（test_sample_has_no_grad）      |
-|              | 无梯度佐证                                |                                        |
+| 正常传参 | 声明 False 且 sample 正常出样（形状正确、值有限） | 已覆盖 |
 | 异常传参     | 无入参属性；has_rsample=False 时的行为    | 已覆盖（test_rsample_raises）          |
 |              | 契约（rsample 抛 NotImplementedError）    |                                        |
 | 混合设备类型 | 纯 Python 布尔契约，不涉及设备张量        | 不适用                                 |
@@ -117,6 +116,15 @@ class TestMixtureSameFamilyHasRsample(TestCase):
         dist = self._make_dist()
         self.assertIs(dist.component_distribution.has_rsample, True)
         self.assertIs(dist.has_rsample, False)
+
+    def test_sample_still_works_despite_no_rsample(self):
+        """has_rsample=False 只封禁 rsample；sample() 正常出样且形状正确。"""
+        dist = self._make_dist()
+        torch.manual_seed(53)
+        sample = dist.sample((4,))
+        self.assertEqual(sample.shape, torch.Size([4, 3]))
+        # 混合分布支撑与成分一致（Normal 实数线）：样本必须全部有限。
+        self.assertTrue(torch.isfinite(sample).all().item())
 
 
 if __name__ == "__main__":

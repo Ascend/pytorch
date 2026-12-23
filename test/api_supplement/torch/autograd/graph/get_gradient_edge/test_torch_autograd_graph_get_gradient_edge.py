@@ -13,7 +13,7 @@ API 签名：get_gradient_edge(tensor) -> GradientEdge
 | 枚举选项     | 本接口无枚举入参                       | 不适用                             |
 | 参数类型     | tensor 必须为 requires_grad 的 Tensor  | 已覆盖（error_for_no_grad）        |
 | 传参与不传参 | 单参必传；无参调用不可行（TypeError）  | 已覆盖（error_for_no_grad 附）     |
-| 等价类/边界  | 叶子(AccumulateGrad)/非叶子/多输出     | 已覆盖（leaf_and_non_leaf、multi） |
+| 等价类 | 叶子(AccumulateGrad)/非叶子/多输出 | 叶子/非叶子/多输出；同张量重复取边 node/output_nr 一致 |
 | 正常传参     | grad(loss, edge) 等价 grad(loss, x)    | 已覆盖（grad_equivalence）         |
 | 异常传参     | 不要求梯度的 Tensor 触发 RuntimeError  | 已覆盖（error_for_no_grad）        |
 | 混合设备类型 | 图结构属性，与设备无关             | 不适用（CPU 可完整验证）           |
@@ -121,6 +121,16 @@ class TestAutogradGraphGetGradientEdge(TestCase):
         self.assertFalse(t.requires_grad)
         with self.assertRaisesRegex(RuntimeError, "gradient edge"):
             torch.autograd.graph.get_gradient_edge(t)
+
+    def test_gradient_edge_consistent_for_same_tensor(self):
+        """Repeated get_gradient_edge calls on one tensor agree on node/output_nr."""
+        x = torch.randn(3, requires_grad=True)
+        y = x.mul(2.0)
+        e1 = torch.autograd.graph.get_gradient_edge(y)
+        e2 = torch.autograd.graph.get_gradient_edge(y)
+        self.assertIs(e1.node, e2.node)
+        self.assertEqual(e1.output_nr, e2.output_nr)
+        self.assertIs(e1.node, y.grad_fn)
 
 
 if __name__ == "__main__":

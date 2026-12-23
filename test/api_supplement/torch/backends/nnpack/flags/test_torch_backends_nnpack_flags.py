@@ -14,7 +14,7 @@ API 签名：flags(enabled: bool = False) -> 上下文管理器
 | 参数类型     | 仅接受 bool enabled；返回上下文管理器         | 已覆盖（sets_and_restores、returns_context_manager）|
 | 传参与不传参 | 不传参（默认 False）vs 显式传 True            | 已覆盖（default_disabled、sets_and_restores）   |
 | 等价类/边界  | with 内设置、退出还原、异常退出还原           | 已覆盖（sets_and_restores、exception_inside_still_restores）|
-| 正常传参     | with 块内生效、退出后还原原值                 | 已覆盖（sets_and_restores）                     |
+| 正常传参 | with 内生效、退出还原；嵌套块 LIFO 还原 | 已覆盖 |
 | 异常传参     | with 块内抛异常时仍还原原值                   | 已覆盖（exception_inside_still_restores）       |
 | 混合设备类型 | 纯全局开关上下文，与设备无关                  | 不适用                                          |
 
@@ -114,6 +114,17 @@ class TestNnpackFlags(TestCase):
         with self.assertRaises(RuntimeError):
             with torch.backends.nnpack.flags(enabled=True):
                 raise RuntimeError("boom")
+        self.assertIs(torch._C._get_nnpack_enabled(), orig)
+
+    def test_nested_flags_blocks_restore_in_order(self):
+        """Nested flags blocks restore the enable state per level (LIFO)."""
+        self._require_nnpack_bindings()
+        orig = torch._C._get_nnpack_enabled()
+        with torch.backends.nnpack.flags(enabled=False):
+            self.assertIs(torch._C._get_nnpack_enabled(), False)
+            with torch.backends.nnpack.flags(enabled=True):
+                self.assertIs(torch._C._get_nnpack_enabled(), True)
+            self.assertIs(torch._C._get_nnpack_enabled(), False)
         self.assertIs(torch._C._get_nnpack_enabled(), orig)
 
 

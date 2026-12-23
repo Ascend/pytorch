@@ -13,8 +13,8 @@ API 签名：device_count() -> int
 | 参数类型     | 无入参（无参函数），返回 int 类型      | 已覆盖（returns_one）              |
 | 传参与不传参 | 无参形态，仅默认调用                   | 已覆盖（returns_one）              |
 | 等价类/边界  | 重复调用结果恒定为同一常量             | 已覆盖（returns_one）              |
-| 正常传参     | 恒返回 1                               | 已覆盖（returns_one）              |
-| 异常传参     | 无异常路径（无入参不触发参数校验）     | 不适用                             |
+| 正常传参 | 恒返回 1；与 current_device 'cpu' 联动；CPU 计算后不变 | 已覆盖 |
+| 异常传参 | 无入参不触发校验；多余位置参数触发 TypeError | 已覆盖 |
 | 混合设备类型 | 本接口为 CPU 设备无关占位契约          | 不适用                             |
 
 未覆盖项及原因：
@@ -82,6 +82,27 @@ class TestCpuDeviceCount(TestCase):
         self.assertNotIsInstance(count, bool)
         self.assertEqual(count, 1)
         self.assertEqual(torch.cpu.device_count(), count)
+
+    def test_consistent_with_current_device(self):
+        """The single placeholder device: current_device() names it as the
+        string 'cpu' (observed contract of the CPU placeholder)."""
+        self.assertEqual(torch.cpu.device_count(), 1)
+        self.assertEqual(torch.cpu.current_device(), "cpu")
+
+    def test_constant_after_cpu_tensor_work(self):
+        """CPU tensor work does not change the placeholder count."""
+        _ = torch.randn(4) * 2.0
+        self.assertEqual(torch.cpu.device_count(), 1)
+
+    def test_extra_arguments_rejected(self):
+        """device_count() is zero-argument: extra args raise TypeError."""
+        with self.assertRaises(TypeError):
+            torch.cpu.device_count(1)
+
+    def test_stable_across_many_calls(self):
+        """100 repeated calls return the identical constant."""
+        counts = {torch.cpu.device_count() for _ in range(100)}
+        self.assertEqual(counts, {1})
 
 
 if __name__ == "__main__":

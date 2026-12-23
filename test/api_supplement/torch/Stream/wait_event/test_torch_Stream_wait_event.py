@@ -12,7 +12,7 @@ API 签名：wait_event(self, event) -> None
 | 参数类型     | event 须为 torch.Event 兼容对象          | 已覆盖（orders_* 两用例）          |
 | 传参与不传参 | 事件侧 record + 流侧 wait_event 对称骨架 | 已覆盖（orders_via_event_record、  |
 |              |                                          | orders_via_record_event）          |
-| 等价类/边界  | 未记录事件（上游契约为 no-op）           | 已覆盖（unrecorded_noop）          |
+| 等价类 | 未记录 no-op；三流链式；返回 None 且 consumer 后续可用 | 已覆盖 |
 | 正常传参     | 等待后本流按事件序读到生产流写入值       | 已覆盖（orders_* 两用例）          |
 | 异常传参     | 非法 event 类型触发稳定异常              | 未覆盖及原因（见下）               |
 | 混合设备类型 | 跨设备类型 wait_event                    | 未覆盖及原因（见下）               |
@@ -141,6 +141,49 @@ class TestStreamWaitEvent(TestCase):
         self.assertIsInstance(ev, torch.Event)
         self.assertIs(ev.query(), True)
         self.assertEqual(copied.sum().item(), 32.0)
+
+    def test_wait_event_chains_across_three_streams(self):
+        """An event recorded on A and waited by B, then a second event from
+        B waited by C, delivers the write along the whole chain."""
+        self._require_accelerator()
+        default_stream = torch.accelerator.current_stream()
+        buf = torch.zeros(8, device=self.device_name)
+        s_a = torch.Stream()
+        s_b = torch.Stream()
+        s_c = torch.Stream()
+        ev_ab = torch.Event()
+        ev_bc = torch.Event()
+        with s_a:
+            s_a.wait_stream(default_stream)
+            buf.fill_(4.0)
+        ev_ab.record(stream=s_a)
+        s_b.wait_event(ev_ab)
+        with s_b:
+            buf.mul_(2.0)
+            ev_bc.record(stream=s_b)
+        s_c.wait_event(ev_bc)
+        with s_c:
+            copied = buf.clone()
+        torch.accelerator.synchronize()
+        self.assertEqual(copied.sum().item(), 64.0)
+
+    def test_return_none_and_consumer_still_queryable(self):
+        """wait_event returns None; the consumer stays usable afterwards."""
+        self._require_accelerator()
+        producer = torch.Stream()
+        consumer = torch.Stream()
+        buf = torch.zeros(4, device=self.device_name)
+        ev = torch.Event()
+        with producer:
+            buf.fill_(2.0)
+        ev.record(stream=producer)
+        ret = consumer.wait_event(ev)
+        self.assertIsNone(ret)
+        with consumer:
+            copied = buf.clone()
+        consumer.synchronize()
+        self.assertIs(consumer.query(), True)
+        self.assertEqual(copied.sum().item(), 8.0)
 
 
 if __name__ == "__main__":

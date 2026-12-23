@@ -11,8 +11,7 @@ API 签名：synchronize(self) -> None
 | 枚举选项     | 本接口无枚举入参                         | 不适用                             |
 | 参数类型     | 无入参（包装转发 super().synchronize()） | 已覆盖（returns_none_idle）        |
 | 传参与不传参 | 无参形态，仅默认调用                     | 已覆盖（各用例）                   |
-| 等价类/边界  | 空闲流（新建）vs 多阶段负载后的流        | 已覆盖（returns_none_idle、        |
-|              |                                          | waits_for_enqueued_work）          |
+| 等价类 | 空闲 vs 多阶段负载；阶段间同步可见中间值；重复同步幂等 | 已覆盖 |
 | 正常传参     | 同步返回后流上全部工作对 host 可见       | 已覆盖（waits_for_enqueued_work、  |
 |              |                                          | on_current_stream）                |
 | 异常传参     | 无异常路径（无入参不触发参数校验）       | 不适用                             |
@@ -121,6 +120,35 @@ class TestCudaStreamsStreamSynchronize(TestCase):
         self.assertIsNone(ret)
         self.assertIs(current.query(), True)
         self.assertEqual(buf.sum().item(), 24.0)
+
+    def test_sync_between_stages_sees_intermediate_value(self):
+        """Synchronizing between stages yields the intermediate value."""
+        self._require_accelerator()
+        default_stream = torch.cuda.current_stream()
+        buf = torch.zeros(8, device=self.device_name)
+        stream = torch.cuda.Stream()
+        with stream:
+            stream.wait_stream(default_stream)
+            buf.fill_(5.0)
+        stream.synchronize()
+        self.assertEqual(buf.sum().item(), 40.0)
+        with stream:
+            buf.fill_(6.0)
+        stream.synchronize()
+        self.assertEqual(buf.sum().item(), 48.0)
+
+    def test_repeated_synchronize_is_idempotent(self):
+        """Repeated synchronize calls on the same stream raise nothing."""
+        self._require_accelerator()
+        stream = torch.cuda.Stream()
+        buf = torch.zeros(4, device=self.device_name)
+        with stream:
+            buf.fill_(1.0)
+        stream.synchronize()
+        stream.synchronize()
+        stream.synchronize()
+        self.assertIs(stream.query(), True)
+        self.assertEqual(buf.sum().item(), 4.0)
 
 
 if __name__ == "__main__":

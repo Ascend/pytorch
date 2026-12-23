@@ -13,7 +13,7 @@ API 签名：wait(self, stream=None) -> None
 | 传参与不传参 | wait() / wait(stream=None) /             | 已覆盖（returns_none_* 三用例）    |
 |              | wait(stream=s) 三形态独立成例            |                                    |
 | 等价类/边界  | 未记录事件（上游契约为 no-op）           | 已覆盖（unrecorded_noop）          |
-| 正常传参     | 等待后消费流按事件序读到生产流写入值     | 已覆盖（orders_* 两用例）          |
+| 正常传参 | 等待后消费流读到写入值；双消费者独立；不阻塞 producer | 已覆盖 |
 | 异常传参     | 非法 stream 类型触发稳定异常             | 未覆盖及原因（见下）               |
 | 混合设备类型 | 跨设备类型 wait                          | 未覆盖及原因（见下）               |
 
@@ -138,6 +138,53 @@ class TestEventWait(TestCase):
         torch.accelerator.synchronize()
         self.assertIsNone(ret)
         self.assertEqual(copied.sum().item(), 56.0)
+
+    def test_wait_two_consumers_independent(self):
+        """Two consumer streams waiting on the same event each observe the
+        producer write independently."""
+        self._require_accelerator()
+        default_stream = torch.accelerator.current_stream()
+        buf = torch.zeros(4, device=self.device_name)
+        producer = torch.Stream()
+        c1 = torch.Stream()
+        c2 = torch.Stream()
+        ev = torch.Event()
+        with producer:
+            producer.wait_stream(default_stream)
+            buf.fill_(3.0)
+        ev.record(stream=producer)
+        ev.wait(stream=c1)
+        ev.wait(stream=c2)
+        with c1:
+            copy1 = buf.clone()
+        with c2:
+            copy2 = buf.clone()
+        torch.accelerator.synchronize()
+        self.assertEqual(copy1.sum().item(), 12.0)
+        self.assertEqual(copy2.sum().item(), 12.0)
+
+    def test_wait_does_not_block_the_producer(self):
+        """ev.wait(consumer) only orders the consumer; the producer stream
+        stays immediately usable for more work."""
+        self._require_accelerator()
+        default_stream = torch.accelerator.current_stream()
+        buf = torch.zeros(4, device=self.device_name)
+        producer = torch.Stream()
+        consumer = torch.Stream()
+        ev = torch.Event()
+        with producer:
+            producer.wait_stream(default_stream)
+            buf.fill_(3.0)
+        ev.record(stream=producer)
+        ret = ev.wait(stream=consumer)
+        # Enqueue more work on the producer right after the record; it must
+        # run without error (the wait only constrains the consumer).
+        with producer:
+            buf2 = buf * 2.0
+        torch.accelerator.synchronize()
+        self.assertIsNone(ret)
+        # assert_close compares on the same device: move buf2 to CPU.
+        torch.testing.assert_close(buf2.cpu(), torch.full((4,), 6.0))
 
 
 if __name__ == "__main__":

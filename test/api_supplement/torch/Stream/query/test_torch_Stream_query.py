@@ -11,8 +11,7 @@ API 签名：query(self) -> bool
 | 枚举选项     | 本接口无枚举入参                         | 不适用                             |
 | 参数类型     | 无入参（METH_NOARGS）                    | 已覆盖（returns_bool_idle）        |
 | 传参与不传参 | 无参形态，仅默认调用                     | 已覆盖（各用例）                   |
-| 等价类/边界  | 空闲流（新建）vs 已负载后同步的流        | 已覆盖（returns_bool_idle、        |
-|              |                                          | true_after_synchronize）           |
+| 等价类 | 空闲 vs 负载后同步；back-to-back 后仍 True；重复 query 稳定 | 已覆盖 |
 | 正常传参     | 同步后流上全部工作完成，必须返回 True    | 已覆盖（true_after_synchronize、   |
 |              |                                          | on_current_stream）                |
 | 异常传参     | 无异常路径（无入参不触发参数校验）       | 不适用                             |
@@ -113,6 +112,32 @@ class TestStreamQuery(TestCase):
         self.assertIsInstance(current.query(), bool)
         torch.accelerator.synchronize()
         self.assertIs(current.query(), True)
+
+    def test_query_after_back_to_back_work(self):
+        """query() stays consistent with the stream's own enqueued work:
+        after synchronize it must be True even after back-to-back fills."""
+        self._require_accelerator()
+        default_stream = torch.accelerator.current_stream()
+        buf = torch.zeros(16, device=self.device_name)
+        stream = torch.Stream()
+        with stream:
+            stream.wait_stream(default_stream)
+            for v in range(1, 5):
+                buf.fill_(float(v))
+        stream.synchronize()
+        # All four fills completed: the final value is the last fill (16*4.0).
+        self.assertIs(stream.query(), True)
+        self.assertEqual(buf.sum().item(), 64.0)
+
+    def test_repeated_query_stable_after_sync(self):
+        """After synchronize, repeated query() calls all report True."""
+        self._require_accelerator()
+        buf = torch.zeros(4, device=self.device_name)
+        stream = torch.Stream()
+        with stream:
+            buf.fill_(2.0)
+        stream.synchronize()
+        self.assertEqual({stream.query() for _ in range(20)}, {True})
 
 
 if __name__ == "__main__":

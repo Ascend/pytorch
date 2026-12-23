@@ -14,7 +14,7 @@ API 签名：has_rsample 类级布尔属性 = True
 | 枚举选项     | 属性取值唯一（True）                      | 已覆盖（test_class_and_instance_true） |
 | 参数类型     | 返回类型必须为 Python bool                | 已覆盖（test_class_and_instance_true） |
 | 传参与不传参 | 无参类级属性，仅默认读取                  | 已覆盖（各用例均直接读属性）           |
-| 等价类/边界  | 类级取值与实例级取值两个访问面            | 已覆盖（test_class_and_instance_true） |
+| 等价类 | 类级/实例级访问面；小协方差 rsample 均值紧贴 loc | 已覆盖 |
 | 正常传参     | 与源码声明（True）一致，并以 rsample 结果 | 已覆盖（test_rsample_has_grad、        |
 |              | 带梯度佐证                                | test_sample_has_no_grad）              |
 | 异常传参     | 无入参属性，不存在异常传参路径            | 不适用                                 |
@@ -118,6 +118,18 @@ class TestLowRankMultivariateNormalHasRsample(TestCase):
         torch.manual_seed(2024)
         sample = dist.rsample((3,))
         self.assertEqual(sample.shape, torch.Size([3, 2]))
+
+    def test_rsample_concentrates_around_loc(self):
+        """小协方差下 rsample 均值必须紧贴 loc（聚集性契约）。"""
+        torch.manual_seed(43)
+        loc = torch.tensor([10.0, -5.0])
+        dist = torch.distributions.LowRankMultivariateNormal(
+            loc,
+            torch.tensor([[1e-4], [1e-4]]),
+            torch.tensor([1e-6, 1e-6]),
+        )
+        samples = dist.rsample((2000,))
+        torch.testing.assert_close(samples.mean(0), loc, rtol=0.05, atol=0.01)
 
 
 if __name__ == "__main__":

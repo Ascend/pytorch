@@ -18,8 +18,7 @@ API 签名：complex_double(self) -> torch.TypedStorage
 | 传参与不传参 | 仅无参形态；传入多余参数必须抛 TypeError | 已覆盖（takes_no_arguments）      |
 | 等价类/边界  | 字节值 1/2/3 转为复数后虚部为 0；      | 已覆盖（values_match_tensor_cast、 |
 |              | 空 storage 为字节数边界                | on_empty_storage）                 |
-| 正常传参     | uint8 字节被按数值转成 cdouble，       | 已覆盖（returns_typed_storage_     |
-|              | 结果为 TypedStorage 且字节数正确       | with_target_dtype）                |
+| 正常传参 | uint8 按数值转 cdouble；转换结果与源 storage 写隔离 | 已覆盖 |
 | 异常传参     | 无参方法传入多余位置参数必须 TypeError | 已覆盖（takes_no_arguments）       |
 | 混合设备类型 | 见未覆盖项：加速器复数 cast 覆盖度后端相关 | 未覆盖及原因见下               |
 
@@ -113,6 +112,14 @@ class TestUntypedStorageComplexDouble(TestCase):
         src = torch.UntypedStorage([1])
         with self.assertRaises(TypeError):
             src.complex_double(torch.cdouble)
+
+    def test_result_storage_is_independent_from_source(self):
+        """Writes to the converted storage do not alter the source bytes."""
+        src = torch.UntypedStorage([1, 2, 3])
+        dst = src.complex_double()
+        view = torch.empty(0, dtype=torch.cdouble).set_(dst.untyped())
+        view[0] = complex(9.0, 9.0)
+        self.assertEqual(list(src), [1, 2, 3])
 
 
 if __name__ == "__main__":

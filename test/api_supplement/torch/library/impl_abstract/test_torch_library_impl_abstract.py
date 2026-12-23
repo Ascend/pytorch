@@ -13,9 +13,9 @@ API 签名：impl_abstract(qualname, func=None, *, lib=None, _stacklevel=1)
 | 枚举选项     | 本接口无枚举入参                       | 不适用                             |
 | 参数类型     | qualname 为 str、func 为可调用对象     | 已覆盖（function_form_warns）      |
 | 传参与不传参 | func 省略=装饰器形态；直传=函数形态    | 已覆盖（decorator_*、function_*）  |
-| 等价类/边界  | 注册前后 FakeTensorMode 可调用性对照   | 已覆盖（function_form_warns）      |
+| 等价类 | FakeTensorMode 对照；scoped 退出后 op 不可达 | 已覆盖 |
 | 正常传参     | fake impl 注册后 meta 调用形状正确     | 已覆盖（function_form_warns）      |
-| 异常传参     | 弃用告警 FutureWarning 必须可观测      | 已覆盖（decorator_*、function_*）  |
+| 异常传参 | 弃用 FutureWarning 必发；未知 qualname 抛 RuntimeError | 已覆盖 |
 | 混合设备类型 | fake impl 只描述元信息             | 不适用（CPU fake 即可验证）        |
 
 未覆盖项及原因：
@@ -153,6 +153,54 @@ class TestLibraryImplAbstract(TestCase):
             with FakeTensorMode():
                 out = torch.ops.supp_ia_ut.triple_it(torch.randn(2))
             self.assertEqual(out.shape, (2,))
+
+    def test_equivalent_to_register_fake_contract(self):
+        """impl_abstract registration routes fake calls while eager uses the
+        real kernel (the alias must not change the op's behavior)."""
+        from torch._subclasses.fake_tensor import FakeTensorMode
+
+        with torch.library._scoped_library(NS, "FRAGMENT") as lib:
+            lib.define("old_name(Tensor x) -> Tensor")
+            lib.impl("old_name", lambda x: x * 2, "CPU")
+            _assert_future_warning(
+                self,
+                torch.library.impl_abstract,
+                NS + "::old_name",
+                lambda x: torch.empty_like(x),
+                lib=lib,
+            )
+            x = torch.randn(3)
+            with FakeTensorMode():
+                out = torch.ops.supp_ia_ut.old_name(torch.randn(3))
+            self.assertEqual(out.shape, (3,))
+            # Outside fake mode the real CPU kernel is used, not the fake.
+            torch.testing.assert_close(torch.ops.supp_ia_ut.old_name(x), x * 2)
+
+    def test_scoped_unregistration_after_lib_exit(self):
+        """After the scoped library exits, the op packet no longer resolves."""
+        from torch._subclasses.fake_tensor import FakeTensorMode
+
+        with torch.library._scoped_library(NS, "FRAGMENT") as lib:
+            lib.define("quad_it(Tensor x) -> Tensor")
+            lib.impl("quad_it", lambda x: x * 4, "CPU")
+            _assert_future_warning(
+                self, torch.library.impl_abstract, NS + "::quad_it",
+                lambda x: torch.empty_like(x), lib=lib,
+            )
+            with FakeTensorMode():
+                out = torch.ops.supp_ia_ut.quad_it(torch.randn(2))
+            self.assertEqual(out.shape, (2,))
+        with self.assertRaises((AttributeError, RuntimeError)):
+            torch.ops.supp_ia_ut.quad_it(torch.randn(2))
+
+    def test_unknown_qualname_raises(self):
+        """Registering a fake for an undefined op must raise RuntimeError."""
+        with torch.library._scoped_library(NS, "FRAGMENT") as lib:
+            with self.assertRaises(RuntimeError):
+                _assert_future_warning(
+                    self, torch.library.impl_abstract, NS + "::missing_op",
+                    lambda x: torch.empty_like(x), lib=lib,
+                )
 
 
 if __name__ == "__main__":

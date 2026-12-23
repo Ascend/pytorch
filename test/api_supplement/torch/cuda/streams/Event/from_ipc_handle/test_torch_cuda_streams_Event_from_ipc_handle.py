@@ -13,7 +13,7 @@ API 签名：from_ipc_handle(device, handle) -> Event（classmethod）
 | 传参与不传参 | 双位置参数形态                           | 已覆盖（两用例）                   |
 | 等价类/边界  | 长度错误 / 设备类型错误两种非法形态      | 已覆盖（wrong_size、wrong_device） |
 | 正常传参     | 真实跨进程句柄导入                       | 未覆盖及原因（见下）               |
-| 异常传参     | 非法输入触发 RuntimeError                | 已覆盖（两用例）                   |
+| 异常传参 | 非法输入触发 RuntimeError；空句柄/超长句柄/None 均被拒绝 | 已覆盖 |
 | 混合设备类型 | device 指定为 CPU 触发设备类型校验       | 已覆盖（wrong_device_rejected）    |
 
 未覆盖项及原因：
@@ -106,6 +106,24 @@ class TestCudaStreamsEventFromIpcHandle(TestCase):
         # rejects earlier on HDK limitation). Both raise RuntimeError.
         with self.assertRaises(RuntimeError):
             torch.cuda.Event.from_ipc_handle(torch.device('cpu'), dummy_handle)
+
+    def test_empty_handle_rejected(self):
+        """An empty byte handle must be rejected with RuntimeError."""
+        self._require_accelerator()
+        with self.assertRaises(RuntimeError):
+            torch.cuda.Event.from_ipc_handle(self.device, b"")
+
+    def test_oversized_handle_rejected(self):
+        """A handle longer than the native struct must be rejected."""
+        self._require_accelerator()
+        with self.assertRaises(RuntimeError):
+            torch.cuda.Event.from_ipc_handle(self.device, b"\x00" * 4096)
+
+    def test_none_handle_rejected(self):
+        """A None handle must be rejected with TypeError or RuntimeError."""
+        self._require_accelerator()
+        with self.assertRaises((TypeError, RuntimeError)):
+            torch.cuda.Event.from_ipc_handle(self.device, None)
 
 
 if __name__ == "__main__":

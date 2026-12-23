@@ -19,7 +19,7 @@ API 签名：is_sparse_csr: bool = False（类级属性）
 |              | 与张量派生 storage 两个等价类          | false_for_dense_storage、          |
 |              |                                        | false_for_dense_tensor_storage）   |
 | 正常传参     | 读取结果恒为 False 且为 bool           | 已覆盖（false_for_dense_storage）  |
-| 异常传参     | 属性无异常路径（不校验参数）           | 不适用                             |
+| 异常传参 | 属性无参数校验；CSR 张量不暴露 untyped storage（NotImplementedError） | 已覆盖 |
 | 混合设备类型 | 类级常量与设备类型无耦合，无需设备存在 | 已覆盖（class_attribute_is_false， |
 |              |                                        | 按源码为类属性，读取无需实例化设备）|
 
@@ -103,6 +103,20 @@ class TestUntypedStorageIsSparseCsr(TestCase):
         """The untyped storage of a dense tensor reads is_sparse_csr as False."""
         storage = torch.zeros(4).untyped_storage()
         self.assertIs(storage.is_sparse_csr, False)
+
+    def test_csr_tensor_storage_access_raises(self):
+        """Sparse CSR tensors do not expose an untyped storage: access raises
+        NotImplementedError (the layout flag lives on TypedStorage, and the
+        UntypedStorage class attribute stays a constant False)."""
+        t = torch.sparse_csr_tensor(
+            torch.tensor([0, 1, 2]),
+            torch.tensor([0, 1]),
+            torch.tensor([5.0, 6.0]),
+            size=(2, 2),
+        )
+        with self.assertRaises(NotImplementedError):
+            t.untyped_storage()
+        self.assertIs(torch.UntypedStorage.is_sparse_csr, False)
 
 
 if __name__ == "__main__":

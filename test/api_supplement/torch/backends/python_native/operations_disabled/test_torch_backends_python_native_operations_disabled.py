@@ -13,7 +13,7 @@ API 签名：operations_disabled(*op_symbols: str) -> 上下文管理器
 | 枚举选项     | 本接口无枚举入参                              | 不适用                                          |
 | 参数类型     | op_symbols 为 str 可变参数                    | 已覆盖（disables_inside_and_restores）          |
 | 传参与不传参 | 传入符号禁用 vs 退出还原两种状态              | 已覆盖（disables_inside_and_restores）          |
-| 等价类/边界  | 嵌套进入同符号：退出后仍还原（幂等边界）      | 已覆盖（nested_context_restores）               |
+| 等价类 | 嵌套进入还原；disable→enable→disable 循环对称 | 已覆盖 |
 | 正常传参     | with 内禁用、退出后禁用集合还原               | 已覆盖（disables_inside_and_restores）          |
 | 异常传参     | with 块内抛异常仍还原禁用集合                 | 已覆盖（exception_inside_still_restores）       |
 | 混合设备类型 | 注册表全局状态，与设备无关                    | 不适用                                          |
@@ -127,6 +127,22 @@ class TestPythonNativeOperationsDisabled(TestCase):
             self.assertIs(self.pn.is_operation_disabled(op_b), False)
         finally:
             self.pn.enable_operations(op_a, op_b)
+
+    def test_disable_enable_cycle_is_symmetric(self):
+        """A second disable block after enable_operations re-applies and
+        restores the state symmetrically."""
+        self._require_dsl_registry()
+        op = "ut_dummy_op_c_xyz"
+        try:
+            with self.pn.operations_disabled(op):
+                self.assertIs(self.pn.is_operation_disabled(op), True)
+            self.pn.enable_operations(op)
+            self.assertIs(self.pn.is_operation_disabled(op), False)
+            with self.pn.operations_disabled(op):
+                self.assertIs(self.pn.is_operation_disabled(op), True)
+            self.assertIs(self.pn.is_operation_disabled(op), False)
+        finally:
+            self.pn.enable_operations(op)
 
 
 if __name__ == "__main__":

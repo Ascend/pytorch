@@ -17,9 +17,7 @@ API 签名：base_dist 实例属性，类型为 Normal
 | 传参与不传参 | 无参属性，仅默认读取                      | 已覆盖（各用例均直接读属性）           |
 | 等价类/边界  | y=1（log(y)=0，变换不动点）边界上的变换   | 已覆盖（test_base_dist_log_prob_       |
 |              | 关系                                      | relation）                             |
-| 正常传参     | base_dist 类型为 Normal，loc/scale 与构造 | 已覆盖（test_base_dist_type_and_params、|
-|              | 参数一致，log_prob 与正态闭式解及         | test_base_dist_log_prob_closed_form、  |
-|              | Y=exp(X) 变换关系一致                     | test_base_dist_log_prob_relation）     |
+| 正常传参 | base_dist 为 Normal；采样等价 exp(base.sample) | 已覆盖 |
 | 异常传参     | 无入参属性，不存在异常传参路径            | 不适用                                 |
 | 混合设备类型 | 纯 Python 契约测试，张量统一经 self.device| 不适用（属性语义与设备无关）           |
 |              | 构造，不涉及跨设备混用                    |                                        |
@@ -129,6 +127,18 @@ class TestLogNormalBaseDist(TestCase):
         self.assertEqual(dist.batch_shape, base.batch_shape)
         torch.testing.assert_close(base.loc, loc)
         torch.testing.assert_close(base.scale, scale)
+
+    def test_dist_sample_equals_exp_of_base_sample(self):
+        """LogNormal sampling equals exp(base_dist.sample) for the same seed
+        (the transform is x -> exp(x) on the base sample)."""
+        torch.manual_seed(37)
+        dist = torch.distributions.LogNormal(0.0, 1.0)
+        x = dist.sample((64,))
+        torch.manual_seed(37)
+        y = dist.base_dist.sample((64,)).exp()
+        torch.testing.assert_close(x, y)
+        # LogNormal support is strictly positive.
+        self.assertTrue((x > 0).all().item())
 
 
 if __name__ == "__main__":

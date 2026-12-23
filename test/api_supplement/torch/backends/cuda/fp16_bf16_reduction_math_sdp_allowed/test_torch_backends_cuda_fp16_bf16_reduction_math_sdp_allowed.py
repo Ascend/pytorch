@@ -15,7 +15,7 @@ API 签名：fp16_bf16_reduction_math_sdp_allowed() -> bool
 | 传参与不传参 | 无参形态，仅默认调用                        | 已覆盖（各用例）                            |
 | 等价类/边界  | 开关两态经写接口切换后读取一致              | 已覆盖（set_true_then_false_reflects）      |
 | 正常传参     | 与 allow_fp16_bf16_reduction_math_sdp 联动并还原 | 已覆盖（set_true_then_false_reflects）   |
-| 异常传参     | 无异常路径（无入参不触发参数校验）          | 不适用                                      |
+| 异常传参 | 无入参不触发校验；setter 拒绝非 bool 实参 | 已覆盖 |
 | 混合设备类型 | 全局 SDPA 开关，与输入设备无关              | 不适用                                      |
 
 未覆盖项及原因：
@@ -100,6 +100,25 @@ class TestFp16Bf16ReductionMathSdpAllowed(TestCase):
         finally:
             torch.backends.cuda.allow_fp16_bf16_reduction_math_sdp(old)
         self.assertIs(torch.backends.cuda.fp16_bf16_reduction_math_sdp_allowed(), old)
+
+    def test_returns_exact_bool_type(self):
+        """The getter returns a genuine bool, not an int."""
+        self._require_math_sdp_bindings()
+        self.assertIs(
+            type(torch.backends.cuda.fp16_bf16_reduction_math_sdp_allowed()), bool)
+
+    def test_set_rejects_non_bool(self):
+        """The setter must reject a non-bool argument."""
+        self._require_math_sdp_bindings()
+        with self.assertRaises((TypeError, RuntimeError)):
+            torch.backends.cuda.allow_fp16_bf16_reduction_math_sdp("yes")
+
+    def test_repeated_get_stable(self):
+        """Repeated reads without writes agree."""
+        self._require_math_sdp_bindings()
+        self.assertEqual(
+            torch.backends.cuda.fp16_bf16_reduction_math_sdp_allowed(),
+            torch.backends.cuda.fp16_bf16_reduction_math_sdp_allowed())
 
 
 if __name__ == "__main__":

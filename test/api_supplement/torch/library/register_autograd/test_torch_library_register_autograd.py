@@ -14,7 +14,7 @@ API 签名：register_autograd(op, backward, /, *, setup_context=None,
 | 参数类型     | backward/setup_context 均须可调用      | 已覆盖（各用例）                   |
 | 传参与不传参 | setup_context 省略=不需要保存量的公式  | 已覆盖（grad_constant_scale）      |
 | 等价类/边界  | 线性算子 vs 需保存输入的非线性算子     | 已覆盖（setup_context_saved）      |
-| 正常传参     | 反传梯度与解析解逐元素对照             | 已覆盖（grad_constant_scale 等）   |
+| 正常传参 | 反传梯度与解析解对照；setup_context 可保存 forward output | 已覆盖 |
 | 异常传参     | 非函数型 schema 注册 autograd 报错     | 已覆盖（non_functional_schema_error）|
 | 混合设备类型 | autograd 公式与设备无关               | 不适用（CPU 反传即可验证）         |
 
@@ -144,6 +144,27 @@ class TestLibraryRegisterAutograd(TestCase):
 
         with self.assertRaisesRegex(RuntimeError, "non-functional operator"):
             torch.library.register_autograd(NS + "::mutating", backward)
+
+    def test_setup_context_can_save_output(self):
+        """setup_context receives the forward output and may save it for
+        the backward formula (d exp(x)/dx = exp(x) = output)."""
+        @torch.library.custom_op(NS + "::exp_it", mutates_args=())
+        def exp_it(x: torch.Tensor) -> torch.Tensor:
+            return x.exp()
+
+        def setup_context(ctx, inputs, output):
+            ctx.save_for_backward(output)
+
+        def backward(ctx, grad):
+            out, = ctx.saved_tensors
+            return grad * out
+
+        torch.library.register_autograd(
+            NS + "::exp_it", backward, setup_context=setup_context
+        )
+        x = torch.randn(4, requires_grad=True)
+        torch.ops.supp_ra_ut.exp_it(x).sum().backward()
+        torch.testing.assert_close(x.grad, x.detach().exp())
 
 
 if __name__ == "__main__":

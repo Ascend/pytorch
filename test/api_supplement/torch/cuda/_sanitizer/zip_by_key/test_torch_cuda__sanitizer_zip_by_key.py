@@ -12,7 +12,7 @@ API 签名：zip_by_key(a: dict[TK, TVa], b: dict[TK, TVb]) -> Iterator[tuple[TK
 | 参数类型     | 入参为 dict，产出 (key, a_value, b_value) 三元组       | 已覆盖（yields_common_keys）      |
 | 传参与不传参 | 两必填参数，无默认形态                                 | 已覆盖（各用例）                  |
 | 等价类/边界值| 边界：无交集（产出空）、全交集（逐键产出）             | 已覆盖（empty_inputs、yields_common_keys） |
-| 正常传参     | 交集键按 a 的插入序产出，取值 a 值在前 b 值在后        | 已覆盖（yields_common_keys）      |
+| 正常传参 | 交集键按 a 插入序产出；顺序以 a 为准；返回惰性迭代器 | 已覆盖 |
 | 异常传参     | b 多出的键被静默过滤属源码定义行为                     | 已覆盖（yields_common_keys）      |
 | 混合设备类型 | 纯 Python 配对函数，不涉及 Tensor 设备输入             | 不适用                            |
 
@@ -109,6 +109,23 @@ class TestZipByKey(TestCase):
             list(self._sanitizer.zip_by_key({'k': 'a-val'}, {'k': 'b-val'})),
             [('k', 'a-val', 'b-val')],
         )
+
+    def test_a_order_wins_even_if_b_differs(self):
+        """Yield order follows a's insertion order, not b's."""
+        a = {'p': 1, 'q': 2, 'r': 3}
+        b = {'r': 30, 'p': 10, 'q': 20}
+        self.assertEqual(
+            list(self._sanitizer.zip_by_key(a, b)),
+            [('p', 1, 10), ('q', 2, 20), ('r', 3, 30)],
+        )
+
+    def test_returns_lazy_iterator(self):
+        """zip_by_key returns an iterator, not a materialized list."""
+        from collections.abc import Iterator
+
+        result = self._sanitizer.zip_by_key({'k': 1}, {'k': 2})
+        self.assertIsInstance(result, Iterator)
+        self.assertEqual(list(result), [('k', 1, 2)])
 
 
 if __name__ == "__main__":

@@ -13,8 +13,7 @@ API 签名：memory_summary(device: Device | None = None, abbreviated: bool = Fa
 | 参数类型     | 返回 str                                    | 已覆盖（summary_contains_table）      |
 | 传参与不传参 | device 缺省（落到当前设备）与显式传参两形态 | 已覆盖（default_device_matches_       |
 |              |                                             | explicit、其余用例显式传 device）     |
-| 等价类/边界  | abbreviated=True 报表更短（去掉分池行）     | 已覆盖（abbreviated_omits_pool_       |
-|              |                                             | breakdown）                           |
+| 等价类 | abbreviated 更短；torch.device 形态等价；同状态两次输出一致 | 已覆盖 |
 | 正常传参     | 报表含源码定义的全部度量行与表头列名        | 已覆盖（summary_contains_table）      |
 | 异常传参     | 无异常路径（参数仅影响展示粒度）            | 不适用                                |
 | 混合设备类型 | 报表按 device 参数输出对应设备；保留行标签  | 已覆盖（default_device_matches_       |
@@ -115,6 +114,39 @@ class TestCudaMemorySummary(TestCase):
         default_summary = torch.cuda.memory_summary()
         explicit_summary = torch.cuda.memory_summary(device=torch.cuda.current_device())
         self.assertEqual(default_summary, explicit_summary)
+
+    def test_summary_accepts_device_object(self):
+        """A torch.device argument is accepted like the index form."""
+        self._require_summary()
+        s_idx = torch.cuda.memory_summary(device=torch.cuda.current_device())
+        s_obj = torch.cuda.memory_summary(device=torch.device(self.device_name))
+        self.assertEqual(s_idx, s_obj)
+
+    def test_summary_is_deterministic_for_same_state(self):
+        """Two consecutive summaries with no interleaved allocation agree."""
+        self._require_summary()
+        s1 = torch.cuda.memory_summary(device=self.device_name)
+        s2 = torch.cuda.memory_summary(device=self.device_name)
+        self.assertEqual(s1, s2)
+
+    def test_reset_peak_reflects_in_summary(self):
+        """Resetting peak memory stats drops the Allocated memory row's Peak
+        back to Cur Usage in the summary (a stale-summary implementation
+        would fail this check). The perturbation uses the sibling
+        reset_peak_memory_stats API, which is available on both backends
+        (the original reset_memory_stats is missing on both)."""
+        self._require_summary()
+        if not hasattr(torch.cuda, 'reset_peak_memory_stats'):
+            self.skipTest("torch.cuda.reset_peak_memory_stats is not provided by "
+                          "this backend")
+        x = torch.zeros(65536, dtype=torch.uint8, device=self.device_name)
+        torch.cuda.reset_peak_memory_stats(torch.cuda.current_device())
+        summary = torch.cuda.memory_summary(device=self.device_name)
+        row = next(ln for ln in summary.splitlines()
+                   if ln.strip().startswith("| Allocated memory"))
+        cells = [c.strip() for c in row.split("|") if c.strip()]
+        self.assertGreaterEqual(len(cells), 3)
+        self.assertEqual(cells[1], cells[2])  # Peak Usage == Cur Usage
 
 
 if __name__ == "__main__":

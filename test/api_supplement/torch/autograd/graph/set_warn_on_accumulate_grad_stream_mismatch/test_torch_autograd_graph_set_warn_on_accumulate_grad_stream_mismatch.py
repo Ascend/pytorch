@@ -17,7 +17,7 @@ API 签名：set_warn_on_accumulate_grad_stream_mismatch(enabled: bool)
 | 参数类型     | 非 bool 实参必须被 C++ 校验拒绝        | 已覆盖（rejects_non_bool）         |
 | 传参与不传参 | enabled 必传；包装层接受关键字（缺参 | 已覆盖（kw_only、rejects_non_bool）|
 |              | TypeError）；C 绑定仅位置传参          |                                    |
-| 等价类/边界  | 设置前后可观测状态翻转并还原           | 已覆盖（toggle_round_trip）        |
+| 等价类 | 设置前后可观测状态翻转并还原 | 状态翻转还原；重复设置幂等；autograd 执行后状态存续 |
 | 正常传参     | True/False 写入后读取端一致            | 已覆盖（toggle_round_trip）        |
 | 异常传参     | 非 bool 实参触发带文案的运行时错误     | 已覆盖（rejects_non_bool）         |
 | 混合设备类型 | 流不匹配告警需多流加速器场景       | 不适用（见未覆盖项）               |
@@ -124,6 +124,25 @@ class TestAutogradGraphSetWarnOnAccumulateGradStreamMismatch(TestCase):
         # Omitting the required argument is a TypeError as well.
         with self.assertRaises(TypeError):
             api()
+
+    def test_repeated_set_same_value_is_idempotent(self):
+        """Setting the same value twice keeps the state and raises nothing."""
+        api = torch.autograd.graph.set_warn_on_accumulate_grad_stream_mismatch
+        api(True)
+        api(True)
+        self.assertIs(torch._C._warn_on_accumulate_grad_stream_mismatch(), True)
+        api(False)
+        api(False)
+        self.assertIs(torch._C._warn_on_accumulate_grad_stream_mismatch(), False)
+
+    def test_state_survives_autograd_work(self):
+        """The flag survives autograd execution; no implicit reset."""
+        api = torch.autograd.graph.set_warn_on_accumulate_grad_stream_mismatch
+        x = torch.randn(3, requires_grad=True)
+        api(True)
+        (x * 2.0).sum().backward()
+        self.assertIs(torch._C._warn_on_accumulate_grad_stream_mismatch(), True)
+        api(False)
 
 
 if __name__ == "__main__":

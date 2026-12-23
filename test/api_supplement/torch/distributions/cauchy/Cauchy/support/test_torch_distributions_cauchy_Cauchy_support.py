@@ -11,7 +11,7 @@ API 签名：support = constraints.real（类属性，Constraint 对象；源码
 | 枚举选项     | 本接口无枚举入参（连续全实数支持集）            | 不适用                                |
 | 参数类型     | 无入参；check 入参为 Tensor                     | 已覆盖（check_* 各用例）              |
 | 传参与不传参 | 属性读取形态；check 必传 value                  | 已覆盖（is_real_constraint、check_*） |
-| 等价类/边界  | 0/负值/大值/±inf/NaN 各等价类                   | 已覆盖（check_elementwise_pattern）   |
+| 等价类 | 0/负值/大值/±inf/NaN；跨实例共享同一 real 单例 | 已覆盖 |
 | 正常传参     | 重参数化采样值全部落在实数支持集内              | 已覆盖（check_accepts_rsample）       |
 | 异常传参     | NaN 返回 False（不抛异常）                      | 已覆盖（check_elementwise_pattern）   |
 | 混合设备类型 | 支持集为纯 Python 约束对象，无设备迁移语义      | 不适用                                |
@@ -120,6 +120,18 @@ class TestCauchySupport(TestCase):
         result = dist.support.check(values)
         self.assertEqual(result.shape, (2, 2))
         self.assertEqual(result.tolist(), [[True, False], [True, True]])
+
+    def test_support_singleton_shared_across_instances(self):
+        """Every Cauchy instance shares the same constraints.real singleton."""
+        d1 = torch.distributions.Cauchy(torch.tensor([0.0]), torch.tensor([1.0]))
+        d2 = torch.distributions.Cauchy(torch.tensor([1.0]), torch.tensor([2.0]))
+        self.assertIs(d1.support, d2.support)
+        self.assertIs(d1.support, torch.distributions.constraints.real)
+        # The check() result of the singleton does not depend on parameters.
+        self.assertEqual(
+            d1.support.check(torch.tensor([100.0])).tolist(),
+            d2.support.check(torch.tensor([100.0])).tolist(),
+        )
 
 
 if __name__ == "__main__":

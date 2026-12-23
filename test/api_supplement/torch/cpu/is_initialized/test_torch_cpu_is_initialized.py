@@ -12,9 +12,9 @@ API 签名：is_initialized() -> bool
 | 枚举选项     | 本接口无枚举入参                       | 不适用                             |
 | 参数类型     | 无入参（无参函数），返回 bool 类型     | 已覆盖（always_true）              |
 | 传参与不传参 | 无参形态，仅默认调用                   | 已覆盖（always_true）              |
-| 等价类/边界  | 重复调用结果恒定为 True                | 已覆盖（always_true）              |
+| 等价类 | 重复调用恒 True；True 蕴含 current_stream 可用 | 已覆盖 |
 | 正常传参     | 恒返回 True                            | 已覆盖（always_true）              |
-| 异常传参     | 无异常路径（无入参不触发参数校验）     | 不适用                             |
+| 异常传参 | 无入参不触发校验；多余位置参数触发 TypeError | 已覆盖 |
 | 混合设备类型 | 本接口为 CPU 设备无关占位契约          | 不适用                             |
 
 未覆盖项及原因：
@@ -78,6 +78,26 @@ class TestCpuIsInitialized(TestCase):
         # Documented constant contract (torch/cpu/__init__.py L247-L252);
         # no accelerator device is required for this CPU-side API.
         self.assertIs(torch.cpu.is_initialized(), True)
+        self.assertIs(torch.cpu.is_initialized(), True)
+
+    def test_returns_exact_bool_type(self):
+        """The return value is a real bool, not an int or truthy object."""
+        self.assertIs(type(torch.cpu.is_initialized()), bool)
+
+    def test_true_implies_current_stream_usable(self):
+        """With is_initialized() True, the CPU stream facility must be usable."""
+        self.assertIs(torch.cpu.is_initialized(), True)
+        stream = torch.cpu.current_stream()
+        self.assertIsNotNone(stream)
+
+    def test_extra_arguments_rejected(self):
+        """is_initialized() is zero-argument: extra args raise TypeError."""
+        with self.assertRaises(TypeError):
+            torch.cpu.is_initialized(0)
+
+    def test_stable_across_tensor_work(self):
+        """CPU tensor work does not flip the initialized flag."""
+        _ = torch.randn(4).sum()
         self.assertIs(torch.cpu.is_initialized(), True)
 
 

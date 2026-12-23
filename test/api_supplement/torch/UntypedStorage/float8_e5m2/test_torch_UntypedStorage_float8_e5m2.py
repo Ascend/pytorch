@@ -18,8 +18,7 @@ API 签名：float8_e5m2(self) -> torch.TypedStorage
 | 传参与不传参 | 仅无参形态；传入多余参数必须抛 TypeError | 已覆盖（takes_no_arguments）      |
 | 等价类/边界  | 字节值 1/2/4 转 float8 后精确可表示；  | 已覆盖（values_match_tensor_cast、 |
 |              | 空 storage 为字节数边界                | on_empty_storage）                 |
-| 正常传参     | uint8 字节按数值转成 float8_e5m2，     | 已覆盖（returns_typed_storage_     |
-|              | 结果为 TypedStorage 且字节数正确       | with_target_dtype）                |
+| 正常传参 | uint8 按数值转 float8；写入后读回精确等于预期值 | 已覆盖 |
 | 异常传参     | 无参方法传入多余位置参数必须 TypeError | 已覆盖（takes_no_arguments）       |
 | 混合设备类型 | 见未覆盖项：加速器 float8 cast 覆盖度后端相关 | 未覆盖及原因见下            |
 
@@ -116,6 +115,16 @@ class TestUntypedStorageFloat8E5M2(TestCase):
         src = torch.UntypedStorage([1])
         with self.assertRaises(TypeError):
             src.float8_e5m2(torch.float8_e5m2)
+
+    def test_result_storage_accepts_exact_writes(self):
+        """A value written into the converted storage reads back exactly."""
+        src = torch.UntypedStorage([1, 2, 3])
+        dst = src.float8_e5m2()
+        view = torch.empty(0, dtype=torch.float8_e5m2).set_(dst.untyped())
+        view[0] = 1.5
+        got = view[0].to(torch.float32).item()
+        expected = torch.tensor(1.5).to(torch.float8_e5m2).to(torch.float32).item()
+        self.assertEqual(got, expected)
 
 
 if __name__ == "__main__":

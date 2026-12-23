@@ -15,8 +15,7 @@ API 签名：snapshot(self) -> list[dict]
 | 参数类型     | 返回 list[dict]，segment 含 total_size/device | 已覆盖（两个用例均断言键与类型）    |
 | 传参与不传参 | 缺省无参调用                                 | 已覆盖（snapshot_tracks_pool_alloc、 |
 |              |                                             | include_traces_false_shape）          |
-| 等价类/边界  | 分配 1024/2048 字节两档规模后 total_size    | 已覆盖（两个用例）                    |
-|              | 下界                                        |                                       |
+| 等价类 | 1024/2048 两档规模；两笔分配合计≥3072；空池快照良构 | 已覆盖 |
 | 正常传参     | use_mem_pool 上下文内分配进入该私有池       | 已覆盖（snapshot_tracks_pool_alloc）  |
 | 异常传参     | include_traces 非布尔取值无独立校验路径     | 不适用（本版本签名无该参数）          |
 | 混合设备类型 | 快照跨设备聚合该池状态，不按设备过滤        | 不适用                                |
@@ -121,6 +120,36 @@ class TestCudaMemoryMemPoolSnapshot(TestCase):
             self.assertIn('total_size', segment)
             total += segment['total_size']
         self.assertGreaterEqual(total, 2048)
+
+    def test_pool_segments_carry_device_field(self):
+        """Each pooled segment dict exposes the device field."""
+        self._require_mem_pool()
+        pool = torch.cuda.MemPool()
+        with torch.cuda.use_mem_pool(pool):
+            torch.zeros(1024, dtype=torch.uint8, device=self.device_name)
+        for segment in pool.snapshot():
+            self.assertIn("device", segment)
+
+    def test_snapshot_total_scales_with_two_allocations(self):
+        """Two pooled allocations sum to at least both request sizes."""
+        self._require_mem_pool()
+        pool = torch.cuda.MemPool()
+        with torch.cuda.use_mem_pool(pool):
+            torch.zeros(1024, dtype=torch.uint8, device=self.device_name)
+            torch.zeros(2048, dtype=torch.uint8, device=self.device_name)
+        total = sum(seg["total_size"] for seg in pool.snapshot())
+        self.assertGreaterEqual(total, 3072)
+
+    def test_empty_pool_snapshot_is_wellformed(self):
+        """A pool without allocations snapshots to a list of well-formed
+        dicts (no segments expected on an unused pool)."""
+        self._require_mem_pool()
+        pool = torch.cuda.MemPool()
+        snapshot = pool.snapshot()
+        self.assertIsInstance(snapshot, list)
+        for segment in snapshot:
+            self.assertIsInstance(segment, dict)
+            self.assertIn("total_size", segment)
 
 
 if __name__ == "__main__":

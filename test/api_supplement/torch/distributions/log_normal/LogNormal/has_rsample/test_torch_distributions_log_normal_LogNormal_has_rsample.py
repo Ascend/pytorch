@@ -12,7 +12,7 @@ API 签名：has_rsample 类级布尔属性 = True
 | 枚举选项     | 属性取值唯一（True）                      | 已覆盖（test_class_and_instance_true） |
 | 参数类型     | 返回类型必须为 Python bool                | 已覆盖（test_class_and_instance_true） |
 | 传参与不传参 | 无参类级属性，仅默认读取                  | 已覆盖（各用例均直接读属性）           |
-| 等价类/边界  | 类级取值与实例级取值两个访问面            | 已覆盖（test_class_and_instance_true） |
+| 等价类 | 类级/实例级访问面；同种子 rsample 可复现 | 已覆盖 |
 | 正常传参     | 与源码声明（True）及 base_dist.has_rsample| 已覆盖（test_matches_source_and_base、 |
 |              | 一致                                      | test_rsample_has_grad）                |
 | 异常传参     | 无入参属性，不存在异常传参路径            | 不适用                                 |
@@ -111,6 +111,18 @@ class TestLogNormalHasRsample(TestCase):
         sample = dist.sample()
         self.assertFalse(sample.requires_grad)
         self.assertIsNone(sample.grad_fn)
+
+    def test_rsample_deterministic_with_same_seed(self):
+        """两次相同种子的 rsample 给出逐元素相同的样本（可复现性契约）。"""
+        loc = torch.zeros(4)
+        scale = torch.ones(4)
+        torch.manual_seed(41)
+        a = torch.distributions.LogNormal(loc, scale).rsample()
+        torch.manual_seed(41)
+        b = torch.distributions.LogNormal(loc, scale).rsample()
+        torch.testing.assert_close(a, b)
+        # LogNormal support is strictly positive.
+        self.assertTrue((a > 0).all().item())
 
 
 if __name__ == "__main__":

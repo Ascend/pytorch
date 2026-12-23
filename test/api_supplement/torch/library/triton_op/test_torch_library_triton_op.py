@@ -11,11 +11,11 @@ API 签名：triton_op(name, fn=None, /, *, mutates_args, schema=None)
 |--------------|----------------------------------------|------------------------------------|
 | 空/非空      | mutates_args=() 空集形态注册成功       | 已覆盖（registration_and_eager）   |
 | 枚举选项     | schema=None（推断）形态                | 已覆盖（registration_and_eager）   |
-| 参数类型     | 返回 CustomOpDef；schema 由注解推断    | 已覆盖（registration_and_eager）   |
+| 参数类型 | 返回 CustomOpDef；schema 注解推断（含标量参数） | 已覆盖 |
 | 传参与不传参 | fn 省略=装饰器形态                     | 已覆盖（registration_and_eager）   |
 | 等价类/边界  | eager 真张量 vs FakeTensor 元信息两态  | 已覆盖（registration_and_eager）   |
 | 正常传参     | eager 调用结果与 x+y 逐元素对照        | 已覆盖（registration_and_eager）   |
-| 异常传参     | mutates_args 缺失触发 TypeError        | 已覆盖（mutates_args_required）    |
+| 异常传参 | mutates_args 缺失 TypeError；同名重复注册静默替换实现 | 已覆盖 |
 | 混合设备类型 | triton kernel 实际发射需加速器+triton  | 见未覆盖项与条件用例               |
 
 未覆盖项及原因：
@@ -31,6 +31,16 @@ import os
 import unittest
 
 import torch
+
+# triton JIT resolves kernel-body names from the MODULE globals, not from
+# the enclosing test method's locals. Import tl at module scope (guarded)
+# so the @triton.jit kernel below can resolve `tl` on every triton version.
+try:
+    import triton  # noqa: F401
+    from triton import language as tl  # noqa: F401
+except ImportError:
+    triton = None
+    tl = None
 
 SKIP_REASON = "Supplement API tests run only in full regression (set RUN_SUPPLEMENT_API_TESTS=1)"
 RUN_FLAG = os.environ.get("RUN_SUPPLEMENT_API_TESTS") == "1"
@@ -133,12 +143,41 @@ class TestLibraryTritonOp(TestCase):
         with self.assertRaises(TypeError):
             torch.library.triton_op(NS + "::missing_mut", add_fn)
 
+    def test_duplicate_registration_replaces(self):
+        """Re-defining the same qualified name replaces the implementation
+        silently (observed contract of triton_op in torch 2.15)."""
+        @torch.library.triton_op(NS + "::dup_add", mutates_args=())
+        def dup_add(x: torch.Tensor, y: torch.Tensor) -> torch.Tensor:
+            return x + y
+
+        def dup_fn(x: torch.Tensor, y: torch.Tensor) -> torch.Tensor:
+            return x * 3
+
+        torch.library.triton_op(NS + "::dup_add", dup_fn, mutates_args=())
+        x = torch.tensor([1.0, 2.0])
+        torch.testing.assert_close(
+            torch.ops.supp_trop_ut.dup_add(x, x), x * 3)
+
+    def test_schema_inference_with_scalar_arg(self):
+        """triton_op infers schemas including non-tensor scalar args."""
+        @torch.library.triton_op(NS + "::scale_t", mutates_args=())
+        def scale_t(x: torch.Tensor, factor: float) -> torch.Tensor:
+            return x * factor
+
+        schema = torch.ops.supp_trop_ut.scale_t.default._schema
+        arg_names = [a.name for a in schema.arguments]
+        self.assertEqual(arg_names, ["x", "factor"])
+        x = torch.randn(3)
+        torch.testing.assert_close(scale_t(x, 3.0), x * 3.0)
+        torch.testing.assert_close(
+            torch.ops.supp_trop_ut.scale_t(x, 3.0), x * 3.0)
+
     def test_triton_kernel_launch(self):
         """Functional path with a real triton kernel; skipped without the
         triton dependency or an accelerator (see coverage notes)."""
         self._require_accelerator_and_triton()
-        import triton
-        from triton import language as tl
+        # triton/tl are imported at module scope above so the JIT can resolve
+        # them from the module globals.
 
         # Capability probe: torch_npu <2.14 leaves both the NVIDIA and
         # ascend triton drivers active (transfer_to_npu rebinds torch.cuda.*),

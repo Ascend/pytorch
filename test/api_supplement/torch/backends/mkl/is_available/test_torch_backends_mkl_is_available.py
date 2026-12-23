@@ -10,11 +10,11 @@ API 签名：is_available() -> bool
 |--------------|-----------------------------------------------|-------------------------------------------------|
 | 空/非空      | 无空值语义（布尔查询）                        | 不适用                                          |
 | 枚举选项     | 返回值仅 True/False 两态                      | 不适用（取值取决于构建，见未覆盖项）            |
-| 参数类型     | 无参形态，返回 bool                           | 已覆盖（returns_bool）                          |
+| 参数类型 | 无参形态，返回精确 bool | 已覆盖 |
 | 传参与不传参 | 无参形态，仅默认调用                          | 已覆盖（各用例）                                |
 | 等价类/边界  | 与编译期标志 torch._C.has_mkl 一致            | 已覆盖（matches_compile_time_flag）             |
 | 正常传参     | 无参查询返回稳定结果                          | 已覆盖（repeat_calls_consistent）               |
-| 异常传参     | 无异常路径（无入参不触发参数校验）            | 不适用                                          |
+| 异常传参 | 无入参不触发校验；多余位置参数触发 TypeError | 已覆盖 |
 | 混合设备类型 | 构建级查询，与设备无关                        | 不适用                                          |
 
 未覆盖项及原因：
@@ -94,6 +94,17 @@ class TestMklIsAvailable(TestCase):
         """Repeated calls return the same verdict."""
         self._require_mkl_flag()
         self.assertIs(torch.backends.mkl.is_available(), torch.backends.mkl.is_available())
+
+    def test_returns_exact_bool_type(self):
+        """The verdict is a genuine bool, not an int or truthy object."""
+        self._require_mkl_flag()
+        self.assertIs(type(torch.backends.mkl.is_available()), bool)
+
+    def test_extra_arguments_rejected(self):
+        """is_available() is zero-argument: extra args raise TypeError."""
+        self._require_mkl_flag()
+        with self.assertRaises(TypeError):
+            torch.backends.mkl.is_available(0)
 
 
 if __name__ == "__main__":

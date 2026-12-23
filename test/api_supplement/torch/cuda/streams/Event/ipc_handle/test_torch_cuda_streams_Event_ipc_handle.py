@@ -11,8 +11,8 @@ API 签名：ipc_handle(self) -> bytes
 | 枚举选项     | 本接口无枚举入参                         | 不适用                             |
 | 参数类型     | 无入参                                   | 已覆盖（returns_handle_bytes）     |
 | 传参与不传参 | 无参形态，仅默认调用                     | 已覆盖（returns_handle_bytes）     |
-| 等价类/边界  | 未记录事件（懒创建后仍可导出句柄）       | 已覆盖（returns_handle_bytes）     |
-| 正常传参     | IPC 事件导出字节句柄，供跨进程共享       | 已覆盖（returns_handle_bytes）     |
+| 等价类 | 未记录事件可导出；句柄尺寸跨事件一致；未记录 query=True | 已覆盖 |
+| 正常传参 | 导出字节句柄供跨进程共享；本地 record/query 回环可用 | 已覆盖 |
 | 异常传参     | 无异常路径（无入参不触发参数校验）       | 不适用                             |
 | 混合设备类型 | 句柄与设备绑定，跨设备导入属 from_* 职责 | 不适用                             |
 
@@ -94,6 +94,43 @@ class TestCudaStreamsEventIpcHandle(TestCase):
         # Both backends document the return value as a byte-like IPC handle.
         self.assertIsInstance(handle, (bytes, bytearray))
         self.assertGreater(len(handle), 0)
+
+    def test_handle_size_consistent_across_events(self):
+        """Two freshly exported handles have the same byte length."""
+        self._require_accelerator()
+        h1 = torch.cuda.Event(interprocess=True).ipc_handle()
+        h2 = torch.cuda.Event(interprocess=True).ipc_handle()
+        self.assertEqual(len(h1), len(h2))
+        self.assertIsInstance(h2, (bytes, bytearray))
+
+    def test_interprocess_event_supports_record_query(self):
+        """An interprocess-capable event still works as a local event."""
+        self._require_accelerator()
+        ev = torch.cuda.Event(interprocess=True)
+        buf = torch.zeros(4, device=self.device_name)
+        stream = torch.cuda.Stream()
+        with stream:
+            buf.fill_(1.0)
+            ev.record(stream=stream)
+        torch.cuda.synchronize()
+        self.assertIs(ev.query(), True)
+
+    def test_unrecorded_interprocess_events_query_true(self):
+        """Unrecorded interprocess events report query() == True (upstream
+        InlineEvent contract, same as plain events)."""
+        self._require_accelerator()
+        ev1 = torch.cuda.Event(interprocess=True)
+        ev2 = torch.cuda.Event(interprocess=True)
+        self.assertIs(ev1.query(), True)
+        self.assertIs(ev2.query(), True)
+
+    def test_interprocess_event_synchronize_noop_before_record(self):
+        """Synchronizing a never-recorded interprocess event is a no-op."""
+        self._require_accelerator()
+        ev = torch.cuda.Event(interprocess=True)
+        ret = ev.synchronize()
+        self.assertIsNone(ret)
+        self.assertIs(ev.query(), True)
 
 
 if __name__ == "__main__":

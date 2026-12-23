@@ -14,7 +14,7 @@ API 签名：arg_constraints = {"concentration": constraints.positive,
 | 传参与不传参 | 类属性形态，无入参                                | 已覆盖（keys_match_source）               |
 | 等价类/边界  | 边界：0（不含）、负值、正值、批量混合             | 已覆盖（check_valid_invalid_params）      |
 | 正常传参     | 合法参数 check 为 True                            | 已覆盖（check_valid_invalid_params）      |
-| 异常传参     | 非法参数触发构造期 ValueError                     | 已覆盖（validate_args_rejects_invalid）   |
+| 异常传参 | 非法参数构造期 ValueError 且错误信息点名违规参数 | 已覆盖 |
 | 混合设备类型 | 约束 dict 为纯 Python 结构，无设备迁移语义        | 不适用                                    |
 
 未覆盖项及原因：
@@ -118,6 +118,17 @@ class TestGammaArgConstraints(TestCase):
             )
         # Opting out must be honored: no error is raised on the same inputs.
         torch.distributions.Gamma(1.0, -1.0, validate_args=False)
+
+    def test_error_message_names_the_offending_parameter(self):
+        """The validation error text must identify which parameter failed."""
+        with self.assertRaisesRegex(ValueError, "rate"):
+            torch.distributions.Gamma(
+                torch.tensor([1.0]), torch.tensor([-2.0]), validate_args=True
+            )
+        with self.assertRaisesRegex(ValueError, "concentration"):
+            torch.distributions.Gamma(
+                torch.tensor([-2.0]), torch.tensor([1.0]), validate_args=True
+            )
 
 
 if __name__ == "__main__":

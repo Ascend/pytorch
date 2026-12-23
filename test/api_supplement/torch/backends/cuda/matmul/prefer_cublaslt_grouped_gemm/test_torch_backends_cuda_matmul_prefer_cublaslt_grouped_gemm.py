@@ -15,7 +15,7 @@ API 签名：cuBLASModule 属性（__getattr__/__setattr__ 分发）：
 | 参数类型     | 属性读取返回 bool；赋值接受 bool              | 已覆盖（get_returns_bool、set_*）               |
 | 传参与不传参 | 属性读取形态 vs 属性赋值形态                  | 已覆盖（get_returns_bool、set_*）               |
 | 等价类/边界  | bool 等价类两个取值各自设置并读回             | 已覆盖（set_true/false_read_back_restore）      |
-| 正常传参     | 设置新值→读取一致→还原后读取原值三段          | 已覆盖（set_true/false_read_back_restore）      |
+| 正常传参 | 设置→读取→还原三段；重复读取稳定 | 已覆盖 |
 | 异常传参     | 非 bool（str/int/None）抛 RuntimeError        | 已覆盖（non_bool_input_raises_runtime_error）   |
 | 混合设备类型 | 全局 cuBLASLt 开关，与输入设备无关            | 不适用                                          |
 
@@ -127,6 +127,12 @@ class TestMatmulPreferCublasLtGroupedGemm(TestCase):
         finally:
             setattr(self.matmul, _FLAG, old)
         self.assertIs(getattr(self.matmul, _FLAG), old)
+
+    def test_repeated_get_stable(self):
+        """Repeated reads without writes agree."""
+        self._require_grouped_gemm_bindings()
+        self.assertEqual(
+            getattr(self.matmul, _FLAG), getattr(self.matmul, _FLAG))
 
 
 if __name__ == "__main__":

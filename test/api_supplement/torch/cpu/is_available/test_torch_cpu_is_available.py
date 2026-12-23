@@ -12,9 +12,9 @@ API 签名：is_available() -> bool
 | 枚举选项     | 本接口无枚举入参                       | 不适用                             |
 | 参数类型     | 无入参（无参函数），返回 bool 类型     | 已覆盖（always_true）              |
 | 传参与不传参 | 无参形态，仅默认调用                   | 已覆盖（always_true）              |
-| 等价类/边界  | 重复调用结果恒定为 True                | 已覆盖（always_true）              |
+| 等价类 | 重复调用恒 True；True 蕴含 CPU 计算可用 | 已覆盖 |
 | 正常传参     | 恒返回 True                            | 已覆盖（always_true）              |
-| 异常传参     | 无异常路径（无入参不触发参数校验）     | 不适用                             |
+| 异常传参 | 无入参不触发校验；多余位置参数触发 TypeError | 已覆盖 |
 | 混合设备类型 | 本接口为 CPU 设备无关占位契约          | 不适用                             |
 
 未覆盖项及原因：
@@ -79,6 +79,25 @@ class TestCpuIsAvailable(TestCase):
         # no accelerator device is required for this CPU-side API.
         self.assertIs(torch.cpu.is_available(), True)
         self.assertIs(torch.cpu.is_available(), True)
+
+    def test_returns_exact_bool_type(self):
+        """The return value is a real bool, not an int or truthy object."""
+        self.assertIs(type(torch.cpu.is_available()), bool)
+
+    def test_true_implies_cpu_tensor_compute_works(self):
+        """With is_available() True, plain CPU tensor compute must work."""
+        self.assertIs(torch.cpu.is_available(), True)
+        x = torch.arange(4)
+        torch.testing.assert_close(x * 2, torch.tensor([0, 2, 4, 6]))
+
+    def test_extra_arguments_rejected(self):
+        """is_available() is zero-argument: extra args raise TypeError."""
+        with self.assertRaises(TypeError):
+            torch.cpu.is_available(0)
+
+    def test_stable_across_many_calls(self):
+        """100 repeated calls all return True."""
+        self.assertEqual({torch.cpu.is_available() for _ in range(100)}, {True})
 
 
 if __name__ == "__main__":

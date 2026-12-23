@@ -13,7 +13,7 @@ API 签名：id(self) -> tuple[int, int]（property）
 | 传参与不传参 | property 形态，仅实例属性访问               | 已覆盖（各用例）                      |
 | 等价类/边界  | 不同 pool 实例 id 必须互异（唯一性边界）    | 已覆盖（distinct_pools_distinct_ids） |
 | 正常传参     | 同一 pool 多次读取 id 稳定一致              | 已覆盖（id_stable_across_reads）      |
-| 异常传参     | 无异常路径（property 无参数校验）           | 不适用                                |
+| 异常传参 | 无参数校验；id 为只读属性（赋值抛 AttributeError） | 已覆盖 |
 | 混合设备类型 | pool id 为分配器级标识，与设备类型无关      | 不适用                                |
 
 未覆盖项及原因：
@@ -105,6 +105,20 @@ class TestCudaMemoryMemPoolId(TestCase):
         pool_a = torch.cuda.MemPool()
         pool_b = torch.cuda.MemPool()
         self.assertNotEqual(pool_a.id, pool_b.id)
+
+    def test_id_accepted_by_memory_snapshot(self):
+        """pool.id is accepted as the pool argument of memory_snapshot."""
+        self._require_mem_pool()
+        pool = torch.cuda.MemPool()
+        snapshot = torch.cuda.memory_snapshot(pool.id)
+        self.assertIsInstance(snapshot, list)
+
+    def test_id_is_read_only(self):
+        """pool.id is a read-only property; assignment raises AttributeError."""
+        self._require_mem_pool()
+        pool = torch.cuda.MemPool()
+        with self.assertRaises(AttributeError):
+            pool.id = (0, 0)
 
 
 if __name__ == "__main__":

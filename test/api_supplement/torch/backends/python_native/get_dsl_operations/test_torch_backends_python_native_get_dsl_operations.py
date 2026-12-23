@@ -14,7 +14,7 @@ API 签名：get_dsl_operations(dsl_name: str, lib_symbol: str = "aten") -> list
 | 参数类型     | dsl_name/lib_symbol 均 str；返回 list[str]    | 已覆盖（known_dsl_returns_sorted_list）         |
 | 传参与不传参 | 缺省 lib_symbol vs 显式传 "aten"              | 已覆盖（lib_symbol_default_matches_aten）       |
 | 等价类/边界  | 已知 DSL vs 未注册 DSL 两类                   | 已覆盖（known_dsl_*、unknown_dsl_*）            |
-| 正常传参     | 已知 DSL 返回排序去重的符号列表               | 已覆盖（known_dsl_returns_sorted_list）         |
+| 正常传参 | 已知 DSL 返回排序去重列表；每个注册 DSL 均满足 | 已覆盖 |
 | 异常传参     | 无异常路径（未知 DSL 返回空列表而非抛错）     | 已覆盖（unknown_dsl_returns_empty_list）        |
 | 混合设备类型 | 注册表查询，与设备无关                        | 不适用                                          |
 
@@ -128,6 +128,17 @@ class TestPythonNativeGetDslOperations(TestCase):
             self.skipTest("no DSL is registered on this backend")
         self.assertEqual(torch.backends.python_native.get_dsl_operations(dsls[0]),
                          torch.backends.python_native.get_dsl_operations(dsls[0]))
+
+    def test_operations_for_every_registered_dsl(self):
+        """Every registered DSL returns a sorted, duplicate-free list[str]."""
+        self._require_dsl_registry()
+        dsls = torch.backends.python_native.all_dsls
+        if not dsls:
+            self.skipTest("no DSL is registered on this backend")
+        for dsl in dsls:
+            ops = torch.backends.python_native.get_dsl_operations(dsl)
+            self.assertIsInstance(ops, list)
+            self.assertEqual(ops, sorted(set(ops)))
 
 
 if __name__ == "__main__":

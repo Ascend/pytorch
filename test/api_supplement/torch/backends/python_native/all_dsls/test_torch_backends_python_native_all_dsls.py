@@ -11,7 +11,7 @@ API 签名：PythonNativeModule.all_dsls: property -> list[str]
 |--------------|-----------------------------------------------|-------------------------------------------------|
 | 空/非空      | 注册表为空时结果为空 list（可判定空态）       | 已覆盖（returns_list_of_str）                   |
 | 枚举选项     | 本属性无枚举入参                              | 不适用                                          |
-| 参数类型     | 属性读取返回 list[str]                        | 已覆盖（returns_list_of_str）                   |
+| 参数类型 | 属性读取返回 list[str]；元素非空且无空白 | 已覆盖 |
 | 传参与不传参 | 属性形态，无入参                              | 已覆盖（各用例）                                |
 | 等价类/边界  | 与注册表 list_all_dsls 一致（等价类对照）     | 已覆盖（matches_registry）                      |
 | 正常传参     | 无参属性读取返回稳定结果                      | 已覆盖（repeat_reads_consistent）               |
@@ -112,6 +112,14 @@ class TestPythonNativeAllDsls(TestCase):
         first = list(torch.backends.python_native.all_dsls)
         second = list(torch.backends.python_native.all_dsls)
         self.assertEqual(first, second)
+
+    def test_names_are_clean_identifiers(self):
+        """Every DSL name is non-empty and free of whitespace."""
+        self._require_dsl_registry()
+        for name in torch.backends.python_native.all_dsls:
+            self.assertTrue(name, "empty DSL name")
+            self.assertNotIn(" ", name)
+            self.assertNotIn("\t", name)
 
 
 if __name__ == "__main__":

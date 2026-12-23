@@ -13,7 +13,7 @@ API 签名：zip_arguments(schema: torch.FunctionSchema, args: tuple[Any, ...],
 | 参数类型     | schema: FunctionSchema、args: tuple、kwargs: dict      | 已覆盖（各用例均传真实 aten schema） |
 | 传参与不传参 | 仅位置参数 vs 位置+关键字混合                          | 已覆盖（positional_only、resolves_kwargs） |
 | 等价类/边界值| 边界：schema 外的未知 kwarg 必须被跳过                 | 已覆盖（skips_unknown_kwargs）    |
-| 正常传参     | 产出 (Argument, 值) 对且顺序与 schema 定义一致         | 已覆盖（positional_only、resolves_kwargs） |
+| 正常传参 | (Argument, 值) 对按 schema 序产出；全 kwargs/纯位置/mul schema 均正确 | 已覆盖 |
 | 异常传参     | 未知 kwarg 静默跳过属源码定义行为（zip_by_key 过滤）   | 已覆盖（skips_unknown_kwargs）    |
 | 混合设备类型 | 纯 Python 配对函数，输入为 CPU Tensor 与标量           | 不适用                            |
 
@@ -123,6 +123,24 @@ class TestZipArguments(TestCase):
             self._schema, (self._a,), {'not_in_schema': self._b}))
         self.assertEqual([arg.name for arg, _ in pairs], ['self'])
         self.assertIs(pairs[0][1], self._a)
+
+    def test_all_kwargs_no_positional(self):
+        """Empty positional args: every schema argument resolves from kwargs."""
+        pairs = list(self._sanitizer.zip_arguments(
+            self._schema, (),
+            {'self': self._a, 'other': self._b, 'alpha': 2.0}))
+        self.assertEqual([arg.name for arg, _ in pairs], ['self', 'other', 'alpha'])
+        self.assertIs(pairs[0][1], self._a)
+        self.assertEqual(pairs[2][1], 2.0)
+
+    def test_schema_without_default_args(self):
+        """For mul.Tensor (no trailing kwarg), the pairs come purely from
+        positional arguments."""
+        schema = torch.ops.aten.mul.Tensor._schema
+        pairs = list(self._sanitizer.zip_arguments(schema, (self._a, self._b), {}))
+        self.assertEqual([arg.name for arg, _ in pairs], ['self', 'other'])
+        self.assertIs(pairs[0][1], self._a)
+        self.assertIs(pairs[1][1], self._b)
 
 
 if __name__ == "__main__":

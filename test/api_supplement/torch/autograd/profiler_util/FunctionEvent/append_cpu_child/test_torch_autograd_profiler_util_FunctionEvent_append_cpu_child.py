@@ -11,7 +11,7 @@ API 签名：FunctionEvent.append_cpu_child(self, child: FunctionEvent) -> None
 | 枚举选项 | DeviceType.CPU 与非 CPU 设备事件校验 | 已覆盖（append_single_child、error_cases_raise） |
 | 参数类型 | 合法 FunctionEvent、str、None 与缺参 | 已覆盖（append_single_child、error_cases_raise） |
 | 传参与不传参 | 必选 child 传入与缺参报错 | 已覆盖（append_single_child、error_cases_raise） |
-| 等价类/边界值 | 单子事件与多子事件累计扣减 self_cpu_time | 已覆盖（append_single_child、append_multiple_children） |
+| 等价类 | 单/多子事件扣减；同子事件重复追加计数；零时长子事件不减 | 已覆盖 |
 | 正常传参场景 | 追加 CPU 子事件并更新子列表与自耗时 | 已覆盖（append_single_child、append_multiple_children） |
 | 异常传参场景 | 非 CPU 父/子事件、非法类型与缺参报错 | 已覆盖（error_cases_raise） |
 | 混合设备类型 | CPU 与非 CPU 事件混搭触发 AssertionError | 已覆盖（error_cases_raise） |
@@ -108,6 +108,24 @@ class TestFunctionEventAppendCpuChild(TestCase):
         with self.assertRaises(TypeError):
             cpu_parent.append_cpu_child()
         self.assertEqual(len(cpu_parent.cpu_children), 0)
+
+    def test_append_same_child_twice_counts_twice(self):
+        """Appending the same child object twice records two entries."""
+        parent = _make_event(1, "parent", 0, 100)
+        child = _make_event(2, "child", 0, 30)
+        parent.append_cpu_child(child)
+        parent.append_cpu_child(child)
+        self.assertEqual(len(parent.cpu_children), 2)
+        self.assertIs(parent.cpu_children[0], child)
+        self.assertIs(parent.cpu_children[1], child)
+        self.assertEqual(parent.self_cpu_time_total, 40)
+
+    def test_zero_duration_child_does_not_change_self_time(self):
+        """A zero-duration CPU child subtracts nothing from self time."""
+        parent = _make_event(1, "parent", 0, 100)
+        parent.append_cpu_child(_make_event(2, "noop", 10, 10))
+        self.assertEqual(len(parent.cpu_children), 1)
+        self.assertEqual(parent.self_cpu_time_total, 100)
 
 
 if __name__ == "__main__":

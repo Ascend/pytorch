@@ -16,8 +16,7 @@ API 签名：get_ctx() -> torch._library.fake_impl.FakeImplCtx
 | 等价类/边界  | fake impl 内 vs 外两种调用上下文；    | 已覆盖（inside_fake_impl_returns、 |
 |              | dynamic size 动态边界                 | data_dependent_shape）             |
 | 正常传参     | ctx.new_dynamic_size 构造数据依赖 shape| 已覆盖（data_dependent_shape）     |
-| 异常传参     | 上下文外返回 None；min<0 抛 ValueError| 已覆盖（returns_none_outside、     |
-|              |                                       | new_dynamic_size_invalid_bounds）  |
+| 异常传参 | 上下文外 None；min<0 与 SymInt 边界均抛 ValueError | 已覆盖 |
 | 混合设备类型 | ctx 只承载 shape 环境，与设备无关      | 不适用（CPU fake 即可验证）        |
 
 未覆盖项及原因：
@@ -176,6 +175,26 @@ class TestLibraryGetCtx(TestCase):
             op = torch.ops.supp_gctx_ut.count_neg.default
             x = torch.tensor([-1.0, 2.0])
             with self.assertRaisesRegex(ValueError, "non-negative"):
+                make_fx(op, tracing_mode="symbolic")(x)
+
+    def test_new_dynamic_size_rejects_symint_bounds(self):
+        """new_dynamic_size(min, max) requires statically known ints; a
+        SymInt bound (x.shape[0] in symbolic tracing) raises ValueError."""
+        from torch.fx.experimental.proxy_tensor import make_fx
+
+        with torch.library._scoped_library(NS, "FRAGMENT") as lib:
+            lib.define("count_nonzero(Tensor x) -> Tensor")
+            lib.impl("count_nonzero", lambda x: (x != 0).sum().reshape(1), "CPU")
+
+            def fake_count(x):
+                ctx = torch.library.get_ctx()
+                nnz = ctx.new_dynamic_size(min=0, max=x.shape[0])
+                return x.new_zeros([nnz], dtype=torch.int64)
+
+            torch.library.register_fake(NS + "::count_nonzero", fake_count, lib=lib)
+            op = torch.ops.supp_gctx_ut.count_nonzero.default
+            x = torch.tensor([0.0, 1.0, 2.0, 0.0])
+            with self.assertRaisesRegex(ValueError, "statically known"):
                 make_fx(op, tracing_mode="symbolic")(x)
 
 

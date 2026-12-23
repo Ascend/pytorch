@@ -12,7 +12,7 @@ API 签名：name(self) -> str（v2.15.0 graph.py:61-73，方法形态，
 | 枚举选项     | 本接口无枚举入参                       | 不适用                             |
 | 参数类型     | 无入参方法，返回 str 类型              | 已覆盖（returns_str_for_graph）    |
 | 传参与不传参 | 无参形态，仅默认调用                   | 已覆盖（各用例）                   |
-| 等价类/边界  | 算子节点/叶子 AccumulateGrad/克隆节点  | 已覆盖（clone_and_accumulate_grad）|
+| 等价类 | 算子节点/叶子 AccumulateGrad/克隆节点 | 算子节点/叶子/克隆节点；不同算子名互异；重复调用稳定 |
 | 正常传参     | 节点名与算子后端名一一对应             | 已覆盖（sum_mul_names、clone_*）   |
 | 异常传参     | 无异常路径（无入参不触发参数校验）     | 不适用                             |
 | 混合设备类型 | 图结构属性，与设备无关             | 不适用（CPU 可完整验证）           |
@@ -107,6 +107,25 @@ class TestAutogradGraphNodeName(TestCase):
         self.assertEqual(b.grad_fn.name(), "CloneBackward0")
         acc = b.grad_fn.next_functions[0][0]
         self.assertEqual(acc.name().rsplit("::", 1)[-1], "AccumulateGrad")
+
+    def test_name_stable_across_repeated_calls(self):
+        """Repeated name() calls on the same node return the identical string."""
+        x = torch.randn(3, requires_grad=True)
+        y = x.exp()
+        node = y.grad_fn
+        first = node.name()
+        self.assertEqual(first, node.name())
+        self.assertEqual(first, "ExpBackward0")
+
+    def test_name_distinct_for_distinct_ops(self):
+        """Different ops applied to the same input produce distinct node names."""
+        x = torch.randn(3, requires_grad=True)
+        names = {
+            x.mul(2.0).grad_fn.name(),
+            x.add(2.0).grad_fn.name(),
+            x.exp().grad_fn.name(),
+        }
+        self.assertEqual(len(names), 3)
 
 
 if __name__ == "__main__":

@@ -9,7 +9,7 @@ API 签名：support = constraints.boolean（类属性，Constraint 对象；源
 |--------------|-----------------------------------------------|-------------------------------------------|
 | 空/非空      | support 为非 None 的 Constraint 单例          | 已覆盖（is_boolean_constraint）           |
 | 枚举选项     | 支持集为离散枚举 {0, 1}                       | 已覆盖（check_accepts_valid_samples 等）  |
-| 参数类型     | 无入参；check 入参为 Tensor                   | 已覆盖（check_* 各用例）                  |
+| 参数类型 | 无入参；check 入参为 Tensor（int 0/1 亦满足） | 已覆盖 |
 | 传参与不传参 | 属性读取形态；check 必传 value                | 已覆盖（is_boolean_constraint、check_*）  |
 | 等价类/边界  | 边界值 0/1、越界 2/0.5/-1、NaN                | 已覆盖（check_elementwise_pattern 等）    |
 | 正常传参     | 采样值全部满足支持集约束                      | 已覆盖（check_accepts_valid_samples）     |
@@ -119,6 +119,16 @@ class TestBernoulliSupport(TestCase):
         result = dist.support.check(values)
         self.assertEqual(result.shape, (3, 2))
         self.assertEqual(result.tolist(), [[True, True], [False, True], [True, False]])
+
+    def test_support_check_accepts_int_samples(self):
+        """Integer 0/1 samples also satisfy the boolean support check."""
+        dist = torch.distributions.Bernoulli(probs=torch.tensor([0.5]))
+        values = torch.tensor([0, 1], dtype=torch.int64)
+        result = dist.support.check(values)
+        self.assertEqual(result.dtype, torch.bool)
+        self.assertEqual(result.tolist(), [True, True])
+        # A non-{0,1} integer is still outside the support.
+        self.assertEqual(dist.support.check(torch.tensor([2], dtype=torch.int64)).tolist(), [False])
 
 
 if __name__ == "__main__":

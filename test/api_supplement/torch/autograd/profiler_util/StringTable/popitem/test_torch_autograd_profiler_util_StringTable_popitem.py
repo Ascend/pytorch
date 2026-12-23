@@ -11,7 +11,7 @@ API 签名：StringTable.popitem(self) -> tuple
 | 枚举选项 | 枚举参数各合法取值 | 未覆盖，该接口无枚举参数 |
 | 参数类型 | 不同类型参数输入 | 未覆盖，该接口无参数（多余传参由 extra_arg_raises 覆盖） |
 | 传参与不传参 | 无参正常调用与多余参数调用 | 已覆盖（popitem_lifo_order、extra_arg_raises） |
-| 等价类/边界值 | 弹出至空后继续弹出与初始空表 | 已覆盖（popitem_until_empty、popitem_empty_raises） |
+| 等价类 | 弹出至空/初始空表；交叉插入后 LIFO 仍正确 | 已覆盖 |
 | 正常传参场景 | LIFO 顺序弹出并移除键值对 | 已覆盖（popitem_lifo_order、popitem_until_empty） |
 | 异常传参场景 | 空表抛 KeyError 及多余参数抛 TypeError | 已覆盖（popitem_empty_raises、extra_arg_raises） |
 | 混合设备类型 | 多 Tensor 输入时，NPU/CPU 混合设备输入场景 | 未覆盖，该接口为纯 Python 字典方法，不涉及 Tensor 与设备迁移 |
@@ -119,6 +119,19 @@ class TestStringTablePopitem(TestCase):
             table.popitem("keep")
         self.assertEqual(len(table), 1)
         self.assertEqual(table["keep"], "v")
+
+    def test_popitem_interleaved_with_insertion(self):
+        """LIFO popping stays correct when insertions interleave pops."""
+        table = StringTable()
+        v1 = table["a"]
+        v2 = table["b"]
+        self.assertEqual(table.popitem(), ("b", v2))
+        v3 = table["c"]
+        v4 = table["d"]
+        self.assertEqual(table.popitem(), ("d", v4))
+        self.assertEqual(table.popitem(), ("c", v3))
+        self.assertEqual(table.popitem(), ("a", v1))
+        self.assertEqual(len(table), 0)
 
 
 if __name__ == "__main__":

@@ -13,9 +13,9 @@ API 签名：Node.next_functions -> tuple[tuple[Optional[Node], int], ...]
 | 枚举选项     | 本接口无枚举入参                       | 不适用                             |
 | 参数类型     | 无入参 property，返回 tuple            | 已覆盖（structure_for_mul_sum）    |
 | 传参与不传参 | property 只读访问，无参形态            | 已覆盖（structure_for_mul_sum）    |
-| 等价类/边界  | 单输出/多输出（output_nr）两种形态     | 已覆盖（output_index_multi_output）|
+| 等价类 | 单输出/多输出（output_nr）两种形态 | 单输出/多输出（output_nr）；三算子深链拓扑序 |
 | 正常传参     | 边指向的 Node 与 int 序号可被指认      | 已覆盖（structure_for_mul_sum）    |
-| 异常传参     | 无异常路径（无参 property）            | 不适用                             |
+| 异常传参     | property 无 setter，赋值必须抛 AttributeError | 已覆盖（is_read_only）      |
 | 混合设备类型 | 图拓扑属性，与设备无关             | 不适用（CPU 可完整验证）           |
 
 未覆盖项及原因：
@@ -129,6 +129,28 @@ class TestAutogradGraphNodeNextFunctions(TestCase):
         self.assertIs(nfs[0][0], nfs[1][0])
         self.assertEqual(nfs[0][1], 0)
         self.assertEqual(nfs[1][1], 1)
+
+    def test_next_functions_is_read_only(self):
+        """next_functions is a read-only property; assignment must raise."""
+        x = torch.randn(3, requires_grad=True)
+        y = x.mul(2.0)
+        node = y.grad_fn
+        with self.assertRaises(AttributeError):
+            node.next_functions = ()
+
+    def test_next_functions_deep_chain_order(self):
+        """A three-op chain exposes edges in true data-flow order."""
+        x = torch.randn(3, requires_grad=True)
+        y = x.mul(2.0).add(1.0).exp()
+        node = y.grad_fn
+        self.assertEqual(node.name(), "ExpBackward0")
+        add_node = node.next_functions[0][0]
+        self.assertEqual(add_node.name(), "AddBackward0")
+        mul_node = add_node.next_functions[0][0]
+        self.assertEqual(mul_node.name(), "MulBackward0")
+        acc_edges = mul_node.next_functions
+        self.assertEqual(
+            acc_edges[0][0].name().rsplit("::", 1)[-1], "AccumulateGrad")
 
 
 if __name__ == "__main__":

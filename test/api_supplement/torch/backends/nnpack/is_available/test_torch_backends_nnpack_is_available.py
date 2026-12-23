@@ -10,7 +10,7 @@ API 签名：is_available() -> bool
 |--------------|-----------------------------------------------|-------------------------------------------------|
 | 空/非空      | 无空值语义（布尔查询）                        | 不适用                                          |
 | 枚举选项     | 返回值 True/False 两态                        | 已覆盖（returns_false_without_nnpack_support）  |
-| 参数类型     | 无参形态，返回 bool                           | 已覆盖（returns_bool）                          |
+| 参数类型 | 无参形态，返回精确 bool | 已覆盖 |
 | 传参与不传参 | 无参形态，仅默认调用                          | 已覆盖（各用例）                                |
 | 等价类/边界  | 与探测绑定 torch._nnpack_available 一致       | 已覆盖（matches_probe_binding）                 |
 | 正常传参     | 无参查询返回稳定结果                          | 已覆盖（repeat_calls_consistent）               |
@@ -103,6 +103,11 @@ class TestNnpackIsAvailable(TestCase):
         """Repeated calls return the same verdict."""
         self._require_nnpack_probe()
         self.assertIs(torch.backends.nnpack.is_available(), torch.backends.nnpack.is_available())
+
+    def test_returns_exact_bool_type(self):
+        """The verdict is a genuine bool, not an int."""
+        self._require_nnpack_probe()
+        self.assertIs(type(torch.backends.nnpack.is_available()), bool)
 
 
 if __name__ == "__main__":

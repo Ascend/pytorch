@@ -18,7 +18,7 @@ API 签名：opcheck(op, args, kwargs=None, *, test_utils=("test_schema",
 | 传参与不传参 | kwargs 省略与 raise_exception 两态     | 已覆盖（reports_failures）         |
 | 等价类/边界  | 正确注册 vs 错误 fake impl 两类算子    | 已覆盖（passes_*、reports_failures）|
 | 正常传参     | 完整注册链路（kernel+fake+autograd）   | 已覆盖（passes_for_well_formed）   |
-| 异常传参     | raise_exception=True 时抛 OpCheckError | 已覆盖（reports_failures）         |
+| 异常传参 | raise_exception=True 抛 OpCheckError 且报文含失败项名 | 已覆盖 |
 | 混合设备类型 | 按算子支持设备运行样例输入         | 不适用（CPU 样例输入已足够）    |
 
 未覆盖项及原因：
@@ -167,6 +167,22 @@ class TestLibraryOpcheck(TestCase):
         self.assertEqual(report["test_schema"], "SUCCESS")
         with self.assertRaises(OpCheckError):
             torch.library.opcheck(bad_fake, (x,))
+
+    def test_opcheck_error_names_the_failing_util(self):
+        """OpCheckError raised with raise_exception=True identifies the util."""
+        from torch.testing._internal.optests.generate_tests import OpCheckError
+
+        @torch.library.custom_op(NS + "::bad_fake2", mutates_args=())
+        def bad_fake2(x: torch.Tensor) -> torch.Tensor:
+            return x * 2
+
+        @bad_fake2.register_fake
+        def _(x):
+            return torch.empty(x.shape[0] + 1)
+
+        x = torch.randn(3)
+        with self.assertRaisesRegex(OpCheckError, "test_faketensor"):
+            torch.library.opcheck(bad_fake2, (x,))
 
 
 if __name__ == "__main__":

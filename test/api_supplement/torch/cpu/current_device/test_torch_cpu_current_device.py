@@ -15,7 +15,7 @@ API 签名：current_device() -> str
 | 传参与不传参 | 无参形态，仅默认调用                   | 已覆盖（returns_cpu_string）       |
 | 等价类/边界  | set_device 前后返回值恒定              | 已覆盖（stable_across_set_device） |
 | 正常传参     | 恒返回 'cpu' 字符串                    | 已覆盖（returns_cpu_string）       |
-| 异常传参     | 无异常路径（无入参不触发参数校验）     | 不适用                             |
+| 异常传参 | 无入参不触发校验；多余位置参数触发 TypeError | 已覆盖 |
 | 混合设备类型 | 本接口为 CPU 设备无关占位契约          | 不适用                             |
 
 未覆盖项及原因：
@@ -86,6 +86,22 @@ class TestCpuCurrentDevice(TestCase):
         """The returned value stays 'cpu' across a no-op set_device call."""
         torch.cpu.set_device(torch.device('cpu'))
         self.assertEqual(torch.cpu.current_device(), "cpu")
+
+    def test_returns_str_not_device_object(self):
+        """The return is a plain str, not a torch.device instance."""
+        ret = torch.cpu.current_device()
+        self.assertIs(type(ret), str)
+        self.assertNotIsInstance(ret, torch.device)
+
+    def test_stable_across_tensor_work(self):
+        """CPU tensor work does not change the reported device."""
+        _ = torch.randn(4).sum()
+        self.assertEqual(torch.cpu.current_device(), "cpu")
+
+    def test_extra_arguments_rejected(self):
+        """current_device() is zero-argument: extra args raise TypeError."""
+        with self.assertRaises(TypeError):
+            torch.cpu.current_device(0)
 
 
 if __name__ == "__main__":

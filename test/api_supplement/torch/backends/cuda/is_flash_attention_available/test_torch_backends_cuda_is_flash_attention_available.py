@@ -15,7 +15,7 @@ API 签名：is_flash_attention_available() -> bool
 | 传参与不传参 | 无参形态，仅默认调用                        | 已覆盖（各用例）                            |
 | 等价类/边界  | 无 CUDA 构建（False）vs 有 CUDA 构建        | 已覆盖（false_when_build_lacks_cuda）       |
 | 正常传参     | 无参查询返回稳定结果                        | 已覆盖（repeat_calls_consistent）           |
-| 异常传参     | 无异常路径（无入参不触发参数校验）          | 不适用                                      |
+| 异常传参 | 无入参不触发校验；多余位置参数触发 TypeError | 已覆盖 |
 | 混合设备类型 | 依赖构建能力，构建缺失时按可判定契约断言    | 已覆盖（false_when_build_lacks_cuda）       |
 
 未覆盖项及原因：
@@ -103,6 +103,17 @@ class TestIsFlashAttentionAvailable(TestCase):
         first = torch.backends.cuda.is_flash_attention_available()
         second = torch.backends.cuda.is_flash_attention_available()
         self.assertIs(first, second)
+
+    def test_returns_exact_bool_type(self):
+        """The verdict is a genuine bool, not an int."""
+        self._require_flash_attention_binding()
+        self.assertIs(type(torch.backends.cuda.is_flash_attention_available()), bool)
+
+    def test_extra_arguments_rejected(self):
+        """The probe is zero-argument: extra args raise TypeError."""
+        self._require_flash_attention_binding()
+        with self.assertRaises(TypeError):
+            torch.backends.cuda.is_flash_attention_available(0)
 
 
 if __name__ == "__main__":

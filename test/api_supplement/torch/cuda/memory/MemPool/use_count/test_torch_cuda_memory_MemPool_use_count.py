@@ -13,7 +13,7 @@ API 签名：use_count(self) -> int
 | 传参与不传参 | 无参形态，仅默认调用                        | 已覆盖（各用例）                      |
 | 等价类/边界  | 进入 use_mem_pool 时 +1、退出后还原基线     | 已覆盖（use_count_tracks_reference）  |
 | 正常传参     | 基线值在前后保持不变（无泄漏）              | 已覆盖（use_count_tracks_reference）  |
-| 异常传参     | 无异常路径（无入参不触发参数校验）          | 不适用                                |
+| 异常传参 | 无入参校验；多余参数 TypeError；use_mem_pool 内异常后计数还原 | 已覆盖 |
 | 混合设备类型 | 引用计数为分配器级标识，与设备类型无关      | 不适用                                |
 
 未覆盖项及原因：
@@ -97,6 +97,36 @@ class TestCudaMemoryMemPoolUseCount(TestCase):
         first = pool.use_count()
         second = pool.use_count()
         self.assertEqual(first, second)
+
+    def test_use_count_restored_after_exception_in_context(self):
+        """An exception inside use_mem_pool must restore the previous pool:
+        the use count returns to its baseline after the failed block."""
+        self._require_mem_pool()
+        pool = torch.cuda.MemPool()
+        baseline = pool.use_count()
+        with self.assertRaises(RuntimeError):
+            with torch.cuda.use_mem_pool(pool):
+                self.assertEqual(pool.use_count(), baseline + 1)
+                raise RuntimeError("boom")
+        self.assertEqual(pool.use_count(), baseline)
+
+    def test_two_pools_track_counts_independently(self):
+        """Using pool_a does not change pool_b's count."""
+        self._require_mem_pool()
+        pool_a = torch.cuda.MemPool()
+        pool_b = torch.cuda.MemPool()
+        base_a, base_b = pool_a.use_count(), pool_b.use_count()
+        with torch.cuda.use_mem_pool(pool_a):
+            self.assertEqual(pool_a.use_count(), base_a + 1)
+            self.assertEqual(pool_b.use_count(), base_b)
+        self.assertEqual(pool_b.use_count(), base_b)
+
+    def test_use_count_rejects_arguments(self):
+        """use_count() is zero-argument: extra args raise TypeError."""
+        self._require_mem_pool()
+        pool = torch.cuda.MemPool()
+        with self.assertRaises(TypeError):
+            pool.use_count(0)
 
 
 if __name__ == "__main__":

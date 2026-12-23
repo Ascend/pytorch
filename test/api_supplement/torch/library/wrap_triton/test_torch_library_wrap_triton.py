@@ -13,10 +13,9 @@ API 签名：wrap_triton(triton_kernel, /) -> Any（v2.15.0
 | 枚举选项     | 本接口无枚举入参                       | 不适用                             |
 | 参数类型     | 位置参数必传且须为 jit 注解 kernel     | 已覆盖（rejects_non_triton_kernel）|
 | 传参与不传参 | 单参必传；缺参触发 TypeError           | 已覆盖（rejects_non_triton_kernel）|
-| 等价类/边界  | 包装启用/禁用两种返回形态（wrapper vs  | 已覆盖（returns_wrapper_when_enabled）|
-|              | kernel 本身）                          |                                    |
+| 等价类 | 启用包装/禁用透传；禁用上下文退出后恢复包装 | 已覆盖 |
 | 正常传参     | jit kernel 被包装为可追踪对象          | 已覆盖（returns_wrapper_when_enabled）|
-| 异常传参     | 非 kernel 输入抛 RuntimeError          | 已覆盖（rejects_non_triton_kernel）|
+| 异常传参 | 非 kernel 输入 RuntimeError；多位置参数 TypeError | 已覆盖 |
 | 混合设备类型 | 捕获需追踪环境，契约与设备无关     | 不适用（见未覆盖项）            |
 |              | 包装契约本身与设备无关                 |                                    |
 
@@ -121,6 +120,33 @@ class TestLibraryWrapTriton(TestCase):
         with set_wrap_triton_enabled(False):
             passthrough = torch.library.wrap_triton(dummy_kernel)
         self.assertIs(passthrough, dummy_kernel)
+
+    def test_rejects_multiple_positional_args(self):
+        """wrap_triton takes exactly one positional kernel; two raise TypeError."""
+        class _K:  # arity check fires before any kernel validation
+            pass
+
+        with self.assertRaises(TypeError):
+            torch.library.wrap_triton(_K(), _K())
+
+    def test_wrap_triton_enabled_state_round_trip(self):
+        """set_wrap_triton_enabled(False) 上下文内透传原 kernel；退出后恢复
+        包装行为（2.15 只有 setter 上下文，无 getter，用行为验证恢复）。"""
+        if not _has_triton():
+            self.skipTest("triton dependency missing: wrap_triton "
+                          "functional path requires the triton package")
+        import triton
+
+        @triton.jit
+        def probe_kernel(a_ptr, BLOCK_SIZE: "tl.constexpr"):
+            pass
+
+        from torch._library.triton import set_wrap_triton_enabled
+
+        with set_wrap_triton_enabled(False):
+            self.assertIs(torch.library.wrap_triton(probe_kernel), probe_kernel)
+        # 退出上下文后恢复包装行为：wrap 结果不再与原 kernel 同一。
+        self.assertIsNot(torch.library.wrap_triton(probe_kernel), probe_kernel)
 
 
 if __name__ == "__main__":

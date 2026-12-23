@@ -11,9 +11,9 @@ API 签名：torch.autograd.profiler.emit_nvtx(enabled=True, record_shapes=False
 | 枚举选项 | enabled / record_shapes 组合 | 已覆盖（default_attributes_and_invalid_kwarg、disabled_noop、enabled_mocked_lifecycle） |
 | 参数类型 | 布尔参数与非法关键字参数 | 已覆盖（default_attributes_and_invalid_kwarg、disabled_noop） |
 | 传参与不传参 | 默认与显式传参 | 已覆盖（default_attributes_and_invalid_kwarg、disabled_noop、enabled_mocked_lifecycle） |
-| 等价类/边界值 | 禁用状态下重入无操作 | 已覆盖（disabled_noop） |
+| 等价类 | 禁用重入无操作；独立实例各自完整启停一对 | 已覆盖 |
 | 正常传参场景 | 禁用空操作、模拟启停 | 已覆盖（disabled_noop、enabled_mocked_lifecycle） |
-| 异常传参场景 | 未知关键字参数 | 已覆盖（default_attributes_and_invalid_kwarg） |
+| 异常传参 | 未知关键字参数 TypeError；已退出实例重入抛 not reentrant | 已覆盖 |
 | 混合设备类型 | 不涉及多 Tensor 混合设备输入 | 未覆盖（上下文管理器不接收 Tensor 参数） |
 
 未覆盖项及原因：
@@ -105,6 +105,39 @@ class TestEmitNvtx(TestCase):
                 mock_fn.assert_called_once()
             self.assertEqual(captured[0][0], ProfilerState.NVTX)
             self.assertIs(captured[0][1], True)
+
+    def test_entered_flag_and_reentry_contract(self):
+        """entered stays True after exit; re-entering the same instance raises."""
+        cm = emit_nvtx(enabled=True)
+        with patch("torch.cuda.synchronize"), \
+                patch("torch.autograd.profiler._run_on_profiler_start"), \
+                patch("torch.autograd.profiler._run_on_profiler_stop"), \
+                patch("torch.autograd.profiler._enable_profiler"), \
+                patch("torch.autograd.profiler._disable_profiler"), \
+                patch("torch.autograd.profiler.ProfilerConfig", return_value=None):
+            self.assertFalse(cm.entered)
+            with cm:
+                self.assertTrue(cm.entered)
+            # torch 2.15 keeps entered=True after exit and refuses re-entry.
+            self.assertTrue(cm.entered)
+            with self.assertRaisesRegex(RuntimeError, "not reentrant"):
+                with cm:
+                    pass
+
+    def test_fresh_instances_run_enable_disable_pair_each(self):
+        """Two separate fresh instances each run the enable/disable pair once."""
+        with patch("torch.cuda.synchronize"), \
+                patch("torch.autograd.profiler._enable_profiler") as m_en, \
+                patch("torch.autograd.profiler._disable_profiler") as m_dis, \
+                patch("torch.autograd.profiler._run_on_profiler_start"), \
+                patch("torch.autograd.profiler._run_on_profiler_stop"), \
+                patch("torch.autograd.profiler.ProfilerConfig", return_value=None):
+            with emit_nvtx(enabled=True):
+                pass
+            with emit_nvtx(enabled=True):
+                pass
+            self.assertEqual(m_en.call_count, 2)
+            self.assertEqual(m_dis.call_count, 2)
 
 
 if __name__ == "__main__":

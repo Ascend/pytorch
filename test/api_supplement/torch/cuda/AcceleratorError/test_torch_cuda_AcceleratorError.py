@@ -9,7 +9,7 @@ API 签名：AcceleratorError = torch._C.AcceleratorError（异常类，无独�
 |--------------|--------------------------------------------------------|-----------------------------------|
 | 空/非空      | 异常消息可为空串与非空串两种构造态                     | 已覆盖（constructor_keeps_message）|
 | 枚举选项     | 本接口无枚举入参                                       | 不适用                            |
-| 参数类型     | 构造入参为 str 消息（继承 RuntimeError 构造契约）      | 已覆盖（constructor_keeps_message）|
+| 参数类型 | str 消息构造；args 元组完整保留 | 已覆盖 |
 | 传参与不传参 | 传消息 vs 不传消息两种构造形态                         | 已覆盖（constructor_keeps_message）|
 | 等价类/边界值| 空 / 单字符 / 多字符消息等价类                         | 已覆盖（constructor_keeps_message）|
 | 正常传参     | 按源码别名契约：torch.cuda.AcceleratorError 即         | 已覆盖（alias_and_inheritance）   |
@@ -126,6 +126,22 @@ class TestAcceleratorError(TestCase):
         with self.assertRaises(torch.cuda.AcceleratorError) as ctx:
             raise torch.cuda.AcceleratorError("accelerator error probe")
         self.assertIn("accelerator error probe", str(ctx.exception))
+
+    def test_args_tuple_preserved(self):
+        """The exception args tuple keeps the constructor arguments."""
+        self._require_accelerator_error()
+        err = torch.cuda.AcceleratorError("msg", 42)
+        self.assertEqual(err.args, ("msg", 42))
+
+    def test_instances_are_independent(self):
+        """Two constructed instances are distinct objects with their own
+        messages (no singleton or shared-state behavior)."""
+        self._require_accelerator_error()
+        e1 = torch.cuda.AcceleratorError("first probe")
+        e2 = torch.cuda.AcceleratorError("second probe")
+        self.assertIsNot(e1, e2)
+        self.assertIn("first probe", str(e1))
+        self.assertIn("second probe", str(e2))
 
 
 if __name__ == "__main__":

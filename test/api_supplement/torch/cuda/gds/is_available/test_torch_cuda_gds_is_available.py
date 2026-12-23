@@ -11,7 +11,7 @@ API 签名：is_available() -> bool
 | 枚举选项     | 返回布尔两态：True（USE_CUFILE 构建）与 False（否则）  | 已覆盖（matches_build_flag）      |
 | 参数类型     | 返回类型契约 bool                                      | 已覆盖（matches_build_flag）      |
 | 传参与不传参 | 无参形态，仅默认调用                                   | 已覆盖（各用例）                  |
-| 等价类/边界值| 边界：结果必须与 torch._C._has_gds 构建标志逐位一致    | 已覆盖（matches_build_flag）      |
+| 等价类 | 与 _has_gds 逐位一致；多次调用确定；精确 bool；非根命名空间函数 | 已覆盖 |
 | 正常传参     | 命名空间完整暴露 is_available/gds_register_buffer/GdsFile | 已覆盖（exposes_module_api）      |
 | 异常传参     | 无入参校验路径                                         | 不适用                            |
 | 混合设备类型 | 返回构建期常量，不涉及 Tensor 设备输入                 | 不适用                            |
@@ -120,6 +120,24 @@ class TestGdsIsAvailable(TestCase):
             self.assertIsNotNone(member, name)
             if name != 'GdsFile':
                 self.assertTrue(callable(member), name)
+
+    def test_is_available_deterministic_across_calls(self):
+        """Repeated calls return the same flag value."""
+        self._require_gds_flag()
+        values = {torch.cuda.gds.is_available() for _ in range(10)}
+        self.assertEqual(len(values), 1)
+        self.assertIsInstance(values.pop(), bool)
+
+    def test_is_available_is_plain_bool(self):
+        """The flag is a genuine bool, not an int or truthy object."""
+        self._require_gds_flag()
+        self.assertIs(type(torch.cuda.gds.is_available()), bool)
+
+    def test_is_available_not_shadowed_by_cuda_root(self):
+        """torch.cuda.gds.is_available is the GDS-specific flag, distinct
+        from torch.cuda.is_available (which reflects the accelerator)."""
+        self._require_gds_flag()
+        self.assertIsNot(torch.cuda.gds.is_available, torch.cuda.is_available)
 
 
 if __name__ == "__main__":

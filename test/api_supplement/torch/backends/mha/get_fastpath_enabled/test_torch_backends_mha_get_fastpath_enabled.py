@@ -11,10 +11,10 @@ API 签名：get_fastpath_enabled() -> bool
 |--------------|-----------------------------------------------|-------------------------------------------------|
 | 空/非空      | 无空值语义（布尔查询）                        | 不适用                                          |
 | 枚举选项     | 返回值仅 True/False 两态                      | 已覆盖（reflects_set_fastpath_enabled）         |
-| 参数类型     | 无参形态，返回 bool                           | 已覆盖（returns_bool、default_value_true）      |
+| 参数类型 | 无参形态，返回精确 bool | 已覆盖 |
 | 传参与不传参 | 无参形态，仅默认调用                          | 已覆盖（各用例）                                |
 | 等价类/边界  | 初始默认值 True 与切换后的 False 两态         | 已覆盖（default_value_true、reflects_set_*）    |
-| 正常传参     | 与 set_fastpath_enabled 联动并还原初始值      | 已覆盖（reflects_set_fastpath_enabled）         |
+| 正常传参 | 与 set_fastpath_enabled 联动还原；状态不受无关计算影响 | 已覆盖 |
 | 异常传参     | 无异常路径（无入参不触发参数校验）            | 不适用                                          |
 | 混合设备类型 | 纯 Python 全局开关，与设备无关                | 不适用                                          |
 
@@ -97,6 +97,20 @@ class TestMhaGetFastpathEnabled(TestCase):
         finally:
             torch.backends.mha.set_fastpath_enabled(old)
         self.assertIs(torch.backends.mha.get_fastpath_enabled(), old)
+
+    def test_returns_exact_bool_type(self):
+        """The getter returns a genuine bool, not an int."""
+        self.assertIs(type(torch.backends.mha.get_fastpath_enabled()), bool)
+
+    def test_state_survives_tensor_work(self):
+        """The fastpath flag survives unrelated torch work."""
+        old = torch.backends.mha.get_fastpath_enabled()
+        try:
+            torch.backends.mha.set_fastpath_enabled(True)
+            _ = torch.randn(8).sum()
+            self.assertIs(torch.backends.mha.get_fastpath_enabled(), True)
+        finally:
+            torch.backends.mha.set_fastpath_enabled(old)
 
 
 if __name__ == "__main__":

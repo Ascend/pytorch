@@ -11,8 +11,7 @@ API 签名：query(self) -> bool
 | 枚举选项     | 本接口无枚举入参                       | 不适用                             |
 | 参数类型     | 无入参（METH_NOARGS）                  | 已覆盖（returns_bool_*）           |
 | 传参与不传参 | 无参形态，仅默认调用                   | 已覆盖（各用例）                   |
-| 等价类/边界  | 未记录事件 vs 已记录事件两种记录态     | 已覆盖（returns_bool_before_record、|
-|              |                                        | true_after_record_and_sync）       |
+| 等价类 | 未记录 vs 已记录；计时事件覆盖工作后 True；重复 query 稳定 | 已覆盖 |
 | 正常传参     | 记录并同步后必须返回 True              | 已覆盖（true_after_record_*）      |
 | 异常传参     | 无异常路径（无入参不触发参数校验）     | 不适用                             |
 | 混合设备类型 | 单事件单设备语义，不涉及多设备输入     | 不适用                             |
@@ -120,6 +119,28 @@ class TestEventQuery(TestCase):
         self.assertIs(ev.query(), True)
         # The recorded event really covered the fill work on the stream.
         self.assertEqual(buf.sum().item(), 24.0)
+
+    def test_query_repeated_stable_after_sync(self):
+        """After record + device sync, repeated query() calls all report True."""
+        self._require_accelerator()
+        ev = torch.Event()
+        ev.record()
+        torch.accelerator.synchronize()
+        self.assertEqual({ev.query() for _ in range(20)}, {True})
+
+    def test_query_true_for_timed_event_with_work(self):
+        """An enable_timing event recorded over stream work completes and
+        queries True; the covered fill is observable on the host."""
+        self._require_accelerator()
+        buf = torch.zeros(4, device=self.device_name)
+        stream = torch.Stream()
+        ev = torch.Event(enable_timing=True)
+        with stream:
+            buf.fill_(2.0)
+            ev.record(stream=stream)
+        torch.accelerator.synchronize()
+        self.assertIs(ev.query(), True)
+        self.assertEqual(buf.sum().item(), 8.0)
 
 
 if __name__ == "__main__":

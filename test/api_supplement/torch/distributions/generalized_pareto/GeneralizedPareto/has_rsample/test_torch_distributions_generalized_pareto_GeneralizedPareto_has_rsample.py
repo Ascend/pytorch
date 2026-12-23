@@ -9,9 +9,9 @@ API 签名：has_rsample = True（类属性 bool；源码 generalized_pareto.py:
 |--------------|---------------------------------------------------|-------------------------------------------|
 | 空/非空      | 布尔类属性无空值语义                              | 不适用                                    |
 | 枚举选项     | 取值只有 True（对基类默认 False 的覆盖）          | 已覆盖（flag_is_true）                    |
-| 参数类型     | 类属性为 bool；实例 rsample 返回 Tensor           | 已覆盖（flag_is_true、rsample_gradient）  |
+| 参数类型 | 类属性 bool，与 validate_args/dtype 无关 | 已覆盖 |
 | 传参与不传参 | 属性读取形态，无入参                              | 已覆盖（flag_is_true）                    |
-| 等价类/边界  | 边界：has_rsample=True 与 sample 无梯度对照       | 已覆盖（sample_is_detached）              |
+| 等价类 | True 与 sample 无梯度对照；rsample 尊重支撑下界 loc | 已覆盖 |
 | 正常传参     | rsample 对 requires_grad 参数保留梯度路径         | 已覆盖（rsample_gradient）                |
 | 异常传参     | 无异常路径（纯标记属性）                          | 不适用                                    |
 | 混合设备类型 | 标记属性与 CPU 张量采样，无设备迁移语义           | 不适用                                    |
@@ -121,6 +121,27 @@ class TestGeneralizedParetoHasRsample(TestCase):
         self.assertIsNone(sample.grad_fn)
         for param in (loc, scale, concentration):
             self.assertIsNone(param.grad)
+
+    def test_flag_independent_of_construction_args(self):
+        """has_rsample stays True across validate_args settings and dtypes."""
+        for kwargs in ({"validate_args": True}, {"validate_args": False}):
+            dist = torch.distributions.GeneralizedPareto(0.0, 1.0, 0.5, **kwargs)
+            self.assertIs(dist.has_rsample, True)
+        f32 = torch.distributions.GeneralizedPareto(
+            torch.tensor([0.0]), torch.tensor([1.0]), torch.tensor([0.5])
+        )
+        self.assertIs(f32.has_rsample, True)
+
+    def test_rsample_respects_support_lower_bound(self):
+        """Seeded rsample values respect the support lower bound loc."""
+        torch.manual_seed(21)
+        loc = 0.5
+        dist = torch.distributions.GeneralizedPareto(
+            torch.tensor(loc), torch.tensor(1.0), torch.tensor(0.8)
+        )
+        samples = dist.rsample((2000,))
+        self.assertTrue((samples >= loc).all().item())
+        self.assertTrue(torch.isfinite(samples).all().item())
 
 
 if __name__ == "__main__":

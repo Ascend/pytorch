@@ -17,8 +17,7 @@ API 签名：region_activation_memory_budget(budget: float)
 | 传参与不传参 | budget 必传；缺参触发 TypeError        | 已覆盖（type_error_for_bad_types） |
 | 等价类/边界  | [0,1] 合法；<0 与 >1 两种越界形态      | 已覆盖（value_error_out_of_range） |
 | 正常传参     | 合法值在 eager 下也必须给出明确错误    | 已覆盖（eager_call_raises）        |
-| 异常传参     | 三类异常：TypeError/ValueError/        | 已覆盖（eager_call_raises、type_*、|
-|              | RuntimeError 各自可复现                | value_error_out_of_range）         |
+| 异常传参 | TypeError/ValueError/RuntimeError 三类异常均有专测；NaN/Inf 按 ValueError 越界处理 | 已覆盖（含 NaN/Inf 边界与 int 语义） |
 | 混合设备类型 | 预算注解与设备类型无关                 | 不适用                             |
 
 未覆盖项及原因：
@@ -107,6 +106,23 @@ class TestAutogradGraphRegionActivationMemoryBudget(TestCase):
         for budget in (0.0, 0.4, 1, 1.0):
             with self.assertRaisesRegex(RuntimeError, "torch.compile region"):
                 api(budget)
+
+    def test_value_error_for_nan_and_inf(self):
+        """NaN and infinite budgets are out-of-range values (ValueError)."""
+        api = torch.autograd.graph.region_activation_memory_budget
+        for bad in (float("nan"), float("inf"), float("-inf")):
+            with self.assertRaisesRegex(ValueError, "must be in"):
+                api(bad)
+
+    def test_int_budgets_follow_float_semantics(self):
+        """Int budgets pass the type gate and follow the same range rule."""
+        api = torch.autograd.graph.region_activation_memory_budget
+        # An int is a valid numeric budget; 2 is simply out of range.
+        with self.assertRaisesRegex(ValueError, "must be in"):
+            api(2)
+        # In-range ints pass validation and reach the compile-region gate.
+        with self.assertRaisesRegex(RuntimeError, "torch.compile region"):
+            api(0)
 
 
 if __name__ == "__main__":

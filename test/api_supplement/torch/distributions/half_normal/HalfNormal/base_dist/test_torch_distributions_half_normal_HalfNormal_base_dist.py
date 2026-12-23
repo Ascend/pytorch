@@ -17,8 +17,7 @@ API 签名：base_dist 实例属性，类型为 Normal
 | 传参与不传参 | 无参属性，仅默认读取                      | 已覆盖（各用例均直接读属性）           |
 | 等价类/边界  | x=0 与 x<0 两个 support 边界上            | 已覆盖（test_base_dist_log_prob_       |
 |              | HalfNormal.log_prob 与 base_dist 的关系   | relation_to_half_normal）              |
-| 正常传参     | base_dist 类型为 Normal，loc/scale 与构造 | 已覆盖（test_base_dist_type_and_scale、|
-|              | 参数一致，log_prob 与正态闭式解一致       | test_base_dist_log_prob_closed_form）  |
+| 正常传参 | base_dist 为 Normal；采样等价 abs(base.sample) | 已覆盖 |
 | 异常传参     | 无入参属性，不存在异常传参路径            | 不适用                                 |
 | 混合设备类型 | 纯 Python 契约测试，张量统一经 self.device| 不适用（属性语义与设备无关）           |
 |              | 构造，不涉及跨设备混用                    |                                        |
@@ -136,6 +135,18 @@ class TestHalfNormalBaseDist(TestCase):
         self.assertEqual(base.scale.shape, torch.Size([2]))
         torch.testing.assert_close(base.scale, scale)
         torch.testing.assert_close(base.loc, torch.zeros_like(scale))
+
+    def test_dist_sample_equals_abs_of_base_sample(self):
+        """HalfNormal sampling equals abs(base_dist.sample) for the same
+        seed: the transform is x -> |x| on the base sample."""
+        torch.manual_seed(31)
+        dist = torch.distributions.HalfNormal(torch.tensor([1.5]))
+        x = dist.sample((64,))
+        torch.manual_seed(31)
+        y = dist.base_dist.sample((64,)).abs()
+        torch.testing.assert_close(x, y)
+        # The transform guarantees non-negativity of every drawn sample.
+        self.assertTrue((x >= 0).all().item())
 
 
 if __name__ == "__main__":

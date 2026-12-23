@@ -14,7 +14,7 @@ API 签名：is_ck_sdpa_available() -> bool
 | 传参与不传参 | 无参形态，仅默认调用                        | 已覆盖（各用例）                            |
 | 等价类/边界  | 非 ROCm 构建契约返回 False vs ROCm 构建两态 | 已覆盖（false_when_build_is_not_rocm）      |
 | 正常传参     | 无参查询返回稳定结果                        | 已覆盖（repeat_calls_consistent）           |
-| 异常传参     | 无异常路径（无入参不触发参数校验）          | 不适用                                      |
+| 异常传参 | 无入参不触发校验；多余位置参数触发 TypeError | 已覆盖 |
 | 混合设备类型 | CK SDPA 仅在 ROCm 构建可用，缺失时按契约断言/跳过 | 已覆盖（false_when_build_is_not_rocm、能力守卫）|
 
 未覆盖项及原因：
@@ -102,6 +102,17 @@ class TestIsCkSdpaAvailable(TestCase):
         else:
             # ROCm build: the verdict depends on USE_ROCM_CK_SDPA and hardware.
             self.assertIsInstance(torch.backends.cuda.is_ck_sdpa_available(), bool)
+
+    def test_returns_exact_bool_type(self):
+        """The verdict is a genuine bool, not an int."""
+        self._require_ck_sdpa_binding()
+        self.assertIs(type(torch.backends.cuda.is_ck_sdpa_available()), bool)
+
+    def test_extra_arguments_rejected(self):
+        """The probe is zero-argument: extra args raise TypeError."""
+        self._require_ck_sdpa_binding()
+        with self.assertRaises(TypeError):
+            torch.backends.cuda.is_ck_sdpa_available(0)
 
 
 if __name__ == "__main__":

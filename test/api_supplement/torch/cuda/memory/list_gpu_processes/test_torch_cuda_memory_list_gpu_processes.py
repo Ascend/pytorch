@@ -12,8 +12,7 @@ API 签名：list_gpu_processes(device: Device | None = None) -> str
 | 参数类型     | 返回值必须是 str                            | 已覆盖（returns_nonempty_string）     |
 | 传参与不传参 | 不传 device（缺省当前设备）与显式传当前     | 已覆盖（returns_nonempty_string、     |
 |              | 设备两种形态                                | explicit_device_accepted）            |
-| 等价类/边界  | 有 pynvml 时表头 GPU:<idx>；无 pynvml 时    | 已覆盖（header_and_process_lines）    |
-|              | 返回安装提示（源码定义的两类输出）          |                                       |
+| 等价类 | 有 pynvml 表头/无降级提示；torch.device 形态等价；两次调用输出一致 | 已覆盖 |
 | 正常传参     | 进程行格式 "process <pid> uses <mem> MB"    | 已覆盖（header_and_process_lines）    |
 | 异常传参     | 无异常路径（查询失败降级为提示字符串）      | 不适用                                |
 | 混合设备类型 | 按 device 参数查询对应设备                  | 不适用（单设备查询语义）              |
@@ -129,6 +128,20 @@ class TestCudaMemoryListGpuProcesses(TestCase):
                 "module not found" in report or "driver can't be loaded" in report
                 or "cannot list processes" in report,
                 f"unexpected degraded output: {report!r}")
+
+    def test_device_object_form_accepted(self):
+        """A torch.device argument is accepted like the index form."""
+        self._require_list_processes()
+        report = torch.cuda.list_gpu_processes(torch.device(self.device_name))
+        self.assertIsInstance(report, str)
+        self.assertGreater(len(report), 0)
+
+    def test_output_format_stable_across_calls(self):
+        """Two consecutive calls return structurally identical output."""
+        self._require_list_processes()
+        r1 = torch.cuda.list_gpu_processes()
+        r2 = torch.cuda.list_gpu_processes()
+        self.assertEqual(r1, r2)
 
 
 if __name__ == "__main__":

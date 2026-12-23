@@ -15,7 +15,7 @@ API 签名：register_hook(self, fn) -> RemovableHandle
 | 参数类型     | fn 可调用对象，返回 RemovableHandle    | 已覆盖（hook_receives_grad_args）  |
 | 传参与不传参 | fn 必传；无 remove 前必触发            | 已覆盖（hook_receives_grad_args）  |
 | 等价类/边界  | hook 返回 None vs 返回新梯度两种形态   | 已覆盖（can_replace_gradients）    |
-| 正常传参     | 反传后梯度被 hook 缩放为 2 倍          | 已覆盖（can_replace_gradients）    |
+| 正常传参 | 反传后梯度被 hook 缩放为 2 倍 | 梯度缩放 2 倍；retain_graph 下每次 backward 恰触发一次 |
 | 异常传参     | remove 后不再触发（注销契约）          | 已覆盖（remove_stops_firing）      |
 | 混合设备类型 | 反向 hook 语义与设备无关               | 不适用（CPU 可完整验证）           |
 
@@ -159,6 +159,21 @@ class TestAutogradGraphNodeRegisterHook(TestCase):
         b.sum().backward()
         self.assertEqual(order, ["one", "two"])
         torch.testing.assert_close(a.grad, torch.full((3,), 4.0))
+
+    def test_hook_fires_once_per_backward_call(self):
+        """With retain_graph the hook fires exactly once per backward call."""
+        a, b = self._build_clone_graph()
+        counter = [0]
+
+        def hook(gI, gO):
+            counter[0] += 1
+            return None
+
+        b.grad_fn.register_hook(hook)
+        b.sum().backward(retain_graph=True)
+        self.assertEqual(counter[0], 1)
+        b.sum().backward(retain_graph=True)
+        self.assertEqual(counter[0], 2)
 
 
 if __name__ == "__main__":

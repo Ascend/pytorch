@@ -16,7 +16,7 @@ API 签名：memory_snapshot(mempool_id=None) -> list[dict]
 |              | device 键                                   |                                       |
 | 传参与不传参 | 不传 mempool_id（全局快照）与传 pool id     | 已覆盖（snapshot_lists_segments、     |
 |              |                                             | snapshot_for_private_pool）           |
-| 等价类/边界  | 分配后 segment total_size >= 请求字节数     | 已覆盖（snapshot_lists_segments）     |
+| 等价类 | 分配后 total_size≥请求字节；total_size 为正 int；释放后仍良构 | 已覆盖 |
 | 正常传参     | mempool_id 形态返回该私有池的 segment 列表  | 已覆盖（snapshot_for_private_pool）   |
 | 异常传参     | 非法 mempool_id 的底层报错路径              | 未覆盖及原因：非法 pool id 由 C++ 层  |
 |              |                                             | 处理，报错形态依赖实现细节，无稳定    |
@@ -135,6 +135,27 @@ class TestCudaMemorySnapshot(TestCase):
             self.assertIn('total_size', segment)
             total += segment['total_size']
         self.assertGreaterEqual(total, 1024)
+
+    def test_segment_total_sizes_are_positive_ints(self):
+        """Every segment's total_size is a positive int after an allocation."""
+        self._require_snapshot()
+        torch.zeros(1024, dtype=torch.uint8, device=self.device_name)
+        snapshot = torch.cuda.memory_snapshot()
+        self.assertTrue(snapshot)
+        for segment in snapshot:
+            self.assertIsInstance(segment["total_size"], int)
+            self.assertGreater(segment["total_size"], 0)
+
+    def test_snapshot_after_free_still_wellformed(self):
+        """Freeing the tensor keeps the snapshot list well-formed."""
+        self._require_snapshot()
+        tensor = torch.zeros(1024, dtype=torch.uint8, device=self.device_name)
+        del tensor
+        snapshot = torch.cuda.memory_snapshot()
+        self.assertIsInstance(snapshot, list)
+        for segment in snapshot:
+            self.assertIsInstance(segment, dict)
+            self.assertIn("total_size", segment)
 
 
 if __name__ == "__main__":

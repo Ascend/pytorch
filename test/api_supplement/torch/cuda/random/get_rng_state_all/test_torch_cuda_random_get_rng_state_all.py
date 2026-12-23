@@ -11,8 +11,8 @@ API 签名：get_rng_state_all() -> list[Tensor]（全部设备 RNG 状态 ByteT
 | 枚举选项     | 本接口无枚举入参                            | 不适用                                |
 | 参数类型     | 返回 list[Tensor]，元素为 1 维 uint8 状态   | 已覆盖（returns_state_per_device）    |
 | 传参与不传参 | 无参形态（遍历全部设备）                    | 已覆盖（各用例）                      |
-| 等价类/边界  | 列表长度 == device_count()                  | 已覆盖（returns_state_per_device）    |
-| 正常传参     | 取态-消费-还态后随机序列完全复现            | 已覆盖（roundtrip_restores_sequence） |
+| 等价类 | 长度==device_count；种子改变状态；无消费两次读取一致 | 已覆盖 |
+| 正常传参 | 取态-消费-还态复现序列；整组还原重放首个 draw | 已覆盖 |
 | 异常传参     | 无异常路径（无入参不触发参数校验）          | 不适用                                |
 | 混合设备类型 | 状态按设备索引逐一保存与还原                | 已覆盖（roundtrip_restores_sequence   |
 |              |                                             | 按 device index set_rng_state）       |
@@ -116,6 +116,34 @@ class TestCudaRandomGetRngStateAll(TestCase):
         states_after = torch.cuda.get_rng_state_all()
         for index in range(len(state_after_first)):
             self.assertTrue(torch.equal(states_after[index], state_after_first[index]))
+
+    def test_manual_seed_changes_state(self):
+        """A fresh manual_seed changes the returned state bytes."""
+        self._require_rng()
+        torch.cuda.manual_seed(111)
+        s1 = torch.cuda.get_rng_state_all()
+        torch.cuda.manual_seed(222)
+        s2 = torch.cuda.get_rng_state_all()
+        self.assertFalse(torch.equal(s1[0], s2[0]))
+
+    def test_two_reads_without_draw_agree(self):
+        """Two consecutive reads without an intervening draw agree exactly."""
+        self._require_rng()
+        s1 = torch.cuda.get_rng_state_all()
+        s2 = torch.cuda.get_rng_state_all()
+        for a, b in zip(s1, s2):
+            self.assertTrue(torch.equal(a, b))
+
+    def test_restore_all_states_replays_first_draw(self):
+        """Restoring the full state list replays the exact first draw."""
+        self._require_rng()
+        torch.cuda.manual_seed(7)
+        backup = torch.cuda.get_rng_state_all()
+        first = torch.rand(10, device=self.device_name)
+        for index, state in enumerate(backup):
+            torch.cuda.set_rng_state(state, index)
+        again = torch.rand(10, device=self.device_name)
+        torch.testing.assert_close(again, first)
 
 
 if __name__ == "__main__":

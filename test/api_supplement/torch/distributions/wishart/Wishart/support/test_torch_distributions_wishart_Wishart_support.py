@@ -11,8 +11,7 @@ API 签名：support = constraints.positive_definite（类属性）
 | 枚举选项     | 本接口无枚举入参                       | 不适用                                |
 | 参数类型     | float64 矩阵张量与 df 张量             | 已覆盖（check_on_rsampled_matrices）  |
 | 传参与不传参 | 无入参类属性；check 显式传矩阵         | 已覆盖(check_boundary_values 等)    |
-| 等价类/边界  | 半正定/负定/奇异三类边界矩阵           | 已覆盖(singular_and_indefinite、     |
-|              |                                        | check_boundary_values）               |
+| 等价类 | 半正定/负定/奇异边界；批量混合逐元素判定保形 | 已覆盖 |
 | 正常传参     | 约束对象同一性与 check 布尔结果断言    | 已覆盖(is_positive_definite)        |
 | 异常传参     | check 返回 False 而非抛错，无异常路径  | 不适用                                |
 | 混合设备类型 | 契约在 CPU 上即可验证，无多设备语义    | 不适用                             |
@@ -119,6 +118,19 @@ class TestWishartSupport(TestCase):
         indefinite = torch.tensor([[1.0, 0.0], [0.0, -1.0]], dtype=torch.float64)
         self.assertFalse(bool(w.support.check(singular).any()))
         self.assertFalse(bool(w.support.check(indefinite).any()))
+
+    def test_support_check_batched_mixed_batch(self):
+        """check() is elementwise over a batch of matrices, preserving the
+        batch shape (SPD / zero / negative-definite in one query)."""
+        w = _make_wishart()
+        batch = torch.stack([
+            torch.eye(2, dtype=torch.float64),
+            torch.zeros(2, 2, dtype=torch.float64),
+            -torch.eye(2, dtype=torch.float64),
+        ])
+        result = w.support.check(batch)
+        self.assertEqual(result.shape, (3,))
+        self.assertEqual(result.tolist(), [True, False, False])
 
 
 if __name__ == "__main__":

@@ -13,7 +13,7 @@ API 签名：synchronize(device=None) -> None
 | 枚举选项     | 本接口无枚举入参                       | 不适用                             |
 | 参数类型     | device 接受 None/int/str/torch.device 形态 | 已覆盖（accepts_device_forms）  |
 | 传参与不传参 | 不传参（默认 None）与显式传参均接受    | 已覆盖（accepts_device_forms）     |
-| 等价类/边界  | 同步前后 CPU 计算结果不受影响          | 已覆盖（noop_keeps_cpu_results）   |
+| 等价类 | 同步前后结果不变；device('cpu',0) 接受；百次调用无异常 | 已覆盖 |
 | 正常传参     | 默认调用返回 None                      | 已覆盖（accepts_device_forms）     |
 | 异常传参     | 无异常路径（函数体为空操作，不校验入参）| 不适用                             |
 | 混合设备类型 | 本接口为 CPU 设备无关占位契约          | 不适用                             |
@@ -89,6 +89,22 @@ class TestCpuSynchronize(TestCase):
         torch.cpu.synchronize()
         y = x + 1.0
         torch.testing.assert_close(y, torch.full_like(x, 4.0))
+
+    def test_survives_many_repeated_calls(self):
+        """100 repeated synchronize calls raise nothing."""
+        for _ in range(100):
+            torch.cpu.synchronize()
+
+    def test_values_computed_before_sync_are_unchanged(self):
+        """Values produced before synchronize() are identical after it."""
+        x = torch.randn(5)
+        before = x.clone()
+        torch.cpu.synchronize()
+        torch.testing.assert_close(x, before)
+
+    def test_device_object_with_index_accepted(self):
+        """torch.device('cpu', 0) is an accepted no-op form too."""
+        self.assertIsNone(torch.cpu.synchronize(torch.device('cpu', 0)))
 
 
 if __name__ == "__main__":

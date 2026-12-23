@@ -13,7 +13,7 @@ API 签名：set_device(device) -> None
 | 枚举选项     | 本接口无枚举入参                       | 不适用                             |
 | 参数类型     | device 接受 int/str/torch.device 形态 | 已覆盖（accepts_common_device_forms）|
 | 传参与不传参 | device 为必填参数，无缺省形态          | 不适用                             |
-| 等价类/边界  | 调用前后 current_device 恒为 'cpu'     | 已覆盖（noop_keeps_current_device）|
+| 等价类 | 前后 current_device 恒 'cpu'；device('cpu',0) 亦接受；重复调用幂等 | 已覆盖 |
 | 正常传参     | torch.device('cpu') 传参调用           | 已覆盖（noop_keeps_current_device）|
 | 异常传参     | 无异常路径（函数体为空操作，不校验入参）| 不适用                             |
 | 混合设备类型 | 本接口为 CPU 设备无关占位契约          | 不适用                             |
@@ -91,6 +91,24 @@ class TestCpuSetDevice(TestCase):
             ret = torch.cpu.set_device(form)
             self.assertIsNone(ret)
             self.assertEqual(torch.cpu.current_device(), "cpu")
+
+    def test_device_object_with_explicit_index(self):
+        """torch.device('cpu', 0) is accepted as a no-op too."""
+        ret = torch.cpu.set_device(torch.device('cpu', 0))
+        self.assertIsNone(ret)
+        self.assertEqual(torch.cpu.current_device(), "cpu")
+
+    def test_repeated_calls_are_idempotent(self):
+        """Repeated set_device calls keep the placeholder state stable."""
+        for _ in range(3):
+            torch.cpu.set_device(torch.device('cpu'))
+        self.assertEqual(torch.cpu.current_device(), "cpu")
+
+    def test_state_survives_tensor_work(self):
+        """CPU tensor work between set_device calls keeps the state stable."""
+        torch.cpu.set_device(torch.device('cpu'))
+        _ = torch.randn(4).sum()
+        self.assertEqual(torch.cpu.current_device(), "cpu")
 
 
 if __name__ == "__main__":

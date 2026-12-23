@@ -13,7 +13,7 @@ API 签名：get_capabilities() -> Mapping[str, Any]
 | 枚举选项     | 能力键集合随架构（x86/ARM64）而变      | 已覆盖（missing_key_lookup_defaults）|
 | 参数类型     | 返回类型为不可变 Mapping               | 已覆盖（returns_immutable_mapping）|
 | 传参与不传参 | 无参形态，仅默认调用                   | 已覆盖（cached_identity）          |
-| 等价类/边界  | 不存在键的查询走默认值路径             | 已覆盖（missing_key_lookup_defaults）|
+| 等价类 | 缺省键走默认值路径；键全为 str；缓存身份跨计算稳定 | 已覆盖 |
 | 正常传参     | 重复调用返回同一缓存对象               | 已覆盖（cached_identity）          |
 | 异常传参     | 对映射写入项 → TypeError（不可变契约） | 已覆盖（returns_immutable_mapping）|
 | 混合设备类型 | 本接口仅描述 CPU 能力                  | 不适用                             |
@@ -106,6 +106,18 @@ class TestCpuGetCapabilities(TestCase):
         for key in ("avx2", "neon"):
             if key in caps:
                 self.assertIsInstance(caps[key], (bool, int))
+
+    def test_cached_identity_survives_tensor_work(self):
+        """The lru_cache identity holds across torch work in the process."""
+        before = torch.cpu.get_capabilities()
+        _ = torch.randn(8).sum()
+        self.assertIs(torch.cpu.get_capabilities(), before)
+
+    def test_all_keys_are_strings(self):
+        """Every capability key is a string and every value has a sane type."""
+        for key, value in torch.cpu.get_capabilities().items():
+            self.assertIsInstance(key, str)
+            self.assertIsInstance(value, (bool, int, str, list, tuple))
 
 
 if __name__ == "__main__":

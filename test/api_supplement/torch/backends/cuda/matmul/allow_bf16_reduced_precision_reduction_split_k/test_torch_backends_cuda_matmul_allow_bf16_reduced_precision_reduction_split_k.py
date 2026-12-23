@@ -13,7 +13,7 @@ API 签名：cuBLASModule 只读属性（仅 __getattr__ 分发）：
 |--------------|-----------------------------------------------|-------------------------------------------------|
 | 空/非空      | 无空值语义（属性值为布尔）                    | 不适用                                          |
 | 枚举选项     | 两态均经 (False, False)/(False, True) 设置读回 | 已覆盖（reflects_paired_flag_toggle）           |
-| 参数类型     | 属性读取返回 bool                             | 已覆盖（get_returns_bool）                      |
+| 参数类型 | 属性读取返回精确 bool 类型 | 已覆盖 |
 | 传参与不传参 | 属性读取形态；赋值形态被拒绝                  | 已覆盖（get_returns_bool、assignment_raises_attribute_error）|
 | 等价类/边界  | 与配对主开关的两态联动（先关主开关再设）      | 已覆盖（reflects_paired_flag_toggle）           |
 | 正常传参     | 只读属性正常读取                              | 已覆盖（get_returns_bool）                      |
@@ -140,6 +140,11 @@ class TestMatmulAllowBf16ReducedPrecisionReductionSplitK(TestCase):
             setattr(self.matmul, _SPLIT, True)
         # The failed assignment must not have flipped the flag.
         self.assertIsInstance(getattr(self.matmul, _SPLIT), bool)
+
+    def test_get_type_exact_bool(self):
+        """The split_k attribute reads as a genuine bool, not an int."""
+        self._require_cublas_reduction_bindings()
+        self.assertIs(type(getattr(self.matmul, _SPLIT)), bool)
 
 
 if __name__ == "__main__":

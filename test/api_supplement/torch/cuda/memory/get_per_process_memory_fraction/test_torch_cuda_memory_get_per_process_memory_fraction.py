@@ -14,7 +14,7 @@ API 签名：get_per_process_memory_fraction(device: Device | None = None) -> fl
 |              |                                             | explicit_device_matches_default）     |
 | 等价类/边界  | set(0.5) 后读回一致（区间中值往返）         | 已覆盖（roundtrip_after_set）         |
 | 正常传参     | set/get 往返一致且恢复原值                  | 已覆盖（roundtrip_after_set）         |
-| 异常传参     | 非法取值由 setter 校验（见 setter 测试文件）| 不适用（本接口为纯读取，无异常路径）  |
+| 异常传参 | 越界 fraction 由 setter 拒绝（CUDA RuntimeError/NPU ValueError） | 已覆盖 |
 | 混合设备类型 | 按 device 参数返回对应设备的比例            | 已覆盖（explicit_device_matches_default）|
 
 未覆盖项及原因：
@@ -118,6 +118,28 @@ class TestCudaMemoryGetPerProcessMemoryFraction(TestCase):
         explicit_value = torch.cuda.get_per_process_memory_fraction(
             torch.cuda.current_device())
         self.assertEqual(default_value, explicit_value)
+
+    def test_set_get_roundtrip_for_upper_bound(self):
+        """set(1.0) then get returns exactly 1.0 (tearDown restores)."""
+        self._require_fraction_api()
+        if not hasattr(torch.cuda, 'set_per_process_memory_fraction'):
+            self.skipTest("torch.cuda.set_per_process_memory_fraction is not provided "
+                          "by this backend")
+        torch.cuda.set_per_process_memory_fraction(1.0, torch.cuda.current_device())
+        self.assertEqual(
+            torch.cuda.get_per_process_memory_fraction(torch.cuda.current_device()), 1.0)
+
+    def test_set_rejects_out_of_range(self):
+        """set() with a fraction outside [0, 1] must be rejected: CUDA raises
+        RuntimeError (TORCH_CHECK); NPU raises ValueError — both are stable
+        documented rejections, so either type satisfies this contract."""
+        self._require_fraction_api()
+        if not hasattr(torch.cuda, 'set_per_process_memory_fraction'):
+            self.skipTest("torch.cuda.set_per_process_memory_fraction is not provided "
+                          "by this backend")
+        with self.assertRaises((ValueError, RuntimeError)):
+            torch.cuda.set_per_process_memory_fraction(
+                -0.5, torch.cuda.current_device())
 
 
 if __name__ == "__main__":

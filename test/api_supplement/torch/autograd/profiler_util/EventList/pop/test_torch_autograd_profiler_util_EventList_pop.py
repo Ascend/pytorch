@@ -11,7 +11,7 @@ API 签名：EventList.pop(self, index=-1)
 | 枚举选项 | 无枚举参数 | 未覆盖（接口无枚举选项） |
 | 参数类型 | 合法整型索引与字符串/浮点索引报错 | 已覆盖（pop_explicit_index、invalid_pop_raises） |
 | 传参与不传参 | 省略 index 默认弹末尾与显式传 index | 已覆盖（pop_default_last、pop_explicit_index、pop_negative_index） |
-| 等价类/边界值 | 首/中/负索引、正负越界索引 | 已覆盖（pop_explicit_index、pop_negative_index、invalid_pop_raises） |
+| 等价类 | 首/中/负索引、正负越界；仅剩单元素弹出后列表可复用 | 已覆盖 |
 | 正常传参场景 | 默认末尾、正索引与负索引原地弹出 | 已覆盖（pop_default_last、pop_explicit_index、pop_negative_index） |
 | 异常传参场景 | 空列表/越界 IndexError、非整型 TypeError | 已覆盖（invalid_pop_raises） |
 | 混合设备类型 | 不涉及 Tensor 输入 | 未覆盖（纯 Python 容器方法，无 Tensor 输入） |
@@ -111,6 +111,17 @@ class TestEventListPop(TestCase):
                 events.pop(bad_type)
         self.assertEqual(len(events), 1)
         self.assertIs(events[0], e1)
+
+    def test_pop_last_remaining_element(self):
+        """Popping the only element empties the list; the list stays reusable."""
+        e1 = _make_event(1, "op_1")
+        events = EventList([e1])
+        self.assertIs(events.pop(), e1)
+        self.assertEqual(len(events), 0)
+        e2 = _make_event(2, "op_2")
+        events.append(e2)
+        self.assertIs(events.pop(), e2)
+        self.assertEqual(len(events), 0)
 
 
 if __name__ == "__main__":

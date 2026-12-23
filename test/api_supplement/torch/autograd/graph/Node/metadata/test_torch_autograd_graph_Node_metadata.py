@@ -14,7 +14,7 @@ API 签名：Node.metadata -> dict（v2.15.0 graph.py:86-89 抽象声明为
 | 参数类型     | 无入参 property，返回 dict/Mapping     | 已覆盖（is_mapping_on_graph_node） |
 | 传参与不传参 | property 只读访问，无参形态            | 已覆盖（is_mapping_on_graph_node） |
 | 等价类/边界  | 中间节点 vs 叶子 AccumulateGrad 节点   | 已覆盖（is_mapping_on_graph_node） |
-| 正常传参     | 写入键值后再读回必须一致               | 已覆盖（stash_and_read_back）      |
+| 正常传参 | 写入键值后读回一致 | 写入读回一致；backward 后存续；删除后回到原大小 |
 | 异常传参     | 无参数校验路径（无参 property）        | 不适用                             |
 | 混合设备类型 | 图结构属性，与设备无关             | 不适用（CPU 可完整验证）           |
 
@@ -119,6 +119,28 @@ class TestAutogradGraphNodeMetadata(TestCase):
         node_a.metadata["ut_only_a"] = 1
         self.assertNotIn("ut_only_a", node_b.metadata)
         self.assertEqual(len(node_b.metadata), 0)
+
+    def test_metadata_survives_backward(self):
+        """An entry stashed before backward stays readable after the engine runs."""
+        x = torch.randn(3, requires_grad=True)
+        w = torch.randn(3, requires_grad=True)
+        y = (x * w).sum()
+        y.grad_fn.metadata["ut_stage"] = "pre"
+        y.backward()
+        self.assertEqual(y.grad_fn.metadata.get("ut_stage"), "pre")
+
+    def test_metadata_delete_roundtrip(self):
+        """A deleted entry disappears and the dict returns to its prior size."""
+        x = torch.randn(3, requires_grad=True)
+        w = torch.randn(3, requires_grad=True)
+        y = (x * w).sum()
+        node = y.grad_fn
+        size_before = len(node.metadata)
+        node.metadata["ut_tmp"] = 123
+        self.assertIn("ut_tmp", node.metadata)
+        del node.metadata["ut_tmp"]
+        self.assertNotIn("ut_tmp", node.metadata)
+        self.assertEqual(len(node.metadata), size_before)
 
 
 if __name__ == "__main__":

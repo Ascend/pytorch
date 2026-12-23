@@ -14,8 +14,7 @@ API 签名：current_stream(device=None) -> torch.cpu.Stream
 | 参数类型     | 返回类型为纯 Python torch.cpu.Stream   | 已覆盖（returns_cpu_stream_placeholder）|
 | 传参与不传参 | 不传参、None/int/str/torch.device 传参均  | 已覆盖（ignores_device_argument）  |
 |              | 接受且等价                                |                                    |
-| 等价类/边界  | 重复调用返回同一模块级单例；stream(s) 上下 | 已覆盖（returns_cpu_stream_placeholder、           |
-|              | 文进出切换 current_stream 返回值          | stream_context_switches_current_stream）           |
+| 等价类 | 单例同一性；stream(s) 上下文嵌套 LIFO 恢复 | 已覆盖 |
 | 正常传参     | device 参数被忽略，返回恒定               | 已覆盖（ignores_device_argument）  |
 | 异常传参     | 无异常路径（device 任意值均被忽略）    | 不适用                             |
 | 混合设备类型 | 本接口为 CPU 设备无关占位契约          | 不适用                             |
@@ -117,6 +116,19 @@ class TestCpuCurrentStream(TestCase):
         self.assertIsInstance(s_default, torch.cpu.Stream)
         s_priority = torch.cpu.Stream(priority=2)
         self.assertIsInstance(s_priority, torch.cpu.Stream)
+
+    def test_nested_stream_contexts_restore_in_order(self):
+        """Nested torch.cpu.stream contexts restore the previous stream on
+        each exit, in LIFO order."""
+        default_stream = torch.cpu.current_stream()
+        s1 = torch.cpu.Stream()
+        s2 = torch.cpu.Stream()
+        with torch.cpu.stream(s1):
+            self.assertIs(torch.cpu.current_stream(), s1)
+            with torch.cpu.stream(s2):
+                self.assertIs(torch.cpu.current_stream(), s2)
+            self.assertIs(torch.cpu.current_stream(), s1)
+        self.assertIs(torch.cpu.current_stream(), default_stream)
 
 
 if __name__ == "__main__":
