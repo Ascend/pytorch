@@ -67,7 +67,7 @@ jobs:
           path: ${{ steps.run-nightly-smoke.outputs.case-logs }}
           overwrite: true
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 5
 
       - name: 上传所有用例环境日志
         id: upload-case-env-log
@@ -80,7 +80,7 @@ jobs:
           path: ${{ steps.run-nightly-smoke.outputs.case-env-log }}
           overwrite: true
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 5
 
       - name: 上传所有失败用例执行日志
         id: upload-case-logs-fail
@@ -93,7 +93,7 @@ jobs:
           path: ${{ steps.run-nightly-smoke.outputs.case-logs-fail }}
           overwrite: true
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 5
 
       - name: 上传所有失败用例环境日志
         id: upload-case-env-log-fail
@@ -106,7 +106,7 @@ jobs:
           path: ${{ steps.run-nightly-smoke.outputs.case-env-log-fail }}
           overwrite: true
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 5
 
       - name: cleanup case-logs dirs
         continue-on-error: true

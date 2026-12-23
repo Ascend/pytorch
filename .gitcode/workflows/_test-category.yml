@@ -275,7 +275,7 @@ jobs:
         with:
           name: test-reports-${{ steps.prefix.outputs.prefix }}-${{ inputs.shard }}
           path: test-reports/
-          retention-days: 7
+          retention-days: 5
 
       - name: Compress /root/ascend CANN logs
         if: ${{ always() }}
@@ -297,7 +297,7 @@ jobs:
         with:
           name: ascend-cann-logs-${{ steps.prefix.outputs.prefix }}-${{ inputs.shard }}
           path: ascend-cann-logs-${{ steps.prefix.outputs.prefix }}-${{ inputs.shard }}.tar.gz
-          retention-days: 7
+          retention-days: 5
 
       - name: Collect error logs
         id: collect_errors
@@ -318,4 +318,4 @@ jobs:
         with:
           name: error-logs-${{ steps.prefix.outputs.prefix }}-${{ inputs.shard }}
           path: error-logs/
-          retention-days: 7
+          retention-days: 5

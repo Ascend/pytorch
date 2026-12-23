@@ -136,5 +136,5 @@ jobs:
         with:
           name: ${{ inputs.REPORT_NAME }}
           path: ${{ inputs.REPORT_NAME }}/
-          retention-days: 14
+          retention-days: 5
           overwrite: true

@@ -159,4 +159,4 @@ jobs:
             graph_cases_results_by_file.jsonl
             others_cases_results_by_file.jsonl
             skipped_cases.json
-          retention-days: 7
+          retention-days: 5

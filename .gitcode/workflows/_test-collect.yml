@@ -291,7 +291,7 @@ jobs:
         with:
           name: cases-shards
           path: cases-shards/
-          retention-days: 7
+          retention-days: 5
 
       - name: Upload collection error logs
         if: ${{ always() }}
@@ -299,4 +299,4 @@ jobs:
         with:
           name: collection-errors
           path: collection_errors/
-          retention-days: 7
+          retention-days: 5

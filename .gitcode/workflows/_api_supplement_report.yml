@@ -96,5 +96,5 @@ jobs:
             api-supplement-test-summary.md
             api-supplement-test-summary.json
             api-supplement-test-report.html
-          retention-days: 7
+          retention-days: 5
           overwrite: true

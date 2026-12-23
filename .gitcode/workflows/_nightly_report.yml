@@ -68,7 +68,7 @@ jobs:
             npu-full-test-summary.md
             npu-full-test-summary.json
             npu-full-test-report.html
-          retention-days: 14
+          retention-days: 5
           overwrite: true
 
       - name: Ensure test-case-results files exist
@@ -84,5 +84,5 @@ jobs:
           path: |
             regular_cases_results_by_file.jsonl
             distributed_cases_results_by_file.jsonl
-          retention-days: 14
+          retention-days: 5
           overwrite: true

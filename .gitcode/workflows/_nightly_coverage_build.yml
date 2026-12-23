@@ -106,7 +106,7 @@ jobs:
         with:
           name: torch-npu-wheel
           path: "dist/*.whl"
-          retention-days: 7
+          retention-days: 5
           overwrite: true
 
       - name: Upload build_msg.txt as artifact
@@ -114,5 +114,5 @@ jobs:
         with:
           name: build-msg
           path: build_msg.txt
-          retention-days: 7
+          retention-days: 5
           overwrite: true

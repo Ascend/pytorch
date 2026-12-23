@@ -93,7 +93,7 @@ jobs:
           path: |
             ./pytorch-test.tar.gz
             ./build_info.json
-          retention-days: 7
+          retention-days: 5
 
   # ======================================================================
   # Job 2: Build PyTorch + torch_npu on self-hosted ARM64 runner
@@ -237,7 +237,7 @@ jobs:
           path: |
             ./wheels.tar.gz
             ./torch_npu_info.json
-          retention-days: 7
+          retention-days: 5
 
       - name: Verify NPU device and availability
         run: |
@@ -281,7 +281,7 @@ jobs:
           path: |
             /tmp/build-torchnpu.log
             torch_npu/torch_npu/csrc/inductor/aoti_torch/generated/c_shim_npu.h
-          retention-days: 7
+          retention-days: 5
 
       - name: Summary
         if: ${{ always() }}

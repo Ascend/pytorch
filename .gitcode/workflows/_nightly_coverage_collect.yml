@@ -111,7 +111,7 @@ jobs:
         with:
           name: cases-shards
           path: cases-shards/
-          retention-days: 7
+          retention-days: 5
           overwrite: true
 
       - name: Upload collection errors as artifact
@@ -120,5 +120,5 @@ jobs:
         with:
           name: collection-errors
           path: collection_errors/
-          retention-days: 7
+          retention-days: 5
           overwrite: true
