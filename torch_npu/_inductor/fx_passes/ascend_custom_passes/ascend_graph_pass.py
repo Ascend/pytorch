@@ -876,15 +876,17 @@ def fold_sink_view(graph: torch.fx.Graph) -> None:
                     op="call_function",
                     target=user.target,
                     args=(node.args[0],),
+                    kwargs=user.kwargs,
                     name=user.name + "_replacement",
                 )
                 propagate_fake_tensor(
-                    new_act, node.args[0], lambda fake: user.target(fake)
+                    new_act, node.args[0], lambda fake: user.target(fake, **user.kwargs)
                 )
                 new_act_view = graph.create_node(
                     op="call_function",
                     target=node.target,
                     args=(new_act, node.args[1]),
+                    kwargs=node.kwargs,
                     name=node.name + "_replacement",
                 )
                 propagate_fake_tensor(
@@ -930,24 +932,26 @@ def fold_sink_view(graph: torch.fx.Graph) -> None:
                             op="call_function",
                             target=user.target,
                             args=tuple(new_args),
+                            kwargs=user.kwargs,
                             name=user.name + "_replacement",
                         )
                         if view_index == 0:
                             propagate_fake_tensor(
                                 new_add,
                                 node.args[0],
-                                lambda fake: user.target(fake, other_val),
+                                lambda fake: user.target(fake, other_val, **user.kwargs),
                             )
                         else:
                             propagate_fake_tensor(
                                 new_add,
                                 node.args[0],
-                                lambda fake: user.target(other_val, fake),
+                                lambda fake: user.target(other_val, fake, **user.kwargs),
                             )
                         new_add_view = graph.create_node(
                             op="call_function",
                             target=node.target,
                             args=(new_add, node.args[1]),
+                            kwargs=node.kwargs,
                             name=node.name + "_replacement",
                         )
 
