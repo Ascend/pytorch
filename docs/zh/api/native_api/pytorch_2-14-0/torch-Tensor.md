@@ -1838,13 +1838,13 @@
 **产品支持情况**：
 
 <!-- npu="910b" id154 -->
-- <term>Atlas A2训练系列产品</term>：暂不支持
+- <term>Atlas A2训练系列产品</term>：不支持
 <!-- end id154 -->
 <!-- npu="A3" id155 -->
-- <term>Atlas A3训练系列产品</term>：暂不支持
+- <term>Atlas A3训练系列产品</term>：不支持
 <!-- end id155 -->
 <!-- npu="950" id156 -->
-- <term>Ascend 950DT系列产品</term>：暂不支持
+- <term>Ascend 950DT系列产品</term>：不支持
 <!-- end id156 -->
 
 **限制与说明**：仅支持CPU张量，对NPU张量调用时会报错。
@@ -7640,13 +7640,13 @@
 **产品支持情况**：
 
 <!-- npu="910b" id815 -->
-- <term>Atlas A2训练系列产品</term>：暂不支持
+- <term>Atlas A2训练系列产品</term>：不支持
 <!-- end id815 -->
 <!-- npu="A3" id816 -->
-- <term>Atlas A3训练系列产品</term>：暂不支持
+- <term>Atlas A3训练系列产品</term>：不支持
 <!-- end id816 -->
 <!-- npu="950" id817 -->
-- <term>Ascend 950DT系列产品</term>：暂不支持
+- <term>Ascend 950DT系列产品</term>：不支持
 <!-- end id817 -->
 
 **限制与说明**：`self`和`tensor`均须为CPU张量。

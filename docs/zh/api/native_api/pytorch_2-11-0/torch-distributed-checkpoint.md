@@ -220,9 +220,6 @@
 <!-- npu="A3" id224 -->
 - <term>Atlas A3训练系列产品</term>：支持
 <!-- end id224 -->
-<!-- npu="950" id225 -->
-- <term>Ascend 950DT系列产品</term>：未验证（A5无多卡环境）
-<!-- end id225 -->
 
 <a class="method_anchor" id="torch_distributed_checkpoint_staging_DefaultStager_close"></a>
 
@@ -240,9 +237,6 @@
 <!-- npu="A3" id227 -->
 - <term>Atlas A3训练系列产品</term>：支持
 <!-- end id227 -->
-<!-- npu="950" id228 -->
-- <term>Ascend 950DT系列产品</term>：未验证（A5无多卡环境）
-<!-- end id228 -->
 
 </div>
 
@@ -262,9 +256,6 @@
 <!-- npu="A3" id230 -->
 - <term>Atlas A3训练系列产品</term>：支持
 <!-- end id230 -->
-<!-- npu="950" id231 -->
-- <term>Ascend 950DT系列产品</term>：未验证（A5无多卡环境）
-<!-- end id231 -->
 
 </div>
 
@@ -284,9 +275,6 @@
 <!-- npu="A3" id233 -->
 - <term>Atlas A3训练系列产品</term>：支持
 <!-- end id233 -->
-<!-- npu="950" id234 -->
-- <term>Ascend 950DT系列产品</term>：未验证（A5无多卡环境）
-<!-- end id234 -->
 
 </div>
 
