@@ -126,6 +126,47 @@ on:
         required: false
         default: false
         type: boolean
+      # ---- Temporary overrides for the issue #6973 image-attribution
+      # experiment (added 2026-12-23, revert the whole commit after
+      # verification) ---- All three default to empty = exactly today's
+      # behavior; only a manually dispatched run that sets them is
+      # affected (a future non-dispatch trigger with an empty inputs
+      # context also degrades to the current pins/baseline).
+      test_docker_image_override:
+        description: >-
+          Non-empty = replace the pinned CANN 9.3.0.p251 test image with
+          this image for this run only. Experiment target (issue #6973):
+          the CANN 9.2.0-generation image that last passed the
+          test_testing no_mutate cases (run 46869482791, 2026-12-02) —
+          swr.cn-north-4.myhuaweicloud.com/frameworkptadapter/pytorch:torch-npu-test-x86_64-cann-a5-py3.11-torch-master-cann9.2.0-20260910200430-202610160226-8a315d17.
+          Empty = the pinned 9.3.0.p251 image (current behavior).
+        required: false
+        default: ''
+        type: string
+      builder_docker_image_override:
+        description: >-
+          Non-empty = replace the pinned CANN 9.3-generation torch_npu
+          builder image for this run only. Pair it with
+          test_docker_image_override so torch_npu is built against the
+          same CANN generation it runs on (the 12-02 passing combination
+          used the 9.2-generation builder —
+          torch-npu-builder-x86_64-torch-master-202610160227-8a315d17).
+          Empty = the pinned 9.3-generation builder (current behavior).
+        required: false
+        default: ''
+        type: string
+      case_whitelist_override:
+        description: >-
+          Non-empty = repo-relative path of a whitelist json (flat
+          nodeid array) that takes priority over BOTH the 216 baseline
+          whitelist and disable_case_whitelist for this run only; the
+          file must exist at the dispatched ref. Experiment target
+          (issue #6973): .github/config/tmp_whitelist_issue6973.json
+          (only the two no_mutate cases). Empty = the 216 baseline /
+          disable_case_whitelist logic (current behavior).
+        required: false
+        default: ''
+        type: string
 
 permissions:
   id-token: write
@@ -154,7 +195,11 @@ jobs:
       torchnpu_wheel_url: ${{ inputs.torchnpu_wheel_url }}
       torch_npu_repo: Ascend/pytorch
       torch_npu_ref: master
-      docker_image: swr.cn-north-4.myhuaweicloud.com/frameworkptadapter/pytorch:torch-npu-builder-x86_64-torch-master-202612160148-f0010549
+      # 临时覆盖参数（issue #6973 实验，2026-12-23，验证后随整条提交 revert）：
+      # 非空时替换 9.3 代 builder 镜像；空 = 固定 9.3 代 builder（现状）。
+      # 实验取值（12-02 通过组合的 9.2 代 builder）：
+      # torch-npu-builder-x86_64-torch-master-202610160227-8a315d17
+      docker_image: ${{ inputs.builder_docker_image_override || 'swr.cn-north-4.myhuaweicloud.com/frameworkptadapter/pytorch:torch-npu-builder-x86_64-torch-master-202612160148-f0010549' }}
       runner_label: 'linux-amd64-a5-2'
       max_jobs: '23'
       # Wheels cache moved to the dedicated Guiyang bucket
@@ -178,7 +223,11 @@ jobs:
       torch_npu_short: ${{ needs.build.outputs.torch_npu_short }}
       upstream_repo: pytorch/pytorch
       case_paths_config: .github/config/nightly_test_categories_a5.yml
-      docker_image: swr.cn-north-4.myhuaweicloud.com/frameworkptadapter/pytorch:torch-npu-test-x86_64-cann-a5-py3.11-torch-master-cann9.3.0.p251-202612160148-f0010549
+      # 临时覆盖参数（issue #6973 实验，2026-12-23，验证后随整条提交 revert）：
+      # 非空时替换 9.3.0.p251 测试镜像；空 = 固定 p251（现状）。
+      # 实验取值（12-02 通过组合的 9.2.0 代镜像）：
+      # torch-npu-test-x86_64-cann-a5-py3.11-torch-master-cann9.2.0-20260910200430-202610160226-8a315d17
+      docker_image: ${{ inputs.test_docker_image_override || 'swr.cn-north-4.myhuaweicloud.com/frameworkptadapter/pytorch:torch-npu-test-x86_64-cann-a5-py3.11-torch-master-cann9.3.0.p251-202612160148-f0010549' }}
       hw_classification: ''
       full_scan: true
       device_env: 'privateuse1,cpu'
@@ -197,7 +246,12 @@ jobs:
       # 重新引入 schedule/push 触发（inputs 上下文为空），行为退回当前
       # 基线而不是静默全量。正向 `inputs.x && 'path' || ''` 写法在这种
       # 场景会静默关掉白名单，勿改回。
-      case_whitelist: ${{ inputs.disable_case_whitelist != true && '.github/config/privateuse1_npu_passed_testcases_a5_216.json' || '' }}
+      # 临时白名单覆盖（issue #6973 实验，2026-12-23，验证后 revert）：
+      # case_whitelist_override 非空时优先级最高（覆盖基线与 disable 开关），
+      # 实验取值 .github/config/tmp_whitelist_issue6973.json（仅 #6973 两例）。
+      # 空/null 时表达式逐级退化为上面的原始开关逻辑（`A && B || C` 中
+      # B 为 null 或空串均判 falsy 回落到括号内分支，fail-safe 保持不变）。
+      case_whitelist: ${{ inputs.case_whitelist_override != '' && inputs.case_whitelist_override || (inputs.disable_case_whitelist != true && '.github/config/privateuse1_npu_passed_testcases_a5_216.json' || '') }}
       # Opt-in serial retry for failed/error/timeout cases (same
       # mechanism as the PR gate): transient NPU/infra flakes get up to 3
       # isolated rounds before their failure is finalized, so the report
