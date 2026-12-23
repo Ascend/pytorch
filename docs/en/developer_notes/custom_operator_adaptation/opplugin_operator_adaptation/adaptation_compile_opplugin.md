@@ -1,4 +1,4 @@
-# Compilation Verification
+# Compilation and Verification
 
 This document describes the compilation verification process after custom operator adaptation is complete, including the compilation and installation of the TorchNPU package and the UT test verification of newly added operator interfaces. It applies to developers who perform custom operator adaptation.
 

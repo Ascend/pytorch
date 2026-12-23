@@ -1,4 +1,4 @@
-# Common Reference
+# Common References
 
 This document describes the schema rules, common APIs, and common macro definitions in PyTorch operator adaptation, explains how to handle compilation errors caused by operators that do not meet the schema specification, and describes the functions and examples of common interfaces and macro definitions used in operator adaptation. It applies to developers who perform operator adaptation based on TorchNPU.
 

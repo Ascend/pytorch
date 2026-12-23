@@ -491,7 +491,7 @@ aclop operators are an earlier operator implementation method and are not recomm
 > [!NOTE]  
 > The following auxiliary adaptation for npu_transpose is provided as an example only. You need to modify it based on your actual scenarios.
 
-### Interface Documentation Adaptation
+### API Documentation Adaptation
 
 Add the documentation of the new interface in the `codegen/templates/_op_plugin_docs.py` file. Generally, only the forward operator is set. The specific example is as follows:
 
@@ -520,7 +520,7 @@ Add the documentation of the new interface in the `codegen/templates/_op_plugin_
   )
   ```
 
-### Public Interface Adaptation
+### Public API Adaptation
 
 To expose a public interface, you need to add the interface configuration in the following files:
 

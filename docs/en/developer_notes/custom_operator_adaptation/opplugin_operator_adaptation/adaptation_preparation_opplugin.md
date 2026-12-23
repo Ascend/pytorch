@@ -1,4 +1,4 @@
-# Preparation Before Adaptation
+# Preparation
 
 This document describes preparation before adaptation, covering clarifying the operator name, input parameters/return values, and semantics, selecting the aclnn operator or aclop operator adaptation method, and completing environment preparation. It applies to developers who perform OpPlugin operator adaptation.
 

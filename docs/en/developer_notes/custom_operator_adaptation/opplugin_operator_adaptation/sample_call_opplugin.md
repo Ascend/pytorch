@@ -1,4 +1,4 @@
-# Calling Example
+# Call Examples
 
 After completing the development of the adaptation plugin for the PyTorch framework, you can call Ascend C custom operators from the PyTorch framework. The following uses the custom `npu_add_custom` operator as an example to describe the operator adaptation development process under the PyTorch 2.7.1 framework.
 
@@ -23,7 +23,7 @@ After completing the development of the adaptation plugin for the PyTorch framew
 1. Configure the YAML file for the custom operator.
    1. Run the following command to open the `op_plugin_functions.yaml` file for operator YAML configuration.
 
-        ```yaml
+        ```bash
         vi op_plugin/config/op_plugin_functions.yaml
         ```
 
@@ -48,7 +48,7 @@ After completing the development of the adaptation plugin for the PyTorch framew
 
    2. Open the `derivatives.yaml` file to register and bind the forward and backward passes of the custom operator.
 
-        ```yaml
+        ```bash
         vi op_plugin/config/derivatives.yaml
         ```
 
