@@ -960,6 +960,28 @@
 
 </div>
 
+<a class="method_anchor" id="torch_autograd_function_InplaceFunction_vjp"></a>
+
+> <font size="3">vjp()</font>
+
+<div style="margin-left: 2em">
+
+**原生文档**：[torch.autograd.function.InplaceFunction.vjp](https://pytorch.org/docs/2.11/generated/torch.autograd.function.InplaceFunction.html#torch.autograd.function.InplaceFunction.vjp)
+
+**产品支持情况**：
+
+<!-- npu="910b" id490 -->
+- <term>Atlas A2训练系列产品</term>：支持
+<!-- end id490 -->
+<!-- npu="A3" id491 -->
+- <term>Atlas A3训练系列产品</term>：支持
+<!-- end id491 -->
+<!-- npu="950" id492 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id492 -->
+
+</div>
+
 </div>
 
 ### <code><i>class</i></code> torch.autograd.function.NestedIOFunction
@@ -979,6 +1001,28 @@
 <!-- npu="950" id108 -->
 - <term>Ascend 950DT系列产品</term>：支持
 <!-- end id108 -->
+
+<a class="method_anchor" id="torch_autograd_function_NestedIOFunction_backward"></a>
+
+> <font size="3">backward()</font>
+
+<div style="margin-left: 2em">
+
+**原生文档**：[torch.autograd.function.NestedIOFunction.backward](https://pytorch.org/docs/2.11/generated/torch.autograd.function.NestedIOFunction.html#torch.autograd.function.NestedIOFunction.backward)
+
+**产品支持情况**：
+
+<!-- npu="910b" id292 -->
+- <term>Atlas A2训练系列产品</term>：支持
+<!-- end id292 -->
+<!-- npu="A3" id293 -->
+- <term>Atlas A3训练系列产品</term>：支持
+<!-- end id293 -->
+<!-- npu="950" id294 -->
+- <term>Ascend 950DT系列产品</term>：支持
+<!-- end id294 -->
+
+</div>
 
 <a class="method_anchor" id="torch_autograd_function_NestedIOFunction_backward_extended"></a>
 
