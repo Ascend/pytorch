@@ -15,7 +15,7 @@ from torch.testing._internal.distributed._tensor.common_dtensor import (
     Transformer,
     TransformerBlock,
 )
-import torch_npu
+import torch_npu  # noqa: F401
 from torch_npu.testing.common_distributed import skipIfUnsupportMultiNPU
 from torch_npu.testing.common_utils import SupportedDevices
 from torch_npu.testing._internal.common_fsdp import FSDPNPUTest
@@ -94,6 +94,7 @@ class TestClipGradNormWorldSize2(_TestClipGradNormBase):
     def world_size(self) -> int:
         return min(torch.npu.device_count(), 2)
 
+    @skipIfUnsupportMultiNPU(2)
     @SupportedDevices(['Ascend910B'])
     def test_clip_grad_norm_1d(self):
         for norm_type in (2, 1, float("inf")):
@@ -118,6 +119,7 @@ class TestClipGradNormWorldSize4(_TestClipGradNormBase):
     def world_size(self) -> int:
         return min(torch.npu.device_count(), 4)
 
+    @skipIfUnsupportMultiNPU(4)
     @SupportedDevices(['Ascend910B'])
     def test_clip_grad_norm_2d(self):
         for norm_type in (2, 1, 3, float("inf")):

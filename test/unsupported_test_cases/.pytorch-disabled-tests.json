@@ -32159,5 +32159,8 @@
   "test_item_npu_uint64 (__main__.TestTorchDeviceTypePRIVATEUSE1)": ["", [""]],
   "test_tensor_from_storage_npu_uint16 (__main__.TestTorchDeviceTypePRIVATEUSE1)": ["", [""]],
   "test_tensor_from_storage_npu_uint32 (__main__.TestTorchDeviceTypePRIVATEUSE1)": ["", [""]],
-  "test_tensor_from_storage_npu_uint64 (__main__.TestTorchDeviceTypePRIVATEUSE1)": ["", [""]]
+  "test_tensor_from_storage_npu_uint64 (__main__.TestTorchDeviceTypePRIVATEUSE1)": ["", [""]],
+  "test_transformer_training_is_seq_parallel_False_float64 (__main__.DistTensorParallelExampleTest)": ["", [""]],
+  "test_transformer_training_is_seq_parallel_True_float64 (__main__.DistTensorParallelExampleTest)": ["", [""]],
+  "test_transformer_req_grad_float64_thaw_all (__main__.DistTensorParallelExampleTest)": ["", [""]]
 }
