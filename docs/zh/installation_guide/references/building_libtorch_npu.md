@@ -9,7 +9,7 @@ libtorch\_npu是TorchNPU插件的C++版本，包含运行TorchNPU插件所需的
 3. 获取libtorch\_npu源码。
 
     ```bash
-    git clone -b master https://gitcode.com/Ascend/pytorch.git
+    git clone -b v2.15.0-26.3.0 https://gitcode.com/Ascend/pytorch.git
     cd pytorch
     git submodule update --init --recursive
     ```

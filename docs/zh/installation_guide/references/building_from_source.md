@@ -64,14 +64,14 @@
 
 如需缩短源码构建时间，可参考[编译加速](build_acceleration.md)配置Ninja、Mold、CCache，或仅编译所需目标。
 
-以下操作步骤以安装PyTorch 2.14.0版本、Python 3.10.0版本为例。
+以下操作步骤以安装PyTorch 2.15.0版本、Python 3.14.0版本为例。
 
 - **方式一（推荐）：容器场景**
     
     1. 下载TorchNPU源码。
 
         ```bash
-        git clone https://gitcode.com/Ascend/pytorch.git -b v2.14.0-26.3.0 --depth 1
+        git clone https://gitcode.com/Ascend/pytorch.git -b v2.15.0-26.3.0 --depth 1
         ```
 
     2. 构建并启动容器。
@@ -81,7 +81,7 @@
         ```bash
         cd pytorch/docker/devel
         export DOCKER_BUILDKIT=1
-        docker build -t manylinux-builder:v1 .
+        docker build --build-arg PY_VERSION=3.14 --build-arg TORCH_VERSION=2.15.0 -t manylinux-builder:v1 .
         ```
 
         或直接使用一键式创建容器脚本builder.sh。
@@ -89,7 +89,7 @@
         ```bash
         cd pytorch/docker/devel
         export DOCKER_BUILDKIT=1
-        bash builder.sh --cann
+        bash builder.sh --cann --python 3.14 --torch-version 2.15.0
         ```
 
         > [!NOTE]
@@ -116,17 +116,17 @@
        编译前需关注环境中安装的torch版本是否与当前要编译的TorchNPU版本一致，若要更换可使用如下命令：
 
        ```bash
-       pip3 install torch==2.14.0+cpu --extra-index-url https://download.pytorch.org/whl/cpu # 根据自身需求安装CPU版本的torch
+       pip3 install torch==2.15.0+cpu --extra-index-url https://download.pytorch.org/whl/cpu # 根据自身需求安装CPU版本的torch
        ```
 
         环境准备完成后使用如下命令进行编译：
 
         ```bash
         cd /home/pytorch
-        bash ci/build.sh --python=3.10
+        bash ci/build.sh --python=3.14
         ```
 
-        如需指定其他Python版本，请使用--python=3.10、--python=3.11、--python=3.12、--python=3.13或--python=3.14。
+        如需指定其他Python版本，请使用--python=3.11、--python=3.12、--python=3.13或--python=3.14。
         > [!NOTE]
         >
         > - 默认编译Release版本。如需编译Debug版本，请在执行构建命令时设置环境变量`DEBUG=1`。
@@ -137,15 +137,15 @@
     4. 在运行环境中安装生成的TorchNPU插件包，如果使用非root用户进行安装，需要在命令后加`--user`。
 
         ```bash
-        pip3 install --upgrade dist/torch_npu-2.14.0-cp310-cp310-manylinux_2_28_aarch64.whl
+        pip3 install --upgrade dist/torch_npu-2.15.0-cp314-cp314-manylinux_2_28_aarch64.whl
         ```
 
         请用户根据实际情况更改命令中的TorchNPU包名。
 
-    5. 在运行环境中安装pytorch目录下的依赖文件requirements_2.14.txt。
+    5. 在运行环境中安装pytorch目录下的依赖文件requirements_2.15.txt。
 
         ```bash
-        pip3 install -r requirements_2.14.txt
+        pip3 install -r requirements_2.15.txt
         ```
 
 - **方式二：物理机及虚拟机场景**
@@ -217,10 +217,10 @@
             如果使用非root用户安装，需要在命令后加`--user`，例如：**pip3 install pyyaml --user**。
 
     2. 编译生成TorchNPU插件的Whl安装包。
-        1. 下载v2.14.0-26.3.0分支代码并进入TorchNPU插件根目录。
+        1. 下载v2.15.0-26.3.0分支代码并进入TorchNPU插件根目录。
 
             ```bash
-            git clone -b v2.14.0-26.3.0 https://gitcode.com/Ascend/pytorch.git
+            git clone -b v2.15.0-26.3.0 https://gitcode.com/Ascend/pytorch.git
             cd pytorch
             ```
 
@@ -229,16 +229,16 @@
             编译前需关注环境中安装的torch版本是否与当前要编译的TorchNPU版本一致，若要更换可使用如下命令：
 
             ```bash
-            pip3 install torch==2.14.0+cpu --extra-index-url https://download.pytorch.org/whl/cpu # 根据自身需求安装CPU版本的torch
+            pip3 install torch==2.15.0+cpu --extra-index-url https://download.pytorch.org/whl/cpu # 根据自身需求安装CPU版本的torch
             ```
 
             环境准备完成后使用如下命令进行编译：
 
             ```bash
-            bash ci/build.sh --python=3.10
+            bash ci/build.sh --python=3.14
             ```
 
-            如需指定其他Python版本，请使用--python=3.10、--python=3.11、--python=3.12、--python=3.13或--python=3.14。
+            如需指定其他Python版本，请使用--python=3.11、--python=3.12、--python=3.13或--python=3.14。
             > [!NOTE]
             >
             > - 默认编译Release版本。如需编译Debug版本，请在执行构建命令时设置环境变量`DEBUG=1`。
@@ -249,15 +249,15 @@
     3. 安装pytorch/dist目录下生成的插件TorchNPU包，如果使用非root用户安装，需要在命令后加`--user`。
 
         ```bash
-        pip3 install --upgrade dist/torch_npu-2.14.0-cp310-cp310-manylinux_2_28_aarch64.whl
+        pip3 install --upgrade dist/torch_npu-2.15.0-cp314-cp314-manylinux_2_28_aarch64.whl
         ```
 
         请用户根据实际情况更改命令中的TorchNPU包名。
 
-    4. 安装pytorch目录下的依赖文件requirements.txt。
+    4. 安装pytorch目录下的依赖文件requirements_2.15.txt。
 
         ```bash
-        pip3 install -r requirements.txt
+        pip3 install -r requirements_2.15.txt
         ```
 
 <!-- npu="950" id11 -->
@@ -266,7 +266,7 @@
 默认源码编译不会构建NPUSHMEM对称内存的设备侧信号内核（`libtorch_npu_symm_mem.so`）。如需使用`torch.distributed._symmetric_memory`（`symm_mem.rendezvous`返回的`SymmetricMemory`句柄）中的`put_signal`、`wait_signal`和`barrier`三个信号同步接口（接口用法详见[NPUSHMEM对称内存](../../developer_notes/distributed/communication_strategy/npushmem_ops.md)），需在执行编译命令（`bash ci/build.sh`）前配置编译环境变量；若安装包未包含该信号内核，运行时调用上述三个接口会报错并提示重新编译。
 
 - **支持范围**：目前仅支持<term>Ascend 950PR&950DT系列产品</term>（对应编译目标架构`dav-3510`），且仅适用于Python Whl安装包构建（不支持`BUILD_LIBTORCH`模式）。
-- **工具链要求**：构建环境需安装CANN 9.2.0及以上版本Toolkit（包含配套`bisheng`编译器、设备链接器`ld.lld`以及ACL运行时头文件与库），并在编译前加载CANN环境变量。
+- **工具链要求**：构建环境需安装CANN 9.3.0及以上版本Toolkit（包含配套`bisheng`编译器、设备链接器`ld.lld`以及ACL运行时头文件与库），并在编译前加载CANN环境变量。
 
 相关编译环境变量说明如下：
 
@@ -276,10 +276,10 @@
 |`ASCEND_HOME_PATH`|可选|CANN Toolkit安装根目录，用于定位`bisheng`编译器、设备链接器`ld.lld`及ACL头文件与库。执行CANN的`set_env.sh`脚本后会自动设置；未设置时也会尝试从`bisheng`所在安装目录推断。|
 |`BISHENG`|可选|`bisheng`编译器可执行文件的完整路径。未设置时，默认依次从`ASCEND_HOME_PATH/bin`、`ASCEND_HOME_PATH/compiler/ccec_compiler/bin`和`PATH`自动查找；若`bisheng`不在上述默认路径下可显式指定（显式指定无效路径时构建会直接报错）。|
 
-在容器或物理机/虚拟机环境中执行`bash ci/build.sh`前，按如下方式配置环境变量并编译（以Python 3.10为例）：
+在容器或物理机/虚拟机环境中执行`bash ci/build.sh`前，按如下方式配置环境变量并编译（以Python 3.14为例）：
 
 ```bash
-# 1. 加载CANN环境变量（请根据set_env.sh实际路径替换，需CANN 9.2.0及以上版本）
+# 1. 加载CANN环境变量（请根据set_env.sh实际路径替换，需CANN 9.3.0及以上版本）
 source /usr/local/Ascend/cann/set_env.sh
 
 # 2. 开启对称内存信号内核编译并指定目标架构（目前仅支持dav-3510）
@@ -289,12 +289,12 @@ export NPU_SYMM_MEM_ARCH=dav-3510
 # export BISHENG=/usr/local/Ascend/cann/compiler/ccec_compiler/bin/bisheng
 
 # 3. 执行TorchNPU编译
-bash ci/build.sh --python=3.10
+bash ci/build.sh --python=3.14
 ```
 
 > [!NOTE]
 >
-> - 构建环境无需配备物理NPU卡，可在已安装CANN 9.2.0及以上版本Toolkit与`bisheng`的编译容器或编译机中构建Whl包，再安装至<term>Ascend 950PR&950DT系列产品</term>运行环境。
+> - 构建环境无需配备物理NPU卡，可在已安装CANN 9.3.0及以上版本Toolkit与`bisheng`的编译容器或编译机中构建Whl包，再安装至<term>Ascend 950PR&950DT系列产品</term>运行环境。
 > - 若已设置`NPU_SYMM_MEM_ARCH`（如`dav-3510`），但未显式指定`BISHENG`且环境中缺少可用的`bisheng`、`ld.lld`或配套ACL接口，CMake会输出提示并跳过信号内核编译，继续生成普通Whl包；编译完成后可检查构建日志或确认产物中是否包含`torch_npu/lib/libtorch_npu_symm_mem.so`。
 <!-- end id11 -->
 
@@ -320,16 +320,16 @@ tensor([[-0.6066,  6.3385,  0.0379,  3.3356],
 
 安装完成后，可在源码根目录下执行`cd test`进入test目录，并通过运行UT测试，进一步验证TorchNPU插件的功能是否正常。
 
-1. 安装UT测试依赖文件requirements_2.14.txt。
+1. 安装UT测试依赖文件requirements_2.15.txt。
 
     ```bash
     cd test
-    pip3 install -r requirements_2.14.txt
+    pip3 install -r requirements_2.15.txt
     ```
 
     > [!NOTE]
     >
-    > 依赖文件名与PyTorch版本对应（如requirements_2.14.txt对应PyTorch 2.14.0版本），请根据实际安装的版本选择对应的requirements文件。
+    > 依赖文件名与PyTorch版本对应（如requirements_2.15.txt对应PyTorch 2.15.0版本），请根据实际安装的版本选择对应的requirements文件。
 
 2. 运行UT测试，以test_autocast.py为例。
 
