@@ -122,29 +122,3 @@ jobs:
 
           cd ci
           bash libtorch_resnet.sh python"${{ steps.resolve_pyver.outputs.py_version }}"
-
-          echo "upload_data=no" >> "$ATOMGIT_OUTPUT"
-          if [ -e ${ATOMGIT_WORKSPACE}/time_data.json ]; then
-            cp ${ATOMGIT_WORKSPACE}/time_data.json ${ATOMGIT_WORKSPACE}/${{ atomgit.event.pull_request.base.ref }}_time_data.json
-            ls -al ${ATOMGIT_WORKSPACE}
-            echo "upload_data=yes" >> "$ATOMGIT_OUTPUT"
-          fi
-
-      - name: oidc-auth
-        uses: huaweicloud-oidc-auth
-        with:
-          audience: pta_pr_obs_for_pytorch
-          region: cn-north-4
-          agency_urn: iam::0d336831568090260fd5c01450729240:agency:pta_obs_pr_trust
-          provider_urn: iam::0d336831568090260fd5c01450729240:oidcProvider:pta_obs_pr
-
-      - name: Upload time data to OBS
-        if: ${{ steps.ut_libtorch_npu.outputs.upload_data == 'yes' }}
-        id: upload_obs
-        uses: obs-upload
-        with:
-          endpoint: "obs.cn-north-4.myhuaweicloud.com"
-          bucket: "pta-pr"
-          artifact-path: |
-            ${{ atomgit.event.pull_request.base.ref }}_time_data.json
-          object-prefix: "pta/timing/"

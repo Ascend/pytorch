@@ -134,19 +134,25 @@ jobs:
               echo "onetrack_branch=${onetrack_branch}"
               time_json_prefix=v${{ inputs.torch_branch }}
               echo "time_json_prefix=${time_json_prefix}"
-              wget -c -q --no-check-certificate https://pta-pr.obs.cn-north-4.myhuaweicloud.com/pta/timing/${time_json_prefix}_time_data.json -O time_data.json
+              wget -c -q --no-check-certificate https://pta-pr.obs.cn-north-4.myhuaweicloud.com/pta/timing/${time_json_prefix}_time_data.json -O ${ATOMGIT_WORKSPACE}/time_data.json || { rm -f ${ATOMGIT_WORKSPACE}/time_data.json; echo "${time_json_prefix}_time_data.json download failed"; }
               python"${{ steps.resolve_pyver.outputs.py_version }}" ci/access_control_test.py --inductor --between_version="min=${onetrack_branch}" --rank=${{ env.TEST_RANK }} --world_size=${{ env.TEST_WORLD_SIZE }} 2>&1
           else
-              wget -c -q --no-check-certificate https://pta-pr.obs.cn-north-4.myhuaweicloud.com/pta/timing/${{ atomgit.event.pull_request.base.ref }}_time_data.json -O time_data.json
+              wget -c -q --no-check-certificate https://pta-pr.obs.cn-north-4.myhuaweicloud.com/pta/timing/${time_json_prefix}_time_data.json -O ${ATOMGIT_WORKSPACE}/time_data.json || { rm -f ${ATOMGIT_WORKSPACE}/time_data.json; echo "${time_json_prefix}_time_data.json download failed"; }
               python"${{ steps.resolve_pyver.outputs.py_version }}" ci/access_control_test.py --inductor --rank=${{ env.TEST_RANK }} --world_size=${{ env.TEST_WORLD_SIZE }} 2>&1
           fi
 
+          ls -al ${ATOMGIT_WORKSPACE}
           echo "upload_data=no" >> "$ATOMGIT_OUTPUT"
-          if [ -e ${ATOMGIT_WORKSPACE}/time_data.json ]; then
-            cp ${ATOMGIT_WORKSPACE}/time_data.json ${ATOMGIT_WORKSPACE}/${time_json_prefix}_time_data.json
-            ls -al ${ATOMGIT_WORKSPACE}
-            echo "upload_data=yes" >> "$ATOMGIT_OUTPUT"
-            echo "time_json_prefix=${time_json_prefix}" >> "$ATOMGIT_OUTPUT"
+          if [ -s ${ATOMGIT_WORKSPACE}/temp_time_data.json ]; then
+              rm -f ${ATOMGIT_WORKSPACE}/time_data_latest.json
+              wget -c -q --no-check-certificate https://pta-pr.obs.cn-north-4.myhuaweicloud.com/pta/timing/${time_json_prefix}_time_data.json -O ${ATOMGIT_WORKSPACE}/time_data_latest.json || { rm -f ${ATOMGIT_WORKSPACE}/time_data_latest.json; echo "${time_json_prefix}_time_data.json download failed, update baseline"; }
+              git clone -b ${{ atomgit.event.repository.default_branch }} --depth 1 ${{ env.ATOMGIT_REPOSITORY_URL }} pytorch_tmp
+              if python"${{ steps.resolve_pyver.outputs.py_version }}" pytorch_tmp/.gitcode/scripts/update_time_data.py  "${ATOMGIT_WORKSPACE}/time_data_latest.json" "${ATOMGIT_WORKSPACE}/temp_time_data.json" && cp ${ATOMGIT_WORKSPACE}/time_data_latest.json ${ATOMGIT_WORKSPACE}/${time_json_prefix}_time_data.json; then
+                  echo "upload_data=yes" >> "$ATOMGIT_OUTPUT"
+                  echo "time_json_prefix=${time_json_prefix}" >> "$ATOMGIT_OUTPUT"
+              else
+                  echo "time data merge or copy failed, skip upload"
+              fi
           fi
 
       - name: oidc-auth
