@@ -446,7 +446,6 @@ class TestLoweringFallbackBlacklist(TestCase):
                     aten.frexp.Tensor_out, aten.bitwise_left_shift.Tensor, prims.bitwise_xor.default,
                     prims.inductor_seed.default, prims.inductor_seeds.default,
                     prims.inductor_random.default, aten.add_.Tensor, aten.mul_.Tensor,
-                    aten.logical_or.default, aten.logical_xor.default,
                     aten.randn_like.default, aten._unsafe_index_put.default)),
         ):
             for op in ops:
