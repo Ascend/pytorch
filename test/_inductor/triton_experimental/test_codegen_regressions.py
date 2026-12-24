@@ -605,6 +605,32 @@ class TestCodegenRegressions(TestCase):
                     )
                     self.assertEqual(shape, (1,) * text_rank)
 
+    def test_codegen_native_scalar_int64_no_downcast_on_a5(self):
+        if not torch.npu.is_available():
+            self.skipTest("requires an NPU")
+        from torch_npu._inductor.triton_experimental import device_props
+
+        if not device_props.is_a5():
+            self.skipTest("requires Ascend950 (A5)")
+
+        def inc_counter(counter):
+            counter.add_(1)
+            return counter
+
+        # Verify both ordinary values and > 2**31 values stay exact int64
+        # without triggering *i64 -> *i32 downcast shadow buffers.
+        c_eager = torch.tensor(2**32 + 5, dtype=torch.int64, device="npu")
+        c_comp = c_eager.clone()
+        compiled = torch.compile(
+            inc_counter, options={"npu_backend": "triton_experimental"}
+        )
+        out_comp, codes = run_and_get_code(compiled, c_comp)
+        out_eager = inc_counter(c_eager)
+        joined = "\n".join(codes)
+        self.assertNotIn("downcast_args", joined)
+        self.assertEqual(out_comp.item(), out_eager.item())
+        self.assertEqual(c_comp.item(), 2**32 + 6)
+
 
 if __name__ == "__main__":
     run_tests()

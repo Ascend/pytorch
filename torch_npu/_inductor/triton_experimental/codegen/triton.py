@@ -7114,6 +7114,28 @@ class NPUTritonKernel(TritonKernel):
         # shadow-buffer path is skipped automatically (npu_triton_heuristics
         # bypasses on empty downcast_args).
         npu_int64_exempt = getattr(self, "_npu_int64_exempt", False)
+        # On >= Ascend950 (A5), scalar (xnumel == 1) pure-*i64 pointwise kernels
+        # (e.g. BatchNorm num_batches_tracked += 1) execute natively on *i64
+        # without downcasting to *i32. Exempting them eliminates 4 shadow-buffer
+        # alloc/cast/writeback ops per counter update (200+ launches per step
+        # across BatchNorm CNNs).
+        if (
+            not npu_int64_exempt
+            and device_props.is_a5()
+            and not self.inside_reduction
+            and bool(self.numels)
+            and all(v == 1 for v in self.numels.values())
+            and not any(
+                v in ("fp64", "*fp64") for v in triton_meta_signature.values()
+            )
+        ):
+            _ptr_types = [
+                v
+                for v in triton_meta_signature.values()
+                if isinstance(v, str) and v.startswith("*")
+            ]
+            if _ptr_types and all(v == "*i64" for v in _ptr_types):
+                npu_int64_exempt = True
         downcast_args = {}
         for k, v in triton_meta_signature.items():
             if v == "fp64":
