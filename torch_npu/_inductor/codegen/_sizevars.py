@@ -1,4 +1,5 @@
 import functools
+import inspect
 
 import sympy
 from sympy import Expr
@@ -6,6 +7,7 @@ from torch._inductor import ir, sizevars
 from torch._inductor.virtualized import V
 from torch.fx.experimental.symbolic_shapes import free_symbols
 from torch.utils._sympy.functions import Mod, safe_gcd, simple_floordiv_gcd
+from torch_npu._compat.version import CURRENT_VERSION
 
 
 def simplify(self, expr: Expr):
@@ -42,11 +44,18 @@ def _statically_known_stride_multiple_of(allocator, numerator, denominator):
 def patch_simplify():
     sizevars.SizeVarAllocator.simplify = simplify
     original = getattr(ir.Layout, "_stride_expr_ge_or_false", None)
-    if original is None or getattr(original, "_torch_npu_integer_strides", False):
+    if (
+        original is None
+        or getattr(original, "_torch_npu_integer_strides", False)
+        # COMPAT(>= 2.15): upstream already contains 93879b11e3b5.
+        or CURRENT_VERSION >= (2, 15)
+        # Keep a cherry-picked layout_sizes contract on older releases.
+        or "layout_sizes" in inspect.signature(original).parameters
+    ):
         return
 
     @functools.wraps(original)
-    def compare_strides(left, right):
+    def compare_strides(left, right, *, layout_sizes=()):
         sizevars = V.graph.sizevars
         if sizevars.guard_or_false(sympy.Eq(right, 0)):
             return True

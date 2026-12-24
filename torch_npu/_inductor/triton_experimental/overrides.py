@@ -27,7 +27,7 @@ from .fx_passes import (
     _install_elide_int_float_int_pass,
     _install_fold_max1_in_loop_merge,
 )
-from .ir import _install_safe_stride_order
+from ..codegen._sizevars import patch_simplify
 from .codegen.triton import apply_npu_codegen_patches
 
 import torch._inductor.config as inductor_config
@@ -90,7 +90,7 @@ def apply_npu_overrides():
     _disable_recursive_dict_tag_guards()
     _disable_pad_mm_pass()
     _disable_addmm_fusion_pass()
-    _install_safe_stride_order()
+    patch_simplify()
     _install_fold_max1_in_loop_merge()
     _install_elide_int_float_int_pass()
 

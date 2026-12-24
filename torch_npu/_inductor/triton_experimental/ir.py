@@ -1,44 +1,9 @@
 # Copyright (c) 2026, Huawei Technologies Co., Ltd
 #
-import sympy
-
 from torch._inductor.dtype_propagation import DtypePropagationOpsHandler
-from torch._inductor.ir import Layout
 from torch._inductor.ops_handler import OpsHandler
 from torch._inductor.shape_propagation import ShapePropagationOpsHandler
 from torch._inductor.virtualized import V
-
-
-def _has_negative_integer_power(expr):
-    return isinstance(expr, sympy.Basic) and any(
-        isinstance(node, sympy.Pow)
-        and node.exp.is_integer
-        and node.exp.is_negative
-        for node in sympy.preorder_traversal(expr)
-    )
-
-
-def _install_safe_stride_order():
-    marker = "_npu_safe_stride_order_installed"
-    if getattr(Layout, marker, False):
-        return
-
-    def _safe_stride_expr_ge_or_false(left, right):
-        sizevars = V.graph.sizevars
-        if sizevars.guard_or_false(sympy.Eq(right, 0)):
-            return True
-        if sizevars.guard_or_false(sympy.Eq(left, 0)):
-            return False
-        if sizevars.guard_or_false(sympy.Ge(left, right)):
-            return True
-
-        divisible = sympy.Eq(left % right, 0)
-        if _has_negative_integer_power(divisible):
-            return False
-        return sizevars.guard_or_false(divisible)
-
-    Layout._stride_expr_ge_or_false = staticmethod(_safe_stride_expr_ge_or_false)
-    setattr(Layout, marker, True)
 
 
 def _index_select_op(self, src_name, weight_index, indirect_var, set_indirect, bound):

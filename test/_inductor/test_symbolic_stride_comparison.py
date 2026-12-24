@@ -1,11 +1,14 @@
+import os
 import subprocess
 import sys
+import textwrap
 from types import SimpleNamespace
-from unittest import mock
+from unittest import mock, skipIf
 
 import sympy
 import torch
 import torch_npu._inductor  # noqa: F401
+from torch_npu._compat.version import CURRENT_VERSION
 from torch._dynamo.source import LocalSource
 from torch._inductor.ir import FixedLayout, Layout
 from torch._inductor.sizevars import SizeVarAllocator
@@ -64,6 +67,7 @@ class TestSymbolicStrideComparison(TestCase):
             with mock.patch.object(sizevars, "optimization_hint", side_effect=AssertionError("unexpected hint")):
                 self.assertTrue(layout.is_stride_ordered([0, 1]))
 
+    @skipIf(CURRENT_VERSION >= (2, 15), "PyTorch uses native integer-stride comparison")
     def test_fallback_guard_has_no_negative_powers(self):
         env = ShapeEnv()
         seq = env.create_unbacked_symint().node.expr
@@ -84,6 +88,50 @@ class TestSymbolicStrideComparison(TestCase):
         self.assertEqual([power for power in guard.atoms(sympy.Pow) if power.exp.is_negative], [])
         self.assertIn("%", PythonPrinter().doprint(guard))
 
+    def test_unbacked_compound_stride_order_triton_experimental(self):
+        # triton_experimental must use the shared integer-stride patch instead
+        # of installing its own stricter override over upstream.
+        code = textwrap.dedent("""
+            from types import SimpleNamespace
+            from unittest import mock
+
+            import torch
+            from torch._inductor.ir import FixedLayout
+            from torch._inductor.sizevars import SizeVarAllocator
+            from torch._inductor.virtualized import V
+            from torch.fx.experimental.symbolic_shapes import ShapeEnv
+            from torch.utils._sympy.functions import FloorDiv
+
+            import torch_npu
+            from torch_npu.utils._dynamo import _InductorNpuRegistry, register_inductor_npu
+
+            register_inductor_npu()
+            assert _InductorNpuRegistry._loaded_backend == "triton_experimental"
+
+            env = ShapeEnv()
+            seq = env.create_unbacked_symint().node.expr
+            env.constrain_symbol_range(seq, 4, 1024)
+            half = FloorDiv(seq, 2)
+            reduced = FloorDiv(half**2, half)
+            left = 16 * reduced - 30
+            right = 16 * (64 * half * reduced - 120 * half - 120 * reduced + 225)
+            sizevars = SizeVarAllocator(env)
+            layout = FixedLayout(torch.device("npu"), torch.float32, size=[seq, 2], stride=[left, right])
+            with V.set_graph_handler(SimpleNamespace(sizevars=sizevars)):
+                with mock.patch.object(sizevars, "optimization_hint", side_effect=AssertionError("unexpected hint")):
+                    assert layout.is_stride_ordered([0, 1])
+        """)
+        env = dict(os.environ, TORCHINDUCTOR_NPU_BACKEND="triton_experimental")
+        proc = subprocess.run(
+            [sys.executable, "-c", code],
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=600,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+
+    @skipIf(CURRENT_VERSION >= (2, 15), "PyTorch uses native integer-stride comparison")
     def test_restore_preserves_staticmethod_descriptor(self):
         # Baseline restoration changes process-wide registries. Keep that
         # check isolated without re-registering unrelated decompositions.
