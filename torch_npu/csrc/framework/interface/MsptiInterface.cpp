@@ -1,5 +1,7 @@
 #include "torch_npu/csrc/framework/interface/MsptiInterface.h"
 
+#include <exception>
+
 #include "torch_npu/csrc/core/npu/NPUException.h"
 #include "torch_npu/csrc/core/npu/register/FunctionLoader.h"
 #include "torch_npu/csrc/core/npu/npu_log.h"
@@ -18,6 +20,7 @@ namespace native {
 
 TORCH_NPU_REGISTER_LIBRARY(libmspti)
 TORCH_NPU_LOAD_FUNC(msptiActivityIsEnabled)
+TORCH_NPU_LOAD_FUNC(msptiActivityDisableMarkerDomain)
 
 static bool IsSupportMsptiFuncImpl()
 {
@@ -56,6 +59,25 @@ bool MsptiActivityIsEnabled(msptiActivityKind kind)
         }
     }
     return func(kind);
+}
+
+void MsptiActivityDisableMarkerDomain(const char* name)
+{
+    // MSPTI is optional; disabling a default domain must not fail torch_npu import.
+    try {
+        using DisableMarkerDomainFunc = decltype(&msptiActivityDisableMarkerDomain);
+        static auto func = (DisableMarkerDomainFunc)TORCH_NPU_GET_FUNC(msptiActivityDisableMarkerDomain);
+        if (func == nullptr) {
+            ASCEND_LOGW("Failed to get func msptiActivityDisableMarkerDomain");
+            return;
+        }
+        auto ret = func(name);
+        if (ret != MSPTI_SUCCESS) {
+            ASCEND_LOGW("Failed to disable MSPTI marker domain %s, error code: %d", name, static_cast<int>(ret));
+        }
+    } catch (const std::exception& error) {
+        ASCEND_LOGW("Failed to disable MSPTI marker domain %s: %s", name, error.what());
+    }
 }
 
 } // namespace native
