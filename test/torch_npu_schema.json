@@ -1184,6 +1184,9 @@
   "torch_npu.npu.stop_device": {
     "signature": "(device_id)"
   },
+  "torch_npu.npu.mark_device_stopped": {
+    "signature": "(device_id)"
+  },
   "torch_npu.npu.stress_detect": {
     "signature": "(detect_type='aic')"
   },
