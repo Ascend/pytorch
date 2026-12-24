@@ -524,5 +524,12 @@ te_combo_allow_reduction: bool = False
 te_combo_max_members: int = 8
 
 
+# Opt in to prefix-chain shared storage for channel cats on NPU inference
+# graphs: strictly increasing cat input prefix chains share one buffer sized
+# for the chain tail (incremental slice writes, zero-copy intermediate
+# views).  Sparse input sharing never qualifies.
+shared_input_cat_fusion: bool = False
+
+
 # adds .patch(), .save_config(), attribute access, backend-hash serialization
 install_config_module(sys.modules[__name__])

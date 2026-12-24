@@ -15,6 +15,7 @@
 # limitations under the License.
 
 import logging
+import operator
 import sympy
 from ..config import Ascend950 as _SOC_VERSION_ASCEND_950
 from . import config as ncfg
@@ -423,14 +424,520 @@ def _npu_cat_should_recombine(inputs):
     return bool(common)
 
 
+# ---------------------------------------------------------------------------
+# Prefix-chain shared storage for channel cats (shared_input_cat_fusion).
+#
+# A dense block keeps concatenating a growing list of features along the
+# channel axis: cat([x, f1]), cat([x, f1, f2]), ...  Lowering every cat on
+# its own costs O(L^2) traffic: cat k re-reads every earlier feature and
+# re-writes it into a fresh full-size buffer, and peak memory holds all L
+# outputs at once.  A run of cats that is a *strictly increasing prefix
+# chain* -- inputs(c_k) is a proper prefix of inputs(c_{k+1}) -- can share
+# one buffer B sized for the chain tail instead: the head allocates B,
+# each member copies only its newly appearing inputs into their channel
+# slice of B, intermediate members return zero-copy views of the B prefix,
+# and the tail returns contiguous B.  The slice writes are in-place
+# mutations of B (``copy_`` into ``slice_(B)``), which is what makes the
+# schedule valid: a dense block reads c_k (through BN/ReLU/conv) to produce
+# the next member's input and then writes it into B, so the writes to B and
+# the reads of B interleave, and the scheduler orders interleaved reads and
+# writes only for mutations.  Sparse sharing (any other overlap, including
+# a single common input) does not form a chain and keeps the aclnn
+# fallback, so it cannot regress.
+# ---------------------------------------------------------------------------
+
+_NPU_CAT_PREFIX_CHAIN_ATTR = "_npu_cat_prefix_chain_plan"
+_NPU_CAT_MUTATION_HINTS = (
+    "auto_functionalized",
+    "with_effects",
+    "triton_kernel_wrapper_mutation",
+)
+
+
+class _NpuCatCandidate:
+    """Admission result for one ``aten.cat.default`` fx node."""
+
+    __slots__ = ("inputs", "dim", "shape", "channels")
+
+    def __init__(self, inputs, dim, shape, channels):
+        self.inputs = tuple(inputs)
+        self.dim = dim
+        self.shape = shape  # (N, C, H, W) of the first input
+        self.channels = tuple(channels)
+
+
+class _NpuCatPrefixChain:
+    """A strictly increasing prefix chain [c_1..c_L] sharing one buffer.
+
+    ``nodes``/``cands`` hold the chain members in topological order.  The
+    lowering-time state fills in as members are lowered: the head allocates
+    the shared buffer B sized for the tail, each member copies only its
+    newly appearing inputs into their channel slice of B (``written`` counts
+    the inputs already in B), intermediate members return zero-copy views of
+    the B prefix, and the tail returns B itself.
+    """
+
+    __slots__ = (
+        "nodes",
+        "cands",
+        "dim",
+        "input_counts",
+        "offsets",
+        "final_size",
+        "buffer",
+        "written",
+    )
+
+    def __init__(self, node, cand):
+        self.nodes = [node]
+        self.cands = [cand]
+        self.dim = cand.dim
+        self.input_counts = []
+        self.offsets = []
+        self.final_size = None
+        self.buffer = None
+        self.written = 0
+
+    def extend(self, node, cand):
+        self.nodes.append(node)
+        self.cands.append(cand)
+
+    def expected_written(self, index):
+        """Inputs already in B when member ``index`` is lowered."""
+        return 0 if index == 0 else self.input_counts[index - 1]
+
+    def finalize(self):
+        """Precompute one table of offsets shared by all member prefixes."""
+        self.input_counts = [len(cand.inputs) for cand in self.cands]
+        tail = self.cands[-1]
+        start = 0
+        for channels in tail.channels:
+            self.offsets.append((start, start + channels))
+            start += channels
+        n, _, h, w = tail.shape
+        self.final_size = (n, start, h, w)
+        return self
+
+
+def _npu_cat_node_storage(node):
+    """Fake storage id behind an fx node's meta value, or None.
+
+    Duck typed after ``torch._inductor.fx_utils.get_node_storage``: anything
+    that answers ``untyped_storage()._cdata`` works, which keeps planning
+    unit-testable with plain fake values.
+    """
+    meta = getattr(node, "meta", None)
+    val = meta.get("val") if isinstance(meta, dict) else None
+    if val is None:
+        return None
+    try:
+        return val.untyped_storage()._cdata
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _npu_cat_mutated_storages(nodes):
+    """Storage ids written in place anywhere in the fx graph.
+
+    A node counts as writing when its schema is mutable or it is one of the
+    functionalization HOPs that replay an in-place op (``auto_functionalized``,
+    ``with_effects``, ``triton_kernel_wrapper_mutation``).  Which exact
+    argument is written is not resolved -- every tensor input of such a node
+    is treated as written, which is conservative but sound.
+    """
+    mutated = set()
+    for node in nodes:
+        if getattr(node, "op", None) != "call_function":
+            continue
+        target = _npu_cat_resolved_target(getattr(node, "target", None))
+        writes = False
+        if target is not None:
+            try:
+                writes = bool(target._schema.is_mutable)
+            except Exception:  # noqa: BLE001
+                writes = False
+        if not writes:
+            writes = any(
+                hint in str(getattr(node, "target", None))
+                for hint in _NPU_CAT_MUTATION_HINTS
+            )
+        if writes:
+            mutated.update(
+                storage
+                for storage in map(_npu_cat_node_storage, node.all_input_nodes)
+                if storage is not None
+            )
+    return mutated
+
+
+def _npu_cat_resolved_target(target):
+    """``OpOverload`` behind an fx target, or None when it is not an aten op."""
+    if isinstance(target, torch._ops.OpOverloadPacket):
+        # Hand-built graphs may carry packets; the schema lives on the
+        # concrete overload.
+        target = getattr(target, "default", target)
+    return target if isinstance(target, torch._ops.OpOverload) else None
+
+
+def _npu_cat_is_view_op(target):
+    """True for an op whose outputs alias its inputs."""
+    try:
+        return any(arg.alias_info is not None for arg in target._schema.arguments)
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _npu_cat_lowering_reads_views(target):
+    """Does Inductor lower ``target`` to a Triton kernel of its own?
+
+    A Triton kernel indexes a strided (zero-copy) view of B directly.  An
+    extern kernel cannot: its lowering first materializes a contiguous clone
+    of the view, an extra full copy of that member's output.  Extern kernels
+    come from three places, all excluded here: fallback handlers, template
+    lowerings (``torch._inductor.kernel.*``: convolution, mm, bmm, ...) and
+    backend-specific lowerings outside the core module.  Only the core
+    Inductor lowerings -- pointwise, reduction and composite ops such as
+    batch norm -- are accepted, plus anything tagged pointwise.
+    """
+    target = _npu_cat_resolved_target(target)
+    if target is None:
+        return False
+    fn = lowerings.get(target)
+    if fn is None or getattr(fn, "_is_fallback_handler", False):
+        return False
+    if target in getattr(torch._inductor.lowering, "fallbacks", ()):
+        return False
+    return (
+        torch.Tag.pointwise in target.tags
+        or getattr(fn, "__module__", None) == "torch._inductor.lowering"
+    )
+
+
+def _npu_cat_consumer_fusable(user, depth=0):
+    """Can this consumer read a strided (zero-copy) view of B without a copy?
+
+    Pure view ops are transparent -- what matters is the op that finally
+    reads.  An in-place consumer would write into the shared buffer and never
+    qualifies (the mutation guard rejects those chains anyway).
+    """
+    if depth > 8 or getattr(user, "op", None) != "call_function":
+        return False
+    target = getattr(user, "target", None)
+    if target is operator.getitem:
+        return all(_npu_cat_consumer_fusable(u, depth + 1) for u in user.users)
+    if not isinstance(target, (torch._ops.OpOverload, torch._ops.OpOverloadPacket)):
+        return False
+    target = _npu_cat_resolved_target(target)
+    if target is None:
+        return False
+    try:
+        if target._schema.is_mutable:
+            return False
+    except Exception:  # noqa: BLE001
+        return False
+    if _npu_cat_is_view_op(target):
+        return all(_npu_cat_consumer_fusable(u, depth + 1) for u in user.users)
+    return _npu_cat_lowering_reads_views(target)
+
+
+def _npu_cat_chain_candidate(node):
+    """Admission result for one cat node, or None when it does not qualify.
+
+    Static (no SymInt) shapes, NPU device, FP16, 4-D, NCHW contiguous
+    (``torch.contiguous_format`` only; channels_last is not admitted yet --
+    it measured slower and silently re-laid the outputs), explicit list or
+    tuple inputs, every input an fx node, and ``dim`` normalized as
+    ``raw % 4`` so negative channel dims such as ``-3`` are matched.
+    ``skip_lowering`` nodes never qualify.
+    """
+    if (
+        not isinstance(node, torch.fx.Node)
+        or getattr(node, "op", None) != "call_function"
+        or node.target is not aten.cat.default
+        or node.meta.get("skip_lowering", False)
+    ):
+        return None
+    if not node.args:
+        return None
+    tensors = node.args[0]
+    if not isinstance(tensors, (list, tuple)) or len(tensors) < 2:
+        return None
+    if not all(isinstance(t, torch.fx.Node) for t in tensors):
+        return None
+    dim = node.kwargs.get("dim", node.args[1] if len(node.args) > 1 else 0)
+    if type(dim) is not int:
+        return None
+    shape = None
+    channels = []
+    for tensor in tensors:
+        meta = tensor.meta if isinstance(tensor.meta, dict) else {}
+        val = meta.get("val")
+        if val is None:
+            return None
+        if getattr(getattr(val, "device", None), "type", None) != "npu":
+            return None
+        if getattr(val, "dtype", None) is not torch.float16:
+            return None
+        if getattr(val, "ndim", None) != 4:
+            return None
+        sizes = tuple(getattr(val, "shape", ()))
+        if len(sizes) != 4 or any(type(size) is not int or size <= 0 for size in sizes):
+            return None
+        if not val.is_contiguous(memory_format=torch.contiguous_format):
+            return None
+        if shape is None:
+            shape = sizes
+        elif (sizes[0], sizes[2], sizes[3]) != (shape[0], shape[2], shape[3]):
+            return None
+        channels.append(sizes[1])
+    if dim % 4 != 1:
+        return None
+    return _NpuCatCandidate(tensors, 1, shape, channels)
+
+
+def _npu_cat_chain_guards_ok(chain, is_output, consumer_fusable, mutated):
+    """Graph-level safety guards for one chain.
+
+    (a) intermediate members must not be graph outputs, and every consumer
+        must be able to read a strided view (an op Inductor lowers itself);
+        otherwise the zero-copy view would force an extra contiguous copy;
+    (b) no in-place write may touch storage the chain reads or produces:
+        a later Cat could need to recopy a changed input, and an intermediate
+        output mutation would affect other views of B.
+    """
+    for node in chain.nodes[:-1]:
+        if is_output(node):
+            return False
+        if not all(consumer_fusable(user) for user in node.users):
+            return False
+    if mutated:
+        guarded = set()
+        for node, cand in zip(chain.nodes, chain.cands):
+            for tensor in cand.inputs:
+                storage = _npu_cat_node_storage(tensor)
+                if storage is None:
+                    return False  # cannot prove this input is never mutated
+                guarded.add(storage)
+            output = _npu_cat_node_storage(node)
+            if output is not None:
+                guarded.add(output)
+        if guarded & mutated:
+            return False
+    return True
+
+
+def _npu_cat_extract_prefix_chains(
+    candidates, is_output, consumer_fusable, mutated
+):
+    """Strictly increasing prefix chains, grouped by (first input, dim).
+
+    A node extends the chain whose current tail inputs are a proper prefix
+    of the node's inputs (longest prefix wins); any other overlap --
+    including a single shared input -- never forms a chain.  Chains shorter
+    than two members are dropped, then the graph-level guards run.
+    ``candidates`` must be in topological order.
+    """
+    tries = {}
+    chains = []
+    for node, cand in candidates:
+        # Each trie level consumes one input. None marks the active chain
+        # ending at that prefix and cannot collide with an FX input node.
+        prefix = tries.setdefault((cand.inputs[0], cand.dim), {})
+        longest_tail = None
+        for tensor in cand.inputs[1:]:
+            if None in prefix:
+                longest_tail = prefix
+            prefix = prefix.setdefault(tensor, {})
+        if longest_tail is None:
+            chain = _NpuCatPrefixChain(node, cand)
+            chains.append(chain)
+        else:
+            chain = longest_tail.pop(None)
+            chain.extend(node, cand)
+        prefix[None] = chain
+    return [
+        chain.finalize()
+        for chain in chains
+        if len(chain.nodes) >= 2
+        and _npu_cat_chain_guards_ok(
+            chain, is_output, consumer_fusable, mutated
+        )
+    ]
+
+
+def _npu_cat_build_prefix_chain_plan(graph):
+    """Scan the graph once and match prefixes in linear time in Cat input entries."""
+    try:
+        nodes = list(graph.nodes)
+    except Exception:  # noqa: BLE001
+        return {}
+    candidates = []
+    for node in nodes:
+        cand = _npu_cat_chain_candidate(node)
+        if cand is not None:
+            candidates.append((node, cand))
+    if len(candidates) < 2:
+        return {}
+    outputs = set()
+    for node in nodes:
+        if getattr(node, "op", None) == "output":
+            outputs.update(
+                x for x in tree_leaves(node.args) if isinstance(x, torch.fx.Node)
+            )
+    mutated = _npu_cat_mutated_storages(nodes)
+    chains = _npu_cat_extract_prefix_chains(
+        candidates, outputs.__contains__, _npu_cat_consumer_fusable, mutated
+    )
+    plan = {}
+    for chain in chains:
+        for index, node in enumerate(chain.nodes):
+            plan[node] = (chain, index)
+    return plan
+
+
+def _npu_cat_prefix_chain_plan():
+    """Build (once per ``V.graph``) and return the prefix-chain plan.
+
+    The plan is cached on ``V.graph`` so the whole graph is scanned once per
+    compiled graph, not once per cat.  Anything that cannot be proven -- a
+    non-fx current node, a training graph, an unusual graph object -- yields
+    an empty plan and every cat takes its regular route.
+    """
+    graph_obj = getattr(V, "graph", None)
+    current = getattr(V, "current_node", None)
+    if graph_obj is None or not isinstance(current, torch.fx.Node):
+        return {}
+    if not getattr(graph_obj, "is_inference", False):
+        return {}
+    fx_graph = getattr(current, "graph", None)
+    if fx_graph is None:
+        return {}
+    cached = getattr(graph_obj, _NPU_CAT_PREFIX_CHAIN_ATTR, None)
+    if cached is not None and cached[0] is fx_graph:
+        return cached[1]
+    plan = _npu_cat_build_prefix_chain_plan(fx_graph)
+    try:
+        setattr(graph_obj, _NPU_CAT_PREFIX_CHAIN_ATTR, (fx_graph, plan))
+    except Exception:  # noqa: BLE001
+        # Unusual graph object: rebuild per cat, correctness unaffected.
+        pass
+    return plan
+
+
+# Upstream IR builders, bound directly (like ``_upstream_slice_`` below) so
+# a backend override of the aten lowering cannot change the chain writes.
+_npu_cat_empty_strided = torch._inductor.lowering.empty_strided
+_npu_cat_slice_ = torch._inductor.lowering.slice_
+_npu_cat_copy_ = torch._inductor.lowering.copy_
+
+
+def _npu_cat_chain_allocate(chain, inputs):
+    """Allocate B, the single buffer shared by the whole chain.
+
+    B is a plain contiguous buffer sized for the chain tail, owned by the
+    allocation node registered here.  It must not be a ``ConcatKernel``
+    owning all slice writers: such an op reads every writer of B, so it can
+    only be scheduled after the chain tail, while the consumers of the
+    intermediate prefix views read B and must be scheduled before the later
+    writers that are computed from them.  Those two requirements form a
+    cycle and the scheduler (which trusts the lowering order as
+    topological) fails with ``KeyError`` on the op name.  An allocation node
+    has no inputs, and the writes below are ordinary mutations of B, whose
+    ordering the scheduler tracks by renaming.
+    """
+    return _npu_cat_empty_strided(
+        list(chain.final_size),
+        None,
+        dtype=inputs[0].get_dtype(),
+        device=inputs[0].get_device(),
+    )
+
+
+def _npu_cat_write_slice(buffer, dim, start, end, src):
+    """Write ``src`` into the channel slice [start, end) of B.
+
+    This is ``copy_(slice_(B, dim, start, end), src)`` with the upstream
+    lowering: an in-place mutation of B.  The scheduler orders a mutation of
+    B after the previous writer and after every earlier reader of B, and
+    makes later readers of B depend on it, which is exactly the
+    write -> read -> write pattern of a dense block.  The copy itself is a
+    pointwise node, so it fuses into the epilogue of a Triton producer of
+    ``src``.
+    """
+    dst = _npu_cat_slice_(buffer, dim, start, end, 1, False)
+    if not isinstance(dst, ir.TensorBox) or dst.data is buffer.data:
+        # A full-width slice comes back as B itself; writing it would
+        # overwrite the other members' slices.  Cannot happen for a chain
+        # (every member has at least two inputs), so bail out loudly.
+        raise AssertionError("npu_cat: chain slice covers all of B")
+    _npu_cat_copy_(dst, src)
+
+
+def _npu_cat_prefix_chain_lower(inputs, dim):
+    """Lower one chain member onto the shared buffer B, or None to fall back.
+
+    Head: allocate B sized for the tail and copy every input into its
+    channel slice.  Member k: copy only the inputs newly appearing in c_k
+    -- everything earlier already lives in B -- and return a zero-copy view
+    of B's prefix.  Tail: return contiguous B.
+    """
+    node = getattr(V, "current_node", None)
+    if not isinstance(node, torch.fx.Node) or type(dim) is not int:
+        return None
+    try:
+        plan = _npu_cat_prefix_chain_plan()
+    except Exception:  # noqa: BLE001
+        # Planning does not register IR operations, so a failed plan can fall back.
+        log.debug("npu_cat: prefix-chain planning failed", exc_info=True)
+        return None
+    if not plan:
+        return None
+    entry = plan.get(node)
+    if entry is None:
+        return None
+    chain, index = entry
+    if len(inputs) != chain.input_counts[index] or dim % 4 != chain.dim:
+        return None
+    buffer = chain.buffer
+    if buffer is None:
+        if index != 0:
+            # The head must lower first; topological order normally
+            # guarantees it, anything else is an ordering anomaly.
+            return None
+        buffer = _npu_cat_chain_allocate(chain, inputs)
+        chain.buffer = buffer
+        chain.written = 0
+    if chain.written != chain.expected_written(index):
+        # An earlier member fell back; this one must too.
+        return None
+    for i in range(chain.written, len(inputs)):
+        start, end = chain.offsets[i]
+        _npu_cat_write_slice(buffer, chain.dim, start, end, inputs[i])
+    chain.written = len(inputs)
+    if index + 1 == len(chain.nodes):
+        # Tail: hand out contiguous B itself.
+        return buffer
+    # Intermediate member: zero-copy prefix view of B.
+    end = chain.offsets[len(inputs) - 1][1]
+    return _npu_cat_slice_(buffer, chain.dim, 0, end, 1, False)
+
+
 def npu_cat(inputs, dim=0):
-    # A cat that reassembles reduction-epilogue branches (stack/pack of epilogue
-    # outputs) must stay a pointwise kernel. As an eager extern it breaks the
-    # epilogue fallback contract: every branch is materialized before the
-    # recombination and the reader turns into wrapper-level aclnn work, so the
-    # nested epilogue can no longer be scheduled as producer + separate reader
-    # (test_*_rejects_*_output_fullres_reader, mxfp6 pack). General cats keep
-    # the aclnn fallback, which is this backend's profiled-fast path.
+    # Route 1, opt-in (shared_input_cat_fusion): prefix-chain shared storage
+    # for dense-block channel cats, see the block comment above.  Planning is
+    # cached on V.graph and misses fall through to the routes below.
+    if ncfg.shared_input_cat_fusion:
+        shared = _npu_cat_prefix_chain_lower(inputs, dim)
+        if shared is not None:
+            return shared
+    # Route 2: a cat that reassembles reduction-epilogue branches (stack/pack
+    # of epilogue outputs) must stay a pointwise kernel. As an eager extern it
+    # breaks the epilogue fallback contract: every branch is materialized
+    # before the recombination and the reader turns into wrapper-level aclnn
+    # work, so the nested epilogue can no longer be scheduled as producer +
+    # separate reader (test_*_rejects_*_output_fullres_reader, mxfp6 pack).
+    # General cats keep the aclnn fallback, which is this backend's
+    # profiled-fast path.
     try:
         recombine = _npu_cat_should_recombine(inputs)
     except Exception:  # noqa: BLE001
