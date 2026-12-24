@@ -98,3 +98,23 @@ def stop_device(device_id):
             logger.info(f"set watchdog status to stop, device_id={device_id}, group={pg}")
     logger.info(f"stop device end, device_id={device_id}, result={result}")
     return result
+
+
+def mark_device_stopped(device_id):
+    """Python-side follow-up for the C API torch_npu_stop_device.
+
+    Use this after the device has already been stopped by calling the
+    C API torch_npu_stop_device via dlopen(libtorch_npu.so): it syncs
+    the recovery-related state across torch_npu, including the
+    exception handler's force-stop flag and the HCCL watchdog status
+    of every NPU process group, without invoking the C++ stop-device
+    again.
+    """
+    logger.info(f"mark device stopped start, device_id={device_id}")
+    _except_handler.set_force_stop_exception(True)
+    npu_device = torch.device('npu')
+    for pg in _pg_map:
+        if (npu_device in pg._device_types):
+            pg._get_backend(npu_device).set_watchdog_status(WATCHDOG_STATUS_STOP)
+            logger.info(f"set watchdog status to stop, device_id={device_id}, group={pg}")
+    logger.info(f"mark device stopped end, device_id={device_id}")
