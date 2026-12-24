@@ -29,7 +29,7 @@ In NPU training and inference scenarios, the following types of guards may frequ
 | `DICT_VERSION` / `DICT_KEYS` / `DICT_KEYS_MATCH` / `DICT_CONTAINS` | HuggingFace `generation_config`, KV cache state dict, and attention kwargs, where version increments at each step |
 | `TYPE_MATCH` / `OPTIONAL_TENSOR` | `past_key_values=None` (prefill) ↔ `tuple` (decode), `attention_mask=None` ↔ Tensor |
 | `HASATTR` / `NOT_PRESENT_IN_GENERIC_DICT` | Feature switches and fields attached only after the first forward call |
-| `GRAD_MODE` / `TORCH_FUNCTION_STATE` / `DEFAULT_DEVICE` / `DETERMINISTIC_ALGORITHMS` / `AUTOCAST_STATE` / `FSDP_TRAINING_STATE` | Process-level one-time configurations, but a guard is generated at every compilation entry |
+| `GLOBAL_STATE` / `GRAD_MODE` / `TORCH_FUNCTION_STATE` / `DEFAULT_DEVICE` / `DETERMINISTIC_ALGORITHMS` / `AUTOCAST_STATE` / `FSDP_TRAINING_STATE` | Process-level one-time configurations, but a guard is generated at every compilation entry |
 
 Native PyTorch provides the `guard_filter_fn` compilation option, allowing users to customize the filtering logic and selectively skip unnecessary guards.
 

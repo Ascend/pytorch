@@ -1,6 +1,6 @@
 # Quick Installation
 
-Before performing the installation, carefully read the [Pre-installation Preparation](#pre-installation-preparation) document and confirm that all installation prerequisites are met.
+Before performing the installation, carefully read the [Pre-installation Preparation](#preparation-before-installation) document and confirm that all installation prerequisites are met.
 
 ## Installing the PyTorch Framework and TorchNPU Plugin
 
@@ -207,9 +207,9 @@ Before performing the installation, carefully read the [Pre-installation Prepara
 > - The Triton-Ascend plugin is used to support the Inductor backend in graph mode and only supports PyTorch 2.7.1, 2.10.0, and 2.13.0 versions.
 <!-- For more detailed version matching information, see [Release Notes](../../release_notes.md). -->
 
-## Pre-installation Preparation
+## Preparation Before Installation
 
-### Hardware Compatibility
+### Hardware Requirements
 
 <!-- npu="950" id1 -->
 - <term>Ascend 950DT products</term>: Supported
@@ -218,22 +218,22 @@ Before performing the installation, carefully read the [Pre-installation Prepara
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id2 -->
 <!-- npu="A3" id3 -->
-- <term>Atlas A3 inference products</term>: Not supported
+- <term>Atlas A3 inference products</term>: Not Supported
 <!-- end id3 -->
 <!-- npu="910b" id4 -->
 - <term>Atlas A2 training products</term>: Supported
 <!-- end id4 -->
 <!-- npu="910b" id5 -->
-- <term>Atlas A2 inference products</term>: Not supported
+- <term>Atlas A2 inference products</term>: Not Supported
 <!-- end id5 -->
 <!-- npu="910" id6 -->
 - <term>Atlas training products</term>: Supported
 <!-- end id6 -->
 <!-- npu="310p" id7 -->
-- <term>Atlas inference products</term>: Not supported
+- <term>Atlas inference products</term>: Not Supported
 <!-- end id7 -->
 <!-- npu="310b" id8 -->
-- <term>Atlas 200I/500 A2 inference products</term>: Not supported
+- <term>Atlas 200I/500 A2 inference products</term>: Not Supported
 <!-- end id8 -->
 
 ### Environment Preparation

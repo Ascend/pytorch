@@ -11,7 +11,7 @@ NPUGraph is a static graph capture technique used in Eager Mode (single-operator
 
     Memory management during replay is the key point: the memory addresses of tensors allocated during the capture phase remain unchanged during replay. If you need to use new data between steps, you must write the new data to the memory addresses occupied during capture through `copy_()`. Do not directly reassign the tensor (such as `tensor = new_data`), because the variable would then point to new memory addresses and replay would still operate on the old addresses, causing data invalidation. This mechanism is automatically handled in the internal implementation of `make_graphed_callables`. For forward and backward propagation, when the `data_ptr()` of an input tensor is detected to differ from that during capture, `copy_()` is automatically executed to update it.
 
-3. **Update**: For operators that require dynamic parameters (such as sequence length), for example FlashAttention, NPUGraph refreshes the parameter values before replay through a dedicated update mechanism, without recapturing the entire graph. This mechanism is automatically managed by the operator Handler in [_npugraph_handlers](https://gitcode.com/Ascend/op-plugin/blob/master/docs/en/custom_APIs/torch_npu-npu/torch_npu-npu_npugraph_handlers.md), and you enable it through `auto_dispatch_capture=True`.
+3. **Update**: For operators that require dynamic parameters (such as sequence length), for example FlashAttention, NPUGraph refreshes the parameter values before replay through a dedicated update mechanism, without recapturing the entire graph. This mechanism is automatically managed by the operator Handler in [_npugraph_handlers](https://gitcode.com/Ascend/op-plugin/blob/26.3.0/docs/en/custom_APIs/torch_npu-npu/torch_npu-npu_npugraph_handlers.md), and you enable it through `auto_dispatch_capture=True`.
 
     <!-- npu="950" id1 -->
     On <term>Ascend 950PR&950DT products</term>, operators that support **tiling sinking** can also handle sequence length changes in another way. Tiling determines how to allocate the computation tasks of an operator to the compute cores on the device. With tiling sinking, the task splitting computation that depends on the sequence length is executed on the device side and becomes part of the captured graph. During each replay, the device reads the current actual length from the NPU tensor and recalculates the task allocation, so such operators do not need to refresh parameters through the graph update mechanism.
@@ -36,7 +36,7 @@ The following figure shows the advantages of NPUGraph:
 >
 > When the CPU launches a series of short kernels one by one, the CPU launch overhead creates significant gaps between kernels. Using NPUGraph to replace this kernel sequence initially requires more time to build the graph and launch the entire graph at once, but subsequent executions are much faster because the gaps between kernels are very small. The difference becomes more obvious when the same operation sequence is repeated many times (for example, when the number of training steps is very large). The initial cost of building and launching the graph is amortized over the total number of training iterations.
 
-## Applicable Scenarios
+## Application Scenarios
 
 **Recommended scenarios for using NPUGraph:**
 
@@ -212,7 +212,7 @@ if __name__ == "__main__":
 
 This example captures `flash_attn_metadata` and `flash_attn` together and replays the same graph with different actual KV sequence lengths. The K/V tensors always reserve a capacity of 128 tokens, and the NPU tensor `seqused_kv` specifies the number of tokens actually used by each batch sample during the current replay.
 
-Run the example on the <term>Ascend 950PR&950DT products</term> supported by this operator, using version-matched PyTorch, torch_npu, and a CANN environment that provides the `FlashAttnMetadata` and `FlashAttn` operators, and install the `cann_ops_transformer` extension according to the [installation instructions](https://gitcode.com/cann/ops-transformer/blob/master/torch_extension/README.md).
+Run the example on the <term>Ascend 950PR&950DT products</term> supported by this operator, using version-matched PyTorch, torch_npu, and a CANN environment that provides the `FlashAttnMetadata` and `FlashAttn` operators, and install the `cann_ops_transformer` extension according to the [installation instructions](https://gitcode.com/cann/ops-transformer/blob/9.3.0/torch_extension/README_en.md).
 
 ```python
 import torch

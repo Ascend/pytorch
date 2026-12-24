@@ -4,7 +4,7 @@
 
 - **关键API能力对齐竞品实现**：新增[`bernoulli_scalar`](https://gitcode.com/Ascend/pytorch/blob/v2.15.0-26.3.0/docs/zh/api/native_api/pytorch_2-15-0/torch-Tensor.md#torch_Tensor_bernoulli_)、[`torch.nn.TransformerEncoder/Decoder`](https://gitcode.com/Ascend/pytorch/blob/v2.15.0-26.3.0/docs/zh/api/native_api/pytorch_2-15-0/torch-nn.md#transformer-layers)、`torch._assert_async`、[`torch.nn.functional.rms_norm`](https://gitcode.com/Ascend/pytorch/blob/v2.15.0-26.3.0/docs/zh/api/native_api/pytorch_2-15-0/torch-nn-functional.md#torchnnfunctionalrms_norm)、`torch._grouped_mm`等API，对齐业界同类实现（适配PyTorch 2.10.0及以上版本）。
 - **[自定义API解耦独立（TACO）](https://gitcode.com/Ascend/taco/blob/master/README.md#使用)**：从TorchNPU解耦为独立Whl包，用户安装TorchNPU后`import taco`即可使用原`torch_npu.npu_*`自定义算子，调用方式兼容原有实现（适配PyTorch 2.10.0及以上版本）。
-- **TaskQueue释放线程按需启动**：纯opapi场景避免释放线程空转轮询带来的无效CPU消耗，改为首个aclop任务按需创建释放线程，支撑推荐场景性能优化（适配PyTorch 2.10.0及以上版本）。
+- **[TaskQueue释放线程按需启动](https://gitcode.com/Ascend/pytorch/blob/v2.15.0-26.3.0/docs/zh/developer_notes/operator_dispatch/taskqueue/taskqueue_parallel_delivery.md)**：纯opapi场景避免释放线程空转轮询带来的无效CPU消耗，改为首个aclop任务按需创建释放线程，支撑推荐场景性能优化（适配PyTorch 2.10.0及以上版本）。
 - **NpuExtension支持自动启用毕昇编译`.asc`代码**：[`torch_npu.utils.cpp_extension.NpuExtension`](https://gitcode.com/Ascend/op-plugin/blob/26.3.0/examples/cpp_extension_asc/README.md#算子适配开发)支持自动使用毕昇并发编译`.asc`代码，降低自定义算子开发门槛（适配PyTorch 2.10.0及以上版本）。
 - **[内存快照（Memory Snapshot）能力增强](https://gitcode.com/Ascend/pytorch/blob/v2.15.0-26.3.0/docs/zh/developer_notes/memory_management/memory_snapshot.md#内存快照)**：支持轻量级快照、事件过滤、时间戳、元数据、编译上下文及锁页主机内存采集，提升内存问题定位能力（适配PyTorch 2.13.0及以上版本）。
 - **支持外部事件（External Event）**：新增[`torch.npu.Event(external=True)`](https://gitcode.com/Ascend/pytorch/blob/v2.15.0-26.3.0/docs/zh/api/native_api/pytorch_2-15-0/torch-cuda.md#streams-and-events)参数，支持在图捕获期间创建外部事件记录与等待节点，实现图内与图外任务的同步（适配PyTorch 2.13.0及以上版本）。
@@ -57,12 +57,12 @@ TorchNPU代码分支名称采用 **\{PyTorch版本\}-\{TorchNPU版本\}** 的命
 
 |TorchNPU代码分支名称|PyTorch版本|TorchNPU版本|TorchNPU安装包版本|CANN版本|Python版本|Triton-Ascend版本|
 |--|--|--|--|--|--|--|
-|v2.10.0-26.3.0|2.10.0|26.3.0|2.10.0.post8|9.3.0|Python3.10.*x*、Python3.11.*x*、Python3.12.*x*、Python3.13.*x*、Python3.14.*x*|v3.6.0|
-|v2.11.0-26.3.0|2.11.0|26.3.0|2.11.0.post4|9.3.0|Python3.10.*x*、Python3.11.*x*、Python3.12.*x*、Python3.13.*x*、Python3.14.*x*|无配套版本|
-|v2.12.0-26.3.0|2.12.0|26.3.0|2.12.0.post4|9.3.0|Python3.10.*x*、Python3.11.*x*、Python3.12.*x*、Python3.13.*x*、Python3.14.*x*|无配套版本|
-|v2.13.0-26.3.0|2.13.0|26.3.0|2.13.0.post1|9.3.0|Python3.10.*x*、Python3.11.*x*、Python3.12.*x*、Python3.13.*x*、Python3.14.*x*|v3.6.0|
-|v2.14.0-26.3.0|2.14.0|26.3.0|2.14.0.post1|9.3.0|Python3.10.*x*、Python3.11.*x*、Python3.12.*x*、Python3.13.*x*、Python3.14.*x*|无配套版本|
-|v2.15.0-26.3.0|2.15.0|26.3.0|2.15.0|9.3.0|Python3.11.*x*、Python3.12.*x*、Python3.13.*x*、Python3.14.*x*|无配套版本|
+|v2.10.0-26.3.0|2.10.0|26.3.0|2.10.0.post9|9.3.0|Python3.10.*x*、Python3.11.*x*、Python3.12.*x*、Python3.13.*x*、Python3.14.*x*|v3.6.0|
+|v2.11.0-26.3.0|2.11.0|26.3.0|2.11.0.post5|9.3.0|Python3.10.*x*、Python3.11.*x*、Python3.12.*x*、Python3.13.*x*、Python3.14.*x*|无配套版本|
+|v2.12.0-26.3.0|2.12.0|26.3.0|2.12.0.post5|9.3.0|Python3.10.*x*、Python3.11.*x*、Python3.12.*x*、Python3.13.*x*、Python3.14.*x*|无配套版本|
+|v2.13.0-26.3.0|2.13.0|26.3.0|2.13.0.post2|9.3.0|Python3.10.*x*、Python3.11.*x*、Python3.12.*x*、Python3.13.*x*、Python3.14.*x*|v3.6.0|
+|v2.14.0-26.3.0|2.14.0|26.3.0|2.14.0.post2|9.3.0|Python3.10.*x*、Python3.11.*x*、Python3.12.*x*、Python3.13.*x*、Python3.14.*x*|无配套版本|
+|v2.15.0-26.3.0|2.15.0|26.3.0|2.15.0.post1|9.3.0|Python3.11.*x*、Python3.12.*x*、Python3.13.*x*、Python3.14.*x*|无配套版本|
 
 ## 版本兼容性说明
 
@@ -280,8 +280,8 @@ TorchNPU自定义API变更汇总：
 
 #### 图模式
 
-- 修复了autocast模式下图模式编译Triton kernel失败的问题：将`triton_kernel_wrapper_mutation`穿透AutocastPrivateUse1（[PR #50429](https://gitcode.com/Ascend/pytorch/pulls/50429)）。
-- 修复了动态shape场景下布尔索引后接`contiguous()`时对符号尺寸误立数据相关guard导致编译失败的问题（[PR #50192](https://gitcode.com/Ascend/pytorch/pulls/50192)）。
+- 修复了autocast模式下图模式编译Triton kernel失败的问题：将`triton_kernel_wrapper_mutation`穿透AutocastPrivateUse1（[PR #50429](https://gitcode.com/Ascend/pytorch/pull/50429)）。
+- 修复了动态shape场景下布尔索引后接`contiguous()`时对符号尺寸误立数据相关guard导致编译失败的问题（[PR #50192](https://gitcode.com/Ascend/pytorch/pull/50192)）。
 
 #### 分布式
 

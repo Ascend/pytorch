@@ -10,7 +10,7 @@ The Inductor backend supports three operator compilers, which can be selected ba
 | - | - | - | - |
 | Triton | Default mode |`torch.compile(backend="inductor")`| Generates fused operators based on Triton. It is the default choice of the Inductor backend and is suitable for most scenarios. For detailed information, see the [Triton-Ascend official repository](https://gitcode.com/Ascend/triton-ascend).|
 | DVM | DVM mode |`torch.compile(backend="inductor", options={"npu_backend": "dvm"})` | Generates fused operators based on DVM. For detailed information, see the [DVM official repository](https://gitcode.com/mindspore/dvm/tree/master).|
-| Ascend C | Ascend C mode |`torch.compile(backend="inductor", options={"npu_backend": "ascendc"})` | Generates fused operators based on Ascend C. For detailed information, see the [Autofuse official repository](https://gitcode.com/cann/graph-autofusion/blob/master/autofuse/README.md).|
+| Ascend C | Ascend C mode |`torch.compile(backend="inductor", options={"npu_backend": "ascendc"})` | Generates fused operators based on Ascend C. For detailed information, see the [Autofuse official repository](https://gitcode.com/cann/graph-autofusion/blob/9.3.0/autofuse/README.md).|
 
 > [!NOTICE]
 >

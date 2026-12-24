@@ -24,7 +24,7 @@
 
     ```text
     torch     2.15.0+cpu
-    torch_npu      2.15.0
+    torch_npu      2.15.0.post1
     ```
 
     > [!NOTE]

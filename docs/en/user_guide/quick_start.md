@@ -8,7 +8,7 @@ This example uses the Atlas 800T A2 training server as an example.
 
 Complete the following installation and environment configuration first. If you have already done so, you can proceed directly to Data Preparation.
 
-- Install the matching versions of the NPU driver firmware and CANN software. For details, see [CANN Software Installation](https://www.hiascend.com/document/detail/en/CANNCommunityEdition/910/softwareinst/instg/instg_0000.html?OS=openEuler&InstallType=netyum), and load the environment variables as instructed in the guide.
+- Install the matching versions of the NPU driver firmware and CANN software. For details, see [CANN Software Installation](https://www.hiascend.com/document/detail/en/CANNCommunityEdition/920/softwareinst/instg/instg_0000.html?OS=openEuler&InstallType=netyum), and load the environment variables as instructed in the guide.
 - PyTorch framework and TorchNPU plugin: For details, see [Source Code Compilation](../installation_guide/references/building_from_source.md).
 - Install the CPU version of torchvision that matches the PyTorch version. See [Installing torchvision](https://pytorch.org/get-started/locally/).
 
@@ -16,9 +16,9 @@ Complete the following installation and environment configuration first. If you 
 
 This example uses the MNIST handwritten digit dataset. Prepare the test dataset based on the network environment:
 
-- **Method 1**: If the training server can access the network, on the first run, the script downloads the data using `download=True`. The data is saved in the `mnist/MNIST/raw/` directory under the current working directory. After the data has been fully downloaded, subsequent runs reuse the local data.
+- **Method 1**: If the training server can access the network, on the first run, [the script](#script) downloads the data using `download=True`. The data is saved in the `mnist/MNIST/raw/` directory under the current working directory. After the data has been fully downloaded, subsequent runs reuse the local data.
 
-- **Method 2**: If the training server cannot access the network, run the following command first in an environment where torchvision is installed, then copy the entire generated `mnist` directory to the working directory on the training server where the script runs, and change `download=True` to `download=False` in the training script.
+- **Method 2**: If the training server cannot access the network, run the following command first in an environment where torchvision is installed, then copy the entire generated `mnist` directory to the working directory on the training server where [the script](#script) runs, and change `download=True` to `download=False` in the training script.
 
     ```bash
     python3 -c "from torchvision.datasets import MNIST; MNIST(root='mnist', train=True, download=True)"
@@ -31,7 +31,7 @@ This example uses the MNIST handwritten digit dataset. Prepare the test dataset 
 > - Complete the applicable modifications in Steps 1 to 3 first, and then perform Step 4. Choose whether to enable mixed precision according to the hardware applicability descriptions in Step 3.
 > - In the `diff` code blocks below, `+` indicates added lines, `-` indicates deleted lines, and `...` indicates omitted original code. These markers are used to indicate where changes were made and should not be written into `train.py`. Ordinary `python` code blocks can be copied directly; keep the code indentation.
 
-1. Create a new script `train.py` and write the following original GPU script code into it:
+1. Create a new script `train.py` and write the following original GPU script code into it: <a id="script"></a>
 
     ```python
     # Import modules
@@ -134,36 +134,36 @@ This example uses the MNIST handwritten digit dataset. Prepare the test dataset 
 
     AMP involves two main operations: `autocast` selects the appropriate computation precision for operators in forward computation, and `GradScaler` reduces the risk of underflow in low-precision gradients by scaling the loss, and restores the gradient scale during parameter updates.
 
-    Add the AMP module in the import area, and define `GradScaler` after the model and optimizer definitions and before the training loop:
+    1. Add the AMP module in the import area, and define `GradScaler` after the model and optimizer definitions and before the training loop:
 
-    ```diff
-     import torch_npu
-    +from torch_npu.npu import amp
-     from torch_npu.contrib import transfer_to_npu
-     ...
-     loss_func = nn.CrossEntropyLoss().to(device)    # Define the loss function
-     optimizer = torch.optim.SGD(model.parameters(), lr=0.1)    # Define the optimizer
-    +scaler = amp.GradScaler()    # Define the GradScaler
-     epochs = 10
-    ```
+        ```diff
+        import torch_npu
+        +from torch_npu.npu import amp
+        from torch_npu.contrib import transfer_to_npu
+        ...
+        loss_func = nn.CrossEntropyLoss().to(device)    # Define the loss function
+        optimizer = torch.optim.SGD(model.parameters(), lr=0.1)    # Define the optimizer
+        +scaler = amp.GradScaler()    # Define the GradScaler
+        epochs = 10
+        ```
 
-    Replace the entire training loop starting from `for epoch in range(epochs):` in Step 1 with the following code, and keep the model saving code after the loop in its original position. Note that forward computation and loss computation are both placed inside `with amp.autocast():`, and backward propagation is executed outside it.
+    2. Replace the entire training loop starting from `for epoch in range(epochs):` in Step 1 with the following code, and keep the model saving code after the loop in its original position. Note that forward computation and loss computation are both placed inside `with amp.autocast():`, and backward propagation is executed outside it.
 
-    ```python
-    for epoch in range(epochs):
-        for step, (imgs, labels) in enumerate(train_dataloader, start=1):
-            imgs = imgs.to(device)
-            labels = labels.to(device)
-            with amp.autocast():
-                outputs = model(imgs)    # Forward computation
-                loss = loss_func(outputs, labels)    # Compute the loss
-            optimizer.zero_grad()
-            scaler.scale(loss).backward()    # Scale the loss and backpropagate
-            scaler.step(optimizer)    # Restore the gradient scale and update parameters; skip the update if gradients are non-finite
-            scaler.update()    # Dynamically update the scaling factor
-            if step % 100 == 0 or step == len(train_dataloader):
-                print(f"Epoch [{epoch + 1}/{epochs}], Step [{step}/{len(train_dataloader)}], Loss: {loss.item():.4f}")
-    ```
+        ```python
+        for epoch in range(epochs):
+            for step, (imgs, labels) in enumerate(train_dataloader, start=1):
+                imgs = imgs.to(device)
+                labels = labels.to(device)
+                with amp.autocast():
+                    outputs = model(imgs)    # Forward computation
+                    loss = loss_func(outputs, labels)    # Compute the loss
+                optimizer.zero_grad()
+                scaler.scale(loss).backward()    # Scale the loss and backpropagate
+                scaler.step(optimizer)    # Restore the gradient scale and update parameters; skip the update if gradients are non-finite
+                scaler.update()    # Dynamically update the scaling factor
+                if step % 100 == 0 or step == len(train_dataloader):
+                    print(f"Epoch [{epoch + 1}/{epochs}], Step [{step}/{len(train_dataloader)}], Loss: {loss.item():.4f}")
+        ```
 
 4. Run the following command in the directory where `train.py` is located to start training. For the first experience, you can change `epochs = 10` to `epochs = 1` to first verify one round of the training flow.
 
@@ -196,7 +196,7 @@ This example uses the MNIST handwritten digit dataset. Prepare the test dataset 
 
     | Large Model | Component | Migration Guide |
     |--|--|--|
-    | Megatron-LM distributed large model | MindSpeed Core affinity acceleration module | See the [Distributed Training Acceleration Library Migration Guide](https://gitcode.com/Ascend/MindSpeed/blob/26.3.0_core_r0.18.0/docs/en/user-guide/model-migration.md). |
+    | Megatron-LM distributed large model | MindSpeed Core affinity acceleration module | See the [Model Migration Guide](https://gitcode.com/Ascend/MindSpeed/blob/26.3.0_core_r0.18.0/docs/en/user-guide/model-migration.md). |
     | Megatron-LM large language model | MindSpeed LLM Suite | See the [MindSpeed LLM Documentation Guide](https://gitcode.com/Ascend/MindSpeed-LLM/blob/26.3.0/docs/en/docs_guide.md). |
     | Megatron-LM multimodal model | MindSpeed MM Suite | See the [MindSpeed MM Migration and Tuning Guide](https://gitcode.com/Ascend/MindSpeed-MM/blob/26.3.0/docs/en/guides/development/model-migration.md). |
     | Large language model or multimodal model | veRL suite | See the [veRL Migration Guide](https://github.com/verl-project/verl/blob/main/docs/ascend_tutorial/en/dev_guide/model_dev/transfer_to_npu_guide.md). |
