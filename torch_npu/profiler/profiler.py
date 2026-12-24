@@ -2,6 +2,7 @@
 import json
 import os.path
 from collections.abc import Callable, Iterable
+from inspect import getclosurevars, isfunction
 from sys import getsizeof
 from threading import Lock
 from typing import Any, Optional, Union
@@ -18,7 +19,6 @@ from torch_npu._C._profiler import (
 )
 
 from ..utils._path_manager import PathManager
-from ._kineto_config import _custom_profiler_config
 from ._profiler_action_controller import ProfActionController
 from ._profiler_path_creator import ProfPathCreator
 from .analysis._npu_profiler import NpuProfiler
@@ -183,6 +183,16 @@ class _KinetoProfile:
         return [Constant.METRIC_CPU_TIME, Constant.METRIC_NPU_TIME]
 
 
+def _aclprof_schedule_config(schedule):
+    # torch.profiler.schedule stores its parameters in a closure.
+    keys = ("wait", "active", "warmup", "repeat", "skip_first", "skip_first_wait")
+    try:
+        params = getclosurevars(schedule).nonlocals if isfunction(schedule) else vars(schedule)
+    except (TypeError, ValueError):
+        return {}
+    return {key: params[key] for key in keys if isinstance(params.get(key), int)}
+
+
 @no_exception_func()
 def tensorboard_trace_handler(
     dir_name: Optional[str] = None,
@@ -229,26 +239,37 @@ def tensorboard_trace_handler(
             print_warn_msg(str(error))
 
     @no_exception_func()
+    def write_aclprof_metadata(path, prof_inst, trace_id):
+        # PyTorch owns the encoded metadata across trace windows.
+        metadata = {}
+        for key, value in prof_inst._trace_metadata.items():
+            try:
+                metadata[key] = json.loads(value)
+            except (TypeError, ValueError):
+                print_warn_msg(f"Invalid metadata for key {key!r}. Skip this metadata.")
+        if trace_id:
+            metadata[_ProfInterface.TRACE_ID_KEY] = trace_id
+        if metadata:
+            FileManager.create_json_file_by_path(os.path.join(path, Constant.PROFILER_META_DATA), metadata)
+
+    @no_exception_func()
     def handle_aclprof(prof_inst) -> Optional[tuple]:
         from torch_npu._C._profiler import _get_completed_aclprof_window
 
-        completed = _get_completed_aclprof_window(handler_fn.prof_path, prof_inst.get_trace_id() or "")
+        trace_id = prof_inst.get_trace_id() or ""
+        completed = _get_completed_aclprof_window(handler_fn.prof_path, trace_id)
         if completed is None:
             return
         path, start_info = completed
-        payload = json.loads(_custom_profiler_config(prof_inst.experimental_config))
-        common = {key: getattr(prof_inst, key) for key in
-                  ("record_shapes", "profile_memory", "with_stack", "with_modules", "with_flops")}
-        common.update(activities=[Constant.CPU_ACTIVITIES, Constant.NPU_ACTIVITIES], schedule={})
-        experimental = {f"_{key}": value for key, value in payload.items()
-                        if key not in ("backend", "output_path", "handler_id", "worker_name", "profile_memory",
-                                       "record_shapes", "record_op_args", "with_stack")}
-        experimental.update(_profiler_level=payload.get("profiler_level", Constant.LEVEL0),
-                            _export_type=payload.get("export_type", [Constant.Text]), _data_simplification=True,
-                            _msprof_tx=payload.get("mstx", False), record_op_args=payload["record_op_args"])
+        # Keep the validated template unchanged across capture windows.
+        config = handler_fn._aclprof_config.copy()
+        config[Constant.COMMON_CONFIG] = {
+            **config[Constant.COMMON_CONFIG],
+            "schedule": _aclprof_schedule_config(prof_inst.schedule),
+        }
         start_keys = (Constant.SyscntEable, Constant.SysCntFreq, Constant.StartCnt, Constant.StartMonotonic)
-        config = {Constant.COMMON_CONFIG: common, Constant.EXPERIMENTAL_CONFIG: experimental}
         _ProfInterface._write_profiler_info(path, config, dict(zip(start_keys, start_info)))
+        write_aclprof_metadata(path, prof_inst, trace_id)
         futures = NpuProfiler.analyse(path, async_mode=async_mode) if analyse_flag else None
         return path, futures
 

@@ -281,7 +281,11 @@ bool PythonTracer::start() {
   auto control = lockControl();
   TORCH_CHECK(
       thread_local_results_.empty(), "PythonTracer should not have active contexts", PROF_ERROR(ErrCode::INTERNAL));
-  auto config = torch::autograd::profiler::getProfilerConfig();
+  auto config = ProfilerMgr::GetInstance()->GetAclprofFrameworkConfig();
+  if (!config) {
+    const auto tls = torch::autograd::profiler::getProfilerConfig();
+    config = FrameworkTraceConfig{tls.report_input_shapes, tls.with_stack, tls.profile_memory, tls.with_modules};
+  }
   bool expected{false};
   bool active = active_.compare_exchange_strong(expected, true);
   if (!active) {
@@ -293,7 +297,7 @@ bool PythonTracer::start() {
   TORCH_WARN("The Python tracer is not thread-safe on Python 3.13t. Please use Python 3.14t or later.");
 #endif
   interpreter_ = PyInterpreterState_Get();
-  record_params_ = config.report_input_shapes && (config.with_stack || config.with_modules) && config.profile_memory;
+  record_params_ = config->ReportDetails();
 
   shared_ctx_ = reinterpret_cast<TraceContext*>(TraceContextType.tp_alloc(&TraceContextType, 0));
   if (shared_ctx_ == nullptr) {
@@ -776,6 +780,22 @@ bool PythonTracer::call(Command c, const std::string& frameworkPath) {
         tracer->stopOne();
       }
       break;
+
+    case Command::kStartFlops:
+    case Command::kStopFlops: {
+      py::gil_scoped_acquire gil;
+      py::object manager = py::module_::import("torch_npu.profiler._flops_hook").attr("FlopsHookManager");
+      if (c == Command::kStartFlops) {
+        // A pre-existing hook belongs to another caller and must survive this window.
+        if (manager.attr("is_installed")().cast<bool>()) {
+          return false;
+        }
+        manager.attr("install")();
+        return manager.attr("is_installed")().cast<bool>();
+      }
+      manager.attr("uninstall")();
+      break;
+    }
 
     case Command::kStartGC:
     case Command::kStopGC: {

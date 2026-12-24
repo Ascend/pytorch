@@ -27,13 +27,6 @@
 namespace torch_npu {
 namespace profiler {
 
-struct NPUProfilerConfig {
-  std::string backend = "mspti";
-  // Empty fields mean unspecified; neither field affects backend selection.
-  std::string profilerLevel;
-  std::vector<std::string> exportTypes;
-};
-
 class NPUActivityProfiler {
  public:
   virtual ~NPUActivityProfiler() = default;
@@ -59,16 +52,8 @@ class NPUActivityProfiler {
     return status_;
   }
 
-  const NPUProfilerConfig& experimentalConfig() const {
-    return config_;
-  }
-
  protected:
   libkineto::TraceStatus status_ = libkineto::TraceStatus::READY;
-
- private:
-  friend class NPUActivityProfilerFactory;
-  NPUProfilerConfig config_;
 };
 
 class TORCH_NPU_API NPUActivityProfilerFactory {

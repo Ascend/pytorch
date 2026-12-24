@@ -18,6 +18,17 @@ constexpr uint64_t Level0 = ACL_PROF_TASK_TIME_L0 | ACL_PROF_ACL_API;
 constexpr uint64_t Level1 = ACL_PROF_TASK_TIME | ACL_PROF_ACL_API | ACL_PROF_HCCL_TRACE | ACL_PROF_AICORE_METRICS;
 constexpr uint64_t Level2 = Level1 | ACL_PROF_RUNTIME_API | ACL_PROF_AICPU;
 
+struct FrameworkTraceConfig {
+  bool report_input_shapes;
+  bool with_stack;
+  bool profile_memory;
+  bool with_modules = false;
+
+  bool ReportDetails() const {
+    return report_input_shapes && (with_stack || with_modules) && profile_memory;
+  }
+};
+
 struct NpuTraceConfig {
   std::string trace_level;
   std::string metrics;
@@ -53,8 +64,16 @@ class C10_NPU_API ProfilerMgr {
       const std::string& handlerId,
       const std::string& traceId,
       const NpuTraceConfig& config,
+      bool npuTrace,
       bool* acquired);
-  std::string StartAclprof(const void* owner, bool profileMemory);
+  std::string StartAclprof(const void* owner, bool cpuTrace, const FrameworkTraceConfig& config);
+  std::optional<FrameworkTraceConfig> GetAclprofFrameworkConfig() const {
+    const auto flags = aclprofFrameworkFlags_.load(std::memory_order_relaxed);
+    if (!(flags & kAclprofActive)) {
+      return std::nullopt;
+    }
+    return FrameworkTraceConfig{bool(flags & kRecordShapes), bool(flags & kWithStack), bool(flags & kProfileMemory)};
+  }
   void FinishAclprof(const void* owner = nullptr, bool* acquired = nullptr, bool complete = false);
   using AclprofStartInfo = std::tuple<bool, int64_t, uint64_t, uint64_t>;
   std::optional<std::pair<std::string, AclprofStartInfo>> GetCompletedAclprofWindow(
@@ -112,6 +131,8 @@ class C10_NPU_API ProfilerMgr {
   uint64_t CheckFeatureConfig(uint64_t datatype_config);
   void StartDataReceiver(const std::string& fwk_path);
   void StopDataReceiver();
+  void StartRecordOpArgs(const std::string& path) noexcept;
+  void StopRecordOpArgs() noexcept;
 
  private:
   static std::map<std::string, aclprofAicoreMetrics> npu_metrics_map_;
@@ -127,9 +148,16 @@ class C10_NPU_API ProfilerMgr {
   std::atomic<int8_t> trace_level_;
   std::string path_;
   aclprofConfig* profConfig_;
+  // Publish one consistent snapshot to callbacks without taking aclprofMutex_ on every op.
+  static constexpr uint8_t kAclprofActive = 1;
+  static constexpr uint8_t kRecordShapes = 1 << 1;
+  static constexpr uint8_t kWithStack = 1 << 2;
+  static constexpr uint8_t kProfileMemory = 1 << 3;
+  std::atomic<uint8_t> aclprofFrameworkFlags_{0};
   const void* aclprofOwner_ = nullptr;
   bool aclprofInitialized_ = false;
   bool aclprofRunning_ = false;
+  bool aclprofRecordOpArgs_ = false;
   bool aclprofComplete_ = false;
   std::string aclprofOutputKey_;
   std::string aclprofPath_;

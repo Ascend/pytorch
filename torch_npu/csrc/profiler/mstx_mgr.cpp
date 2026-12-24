@@ -279,7 +279,7 @@ bool MstxMgr::isMsleaksEnableImpl() {
 
 bool MstxMgr::isTorchNpuProfTxEnable() {
   static bool lastRet = false;
-  bool ret = ProfilerMgr::GetInstance()->GetNpuTrace().load() && ProfilerMgr::GetInstance()->GetMsprofTx().load();
+  const bool ret = ProfilerMgr::GetInstance()->GetMsprofTx().load();
   if (ret && !lastRet) {
     // If torch npu profiler mstx is enabled, update the domain_include_ and domain_exclude_ vectors accordingly.
     ProfilerMgr::GetInstance()->GetMstxDomainIncludeAndExclude(domain_include_, domain_exclude_);

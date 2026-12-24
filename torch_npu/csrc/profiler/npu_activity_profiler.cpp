@@ -19,7 +19,6 @@
 #include <utility>
 
 #include <nlohmann/json.hpp>
-#include <c10/util/Exception.h>
 
 #include "libkineto.h"
 #include "torch_npu/csrc/profiler/aclprof_activity_profiler.h"
@@ -36,35 +35,9 @@ bool privateUse1Requested(const std::set<libkineto::ActivityType>& types) {
       types.count(AT::GPU_MEMSET) != 0 || types.count(AT::GPU_USER_ANNOTATION) != 0;
 }
 
-NPUProfilerConfig parseExperimentalConfig(const std::string& customConfig) {
-  NPUProfilerConfig result;
+bool isAclprofBackend(const std::string& customConfig) {
   const auto config = nlohmann::json::parse(customConfig, nullptr, false);
-  if (!config.is_object()) {
-    return result;
-  }
-  const auto backend = config.find("backend");
-  if (backend != config.end() && backend->is_string() && backend->get<std::string>() == "aclprof") {
-    result.backend = "aclprof";
-  }
-  const auto level = config.find("profiler_level");
-  if (level != config.end()) {
-    TORCH_CHECK(
-        level->is_string() &&
-            (*level == "Level0" || *level == "Level1" || *level == "Level2" || *level == "Level_none"),
-        "Invalid NPU profiler_level");
-    result.profilerLevel = level->get<std::string>();
-  }
-  const auto exports = config.find("export_type");
-  if (exports != config.end()) {
-    TORCH_CHECK(exports->is_array() && !exports->empty(), "Invalid NPU export_type: expected a nonempty array");
-    std::set<std::string> values;
-    for (const auto& value : *exports) {
-      TORCH_CHECK(value.is_string() && (value == "db" || value == "text"), "Invalid NPU export_type");
-      values.insert(value.get<std::string>());
-    }
-    result.exportTypes.assign(values.begin(), values.end());
-  }
-  return result;
+  return config.is_object() && config.contains("backend") && config["backend"] == "aclprof";
 }
 
 } // namespace
@@ -75,15 +48,10 @@ std::unique_ptr<NPUActivityProfiler> NPUActivityProfilerFactory::create(
   if (!privateUse1Requested(activities)) {
     return nullptr;
   }
-  auto options = parseExperimentalConfig(config.getCustomConfig());
-  std::unique_ptr<NPUActivityProfiler> profiler;
-  if (options.backend == "aclprof") {
-    profiler = std::make_unique<AclprofActivityProfiler>(activities);
-  } else {
-    profiler = std::make_unique<MsptiActivityProfiler>(activities);
+  if (isAclprofBackend(config.getCustomConfig())) {
+    return std::make_unique<AclprofActivityProfiler>(activities);
   }
-  profiler->config_ = std::move(options);
-  return profiler;
+  return std::make_unique<MsptiActivityProfiler>(activities);
 }
 
 void PrivateUse1ProfilerManager::start() {

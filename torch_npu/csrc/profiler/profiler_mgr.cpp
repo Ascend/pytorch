@@ -1,5 +1,6 @@
 #include "torch_npu/csrc/profiler/profiler_mgr.h"
 
+#include <c10/util/Exception.h>
 #include <cerrno>
 #include <ctime>
 #include <iterator>
@@ -336,10 +337,7 @@ void ProfilerMgr::Start(const NpuTraceConfig& npu_config, bool cpu_trace) {
   mstx_domain_exclude_ = npu_config.mstx_domain_exclude;
   msprof_tx_.store(npu_config.msprof_tx);
   if (npu_config.record_op_args) {
-    record_op_args_.store(true);
-    const std::string op_dump_path =
-        std::string(path_.begin(), path_.begin() + path_.find_last_not_of("/") + 1) + "_op_args";
-    at_npu::native::AclopStartDumpArgs(ACL_OP_DUMP_OP_AICORE_ARGS, op_dump_path.c_str());
+    StartRecordOpArgs(path_);
   }
 }
 
@@ -364,9 +362,39 @@ void ProfilerMgr::Stop() {
   mstx_domain_exclude_.clear();
   report_enable_.store(false);
   enable_warmup_.store(false);
-  if (record_op_args_.load()) {
-    at_npu::native::AclopStopDumpArgs(ACL_OP_DUMP_OP_AICORE_ARGS);
-    record_op_args_.store(false);
+  StopRecordOpArgs();
+}
+
+void ProfilerMgr::StartRecordOpArgs(const std::string& path) noexcept {
+  try {
+    const auto end = path.find_last_not_of('/');
+    if (end == std::string::npos) {
+      TORCH_WARN("Invalid profiler output path, ignoring record_op_args.");
+      return;
+    }
+    const auto dumpPath = path.substr(0, end + 1) + "_op_args";
+    const auto ret = at_npu::native::AclopStartDumpArgs(ACL_OP_DUMP_OP_AICORE_ARGS, dumpPath.c_str());
+    if (ret != ACL_SUCCESS) {
+      TORCH_WARN("aclopStartDumpArgs failed, ignoring record_op_args, error code: ", ret);
+      return;
+    }
+    record_op_args_.store(true);
+  } catch (...) {
+    ASCEND_LOGW("Failed to start operator argument dump; continuing profiling.");
+  }
+}
+
+void ProfilerMgr::StopRecordOpArgs() noexcept {
+  if (!record_op_args_.exchange(false)) {
+    return;
+  }
+  try {
+    const auto ret = at_npu::native::AclopStopDumpArgs(ACL_OP_DUMP_OP_AICORE_ARGS);
+    if (ret != ACL_SUCCESS) {
+      TORCH_WARN("aclopStopDumpArgs failed, error code: ", ret);
+    }
+  } catch (...) {
+    ASCEND_LOGW("Failed to stop operator argument dump; continuing cleanup.");
   }
 }
 
@@ -394,6 +422,7 @@ void ProfilerMgr::PrepareAclprof(
     const std::string& handlerId,
     const std::string& traceId,
     const NpuTraceConfig& config,
+    bool npuTrace,
     bool* acquired) {
   std::lock_guard<std::mutex> guard(aclprofMutex_);
   aclprofComplete_ = false;
@@ -403,6 +432,7 @@ void ProfilerMgr::PrepareAclprof(
   aclprofOwner_ = owner;
   *acquired = true;
   aclprofTraceId_ = traceId;
+  aclprofRecordOpArgs_ = config.record_op_args;
   aclprofOutputKey_ = handlerId.empty() ? root : handlerId;
   const auto hostnameLimit = sysconf(_SC_HOST_NAME_MAX);
   TORCH_CHECK(hostnameLimit > 0, "Cannot get ACLprof worker name limit");
@@ -445,6 +475,14 @@ void ProfilerMgr::PrepareAclprof(
   }
   TORCH_CHECK(
       Utils::CreateFile(aclprofPath_ + kAclprofIncomplete), "Cannot mark incomplete ACLprof output: ", aclprofPath_);
+  // MSTX host ranges, including CPU-only FLOPs ranges, are active for the session
+  // even when no CANN device trace is requested.
+  mstx_domain_include_ = config.mstx_domain_include;
+  mstx_domain_exclude_ = config.mstx_domain_exclude;
+  msprof_tx_.store(config.msprof_tx);
+  if (!npuTrace) {
+    return;
+  }
   // Even partial Init requires a Finalize attempt.
   aclprofInitialized_ = true;
   checkAclprof(at_npu::native::AclProfilingInit(aclprofPath_.c_str(), aclprofPath_.size()), "aclprofInit");
@@ -457,25 +495,32 @@ void ProfilerMgr::PrepareAclprof(
   uint32_t devices[] = {static_cast<uint32_t>(device)};
   profConfig_ = at_npu::native::AclProfilingCreateConfig(devices, std::size(devices), metrics, nullptr, bits);
   TORCH_CHECK(profConfig_ != nullptr, "aclprofCreateConfig failed");
-  mstx_domain_include_ = config.mstx_domain_include;
-  mstx_domain_exclude_ = config.mstx_domain_exclude;
-  msprof_tx_.store(config.msprof_tx);
 }
 
-std::string ProfilerMgr::StartAclprof(const void* owner, bool profileMemory) {
+std::string ProfilerMgr::StartAclprof(const void* owner, bool cpuTrace, const FrameworkTraceConfig& config) {
   std::lock_guard<std::mutex> guard(aclprofMutex_);
-  TORCH_CHECK(aclprofOwner_ == owner && profConfig_ != nullptr, "ACLprof ownership mismatch");
-  TORCH_CHECK(!aclprofRunning_, "ACLprof window has already started");
+  TORCH_CHECK(aclprofOwner_ == owner, "ACLprof ownership mismatch");
+  TORCH_CHECK(!aclprofRunning_ && !report_enable_.load(), "ACLprof window has already started");
+  TORCH_CHECK(cpuTrace || npu_trace_.load(), "ACLprof requires at least one activity");
   const auto syscntEnabled = at_npu::native::isSyscntEnable();
   const auto freq = syscntEnabled ? at_npu::native::getFreq() : 100;
   const auto startCnt = syscntEnabled ? Utils::getClockSyscnt() : 0;
   aclprofStartInfo_ = {syscntEnabled, freq, startCnt, Utils::GetClockMonotonicRawNs()};
-  // A failed Start may be partial, so Stop must still be attempted.
-  aclprofRunning_ = true;
-  checkAclprof(at_npu::native::AclProfilingStart(profConfig_), "aclprofStart");
-  const auto ret = at_npu::native::AclProfilingRegisterDeviceCallback();
-  if (ret != ACL_ERROR_PROF_MODULES_UNSUPPORTED) {
-    checkAclprof(ret, "aclprofRegisterDeviceCallback");
+  if (npu_trace_.load()) {
+    TORCH_CHECK(profConfig_ != nullptr, "ACLprof device capture is not prepared");
+    // A failed Start may be partial, so Stop must still be attempted.
+    aclprofRunning_ = true;
+    checkAclprof(at_npu::native::AclProfilingStart(profConfig_), "aclprofStart");
+    const auto ret = at_npu::native::AclProfilingRegisterDeviceCallback();
+    if (ret != ACL_ERROR_PROF_MODULES_UNSUPPORTED) {
+      checkAclprof(ret, "aclprofRegisterDeviceCallback");
+    }
+  }
+  if (aclprofRecordOpArgs_) {
+    StartRecordOpArgs(aclprofPath_);
+  }
+  if (!cpuTrace) {
+    return {};
   }
   const auto path = aclprofPath_ + "/FRAMEWORK";
   TORCH_CHECK(Utils::CreateDir(path), "Cannot create ACLprof framework output: ", path);
@@ -485,7 +530,10 @@ std::string ProfilerMgr::StartAclprof(const void* owner, bool profileMemory) {
     StopDataReceiver();
     throw;
   }
-  profile_memory_.store(profileMemory);
+  const uint8_t flags = kAclprofActive | (config.report_input_shapes ? kRecordShapes : 0) |
+      (config.with_stack ? kWithStack : 0) | (config.profile_memory ? kProfileMemory : 0);
+  aclprofFrameworkFlags_.store(flags, std::memory_order_relaxed);
+  profile_memory_.store(config.profile_memory);
   report_enable_.store(true);
   return path;
 }
@@ -499,6 +547,8 @@ void ProfilerMgr::FinishAclprof(const void* owner, bool* acquired, bool complete
     }
     return;
   }
+  aclprofFrameworkFlags_.store(0, std::memory_order_relaxed);
+  StopRecordOpArgs();
   if (report_enable_.exchange(false)) {
     profile_memory_.store(false);
     StopDataReceiver();

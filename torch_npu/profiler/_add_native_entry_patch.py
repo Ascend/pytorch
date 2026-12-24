@@ -19,8 +19,28 @@ import weakref
 
 import torch
 
+from .analysis.prof_common_func._constant import print_warn_msg
+from ._kineto_config import _ACLPROF_FRAMEWORK_FLAGS
+
 
 original_profile_init = torch.profiler.profile.__init__
+
+
+def _aclprof_activities(activities):
+    cpu = torch.profiler.ProfilerActivity.CPU
+    npu = torch.profiler.ProfilerActivity.PrivateUse1
+    if activities is None:
+        return True, True
+    requested = set()
+    for item in activities:
+        if isinstance(item, dict):
+            requested.update(item)
+        else:
+            requested.add(item)
+    if not requested.intersection((cpu, npu)):
+        print_warn_msg("ACLprof requires CPU or PrivateUse1 activities, using both by default.")
+        return True, True
+    return cpu in requested, npu in requested
 
 
 @functools.wraps(original_profile_init)
@@ -28,27 +48,27 @@ def _custom_profile_init(self, **kwargs):
     cfg = kwargs.get("experimental_config")
     handler = kwargs.get("on_trace_ready")
     npu_handler = getattr(handler, "_npu_handler", False)
-    if getattr(cfg, "_npu_config", False) and (npu_handler or cfg._backend == "aclprof"):
+    aclprof = getattr(cfg, "_npu_config", False) and (npu_handler or cfg._backend == "aclprof")
+    if aclprof:
         if npu_handler and handler._profile_ref is not None:
             raise ValueError("An NPU trace handler belongs to one profiler session")
-        if any(kwargs.get(key, False) for key in ("with_modules", "with_flops")):
-            raise ValueError("ACLprof native capture does not collect modules or FLOPs")
-        overrides = {
-            "backend": "aclprof",
-            "profile_memory": kwargs.get("profile_memory", False),
-            "record_shapes": kwargs.get("record_shapes", False),
-            "with_stack": kwargs.get("with_stack", False),
-        }
+        # Leave native collection disabled for options managed by ACLprof.
+        overrides = {key: kwargs.pop(key, False) for key in _ACLPROF_FRAMEWORK_FLAGS}
+        overrides["with_modules"] = kwargs.pop("with_modules", False)
+        overrides["backend"] = "aclprof"
+        overrides["cpu_trace"], overrides["npu_trace"] = _aclprof_activities(kwargs.get("activities"))
         if npu_handler:
             overrides.update(
                 output_path=os.path.dirname(handler.prof_path),
                 handler_id=handler.prof_path,
                 worker_name=handler._worker_name,
             )
-        kwargs["experimental_config"] = cfg.to_custom_profiler_config(overrides)
+        kwargs["experimental_config"], profiler_config = cfg._build_aclprof_config(overrides)
+        # PrivateUse1 drives the plugin even for a framework-only window.
         kwargs["activities"] = [torch.profiler.ProfilerActivity.PrivateUse1]
     original_profile_init(self, **kwargs)
-    if getattr(cfg, "_npu_config", False) and getattr(handler, "_npu_handler", False):
+    if aclprof and npu_handler:
+        handler._aclprof_config = profiler_config
         handler._profile_ref = weakref.ref(self)
 
 

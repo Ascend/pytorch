@@ -52,12 +52,15 @@ class TORCH_NPU_API AclprofActivityProfiler : public NPUActivityProfiler {
   void finish(bool complete = false) noexcept;
   std::vector<std::string> errors_;
   bool ownsNative_ = false;
+  bool cpuTrace_ = true;
   bool recordShapes_ = false;
   bool profileMemory_ = false;
   bool withStack_ = false;
+  bool enableFlopsHook_ = false;
   bool recordGc_ = false;
   bool ownsPython_ = false;
   bool ownsGc_ = false;
+  bool ownsFlopsHook_ = false;
   at::CallbackHandle opCallback_ = 0;
   std::thread::id callbackThread_;
 };

@@ -7,6 +7,7 @@ from torch_npu._C._profiler import ProfilerActivity
 from torch_npu.npu import Event
 from torch_npu.profiler import supported_activities
 from torch_npu.profiler._profiler_path_creator import ProfPathCreator
+from torch_npu.profiler.experimental_config import _ExperimentalConfig, ProfilerLevel
 from torch_npu.profiler.profiler_interface import (
     _disable_event_record,
     _enable_event_record,
@@ -58,6 +59,26 @@ class TestActionController(TestCase):
             self.assertEqual(10000, self.prof_if.start_cnt)
             self.assertEqual(20000, self.prof_if.start_monotonic)
             mock_start.assert_called_once_with("config_obj", supported_activities())
+
+    def test_with_flops_requires_effective_mstx(self):
+        cpu, npu = ProfilerActivity.CPU, ProfilerActivity.NPU
+        for activities, options, enabled in (
+            ([cpu], {"mstx": True}, True),
+            ([npu], {"mstx": False}, False),
+            ([cpu, npu], {"mstx": True}, True),
+            ([npu], {"msprof_tx": True}, True),
+            ([npu], {"profiler_level": ProfilerLevel.Level_none}, True),
+        ):
+            with (
+                self.subTest(activities=activities, options=options),
+                mock.patch(self.namespace + ".print_warn_msg") as warn,
+            ):
+                prof = _ProfInterface(
+                    activities=activities, with_flops=True, experimental_config=_ExperimentalConfig(**options)
+                )
+                self.assertIs(prof.with_flops, enabled)
+                warnings = [call.args[0] for call in warn.call_args_list if "with_flops" in call.args[0]]
+                self.assertEqual(len(warnings), int(not enabled))
 
     def test_start_trace_flushes_preset_metadata(self):
         preset_metadata = {"preset_key": '{"value": 1}'}
@@ -125,8 +146,7 @@ class TestActionController(TestCase):
                     dump["_dump_metadata"].assert_called_once()
 
     def test_start_and_stop_trace_with_flops_and_msprof_tx(self):
-        self.prof_if.with_flops = True
-        self.prof_if.experimental_config._msprof_tx = True
+        self.prof_if = _ProfInterface(with_flops=True, experimental_config=_ExperimentalConfig(msprof_tx=True))
         with (
             mock.patch(self.namespace + "._start_profiler"),
             mock.patch(self.namespace + "._stop_profiler"),
@@ -139,7 +159,7 @@ class TestActionController(TestCase):
         mock_uninstall.assert_called_once()
 
     def test_start_and_stop_trace_with_flops_without_msprof_tx_skips_flops_hook(self):
-        self.prof_if.with_flops = True
+        self.prof_if = _ProfInterface(with_flops=True)
         with (
             mock.patch(self.namespace + "._start_profiler"),
             mock.patch(self.namespace + "._stop_profiler"),

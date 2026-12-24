@@ -44,6 +44,22 @@ from .scheduler import ProfilerAction
 __all__ = ["supported_activities"]
 
 
+def _validate_profiler_bool_param(name, value):
+    if not isinstance(value, bool):
+        print_warn_msg(f"Parameter {name} is of boolean type, reset it to False.")
+        return False
+    return value
+
+
+def _validate_with_flops(with_flops, tx_enabled):
+    if not with_flops:
+        return False
+    if not tx_enabled:
+        print_warn_msg("with_flops will not take effect while mstx is disabled.")
+        return False
+    return True
+
+
 def _enable_event_record():
     def record_wrapper(func):
         @functools.wraps(func)
@@ -163,7 +179,7 @@ class _ProfInterface:
                 self.metadata_json_adder(key, value)
         _enable_event_record()
         _start_profiler(npu_prof_config, self.activities)
-        if self.with_flops and self.experimental_config.tx_enabled:
+        if self.with_flops:
             FlopsHookManager.install()
         self.start_gc_detect()
 
@@ -173,7 +189,7 @@ class _ProfInterface:
         try:
             if ProfilerActivity.NPU in self.activities:
                 torch.npu.synchronize()
-            if self.with_flops and self.experimental_config.tx_enabled:
+            if self.with_flops:
                 FlopsHookManager.uninstall()
             _stop_profiler()
             self.stop_gc_detect()
@@ -265,31 +281,8 @@ class _ProfInterface:
             self.activities = supported_activities()
             break
 
-        if not isinstance(self.record_shapes, bool):
-            print_warn_msg(
-                "Parameter record_shapes is of boolean type, reset it to False."
-            )
-            self.record_shapes = False
-        if not isinstance(self.profile_memory, bool):
-            print_warn_msg(
-                "Parameter profile_memory is of boolean type, reset it to False."
-            )
-            self.profile_memory = False
-        if not isinstance(self.with_stack, bool):
-            print_warn_msg(
-                "Parameter with_stack is of boolean type, reset it to False."
-            )
-            self.with_stack = False
-        if not isinstance(self.with_flops, bool):
-            print_warn_msg(
-                "Parameter with_flops is of boolean type, reset it to False."
-            )
-            self.with_flops = False
-        if not isinstance(self.with_modules, bool):
-            print_warn_msg(
-                "Parameter with_modules is of boolean type, reset it to False."
-            )
-            self.with_modules = False
+        for name in ("record_shapes", "profile_memory", "with_stack", "with_flops", "with_modules"):
+            setattr(self, name, _validate_profiler_bool_param(name, getattr(self, name)))
         if not isinstance(self.experimental_config, _ExperimentalConfig):
             print_warn_msg(
                 "Parameter experimental_config is an instance of _ExperimentalConfig, "
@@ -312,6 +305,10 @@ class _ProfInterface:
             print_warn_msg(
                 "GC detect will not take effect while ProfilerActivity.CPU is not set."
             )
+
+        self.with_flops = _validate_with_flops(
+            self.with_flops, self.experimental_config.tx_enabled
+        )
 
     def _dump_profiler_info(self):
         def _trans_obj2cfg(obj):

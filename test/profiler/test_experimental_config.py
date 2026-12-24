@@ -34,49 +34,92 @@ class TestNPUExperimentalConfig(unittest.TestCase):
                             {"profiler_level": ProfilerLevel.Level1, "export_type": [ExportType.Db]}]:
                 with self.subTest(backend=backend, options=options):
                     kwargs = {} if backend is None else {"backend": backend}
-                    data = json.loads(str(_NPUExperimentalConfig(**kwargs, **options)))
-                    expected = {"backend": backend or "mspti", **options}
-                    if "export_type" in options:
-                        expected["export_type"] = [ExportType.Db]
-                    self.assertEqual(data, expected)
+                    config = _NPUExperimentalConfig(**kwargs, **options)
+                    self.assertEqual(json.loads(str(config)), {"backend": backend or "mspti"})
+                    carrier = config.to_custom_profiler_config({"backend": "aclprof"})
+                    payload = json.loads(_kineto_config._custom_profiler_config(carrier))
+                    self.assertEqual(payload["profiler_level"], options.get("profiler_level", ProfilerLevel.Level0))
+                    expected = ExportType.Db if "export_type" in options else ExportType.Text
+                    self.assertEqual(payload["export_type"], [expected])
 
     def test_supported_levels(self):
         for level in supported_profiler_level():
             with self.subTest(level=level):
-                self.assertEqual(json.loads(str(_NPUExperimentalConfig(profiler_level=level)))["profiler_level"], level)
+                config = _NPUExperimentalConfig(backend="aclprof", profiler_level=level)
+                carrier = config.to_custom_profiler_config()
+                self.assertEqual(json.loads(_kineto_config._custom_profiler_config(carrier))["profiler_level"], level)
 
-    def test_export_normalization_and_determinism(self):
-        scalar = _NPUExperimentalConfig(export_type=ExportType.Db)
-        self.assertEqual(str(scalar), str(_NPUExperimentalConfig(export_type=[ExportType.Db])))
-        exports = [ExportType.Text, ExportType.Db, ExportType.Text]
-        config = _NPUExperimentalConfig(export_type=exports)
-        self.assertEqual(str(config), '{"backend":"mspti","export_type":["db","text"]}')
-        exports.clear()
-        self.assertEqual(str(config), str(_NPUExperimentalConfig(export_type=[ExportType.Db, ExportType.Text])))
-        self.assertEqual(str(_NPUExperimentalConfig(profiler_level=None, export_type=None)),
-                         str(_NPUExperimentalConfig()))
+    def test_mspti_skips_device_validation_and_serialization(self):
+        with patch.object(_kineto_config, "_ExperimentalConfig") as validate:
+            config = _NPUExperimentalConfig(profiler_level=object(), export_type={"db"}, record_python_gc_info=True)
+            self.assertEqual(json.loads(str(config)), {"backend": "mspti", "record_python_gc_info": True})
+            validate.assert_not_called()
+
+    def test_device_lists_are_copied_before_binding(self):
+        for domain in ("mstx_domain_include", "mstx_domain_exclude"):
+            with self.subTest(domain=domain):
+                options = {"export_type": [ExportType.Db], "host_sys": [Constant.CPU], domain: ["default"]}
+                config = _NPUExperimentalConfig(backend="aclprof", mstx=True, **options)
+                for values in options.values():
+                    values.clear()
+                carrier, info = config._build_aclprof_config(None)
+                payload = json.loads(_kineto_config._custom_profiler_config(carrier))
+                for key, expected in (("export_type", ExportType.Db), ("host_sys", Constant.CPU), (domain, "default")):
+                    self.assertEqual(payload[key], [expected])
+                    self.assertEqual(info[Constant.EXPERIMENTAL_CONFIG]["_" + key], [expected])
+
+    def test_device_overrides_only_apply_to_current_binding(self):
+        config = _NPUExperimentalConfig(backend="aclprof")
+        overrides = {"profiler_level": ProfilerLevel.Level1, "export_type": ExportType.Db, "mstx": True}
+        _, changed_info = config._build_aclprof_config(overrides)
+        _, original_info = config._build_aclprof_config(None)
+        changed = changed_info[Constant.EXPERIMENTAL_CONFIG]
+        original = original_info[Constant.EXPERIMENTAL_CONFIG]
+        self.assertEqual(changed["_profiler_level"], ProfilerLevel.Level1)
+        self.assertEqual(changed["_export_type"], [ExportType.Db])
+        self.assertTrue(changed["_mstx"])
+        self.assertEqual(original["_profiler_level"], ProfilerLevel.Level0)
+        self.assertEqual(original["_export_type"], [ExportType.Text])
+        self.assertFalse(original["_mstx"])
 
     def test_invalid_profiler_level(self):
-        for level in ["invalid", "Level3", "", 1, True, 1.0, [], {}]:
-            with self.subTest(level=level), self.assertRaisesRegex(ValueError, "profiler_level"):
-                _NPUExperimentalConfig(profiler_level=level)
+        for level in [None, "invalid", "Level3", "", 1, True, 1.0, [], {}, object()]:
+            with self.subTest(level=level), patch("torch_npu.profiler.experimental_config.print_warn_msg") as warn:
+                config = _NPUExperimentalConfig(backend="aclprof", profiler_level=level)
+                warn.assert_not_called()
+                carrier, info = config._build_aclprof_config(None)
+                payload = json.loads(_kineto_config._custom_profiler_config(carrier))
+                self.assertEqual(payload["profiler_level"], ProfilerLevel.Level0)
+                self.assertEqual(info[Constant.EXPERIMENTAL_CONFIG]["_profiler_level"], payload["profiler_level"])
+                warn.assert_any_call("Invalid parameter profiler_level, reset it to ProfilerLevel.Level0.")
 
     def test_invalid_export_type(self):
-        for exports in ["invalid", "db,text", "", 1, True, [], {}, (ExportType.Db,), [ExportType.Db, 1], [[]]]:
-            with self.subTest(exports=exports), self.assertRaisesRegex(ValueError, "export_type"):
-                _NPUExperimentalConfig(export_type=exports)
+        for exports in [None, "invalid", "db,text", "", 1, True, [], {}, (ExportType.Db,), [ExportType.Db, 1], [[]], {"db"}]:
+            with self.subTest(exports=exports), patch("torch_npu.profiler.experimental_config.print_warn_msg") as warn:
+                config = _NPUExperimentalConfig(backend="aclprof", profiler_level="Level1", export_type=exports)
+                warn.assert_not_called()
+                carrier, info = config._build_aclprof_config(None)
+                payload = json.loads(_kineto_config._custom_profiler_config(carrier))
+                self.assertEqual(payload["export_type"], [ExportType.Text])
+                self.assertEqual(info[Constant.EXPERIMENTAL_CONFIG]["_export_type"], payload["export_type"])
+                warn.assert_called_once()
+                self.assertRegex(warn.call_args.args[0], r"^Invalid parameter export_type.*reset it to text\.")
 
     def test_standard_channel_and_pickle_roundtrip(self):
         config = _NPUExperimentalConfig(backend="aclprof", profiler_level=ProfilerLevel.Level1,
                                         export_type=ExportType.Db, verbose=True)
         payload = str(config)
-        self.assertEqual(payload, '{"backend":"aclprof","profiler_level":"Level1","export_type":["db"]}')
+        self.assertEqual(payload, '{"backend":"aclprof"}')
         standard = KinetoExperimentalConfig(custom_profiler_config=payload, verbose=True)
         self.assertEqual(config.__getstate__(), standard.__getstate__())
         for value in [config, standard]:
             restored = pickle.loads(pickle.dumps(value))
             self.assertEqual(restored.__getstate__(), value.__getstate__())
-        self.assertEqual(str(pickle.loads(pickle.dumps(config))), payload)
+        restored = pickle.loads(pickle.dumps(config))
+        self.assertEqual(str(restored), payload)
+        carrier = restored.to_custom_profiler_config()
+        bound = json.loads(_kineto_config._custom_profiler_config(carrier))
+        self.assertEqual((bound["profiler_level"], bound["export_type"]), (ProfilerLevel.Level1, [ExportType.Db]))
 
     def test_str_uses_direct_attribute_without_serializing(self):
         config = _NPUExperimentalConfig()

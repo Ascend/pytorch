@@ -250,21 +250,24 @@ static std::unique_ptr<at::ObserverContext> startProfilerCallbackFull(const at::
   if (!state_ptr) {
     return nullptr;
   }
-  const auto& config = state_ptr->config();
+  // Kineto's TLS flags stay off to avoid collecting native events alongside ACLprof.
+  auto config = ProfilerMgr::GetInstance()->GetAclprofFrameworkConfig();
+  if (!config) {
+    const auto& tls = state_ptr->config();
+    config = FrameworkTraceConfig{tls.report_input_shapes, tls.with_stack, tls.profile_memory, tls.with_modules};
+  }
   auto ctx_ptr = NpuProfilerThreadLocalState::newOpEvent(fn);
   auto& data_ptr = ctx_ptr->data_;
   data_ptr->scope = static_cast<uint8_t>(fn.scope());
-  if (C10_UNLIKELY(config.report_input_shapes)) {
-    bool report_details =
-        config.report_input_shapes && (config.with_stack || config.with_modules) && config.profile_memory;
-    parseInputShapesAndDtypes(fn, data_ptr.get(), report_details);
+  if (C10_UNLIKELY(config->report_input_shapes)) {
+    parseInputShapesAndDtypes(fn, data_ptr.get(), config->ReportDetails());
   }
-  if (C10_UNLIKELY(config.with_stack && fn.scope() != at::RecordScope::BACKWARD_FUNCTION)) {
+  if (C10_UNLIKELY(config->with_stack && fn.scope() != at::RecordScope::BACKWARD_FUNCTION)) {
     auto cs = torch::profiler::impl::prepareCallstack(torch::jit::currentCallstack());
     cs = cs.empty() ? torch::profiler::impl::prepareCallstack(torch::jit::tracer::pythonCallstack()) : cs;
     data_ptr->stack = torch::profiler::impl::callstackStr(cs);
   }
-  if (C10_UNLIKELY(config.with_modules && fn.scope() != at::RecordScope::BACKWARD_FUNCTION)) {
+  if (C10_UNLIKELY(config->with_modules && fn.scope() != at::RecordScope::BACKWARD_FUNCTION)) {
     data_ptr->module_hierarchy = torch::jit::currentModuleHierarchy();
   }
   pushRecordFunctionMstxRange(fn, ctx_ptr.get());
@@ -272,8 +275,7 @@ static std::unique_ptr<at::ObserverContext> startProfilerCallbackFull(const at::
 }
 
 static std::unique_ptr<at::ObserverContext> startProfilerCallbackMstxOnly(const at::RecordFunction& fn) {
-  auto state_ptr = NpuProfilerThreadLocalState::getTLS();
-  if (!state_ptr) {
+  if (!c10::ThreadLocalDebugInfo::get(c10::DebugInfoKind::PROFILER_STATE)) {
     return nullptr;
   }
   auto ctx_ptr = std::make_unique<NpuObserverContext>(std::unique_ptr<OpRangeData>{});
@@ -318,13 +320,16 @@ at::CallbackHandle registerFrameworkOpCallback(bool recordShapes, const std::uno
                                         .scopes(scopes));
 }
 
+at::CallbackHandle registerMstxOnlyCallback(const std::unordered_set<at::RecordScope>& scopes) {
+  return at::addThreadLocalCallback(
+      at::RecordFunctionCallback(startProfilerCallbackMstxOnly, endProfilerCallbackMstxOnly).scopes(scopes));
+}
+
 static void registerCallback(const std::unordered_set<at::RecordScope>& scopes, bool mstx_only = false) {
   auto registeration_state_ptr = NpuProfilerThreadLocalState::getTLS();
   TORCH_INTERNAL_ASSERT(registeration_state_ptr, "Expected profiler state set", PROF_ERROR(ErrCode::PTR));
-  auto handle = mstx_only
-      ? at::addThreadLocalCallback(
-            at::RecordFunctionCallback(startProfilerCallbackMstxOnly, endProfilerCallbackMstxOnly).scopes(scopes))
-      : registerFrameworkOpCallback(registeration_state_ptr->config().report_input_shapes, scopes);
+  auto handle = mstx_only ? registerMstxOnlyCallback(scopes)
+                          : registerFrameworkOpCallback(registeration_state_ptr->config().report_input_shapes, scopes);
   registeration_state_ptr->setCallbackHandle(handle);
 }
 

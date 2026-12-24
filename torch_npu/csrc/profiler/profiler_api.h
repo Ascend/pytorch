@@ -35,6 +35,8 @@ at::CallbackHandle registerFrameworkOpCallback(
     bool recordShapes,
     const std::unordered_set<at::RecordScope>& scopes = {});
 
+at::CallbackHandle registerMstxOnlyCallback(const std::unordered_set<at::RecordScope>& scopes);
+
 void reportMarkDataToNpuProfiler(uint32_t category, const std::string& msg, uint64_t correlation_id);
 
 void reportMemoryDataToNpuProfiler(const MemoryUsage& data);

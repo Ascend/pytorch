@@ -229,7 +229,9 @@ class ProfilerConfig:
             Constant.AI_CORE_METRICS, self._ai_core_metrics
         )
         self._l2_cache = experimental_config.get(Constant.L2_CACHE, self._l2_cache)
-        self._msprof_tx = experimental_config.get(Constant.MSPROF_TX, self._msprof_tx)
+        self._msprof_tx = experimental_config.get(
+            Constant.MSPROF_TX, experimental_config.get("_mstx", self._msprof_tx)
+        )
         self._op_attr = experimental_config.get(Constant.OP_ATTR, self._op_attr)
         self._data_simplification = experimental_config.get(
             Constant.DATA_SIMPLIFICATION, self._data_simplification
