@@ -79,7 +79,7 @@ jobs:
           echo "torch_url=${torch_url}"
           pip"${{ steps.resolve_pyver.outputs.py_version }}" install $torch_url
 
-      - name: compile
+      - name: Build_step
         run: |
           git clone -b ${{ atomgit.event.repository.default_branch }} ${{ env.ATOMGIT_REPOSITORY_URL }} cie
           source cie/.gitcode/scripts/ccache_env.sh

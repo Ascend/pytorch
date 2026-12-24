@@ -44,8 +44,8 @@ stages:
     name: 镜像构建
     select: selected_by_default
     jobs:
-      Build_nightly_image:
-        name: Build_nightly_image
+      Make_nightly_image:
+        name: Make_nightly_image
         permissions:
           repository: read
           id-token: write
