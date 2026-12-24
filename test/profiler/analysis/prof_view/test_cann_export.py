@@ -73,6 +73,16 @@ class TestCannExport(TestCase):
         self.assertEqual(result, (Constant.SUCCESS, None))
         self.assertNotIn("--type=all", mock_run.call_args_list[0][0][0])
 
+    def test_cann_export_parser_exports_text_before_db(self):
+        result, mock_run = self._run_text_export(["text", "db"], True)
+        self.assertEqual(result, (Constant.SUCCESS, None))
+        cmds = [call[0][0] for call in mock_run.call_args_list]
+        self.assertEqual(len(cmds), 2)
+        # 严格先 text 后 db：text 导出在前，db 导出在后
+        self.assertIn("--type=all", cmds[0])
+        self.assertNotIn("--type=db", cmds[0])
+        self.assertIn("--type=db", cmds[1])
+
     def test_timeline_parser_has_msprof_timeline(self):
         self.assertTrue(CANNTimelineParser._has_msprof_timeline(["msprof_1234.json"]))
         self.assertTrue(
@@ -338,13 +348,11 @@ class TestCannExport(TestCase):
                 self.assertIsNone(parser._get_finish_lines())
                 parser.logger.warning.assert_called_once()
 
-    def test_timeline_parser_find_finish_file_rate_limited(self):
+    def test_timeline_parser_find_finish_file_on_retry(self):
         with tempfile.TemporaryDirectory() as tmp_dir:
             output_dir = os.path.join(tmp_dir, "mindstudio_profiler_output")
             os.makedirs(output_dir)
             output_done = os.path.join(output_dir, "finish.txt")
-            with open(output_done, "w"):
-                pass
             with patch(
                 "torch_npu.profiler.analysis.prof_common_func._path_manager.ProfilerPathManager.get_cann_path",
                 return_value=tmp_dir,
@@ -352,10 +360,10 @@ class TestCannExport(TestCase):
                 parser = CANNTimelineParser(
                     "test", {"profiler_path": "/fake/path", Constant.EXPORT_TYPE: ["text"]}
                 )
-                self.assertEqual(parser._find_finish_file(), output_done)
-                # 缓存被清空、但距上次查找不足 1s：本轮不再遍历目录
-                parser._output_done_path = ""
                 self.assertEqual(parser._find_finish_file(), "")
+                with open(output_done, "w"):
+                    pass
+                self.assertEqual(parser._find_finish_file(), output_done)
 
     def test_cann_export_parser_saves_command_output(self):
         with tempfile.TemporaryDirectory() as tmp_dir:
