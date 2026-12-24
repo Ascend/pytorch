@@ -183,6 +183,22 @@ stages:
               git config user.name "ci-bot"
               git config user.email "ci-bot@ascend"
 
+              # CI checkout 把 origin 指向只读的 git-cache 镜像，push 需显式走真实地址 + 内置 token
+              # （repository: write 权限由流水线顶部 permissions 授予）
+              # token 不内嵌进 URL（避免进命令行 argv / git push 日志），写入 0600 临时凭据文件由
+              # git credential store 在推送时自动提供
+              REPO="${{ atomgit.repository }}"
+              TOKEN="${{ atomgit.token }}"
+              PUSH_URL="https://gitcode.com/${REPO}.git"
+              # 临时凭据文件（mktemp 默认 0600），仅对本次推送生效，退出即删，不影响全局配置
+              cred_file=$(mktemp)
+              trap 'rm -f "$cred_file"' EXIT
+              printf 'https://oauth2:%s@gitcode.com\n' "$TOKEN" > "$cred_file"
+              # 通过临时凭据推送到真实仓库（credential.helper 仅对本次 push 命令生效）
+              push_branch() {
+                git -c credential.helper= -c "credential.helper=store --file=$cred_file" push "$PUSH_URL" "$BRANCH" "$@"
+              }
+
               # 生成结果先备份到工作树外，之后切分支不会与本地改动冲突
               cp test/slow_tests.json /tmp/slow_tests.json
 
@@ -214,14 +230,14 @@ stages:
 
               git add test/slow_tests.json
               git commit -m "chore: weekly update of slow_tests.json"
-              # 依赖 checkout 的认证（或 GITLAB_TOKEN 具备 push 权限）
+              # 通过临时凭据推送到真实仓库
               if [ "$REUSE" -eq 1 ]; then
                 # 复用到已有分支：源分支上已存在 open MR，直接 push 追加提交即可复用原 MR；
                 # 若再带 merge_request.create 会因 "MR already exists" 失败
-                git push origin "$BRANCH"
+                push_branch
               else
                 # 首次推送：通过 GitLab push options 创建 MR
-                git push origin "$BRANCH" \
+                push_branch \
                   -o merge_request.create \
                   -o merge_request.title="chore: weekly update of slow_tests.json" \
                   -o merge_request.target="${TARGET_BRANCH:-master}"
