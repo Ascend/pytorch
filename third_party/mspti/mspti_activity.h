@@ -390,6 +390,8 @@ msptiResult msptiActivityPopExternalCorrelationId(msptiExternalCorrelationKind k
 /** Query whether collection of the specified activity kind is enabled. */
 bool msptiActivityIsEnabled(msptiActivityKind kind);
 
+msptiResult msptiActivityDisableMarkerDomain(const char* name);
+
 #if defined(__GNUC__) && defined(MSPTI_LIB)
 #pragma GCC visibility pop
 #endif
