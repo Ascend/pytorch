@@ -15,8 +15,8 @@ def extract_log_info(log_file, profile_dir='./profile', output_file='log_analysi
         output_file: 输出Excel文件路径
     """
     # 模式匹配
-    # 修改1: 同时支持npu和cuda
-    model_pattern = r'(npu|cuda)\s+train\s+(\S+)'
+    # 修改1: 同时支持npu和cuda，以及train和eval(推理)模式
+    model_pattern = r'(npu|cuda)\s+(train|eval)\s+(\S+)'
     eager_pattern = r'eager.*avg step time:\s*([\d\.]+)\s*ms'
     compile_pattern = r'compile.*avg step time:\s*([\d\.]+)\s*ms'
 
@@ -59,7 +59,7 @@ def extract_log_info(log_file, profile_dir='./profile', output_file='log_analysi
                         break
 
             # 重置状态
-            current_model = model_match.group(2)  # 第二个分组是模型名
+            current_model = model_match.group(3)  # 第三个分组是模型名
             in_compile_block = False
             compile_block_lines = []
             continue
@@ -95,48 +95,34 @@ def extract_log_info(log_file, profile_dir='./profile', output_file='log_analysi
                 break
 
     # 需求3: 读取profile目录中的step_trace_time.csv文件
+    # 支持普通单级模型名(如 bert)和带斜杠的多级模型名(如 meta-llama/Llama-3.2-1B)
     profile_path = Path(profile_dir)
     if profile_path.exists():
-        for model_dir in profile_path.iterdir():
-            if model_dir.is_dir():
-                model_name = model_dir.name
+        for csv_path in sorted(profile_path.rglob('step_trace_time.csv')):
+            if csv_path.parent.name != 'ASCEND_PROFILER_OUTPUT':
+                continue
+            if len(csv_path.parents) < 4:
+                continue
+            run_mode = csv_path.parents[2].name
+            if run_mode not in ('eager', 'compile'):
+                continue
+            model_dir = csv_path.parents[3]
+            try:
+                model_name = model_dir.relative_to(profile_path).as_posix()
+            except ValueError:
+                continue
+            if not model_name or model_name == '.':
+                continue
 
-                # 读取eager模式下的step_trace_time.csv
-                # 修改3: 自动获取下一级目录
-                eager_dir = model_dir / 'eager'
-                if eager_dir.exists() and eager_dir.is_dir():
-                    # 获取eager目录下的第一个子目录
-                    eager_subdirs = list(eager_dir.iterdir())
-                    if eager_subdirs:
-                        eager_subdir = eager_subdirs[0]  # 假设只有一个子目录
-                        eager_csv_path = eager_subdir / 'ASCEND_PROFILER_OUTPUT' / 'step_trace_time.csv'
-                        if eager_csv_path.exists():
-                            try:
-                                eager_df = pd.read_csv(eager_csv_path, sep=',')
-                                if 'Computing' in eager_df.columns:
-                                    data[model_name]['eager_OP_avg_time'] = eager_df['Computing'].mean() / 1e3
-                                else:
-                                    print(f"警告: {eager_csv_path} 中没有Computing列")
-                            except Exception as e:
-                                print(f"读取{eager_csv_path}时出错: {e}")
-
-                # 读取compile模式下的step_trace_time.csv
-                compile_dir = model_dir / 'compile'
-                if compile_dir.exists() and compile_dir.is_dir():
-                    # 获取compile目录下的第一个子目录
-                    compile_subdirs = list(compile_dir.iterdir())
-                    if compile_subdirs:
-                        compile_subdir = compile_subdirs[0]  # 假设只有一个子目录
-                        compile_csv_path = compile_subdir / 'ASCEND_PROFILER_OUTPUT' / 'step_trace_time.csv'
-                        if compile_csv_path.exists():
-                            try:
-                                compile_df = pd.read_csv(compile_csv_path, sep=',')
-                                if 'Computing' in compile_df.columns:
-                                    data[model_name]['compile_OP_avg_time'] = compile_df['Computing'].mean() / 1e3
-                                else:
-                                    print(f"警告: {compile_csv_path} 中没有Computing列")
-                            except Exception as e:
-                                print(f"读取{compile_csv_path}时出错: {e}")
+            metric_key = f'{run_mode}_OP_avg_time'
+            try:
+                op_df = pd.read_csv(csv_path, sep=',')
+                if 'Computing' in op_df.columns:
+                    data[model_name][metric_key] = op_df['Computing'].mean() / 1e3
+                else:
+                    print(f"警告: {csv_path} 中没有Computing列")
+            except Exception as e:
+                print(f"读取{csv_path}时出错: {e}")
     else:
         print(f"警告: profile目录不存在: {profile_dir}")
 

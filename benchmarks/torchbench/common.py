@@ -420,6 +420,49 @@ def timed(
     return (time_total, result) if return_result else time_total
 
 
+def _profile_performance_run(args, fn, model, example_inputs, run_mode):
+    if args.enable_profiler is None:
+        return
+    model_name = current_name or args.only or getattr(model, "name", "unknown")
+    prof_output_dir = os.path.join(args.prof_output_path, model_name, run_mode)
+    total_steps = max(1, args.repeat)
+    warmup_steps = min(5, max(1, total_steps // 4))
+    active_steps = max(1, total_steps - warmup_steps)
+    num_steps = warmup_steps + active_steps
+    if is_npu_available:
+        prof = NPUProfiler(
+            enable=True,
+            level=f"level{args.enable_profiler}",
+            warmup=warmup_steps,
+            active=active_steps,
+            save_path=prof_output_dir,
+        )
+    else:
+        prof = CUDAProfiler(
+            enable=True,
+            warmup=warmup_steps,
+            active=active_steps,
+            save_path=prof_output_dir,
+        )
+    should_randomize_input = args.randomize_input
+    times = args.iterations_per_run
+    synchronize()
+    prof.start()
+    try:
+        for _ in range(num_steps):
+            inputs = (
+                randomize_input(copy.deepcopy(example_inputs))
+                if should_randomize_input
+                else example_inputs
+            )
+            for _ in range(times):
+                fn(model, inputs, collect_outputs=args.collect_outputs)
+            synchronize()
+            prof.step()
+    finally:
+        prof.stop()
+
+
 def speedup_experiment(args, model_iter_fn, model, example_inputs, **kwargs):
     """
     Measure speedups over eager.
@@ -543,6 +586,26 @@ def speedup_experiment(args, model_iter_fn, model, example_inputs, **kwargs):
         first_headers + headers,
         first_fields + data,
     )
+    if args.enable_profiler is not None or args.dump_compile_time:
+        eager_total_ms = float(np.sum(timings[:, 0])) * 1000
+        eager_avg_ms = float(np.mean(timings[:, 0])) * 1000
+        compile_total_ms = float(np.sum(timings[:, 1])) * 1000
+        compile_avg_ms = float(np.mean(timings[:, 1])) * 1000
+        print(
+            f"[eager] summary [1-{args.repeat}] "
+            f"total steps time: {eager_total_ms:.2f} ms, "
+            f"avg step time: {eager_avg_ms:.2f} ms"
+        )
+        print(
+            f"[compile] summary [1-{args.repeat}] "
+            f"total steps time: {compile_total_ms:.2f} ms, "
+            f"avg step time: {compile_avg_ms:.2f} ms"
+        )
+    if args.enable_profiler is not None:
+        _profile_performance_run(args, model_iter_fn, model, example_inputs, "eager")
+        _profile_performance_run(
+            args, frozen_model_iter_fn, model, example_inputs, "compile"
+        )
     return msg
 
 
@@ -574,6 +637,16 @@ def eager_performance_experiment(args, model_iter_fn, model, example_inputs, **k
         headers.append("eager_peak_mem")
         row.append(kwargs["eager_peak_mem"])
     output_csv(output_filename, headers, row)
+    if args.enable_profiler is not None or args.dump_compile_time:
+        eager_total_ms = float(np.sum(timings)) * 1000
+        eager_avg_ms = float(np.mean(timings)) * 1000
+        print(
+            f"[eager] summary [1-{args.repeat}] "
+            f"total steps time: {eager_total_ms:.2f} ms, "
+            f"avg step time: {eager_avg_ms:.2f} ms"
+        )
+    if args.enable_profiler is not None:
+        _profile_performance_run(args, model_iter_fn, model, example_inputs, "eager")
     return f"eager {median * 1000:.3f} ms"
 
 
@@ -1521,34 +1594,39 @@ class BenchmarkRunner:
 
         start_stats = get_dynamo_stats()
 
+        def _dump_op_compile_time():
+            if not self.args.dump_compile_time:
+                return
+            op_compile_time = None
+            headers, values = torch._dynamo.utils.compile_times("csv")
+            for header, value in zip(headers, values):
+                if header == "PyCodeCache.load_by_key_path":
+                    numbers = [
+                        float(num.strip())
+                        for num in value.split(",")
+                        if num.strip()
+                    ]
+                    if numbers:
+                        op_compile_time = sum(numbers)
+                    break
+            if op_compile_time is None:
+                log.warning("op_compile_time unavailable: compilation metric not recorded")
+            else:
+                print(f"op_compile_time:{op_compile_time * 1e3} ms")
+
         if self.args.accuracy:
             status = self.check_accuracy(
                 name, model, example_inputs, optimize_ctx, experiment, tag
             )
             print(status)
-            if self.args.dump_compile_time:
-                op_compile_time = None
-                headers, values = torch._dynamo.utils.compile_times("csv")
-                for header, value in zip(headers, values):
-                    if header == "PyCodeCache.load_by_key_path":
-                        numbers = [
-                            float(num.strip())
-                            for num in value.split(",")
-                            if num.strip()
-                        ]
-                        if numbers:
-                            op_compile_time = sum(numbers)
-                        break
-                if op_compile_time is None:
-                    log.warning("op_compile_time unavailable: compilation metric not recorded")
-                else:
-                    print(f"op_compile_time:{op_compile_time * 1e3} ms")
+            _dump_op_compile_time()
 
         elif self.args.performance:
             status = self.run_performance_test(
                 name, model, example_inputs, optimize_ctx, experiment, tag
             )
             print(status)
+            _dump_op_compile_time()
         elif self.args.precision_checker:
             status = self.run_precision_checker_test(
                 name, model, example_inputs, optimize_ctx, experiment, tag
