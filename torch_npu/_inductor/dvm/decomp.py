@@ -16,6 +16,7 @@ from torch._refs import native_layer_norm
 from torch_npu.utils._dynamo import run_once
 
 from . import config as dvm_config, is_ascend950
+from ..decomposition import _native_batch_norm_backward_inductor
 
 aten = torch.ops.aten
 
@@ -28,6 +29,7 @@ dvm_decomp = [
     aten.silu_backward.default,
     aten.gelu_backward.default,
     aten.gelu.default,
+    aten.native_batch_norm_backward.default,
     aten.tanh.default,
     torch.ops.npu.npu_rms_norm.default,
 ]
@@ -82,12 +84,10 @@ decomps_to_exclude_npu = [
 ]
 
 decomps_to_exclude_npu_950 = [
+    aten.native_batch_norm_backward,
     aten.native_layer_norm,
     aten.native_layer_norm_backward,
 ]
-
-if is_ascend950:
-    decomps_to_exclude_npu.extend(decomps_to_exclude_npu_950)
 
 cia_decomps_to_exclude_npu = [
     aten.silu_backward.default,
@@ -386,6 +386,7 @@ def erf(a: Tensor) -> Tensor:
 
 # Operator-to-decomposition mapping, including opt-in decompositions.
 dvm_decompositions = {
+    aten.native_batch_norm_backward.default: _native_batch_norm_backward_inductor,
     aten.native_layer_norm.default: native_layer_norm,
     aten.native_layer_norm_backward.default: native_layer_norm_backward,
     aten._softmax_backward_data.default: npu__softmax_backward_data,
@@ -438,6 +439,8 @@ def _register_default_decompositions():
     for op, fn in dvm_decompositions.items():
         if op in dvm_decomp:
             _register_inductor_decomposition_safe([op], fn)
+    if is_ascend950:
+        remove_decompositions(inductor_decomp.decompositions, decomps_to_exclude_npu_950)
     _remove_extra_random_decomps()
 
 
