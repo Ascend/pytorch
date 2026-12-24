@@ -40,6 +40,14 @@ def get_npu_type(type_name):
 
 
 class TestGenerators(TestCase):
+    def test_generator_get_state(self):
+        generator = torch.Generator(device=device)
+        state = generator.get_state()
+
+        self.assertEqual(state.device.type, "cpu")
+        self.assertEqual(state.dtype, torch.uint8)
+        self.assertGreater(state.numel(), 0)
+
     def test_generator(self):
         g_npu = torch.Generator(device=device)
         print(g_npu.device)
