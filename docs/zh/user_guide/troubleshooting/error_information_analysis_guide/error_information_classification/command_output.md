@@ -52,7 +52,7 @@ torch.isin(t1, t2)
 
 输出示例如下。
 
-```output
+```text
 Traceback (most recent call last):
   File "<stdin>", line 1, in <module>
 RuntimeError: Unsupported input type encountered for isin(): BFloat16

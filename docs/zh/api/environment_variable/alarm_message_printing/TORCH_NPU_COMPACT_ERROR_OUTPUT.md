@@ -25,7 +25,7 @@ export TORCH_NPU_COMPACT_ERROR_OUTPUT=1
     torch_npu.npu.set_device(100)
     ```
 
-    ```output
+    ```text
     ......
     RuntimeError: Initialize:build/CMakeFiles/torch_npu.dir/compiler_depend.ts:147 NPU function error: c10_npu::SetDevice(device_id_), error code is 107001
     [ERROR] 2025-08-06-16:15:27 (PID:2228607, Device:0, RankID:-1) ERR00100 PTA call acl api failed
@@ -48,7 +48,7 @@ export TORCH_NPU_COMPACT_ERROR_OUTPUT=1
     torch_npu.npu.set_device(100)
     ```
 
-    ```output
+    ```text
     ......
     RuntimeError: CANN error: The argument is invalid.Reason: Set device failed, invalid device, set drv device=100, valid device range is [0, 8) Solution: 1.Check the input parameter range of the function. 2.Check the function invocation relationship.
     ```

@@ -16,7 +16,7 @@ aarch64环境下进行libtorch推理测试，编译时依赖torch.libs/\*.so库�
 
 - 报错文本
 
-    ```output
+    ```text
     [100%] Linking CXX executable libtorch_resnet
     /usr/bin/ld: warning: libgfortran-b6d57c85.so.5.0.0, needed by /usr/local/python3.8.5/lib/python3.8/site-packages/torch/lib/../../torch.libs/libopenblasp-r0-56e95da7.3.24.so, not found (try using     -rpath or -rpath-link)
     /usr/bin/ld: /usr/local/python3.8.5/lib/python3.8/site-packages/torch/lib/../../torch.libs/libopenblasp-r0-56e95da7.3.24.so: undefined reference to `_gfortran_concat_string@GFORTRAN_8'
@@ -50,7 +50,7 @@ target_link_libraries(libtorch_resnet "${TORCH_NPU_LIBRARIES}")
 
 报错文本
 
-```output
+```text
 Traceback (most recent call last):
   File "/opt/_internal/cpython-3.9.21/lib/python3.9/runpy.py", line 197, in _run_module_as_main
     return _run_code(code, main_globals, None,
@@ -93,7 +93,7 @@ git checkout <commit_id>
 
 报错文本
 
-```output
+```text
 ci/build.sh: line 2: $'\r': command not found
 ci/build.sh: line 3: set: -: invalid option
 set: usage: set [-abefhkmnptuvxBCHP] [-o option-name] [--] [arg ...]
@@ -140,7 +140,7 @@ bash ci/build.sh
 
 报错文本
 
-```output
+```text
 CMake Error at third_party/Tensorpipe/third_party/libuv/CMakeLists.txt:1 (cmake_minimum_required):
   Compatibility with CMake < 3.5 has been removed from CMake.
 ```
@@ -161,7 +161,7 @@ CMake Error at third_party/Tensorpipe/third_party/libuv/CMakeLists.txt:1 (cmake_
 
 报错文本
 
-```output
+```text
 /home/pytorch/third_party/torchair/torchair/third_party/ascend/include/ascendcl/external/acl/error_codes/rt_error_codes.h:1:1: error: expected unqualified-id before '.' token
 ```
 
@@ -191,7 +191,7 @@ done
 
 报错文本
 
-```output
+```text
 fatal error: 'filesystem' file not found
 ```
 
@@ -217,7 +217,7 @@ gcc --version
 
 报错文本
 
-```output
+```text
 ERROR: torch_npuxxx.whl is not a supported wheel on this platform
 ```
 
@@ -241,7 +241,7 @@ bash ci/build.sh --python=3.xx
 
 报错文本
 
-```output
+```text
 ImportError: libhccl.so: cannot open shared object file: No such file or directory
 ```
 
@@ -261,7 +261,7 @@ ImportError: libhccl.so: cannot open shared object file: No such file or directo
 
 报错文本
 
-```output
+```text
 Segmentation fault
 (core dumped)
 ```
@@ -282,7 +282,7 @@ Segmentation fault
 
 报错文本
 
-```output
+```text
 Traceback (most recent call last):
   File "<stdin>", line 1, in <module>
   File "/home/pytorch/torch_npu/__init__.py", line 58, in <module>
@@ -320,8 +320,8 @@ ModuleNotFoundError: No module named 'torch_npu._C'
 
     输出如下TorchNPU安装包版本号。
 
-    ```output
-    torch_npu     2.12.0
+    ```text
+    torch_npu     2.16.0rc1
     ```
 
 2. 根据TorchNPU安装包版本号查询对应的TorchNPU版本号，具体配套关系请参考[TorchNPU版本配套表](https://gitcode.com/Ascend/pytorch/blob/master/COMPATIBILITY.md#torchnpu-%E7%89%88%E6%9C%AC%E9%85%8D%E5%A5%97%E8%A1%A8)。

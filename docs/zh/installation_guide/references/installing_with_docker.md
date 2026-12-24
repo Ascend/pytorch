@@ -42,7 +42,7 @@ Docker镜像中已预装PyTorch框架、TorchNPU插件及配套的CANN软件，�
     |`quay.io/ascend/torch-npu:<镜像标签>`|指定使用的镜像，`<镜像标签>`需替换为实际标签，例如`2.10.0-310p-ubuntu22.04-py3.11`|
     |`tail -f /dev/null`|保持容器运行的前台占位命令|
 
-4. 容器启动后，执行以下命令进入容器。
+3. 容器启动后，执行以下命令进入容器。
 
     ```bash
     docker exec -it torch-npu bash

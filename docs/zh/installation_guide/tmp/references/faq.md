@@ -318,7 +318,7 @@ ModuleNotFoundError: No module named 'torch_npu._C'
 
     输出如下TorchNPU安装包版本号。
 
-    ```output
+    ```text
     torch_npu     2.12.0
     ```
 

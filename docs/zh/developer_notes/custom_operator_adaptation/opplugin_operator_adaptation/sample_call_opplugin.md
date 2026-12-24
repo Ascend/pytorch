@@ -248,7 +248,7 @@
 
       若两个用例均显示`ok`，且最终输出`OK`，则验证通过。以下为输出片段。
 
-      ```output
+      ```text
       test_add_custom (__main__.TestCustomAdd) ... ok
       test_add_custom_backward (__main__.TestCustomAdd) ... ok
 
