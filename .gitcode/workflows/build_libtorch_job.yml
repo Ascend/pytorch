@@ -48,7 +48,6 @@ jobs:
         with:
           ref: refs/merge-requests/${{ inputs.pr_id }}/merge
           fetch-depth: 1
-          submodules: recursive
 
       - name: install torch
         if: ${{ inputs.torch_branch == 'master' }}
