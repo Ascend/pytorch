@@ -356,17 +356,17 @@ jobs:
           import sys
           from pathlib import Path
 
-          def set_backfill_ok(ok):
-              out = os.environ.get("GITHUB_OUTPUT")
-              if out:
-                  with open(out, "a", encoding="utf-8") as fh:
-                      fh.write(f"backfill_ok={'true' if ok else 'false'}\n")
-
           cov_dir = Path(os.environ["COV_ARTIFACTS"]) / "pytorch@latest"
           if not (cov_dir / "coverage.xml").is_file():
               print("merge did not promote, nothing to backfill")
-              set_backfill_ok(False)
               sys.exit(0)
+
+          manifest_file = cov_dir / "manifest.json"
+
+          def update_manifest(**fields):
+              data = json.loads(manifest_file.read_text(encoding="utf-8")) if manifest_file.is_file() else {}
+              data.update(fields)
+              manifest_file.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
           expected = set()
           for report in sorted(Path("cov-out").glob("*/reports/shard_*_cases.json")):
@@ -386,7 +386,6 @@ jobs:
           missing = sorted(expected - (covered - failed))
           if not missing:
               print("coverage data is complete for all executed test files")
-              set_backfill_ok(True)
               sys.exit(0)
           print(f"{len(missing)} test file(s) missing usable coverage data: {missing}")
 
@@ -409,12 +408,12 @@ jobs:
               )
           previous_local = extract_root / "pytorch@latest"
           if not extracted_ok or not (previous_local / "coverage.xml").is_file():
+              reason = "no usable previous release at latest/release.tar.gz"
               print(
-                  "WARNING: no usable previous release at latest/release.tar.gz, "
-                  "cannot backfill; keeping the previous latest",
+                  f"WARNING: {reason}, cannot backfill; publishing the freshly built data",
                   file=sys.stderr,
               )
-              set_backfill_ok(False)
+              update_manifest(backfill_skipped_reason=reason)
               sys.exit(0)
           print(f"previous coverage: {base}/latest/release.tar.gz")
 
@@ -430,14 +429,16 @@ jobs:
           current_sha = read_sha(cov_dir / "manifest.json")
           previous_sha = read_sha(previous_local / "manifest.json")
           if not current_sha or not previous_sha or current_sha != previous_sha:
-              print(
-                  "WARNING: cannot backfill across commits "
+              reason = (
+                  "cannot backfill across commits "
                   f"(current={current_sha or '<empty>'}, "
-                  f"previous={previous_sha or '<empty>'}); "
-                  "keeping the previous latest",
+                  f"previous={previous_sha or '<empty>'})"
+              )
+              print(
+                  f"WARNING: {reason}; publishing the freshly built data",
                   file=sys.stderr,
               )
-              set_backfill_ok(False)
+              update_manifest(backfill_skipped_reason=reason)
               sys.exit(0)
 
           backfilled = []
@@ -462,22 +463,21 @@ jobs:
               tmp.rename(target)
               backfilled.append(test_file)
 
-          manifest_file = cov_dir / "manifest.json"
-          manifest = json.loads(manifest_file.read_text(encoding="utf-8")) if manifest_file.is_file() else {}
-          manifest["test_groups"] = len(list(cov_dir.glob("test/**/covdata")))
-          manifest["backfilled"] = backfilled
+          fields = {
+              "test_groups": len(list(cov_dir.glob("test/**/covdata"))),
+              "backfilled": backfilled,
+          }
           if still_missing:
-              manifest["backfill_missing"] = still_missing
-          manifest_file.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+              fields["backfill_missing"] = still_missing
+          update_manifest(**fields)
 
           print(f"backfilled {len(backfilled)} test file(s) from the previous release")
           if still_missing:
               print(
                   f"WARNING: still no usable coverage data for {len(still_missing)} test file(s): {still_missing}; "
-                  "keeping the previous latest",
+                  "publishing anyway",
                   file=sys.stderr,
               )
-          set_backfill_ok(not still_missing)
           PYEOF
 
       - name: Check the promoted coverage data
@@ -514,10 +514,8 @@ jobs:
 
       - name: Publish coverage to OBS and clean up staging
         if: always()
-        continue-on-error: true
         env:
           CATEGORIES: ${{ inputs.categories }}
-          BACKFILL_OK: ${{ steps.backfill.outputs.backfill_ok }}
         run: |
           if [ ! -f "${COV_ARTIFACTS}/pytorch@latest/coverage.xml" ] || [ ! -d "${COV_ARTIFACTS}/covstub" ]; then
             echo "WARNING: merge did not promote, keeping the remote and the staging data untouched"
@@ -526,9 +524,7 @@ jobs:
 
           obsutil config -i=${{ secrets.ACCESSKEY }} -k=${{ secrets.SECRETACCESSKEY }} -e=${{ env.OBS_ENDPOINT }}
 
-          if [ "${BACKFILL_OK:-}" != "true" ]; then
-            echo "WARNING: backfill validation failed; keeping the previous OBS latest"
-          elif [ -z "${CATEGORIES}" ]; then
+          if [ -z "${CATEGORIES}" ]; then
             tar -C "${COV_ARTIFACTS}" -czf /tmp/release.tar.gz covstub pytorch@latest
             ls -lh /tmp/release.tar.gz
             tar -tzf /tmp/release.tar.gz > /tmp/release-files.txt
@@ -564,7 +560,6 @@ jobs:
         continue-on-error: true
         env:
           CATEGORIES: ${{ inputs.categories }}
-          BACKFILL_OK: ${{ steps.backfill.outputs.backfill_ok }}
           RESOLVED_SHORT: ${{ needs.resolve.outputs.short }}
           OBS_COVERAGE_PREFIX: ${{ env.OBS_COVERAGE_PREFIX }}
         run: |
@@ -596,10 +591,6 @@ jobs:
               print("merge did not promote, there is no coverage artifact to summarize")
               raise SystemExit(0)
 
-          if os.environ.get("BACKFILL_OK") != "true":
-              print()
-              print("> backfill validation failed; the previous OBS latest was kept")
-
           manifest = {}
           manifest_file = cov_dir / "manifest.json"
           if manifest_file.is_file():
@@ -607,6 +598,12 @@ jobs:
                   manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
               except Exception:
                   manifest = {}
+
+          skipped_reason = manifest.get("backfill_skipped_reason")
+          if skipped_reason:
+              print()
+              print(f"> backfill skipped: {skipped_reason}; the freshly built coverage data was published")
+
           run_id = str(manifest.get("run_id", ""))
           if run_id:
               row("coverage run", f"`{run_id}` (event `{manifest.get('event')}`, attempt {manifest.get('run_attempt')})")
