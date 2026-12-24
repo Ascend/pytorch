@@ -3,6 +3,7 @@
 
 #include <third_party/mspti/mspti_activity.h>
 #include <third_party/mspti/mspti_callback.h>
+#include "torch_npu/csrc/core/npu/NPUMacros.h"
 
 namespace at_npu {
 namespace native {
@@ -10,6 +11,8 @@ namespace native {
 bool IsSupportMsptiFunc();
 
 bool MsptiActivityIsEnabled(msptiActivityKind kind);
+
+C10_NPU_API void MsptiActivityDisableMarkerDomain(const char* name);
 
 bool MsptiActivityEnable(msptiActivityKind kind);
 bool MsptiActivityDisable(msptiActivityKind kind);
