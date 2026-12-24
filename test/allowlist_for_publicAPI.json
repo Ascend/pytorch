@@ -2871,6 +2871,7 @@
     "BFloat16Tensor",
     "restart_device",
     "stop_device",
+    "mark_device_stopped",
     "set_op_timeout_ms",
     "NpuGraphOpHandler",
     "register_npu_graph_handler"

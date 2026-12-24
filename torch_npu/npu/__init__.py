@@ -103,6 +103,7 @@ __all__ = [
     "current_blas_handle",
     "stop_device",
     "restart_device",
+    "mark_device_stopped",
     "check_uce_in_memory",
     "config",
     "matmul",
@@ -170,7 +171,7 @@ from .utils import (obfuscation_initialize, obfuscation_calculate, obfuscation_f
                     finalize_dump, set_dump, get_npu_overflow_flag, clear_npu_overflow_flag,
                     check_uce_in_memory, stress_detect, _get_uce_addr, ipc_collect, set_op_timeout_ms)
 from . import lazy_fusion
-from ._recovery import restart_device, stop_device
+from ._recovery import restart_device, stop_device, mark_device_stopped
 from .streams import Stream, Event, SyncLaunchStream, ExternalStream, ExternalEvent
 from .mstx import mstx
 from .npu_config import *  # noqa: F403
