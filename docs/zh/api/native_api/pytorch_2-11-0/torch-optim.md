@@ -1340,7 +1340,7 @@
 - <term>Atlas A3训练系列产品</term>：支持
 <!-- end id724 -->
 <!-- npu="950" id725 -->
-- <term>Ascend 950DT系列产品</term>：支持创建优化器，`step()`方法不支持。
+- <term>Ascend 950DT系列产品</term>：不支持
 <!-- end id725 -->
 
 <a class="method_anchor" id="torch_optim_SparseAdam_add_param_group"></a>
@@ -3893,15 +3893,15 @@
 
 **产品支持情况**：
 
-<!-- npu="910b" id717 -->
+<!-- npu="910b" id753 -->
 - <term>Atlas A2训练系列产品</term>：支持
-<!-- end id717 -->
-<!-- npu="A3" id718 -->
+<!-- end id753 -->
+<!-- npu="A3" id754 -->
 - <term>Atlas A3训练系列产品</term>：支持
-<!-- end id718 -->
-<!-- npu="950" id719 -->
+<!-- end id754 -->
+<!-- npu="950" id755 -->
 - <term>Ascend 950DT系列产品</term>：支持
-<!-- end id719 -->
+<!-- end id755 -->
 
 </div>
 

@@ -1670,15 +1670,15 @@
 
 **产品支持情况**：
 
-<!-- npu="910b" id376 -->
+<!-- npu="910b" id439 -->
 - <term>Atlas A2训练系列产品</term>：支持
-<!-- end id376 -->
-<!-- npu="A3" id377 -->
+<!-- end id439 -->
+<!-- npu="A3" id440 -->
 - <term>Atlas A3训练系列产品</term>：支持
-<!-- end id377 -->
-<!-- npu="950" id378 -->
+<!-- end id440 -->
+<!-- npu="950" id441 -->
 - <term>Ascend 950DT系列产品</term>：支持
-<!-- end id378 -->
+<!-- end id441 -->
 
 </div>
 

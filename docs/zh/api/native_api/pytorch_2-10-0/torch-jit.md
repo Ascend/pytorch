@@ -742,9 +742,9 @@
 <!-- npu="A3" id245 -->
 - <term>Atlas A3训练系列产品</term>：不支持
 <!-- end id245 -->
-<!-- npu="950" id246 -->
+<!-- npu="950" id253 -->
 - <term>Ascend 950DT系列产品</term>：不支持
-<!-- end id246 -->
+<!-- end id253 -->
 
 **限制与说明**：该API用于将模块参数和缓冲区迁移到MTIA；它是MTIA专用设备迁移API，不表示支持Ascend NPU设备迁移。
 
