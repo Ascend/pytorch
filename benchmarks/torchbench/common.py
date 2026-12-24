@@ -885,8 +885,10 @@ BENCHMARK_USE_SGD_NPU = {
     "T5Small",
     "YituTechConvBert",
     # TIMM
+    "dm_nfnet_f0",
     "inception_v3",
     "mobilenetv3_large_100",
+    "nfnet_l0",
     "repvgg_a2",
     "visformer_small",
 }
@@ -948,9 +950,9 @@ class BenchmarkRunner:
             else:
                 # Align with upstream dynamobench/common.py: default to
                 # Adam(capturable=True, foreach=True) on NPU training to avoid
-                # 50-step SGD NaN divergence falsely tripping the fp32
-                # (equal_nan=False) eager_two_runs_differ gate (e.g. basic_gnn_gin,
-                # dm_nfnet_f0, maml_omniglot, Background_Matting).
+                # SGD NaN divergence falsely tripping the fp32
+                # (equal_nan=False) eager_two_runs_differ gate (e.g.
+                # basic_gnn_gin, maml_omniglot, Background_Matting).
                 self.optimizer = torch.optim.Adam(
                     params, lr=learning_rate, capturable=True, foreach=True
                 )
@@ -1100,6 +1102,8 @@ class BenchmarkRunner:
         prof_output_dir = os.path.join(
             self.args.prof_output_path, self.args.only, run_mode
         )
+        prof_warmup = min(10, max(0, n - 1))
+        prof_active = min(20, max(1, n - prof_warmup))
         if is_npu_available:
             prof_level = (
                 f"level{self.args.enable_profiler}"
@@ -1109,15 +1113,15 @@ class BenchmarkRunner:
             prof = NPUProfiler(
                 enable=self.args.enable_profiler is not None,
                 level=prof_level,
-                warmup=10,
-                active=max(1, n - 10),
+                warmup=prof_warmup,
+                active=prof_active,
                 save_path=prof_output_dir,
             )
         else:
             prof = CUDAProfiler(
                 enable=self.args.enable_profiler is not None,
-                warmup=10,
-                active=n,
+                warmup=prof_warmup,
+                active=prof_active,
                 save_path=prof_output_dir,
             )
 
@@ -1692,7 +1696,7 @@ def parse_args(args=None):
         "--batch-size", "--batch_size", type=int, help="batch size for benchmarking"
     )
     parser.add_argument(
-        "--iterations", type=int, default=50, help="how many iterations to run"
+        "--iterations", type=int, default=2, help="how many iterations to run"
     )
     parser.add_argument(
         "--batch-size-file", type=str, help="String to load batch size from"

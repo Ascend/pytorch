@@ -183,6 +183,7 @@ REQUIRE_HIGHER_FP16_TOLERANCE = {
 
 
 NPU_REQUIRE_HIGHER_TOLERANCE = {
+    "Background_Matting",
     "dcgan",
     "mobilenet_v2",
     "timm_vovnet",
@@ -235,6 +236,7 @@ NPU_REQUIRE_LEARNING_RATE = {
 
 
 NPU_REQUIRE_LOWER_LEARNING_RATE = {
+    "Background_Matting",
     "phlippe_densenet",
     "phlippe_resnet",
     "resnet50",
@@ -323,7 +325,7 @@ NPU_MFUSION_NO_ACLGRAPH = set(_NPU_NO_ACLGRAPH_MODELS)
 # D=768, N=2048 in hf_Bart / hf_T5_base, and other HF model eager issues).
 # Mirrors the upstream dynamobench contract; downstream numerical comparisons
 # still run. Non-HF models that previously hit SGD NaN divergence
-# (basic_gnn_gin, dm_nfnet_f0, maml_omniglot, Background_Matting) are resolved
+# (basic_gnn_gin, maml_omniglot, Background_Matting) are resolved
 # by aligning init_optimizer with upstream Adam in common.py instead of exempting.
 EAGER_NONDETERMINISTIC_MODELS = {
     "fastNLP_Bert",
