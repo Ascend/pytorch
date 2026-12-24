@@ -20,7 +20,10 @@ import torch
 import torch_npu  # noqa: F401
 import torch_npu._inductor  # noqa: F401  registers the npu inductor backend
 
+from torch._inductor.exc import InductorError
 from torch._inductor.select_algorithm import TritonTemplate
+from torch._inductor.utils import run_and_get_code
+from torch.nn.attention.flex_attention import BlockMask, create_block_mask, flex_attention
 from torch_npu._inductor.kernel import flexattention_template as ft
 from torch_npu._inductor.select_algorithm import (
     NPUTemplateCompileOption,
@@ -543,6 +546,166 @@ class TestFlexAttentionOnNpu(unittest.TestCase):
         out = torch.compile(flex_attention, dynamic=False)(q, k, v, block_mask=block_mask)
         self.assertEqual(out.shape, (b, h, seq, d))
         self.assertFalse(torch.isnan(out).any(), "NaN in flex_attention output")
+
+
+class TestFlexDecodingGQA(unittest.TestCase):
+    @unittest.skipUnless(NPU_AVAILABLE, "requires NPU device")
+    def test_partial_pin_candidates(self):
+        self.addCleanup(torch._dynamo.reset)
+        self._check_forward(64, 16, 16, {"fwd_BLOCK_N": 16}, 32)
+
+    @unittest.skipUnless(NPU_AVAILABLE, "requires NPU device")
+    def test_decode_configs(self):
+        torch.manual_seed(6748)
+        self.addCleanup(torch._dynamo.reset)
+        cases = [
+            (17, 4, 128, {}, 128),
+            (32, 4, 128, {}, 128),
+            (64, 4, 128, {}, 128),
+            (127, 4, 128, {}, 128),
+            (64, 4, 16, {}, 128),
+            (64, 8, 16, {}, 64),
+            (64, 16, (96, 128), {}, 64),
+            (64, 16, 16, {"BLOCK_N": 16}, 32),
+            (64, 32, 16, {"BLOCK_N": 16}, 16),
+            (32, 4, 128, {"fwd_BLOCK_M": 256}, 256),
+            (16, 4, 128, {"fwd_BLOCK_M": 256}, 256),
+            (8, 4, 128, {"fwd_BLOCK_M": 128}, 128),
+            (16, 4, 128, {"BLOCK_M": 128}, 128),
+        ]
+        for case in cases:
+            with self.subTest(case=case):
+                self._check_forward(*case)
+        self._check_forward(64, 8, 16, {}, 64, dtype=torch.bfloat16)
+
+    @unittest.skipUnless(NPU_AVAILABLE, "requires NPU device")
+    def test_split_kv_masked_rows(self):
+        self.addCleanup(torch._dynamo.reset)
+        options = {"ROWS_GUARANTEED_SAFE": True, "SPLIT_KV": 2, "BLOCK_N": 128}
+        source = self._check_forward(17, 4, 128, options, 128, kv_len=129)
+        self.assertRegex(source, r"\bSPLIT_KV\s*:\s*tl.constexpr\s*=\s*2\b")
+        source = self._check_forward(
+            64, 1, (64, 32), {"ROWS_GUARANTEED_SAFE": True}, 128, q_heads=8, kv_len=64
+        )
+        self.assertRegex(source, r"\bSPLIT_KV\s*:\s*tl.constexpr\s*=\s*2\b")
+
+    @unittest.skipUnless(NPU_AVAILABLE, "requires NPU device")
+    def test_dynamic_kv_reuses_decode_graph(self):
+        self.addCleanup(torch._dynamo.reset)
+
+        def even_keys(batch, head, row, column):
+            return column % 2 == 0
+
+        def forward(query, key, value, counts, indices):
+            mask = BlockMask.from_kv_blocks(
+                counts, indices, BLOCK_SIZE=128, mask_mod=even_keys,
+                seq_lengths=(query.size(2), key.size(2)), compute_q_blocks=False,
+            )
+            return flex_attention(
+                query, key, value, block_mask=mask, enable_gqa=True,
+                kernel_options={"fwd_SPLIT_KV": 4, "ROWS_GUARANTEED_SAFE": True},
+            )
+
+        compiled = torch.compile(forward, fullgraph=True)
+        query = torch.randn(1, 32, 17, 64, device="npu")
+        indices = torch.arange(3, dtype=torch.int32, device="npu").view(1, 1, 1, 3)
+        for kv_len in (100, 200, 300):
+            counts = torch.full((1, 1, 1), (kv_len + 127) // 128, dtype=torch.int32, device="npu")
+            key = torch.randn(1, 4, kv_len, 64, device="npu")
+            value = torch.randn_like(key)
+            torch._dynamo.mark_dynamic(key, 2)
+            torch._dynamo.mark_dynamic(value, 2)
+            if kv_len == 100:
+                actual, sources = run_and_get_code(compiled, query, key, value, counts, indices)
+                source = "\n".join(sources)
+                self.assertIn("BLOCK_M_PER_HQ", source)
+                self.assertRegex(source, r"\bSPLIT_KV\s*:\s*tl.constexpr\s*=\s*4\b")
+            else:
+                with torch.compiler.set_stance("fail_on_recompile"):
+                    actual = compiled(query, key, value, counts, indices)
+            expected = torch.nn.functional.scaled_dot_product_attention(
+                query, key[:, :, ::2].repeat_interleave(8, dim=1), value[:, :, ::2].repeat_interleave(8, dim=1),
+            )
+            torch.testing.assert_close(actual, expected, atol=5e-3, rtol=5e-3)
+
+    @unittest.skipUnless(NPU_AVAILABLE, "requires NPU device")
+    def test_large_gqa_groups(self):
+        self.addCleanup(torch._dynamo.reset)
+        for heads in (128, 256):
+            for options in ({}, {"fwd_BLOCK_M": heads}):
+                with self.subTest(heads=heads, options=options):
+                    self._check_forward(1, 1, (256, 128), options, heads, q_heads=heads, kv_len=128)
+
+    @unittest.skipUnless(NPU_AVAILABLE, "requires NPU device")
+    def test_backend_dispatch(self):
+        self.addCleanup(torch._dynamo.reset)
+        for backend in ("AUTO", "TRITON", "TRITON_DECODE"):
+            with self.subTest(backend=backend):
+                self._check_forward(17, 4, 128, {"BACKEND": backend}, 128)
+        self._check_forward(16, 1, 128, {"BACKEND": "TRITON", "BLOCK_M": 16}, 16, kv_len=128)
+
+    def _check_forward(
+        self, q_len, kv_heads, block_size, options, block_m, *, q_heads=32, kv_len=256, dtype=torch.float32
+    ):
+        torch._dynamo.reset()
+        offset = kv_len - q_len
+
+        def causal(batch, head, row, column):
+            return row + offset >= column
+
+        mask = create_block_mask(
+            causal, 1, None, q_len, kv_len, device="npu", BLOCK_SIZE=block_size
+        )
+        query = torch.randn(1, q_heads, q_len, 64, device="npu", dtype=dtype)
+        key = torch.randn(1, kv_heads, kv_len, 64, device="npu", dtype=dtype)
+        value = torch.randn_like(key)
+        shared_heads = q_heads // kv_heads
+        dense_mask = (
+            torch.arange(q_len, device="npu")[:, None] + offset
+            >= torch.arange(kv_len, device="npu")
+        )
+        expected = torch.nn.functional.scaled_dot_product_attention(
+            query.float(), key.float().repeat_interleave(shared_heads, dim=1),
+            value.float().repeat_interleave(shared_heads, dim=1), attn_mask=dense_mask,
+        )
+        actual, sources = run_and_get_code(
+            torch.compile(flex_attention, fullgraph=True), query, key, value,
+            block_mask=mask, enable_gqa=True, kernel_options=options,
+        )
+        tolerance = 5e-3 if dtype == torch.float32 else 2e-2
+        self.assertTrue(torch.isfinite(actual).all().item())
+        torch.testing.assert_close(actual.float(), expected, atol=tolerance, rtol=tolerance)
+        source = "\n".join(sources)
+        if options.get("BACKEND") == "TRITON":
+            self.assertNotIn("BLOCK_M_PER_HQ", source)
+            if "BLOCK_M" in options:
+                self.assertRegex(source, rf"\bBLOCK_M\s*:\s*tl.constexpr\s*=\s*{block_m}\b")
+            return source
+        self.assertIn("BLOCK_M_PER_HQ", source)
+        self.assertRegex(source, rf"\bBLOCK_M\s*:\s*tl.constexpr\s*=\s*{block_m}\b")
+        block_n = options.get("fwd_BLOCK_N", options.get("BLOCK_N"))
+        if block_n is not None:
+            self.assertRegex(source, rf"\bBLOCK_N\s*:\s*tl.constexpr\s*=\s*{block_n}\b")
+        safe = q_len * shared_heads % block_m == 0
+        self.assertRegex(source, rf"\bSAFE_M_BOUNDARY\s*:\s*tl.constexpr\s*=\s*{safe}\b")
+        return source
+
+    @unittest.skipUnless(NPU_AVAILABLE, "requires NPU device")
+    def test_invalid_pinned_blocks(self):
+        self.addCleanup(torch._dynamo.reset)
+        query = torch.randn(1, 32, 8, 64, device="npu")
+        key = torch.randn(1, 4, 8, 64, device="npu")
+        value = torch.randn_like(key)
+        cases = [("BLOCK_M", 4), ("fwd_BLOCK_M", 0), ("BLOCK_N", -8), ("fwd_BLOCK_N", 0)]
+        for name, invalid in cases:
+            with self.subTest(name=name, invalid=invalid):
+                torch._dynamo.reset()
+                with self.assertRaises(InductorError) as caught:
+                    torch.compile(flex_attention, fullgraph=True)(
+                        query, key, value, enable_gqa=True, kernel_options={name: invalid},
+                    )
+                self.assertIn(f"{name.removeprefix('fwd_')}={invalid}", str(caught.exception))
+                self.assertIn("GQA_SHARED_HEADS=8", str(caught.exception))
 
 
 if __name__ == "__main__":
