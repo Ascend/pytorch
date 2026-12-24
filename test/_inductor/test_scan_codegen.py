@@ -1,23 +1,21 @@
 import unittest
 from types import SimpleNamespace
 
-import sympy
-
 import torch
 from torch._inductor import config
-from torch._inductor.codegen.common import CSE
 from torch._inductor.codegen.triton import HelperFunctions, TritonCSEVariable
 from torch._inductor.runtime.hints import ReductionHint
 from torch._inductor.shape_propagation import get_broadcasted_shape
 from torch._inductor.sizevars import SizeVarAllocator
-from torch._inductor.utils import IndentedBuffer, run_and_get_code
-from torch._inductor.virtualized import V
+from torch._inductor.utils import run_and_get_code
+from torch._inductor.virtualized import V, ops
 from torch.testing._internal.common_utils import run_tests, TestCase
 from torch.utils._sympy.value_ranges import ValueRanges
 
-from torch_npu._inductor.codegen.triton import NPUIndexTritonKernel
-from torch_npu._inductor.codegen.triton_utils import NPUKernelType
+from torch_npu._inductor.codegen.kernel_analysis import ReductionAnalysis
 from torch_npu._inductor.ir import num_splits
+from test_linear_codegen_execution_plan import LinearKernelFixture
+import test_linear_codegen_axis_analysis as fixtures
 
 
 class TestScanSplitting(TestCase):
@@ -45,56 +43,37 @@ class TestScanSplitting(TestCase):
                     self.assertEqual(actual, expected)
 
 
-class TestScanCodegen(TestCase):
-    @staticmethod
-    def make_kernel(names, persistent, length=197, split=False):
-        kernel = object.__new__(NPUIndexTritonKernel)
-        kernel.inside_reduction = True
-        kernel.cooperative_reduction = False
-        kernel.persistent_reduction = persistent
-        kernel.optimize_mask = True
-        kernel.npu_kernel_type = NPUKernelType.SIMD_SIMT_MIX
-        kernel.current_subblock_axis = set()
-        kernel.current_node = None
-        kernel._load_mask = None
-        kernel.cse = CSE()
-        kernel.compute = IndentedBuffer()
-        kernel.body = IndentedBuffer()
-        kernel.helper_functions = HelperFunctions()
-        symbols = [sympy.Symbol(name, integer=True) for name in names]
-        kernel.golden_var_list = tuple(reversed(symbols))
-        kernel.sorted_axis = [
-            SimpleNamespace(
-                name=symbol.name,
-                symbol=lambda symbol=symbol: symbol,
-                length=length if symbol.name.startswith("r") else 31,
-                is_reduction=symbol.name.startswith("r"),
-                is_split_axis=split and symbol.name.startswith("r"),
-                is_tiling_axis=True,
-                is_no_loop_axis=False,
-                is_vectorized_split=False,
-            )
-            for symbol in symbols
-        ]
-        kernel.range_tree_nodes = dict(zip(symbols, kernel.sorted_axis))
-        # Root names intentionally differ from the NPU masks emitted per axis.
-        kernel.range_trees = [
-            SimpleNamespace(prefix="x", mask_name=lambda: "xmask"),
-            SimpleNamespace(prefix="r", mask_name=lambda: "rmask"),
-        ]
-        sizes = [f"{name.upper()}BLOCK_SUB" for name in names]
-        kernel.dense_size_list = lambda: sizes.copy()
-        kernel.dense_size_str = lambda: f"[{', '.join(sizes)}]"
-        kernel.triton_tensor_ndim = lambda: len(sizes)
-        return kernel
+class TestScanCodegen(LinearKernelFixture, TestCase):
+    node = fixtures.TestCoordinateLinearization.node
 
-    def run_scan(self, kernel, dtype=torch.float32, shape=None):
-        shape = shape if shape is not None else tuple(kernel.dense_size_list())
-        value = TritonCSEVariable("input_value", ValueRanges.unknown(), dtype, shape)
-        graph = SimpleNamespace(
-            sizevars=SizeVarAllocator(),
-            get_current_device_or_throw=lambda: torch.device("npu"),
+    def run_scan(self, axes, *, whole, length=197, dtype=torch.float32, broadcast=False):
+        space = (31,) * (len(axes) - 1)
+
+        def combine(left, right):
+            return (ops.add(left[0], right[0]),)
+
+        def scan(i, r):
+            row = i[0] if len(i) == 1 else i[0] * 31 + i[1]
+            index = row * length + r[0]
+            (value,) = ops.scan((dtype,), combine, (ops.load("input", index),))
+            return ops.store("out", index, value)
+
+        node = self.node("scan", space, (length,), fn=scan)
+        kernel = self.kernel(whole=whole, space=space, reduction=(length,), vector_axes=axes)
+        self.graph.get_current_device_or_throw = lambda: torch.device("npu")
+        self.graph.get_dtype = lambda _: dtype
+        (fact,) = ReductionAnalysis.collect_reduction_facts(
+            node._body, node.get_name(), 0, self.sizevars, self.graph.get_dtype
         )
+        bindings = tuple(zip(node._body.var_ranges, (root.axis_id for root in kernel.execution_plan.roots)))
+        plan = ReductionAnalysis.plan_reduction(
+            fact, kernel.execution_plan, bindings, self.sizevars, upcast_low_precision=True
+        )
+        kernel.current_node = node
+        kernel.reduction_plans = {node.get_name(): plan}
+        kernel.helper_functions = HelperFunctions()
+        shape = ("1",) * len(axes) if broadcast else tuple(kernel.dense_size_list())
+        value = TritonCSEVariable("input_value", ValueRanges.unknown(), dtype, shape)
 
         def add(left, right):
             return kernel.cse.generate(
@@ -104,64 +83,51 @@ class TestScanCodegen(TestCase):
                 shape=get_broadcasted_shape(left.shape, right.shape),
             )
 
-        def combine(left, right):
-            return (V.ops.add(left[0], right[0]),)
-
-        with (
-            V.set_graph_handler(graph),
-            V.set_kernel_handler(kernel),
-            V.set_ops_handler(SimpleNamespace(add=add)),
-        ):
-            return kernel.scan((dtype,), combine, (value,))[0]
+        with V.set_ops_handler(SimpleNamespace(add=add)):
+            result = kernel.scan((dtype,), combine, (value,))[0]
+        return kernel, result
 
     def test_scan_broadcasts_shapes_and_upcasts_values(self):
-        for names in (("r0", "x1"), ("x0", "r1")):
+        for axes in (("r:0", "s:0"), ("s:0", "r:0")):
             for dtype in (torch.float16, torch.float32, torch.int64):
-                with self.subTest(names=names, dtype=dtype):
-                    kernel = self.make_kernel(names, persistent=True)
-                    result = self.run_scan(kernel, dtype, shape=("1", "1"))
+                with self.subTest(axes=axes, dtype=dtype):
+                    kernel, result = self.run_scan(axes, whole=True, dtype=dtype, broadcast=True)
                     self.assertEqual(tuple(result.shape), tuple(kernel.dense_size_list()))
                     self.assertEqual(result.dtype, torch.float32 if dtype == torch.float16 else dtype)
-                    dim = next(i for i, name in enumerate(names) if name.startswith("r"))
+                    dim = axes.index("r:0")
                     self.assertIn(f"), {dim}, _triton_helper_fn_add", kernel.compute.getvalue())
-                    # The real upstream helper requires CSE values, not a count.
                     self.assertIn("arg0_0 + arg1_0", kernel.helper_functions[0])
 
     def test_loop_carried_scan_uses_the_actual_reduction_dimension(self):
-        for names in (("r0", "x1"), ("x0", "r1"), ("x0", "r1", "x2")):
-            for split in (False, True):
-                with self.subTest(names=names, split=split):
-                    kernel = self.make_kernel(names, persistent=False, split=split)
-                    result = self.run_scan(kernel)
-                    dim = next(i for i, name in enumerate(names) if name.startswith("r"))
-                    axis = names[dim]
-                    dense_shape = kernel.dense_size_list()
-                    reduced_shape = dense_shape.copy()
-                    reduced_shape[dim] = "1"
-                    select_line = next(
-                        line for line in kernel.compute.getvalue().splitlines()
-                        if "triton_helpers.select_one" in line
-                    )
-                    partial_reduce = kernel.cse.varname_map[select_line.split(" = ", 1)[0]]
-                    self.assertEqual(tuple(partial_reduce.shape), tuple(reduced_shape))
-                    self.assertEqual(tuple(result.shape), tuple(dense_shape))
-                    self.assertIn(f"dim={dim}, keep_dims=True", select_line)
-                    self.assertIn(f"tl.full([{', '.join(reduced_shape)}]", kernel.body.getvalue())
-                    offset = f"loop_{axis} * {axis.upper()}BLOCK_SUB"
-                    if split:
-                        offset = f"{axis}_offset + ({offset})"
-                    self.assertIn(offset, kernel.compute.getvalue())
+        for axes in (("r:0", "s:0"), ("s:0", "r:0"), ("s:0", "r:0", "s:1")):
+            with self.subTest(axes=axes):
+                kernel, result = self.run_scan(axes, whole=False)
+                dim = axes.index("r:0")
+                dense_shape = kernel.dense_size_list()
+                self.assertEqual(tuple(result.shape), tuple(dense_shape))
+                reduced_shape = dense_shape.copy()
+                reduced_shape[dim] = "1"
+                select_line = next(
+                    line for line in kernel.compute.getvalue().splitlines()
+                    if "triton_helpers.select_one" in line
+                )
+                partial = kernel.cse.varname_map[select_line.split(" = ", 1)[0]]
+                self.assertEqual(tuple(partial.shape), tuple(1 if i == dim else s for i, s in enumerate(dense_shape)))
+                self.assertIn(f"dim={dim}, keep_dims=True", select_line)
+                self.assertIn(f"tl.full([{', '.join(reduced_shape)}]", kernel.body.getvalue())
+                axis = kernel._planned_entry_symbols[-1].name
+                self.assertIn(f"loop_{axis} * {axis.upper()}BLOCK_SUB", select_line)
+                self.assertIn(f"tl.minimum({axis.upper()}BLOCK_SUB, {axis}_numel", select_line)
 
     def test_scan_results_keep_required_npu_axis_masks(self):
-        for persistent in (False, True):
-            for length in (197, 256, sympy.Symbol("s0", positive=True, integer=True)):
-                with self.subTest(persistent=persistent, length=length):
-                    kernel = self.make_kernel(("x0", "r1"), persistent, length)
-                    result = self.run_scan(kernel)
-                    expected = {"x0_mask"}
-                    if not persistent or not isinstance(length, int):
-                        expected.add("r1_mask")
-                    self.assertEqual(set(result.mask_vars), expected)
+        for whole, length, masked in ((False, 197, True), (False, 256, False), (True, 197, False)):
+            with self.subTest(whole=whole, length=length):
+                kernel, result = self.run_scan(("s:0", "r:0"), whole=whole, length=length)
+                spatial, reduction = kernel.range_trees
+                expected = {spatial.mask_name()}
+                if masked:
+                    expected.add(reduction.mask_name())
+                self.assertEqual(set(result.mask_vars), expected)
 
 
 @unittest.skipUnless(torch.npu.is_available(), "NPU is not available")

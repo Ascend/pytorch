@@ -149,14 +149,14 @@ class TestPointwiseSymbolicGrouping(TestCase):
         kernel = SimpleNamespace(
             persistent_reduction=False,
             inside_reduction=False,
-            sorted_axis=[split_axis, tiling_axis],
+            ordered_entries=lambda: (split_axis, tiling_axis),
             split_axis=[split_axis],
             tiling_axis=[tiling_axis],
             features=SimpleNamespace(scheduler_nodes=lambda: ()),
         )
         split_tiling = object.__new__(SplitTiling)
         split_tiling.kernel = kernel
-        x0, x1 = (axis.symbol() for axis in kernel.sorted_axis)
+        x0, x1 = (axis.symbol() for axis in kernel.ordered_entries())
         dynamic_stride = sympy.Symbol("s1", positive=True)
         split_tiling.indexing = [x1 + 128 * x0, x0 + dynamic_stride * x1]
 
@@ -183,14 +183,14 @@ class TestPointwiseSymbolicGrouping(TestCase):
         kernel = SimpleNamespace(
             persistent_reduction=False,
             inside_reduction=False,
-            sorted_axis=[split_axis, tiling_axis],
+            ordered_entries=lambda: (split_axis, tiling_axis),
             split_axis=[split_axis],
             tiling_axis=[tiling_axis],
             features=SimpleNamespace(scheduler_nodes=lambda: ()),
         )
         split_tiling = object.__new__(SplitTiling)
         split_tiling.kernel = kernel
-        x0, x1 = (axis.symbol() for axis in kernel.sorted_axis)
+        x0, x1 = (axis.symbol() for axis in kernel.ordered_entries())
         split_tiling.indexing = [x0, x0 + 128 * x1]
 
         self.assertEqual(split_tiling._pointwise_layout_kind(), "broadcast")
@@ -215,7 +215,7 @@ class TestPointwiseSymbolicGrouping(TestCase):
         kernel = SimpleNamespace(
             persistent_reduction=False,
             inside_reduction=False,
-            sorted_axis=[primary_axis],
+            ordered_entries=lambda: (primary_axis,),
             split_axis=[primary_axis],
             tiling_axis=[],
             get_axis_dtype=lambda axis: torch.float32,
@@ -258,14 +258,14 @@ class TestPointwiseSymbolicGrouping(TestCase):
         kernel = SimpleNamespace(
             persistent_reduction=False,
             inside_reduction=False,
-            sorted_axis=[split_axis, tiling_axis],
+            ordered_entries=lambda: (split_axis, tiling_axis),
             split_axis=[split_axis],
             tiling_axis=[tiling_axis],
             features=SimpleNamespace(scheduler_nodes=lambda: ()),
         )
         split_tiling = object.__new__(SplitTiling)
         split_tiling.kernel = kernel
-        x0, x1 = (axis.symbol() for axis in kernel.sorted_axis)
+        x0, x1 = (axis.symbol() for axis in kernel.ordered_entries())
         split_tiling.indexing = [x1 + 128 * x0]
 
         self.assertIsNone(split_tiling._build_grouped_meta())
@@ -296,7 +296,7 @@ class TestPointwiseSymbolicGrouping(TestCase):
         kernel = SimpleNamespace(
             persistent_reduction=False,
             inside_reduction=False,
-            sorted_axis=[x0, x1],
+            ordered_entries=lambda: (x0, x1),
             split_axis=[],
             tiling_axis=[x0, x1],
         )

@@ -1,41 +1,43 @@
 import unittest
 
 import torch
-from torch._inductor import config
-from torch._inductor.utils import run_and_get_kernels
+from torch._inductor.virtualized import ops
+from torch.utils._sympy.functions import FloorDiv, ModularIndexing
 
-from torch_npu._inductor import config as npu_config
+import test_linear_codegen_axis_analysis as fixtures
 from version_mark import runIfVersion
 
 
-@unittest.skipUnless(torch.npu.is_available() and npu_config.is_ascend950, "requires Ascend 950")
 class TestUnifiedAxisCodegen(unittest.TestCase):
+    setUp = fixtures.TestCoordinateLinearization.setUp
+    node = fixtures.TestCoordinateLinearization.node
+    plan = fixtures.TestCoordinateLinearization.plan
+    check_all_indices = fixtures.TestCoordinateLinearization.check_all_indices
+
     @runIfVersion(max="2.13")
     def test_ordinary_kernel_unified_split_axis(self):
-        def add(a, b):
-            # Each row has the same flattened length with different input strides.
-            return a[:, :3, :, :80].reshape(12, 10080) + b[:, :3, :, :96].reshape(12, 10080)
+        # Equal flattened lengths with different slice widths and padded strides.
+        def add(row, col):
+            batch = FloorDiv(row, 3)
+            channel = ModularIndexing(row, 1, 3)
+            left = (5 * batch + channel) * 30 + FloorDiv(col, 4) * 5 + ModularIndexing(col, 1, 4)
+            right = (7 * batch + channel) * 36 + FloorDiv(col, 6) * 9 + ModularIndexing(col, 1, 6)
+            return ops.add(ops.load("a", left), ops.load("b", right))
 
-        def add_and_sum(a, b):
-            return add(a, b).sum(0)
+        def pointwise(i, r):
+            return ops.store("out", 24 * i[0] + i[1], add(*i))
 
-        generator = torch.Generator().manual_seed(0)
-        shapes = ((4, 5, 126, 83), (4, 7, 105, 99))
-        inputs = tuple(torch.randint(-8, 9, shape, generator=generator).to(torch.float16).npu() for shape in shapes)
-        for fn in (add, add_and_sum):
-            with self.subTest(fn=fn.__name__), config.patch(
-                combo_kernels=False, compile_threads=1, force_disable_caches=True,
-            ):
-                expected = fn(*inputs)
-                compiled = torch.compile(fn, fullgraph=True, dynamic=False)
-                actual, kernels = run_and_get_kernels(compiled, *inputs)
-                torch.npu.synchronize()
-                torch.testing.assert_close(actual, expected, rtol=0, atol=0)
-                self.assertTrue(any(
-                    "'grid_type': 'GridNpu'" in kernel
-                    and "# Coordinate transformation for different expansion patterns" in kernel
-                    for kernel in kernels
-                ))
+        def reduce_rows(i, r):
+            value = ops.reduction(torch.float32, torch.float32, "sum", add(r[0], i[0]))
+            return ops.store_reduction("out", i[0], value)
+
+        for space, reduction, fn in (((12, 24), (), pointwise), ((24,), (12,), reduce_rows)):
+            with self.subTest(fn=fn.__name__):
+                node = self.node("out", space, reduction, fn=fn)
+                plan = self.plan([node])
+                self.assertEqual(plan.mode, "linearized")
+                self.assertEqual(plan.kernel_ranges[1], (4, 3) if reduction else ())
+                self.check_all_indices(node, plan.node_maps[0])
 
 
 if __name__ == "__main__":

@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+from contextlib import contextmanager
+from functools import partial
 from typing import TYPE_CHECKING
 
-from torch._inductor import metrics
+from torch._inductor import config
 from torch._inductor.codegen.cuda_combined_scheduling import CUDACombinedScheduling
 from torch._inductor.codegen.triton import TritonScheduling
+from torch._inductor.dependencies import MemoryDep
 from torch._inductor.scheduler import (
     BaseSchedulerNode,
     BaseScheduling,
@@ -12,7 +15,6 @@ from torch._inductor.scheduler import (
     Scheduler,
     SchedulerNode,
 )
-from torch._inductor.virtualized import V
 from torch.utils._ordered_set import OrderedSet
 
 from ..autotune_process import FusedCATLASSBenchmarkRequest
@@ -22,6 +24,7 @@ from .catlass.catlass_scheduling import CATLASSScheduling
 from .scheduling import (
     NPUNoLinearTritonScheduling,
     NPUTritonScheduling,
+    UnsupportedLinearSchedule,
     _canonical_group_size,
 )
 
@@ -49,6 +52,9 @@ class NPUCombinedScheduling(CUDACombinedScheduling, TritonScheduling):
         self._triton_scheduling = NPUTritonScheduling(scheduler)
         self._catlass_scheduling = CATLASSScheduling(scheduler)
 
+    def group_fn(self, sizes):
+        return self._triton_scheduling.group_fn(sizes)
+
     def choose_node_backend(self, node: BaseSchedulerNode) -> BaseScheduling:
         if self._catlass_scheduling.is_catlass_template(node):
             return self._catlass_scheduling
@@ -57,6 +63,10 @@ class NPUCombinedScheduling(CUDACombinedScheduling, TritonScheduling):
     def can_fuse_vertical(self, node1: BaseSchedulerNode, node2: BaseSchedulerNode):
         if self._catlass_scheduling.can_fuse_vertical(node1, node2):
             return True
+        elif self._catlass_scheduling.is_catlass_template(
+            node1
+        ) or self._catlass_scheduling.is_catlass_template(node2):
+            return False
         return self._triton_scheduling.can_fuse_vertical(node1, node2)
 
     def can_fuse_horizontal(self, node1: BaseSchedulerNode, node2: BaseSchedulerNode):
@@ -136,7 +146,7 @@ class NPUCombinedScheduling(CUDACombinedScheduling, TritonScheduling):
         return snodes
 
     def _split_nolinear_nodes(self, snodes: Sequence[BaseSchedulerNode]) -> list[BaseSchedulerNode]:
-        # Fusion was accepted with index groups.  Revalidate it with the
+        # Fusion was accepted with linear scheduling groups. Revalidate it with the
         # fallback backend after rebuilding scalar groups from merged loops.
         assert self.scheduler is not None
         snodes = self.scheduler.topological_sort_schedule(list(snodes))
@@ -179,47 +189,78 @@ class NPUCombinedScheduling(CUDACombinedScheduling, TritonScheduling):
             scheduler.available_buffer_names.update(group.get_buffer_names())
             scheduler.completed_operations.update(group.get_operation_names())
 
-    def codegen_node(self, node: FusedSchedulerNode | SchedulerNode):
-        removed_buffers = V.graph.removed_buffers.copy()
-        inplaced_to_remove = V.graph.inplaced_to_remove.copy()
-        kernel_count = metrics.generated_kernel_count
-        try:
-            return self._triton_scheduling.codegen_node(node)
-        except Exception:
-            metrics.generated_kernel_count = kernel_count
-            log.debug(
-                "index codegen for node %s failed, falling back to no-linear codegen",
-                node,
-                exc_info=True,
-            )
-        # A failed fused kernel may have marked intermediates as kernel-local.
-        # Split fallback kernels need those buffers to be materialized again.
-        V.graph.removed_buffers.clear()
-        V.graph.removed_buffers.update(removed_buffers)
-        V.graph.inplaced_to_remove.clear()
-        V.graph.inplaced_to_remove.update(inplaced_to_remove)
-        snodes = self._regroup_for_nolinear([node])
+    def _codegen_upstream(self, original_node: BaseSchedulerNode, reason: str) -> None:
+        """Generate from original nodes without entering linear codegen.
+
+        The caller restores coordinate changes and discards attempt-local
+        resources before handoff. Upstream LoopBody optimizations may remain;
+        upstream codegen creates a new kernel and binds its indices anew.
+        Regrouping changes scheduler groups/lifetimes, not the model FX graph.
+        """
+        log.debug("upstream codegen for node %s: %s", original_node, reason)
+        snodes = self._regroup_for_nolinear([original_node])
         groups = self._split_nolinear_nodes(snodes)
-        return self._codegen_nolinear_groups(node, groups)
+        return self._codegen_nolinear_groups(original_node, groups)
+
+    def _prefer_community_simt(self, nodes: Sequence[SchedulerNode]) -> bool:
+        # Preserve a flat indirect read before linear codegen splits auxiliary div/mod
+        # projections into separate Roots. A scalar group size loses the rank.
+        if not npu_config.is_ascend950 or not any(
+            isinstance(dep, MemoryDep) and dep.is_indirect()
+            for node in nodes for dep in node.read_writes.reads
+        ):
+            return False
+        for node in nodes:
+            if node.is_template() or node.is_reduction():
+                return False
+            spatial, _ = node.get_ranges()
+            if sum(size != 1 for size in spatial) != 1:
+                return False
+
+        # A performance preference must preserve fusion and Grid1D. Probe
+        # with the original loop bodies and restore groups on either outcome.
+        with self._upstream_kernel_groups(nodes) as groups:
+            if len(groups) != 1:
+                return False
+            group = groups[0]
+            _, (numel, rnumel) = group.group
+            backend = self._nolinear_triton_scheduling
+            schedule = backend.generate_node_schedule(group.get_nodes(), numel, rnumel)
+            coalesce = group.get_coalesce_analysis() if config.triton.coalesce_tiling_analysis else None
+            tiling = backend.select_tiling(schedule, numel, rnumel, coalesce)
+            return "y" not in tiling and "z" not in tiling
+
+    def codegen_node(self, node: FusedSchedulerNode | SchedulerNode):
+        if self._prefer_community_simt(node.get_nodes()):
+            return self._nolinear_triton_scheduling.codegen_node(node)
+        return self._triton_scheduling.codegen_node(
+            node, on_unsupported=partial(self._codegen_upstream, node)
+        )
 
     def benchmark_fused_nodes(self, nodes):
+        if self._prefer_community_simt(nodes):
+            return self._nolinear_triton_scheduling.benchmark_fused_nodes(nodes)
         try:
             return self._triton_scheduling.benchmark_fused_nodes(nodes)
-        except Exception:
+        except UnsupportedLinearSchedule:
             log.debug(
-                "linear benchmark_fused_nodes for nodes %s raise error, fallback to origin benchmark_fused_nodes",
+                "Linear plan rejected while benchmarking nodes %s, using upstream scheduling",
                 {n.get_name() for n in nodes},
                 exc_info=True,
             )
-        snodes = list(dict.fromkeys(snode for node in nodes for snode in node.get_nodes()))
-        original_groups = [(snode, snode.group) for snode in snodes]
-        try:
-            self._regroup_for_nolinear(nodes)
-            groups = self._split_nolinear_nodes(snodes)
+        with self._upstream_kernel_groups(nodes) as groups:
             if len(groups) != 1:
                 # A split kernel is not the fused candidate being benchmarked.
                 return float("inf"), ""
             return self._nolinear_triton_scheduling.benchmark_fused_nodes(groups[0].get_nodes())
+
+    @contextmanager
+    def _upstream_kernel_groups(self, nodes):
+        snodes = list(dict.fromkeys(snode for node in nodes for snode in node.get_nodes()))
+        original_groups = [(snode, snode.group) for snode in snodes]
+        try:
+            self._regroup_for_nolinear(nodes)
+            yield self._split_nolinear_nodes(snodes)
         finally:
             for snode, group in original_groups:
                 snode.group = group
@@ -234,78 +275,21 @@ class NPUCombinedScheduling(CUDACombinedScheduling, TritonScheduling):
             return self._catlass_scheduling.generate_kernel_code_from_nodes(
                 nodes, benchmark_kernel, hint_override
             )
-        return self._triton_scheduling.generate_kernel_code_from_nodes(
-            nodes, benchmark_kernel, hint_override
-        )
+        if self._prefer_community_simt(nodes):
+            return self._nolinear_triton_scheduling.generate_kernel_code_from_nodes(
+                nodes, benchmark_kernel, hint_override
+            )
+        try:
+            return self._triton_scheduling.generate_kernel_code_from_nodes(
+                nodes, benchmark_kernel, hint_override
+            )
+        except UnsupportedLinearSchedule as error:
+            with self._upstream_kernel_groups(nodes) as groups:
+                if len(groups) != 1:
+                    raise UnsupportedLinearSchedule("source request requires one upstream kernel") from error
+                return self._nolinear_triton_scheduling.generate_kernel_code_from_nodes(
+                    groups[0].get_nodes(), benchmark_kernel, hint_override
+                )
 
     def codegen_combo_kernel(self, node) -> None:
-        subkernel_nodes = node.get_subkernel_nodes()
-        # The 2.13 scheduler always attempts index codegen first; the legacy
-        # linear-mode configuration and its predicate no longer exist.
-        kernel_count = metrics.generated_kernel_count
-        original_groups = [
-            (snode, snode.group)
-            for subkernel_node in subkernel_nodes
-            for snode in subkernel_node.get_nodes()
-        ]
-        original_groups.extend(
-            (subkernel_node, subkernel_node.group)
-            for subkernel_node in subkernel_nodes
-        )
-        try:
-            group_fn = self._nolinear_triton_scheduling.group_fn
-            for subkernel_node in subkernel_nodes:
-                # get_nodes() is flattened, whereas get_subkernel_nodes()
-                # contains fused groups. Zipping them assigns later groups
-                # the dimensions of an unrelated node as soon as one
-                # subkernel has multiple nodes.
-                subnodes = subkernel_node.get_nodes()
-                for snode in subnodes:
-                    snode.group = (snode.group[0], group_fn(snode._sizes))
-                subkernel_node.group = max(
-                    subnodes, key=lambda snode: int(snode.is_reduction())
-                ).group
-            partitions = self._triton_scheduling.prepare_combo_kernel(node, allow_partition_fallback=True)
-        except Exception:
-            # Regrouping or horizontal partitioning failed before a plan existed.
-            metrics.generated_kernel_count = kernel_count
-            log.debug("Combo preparation failed for %s; compiling its members individually",
-                      node, exc_info=True)
-            partitions = [(None, None, subkernel_nodes)]
-
-        backend = self._triton_scheduling
-        if all(kernel is not None for _, kernel, _ in partitions):
-            for src_code, kernel, members in partitions:
-                backend.emit_combo_partition(node, src_code, kernel, members)
-            return backend.free_buffers_in_scheduler()
-
-        fallback_nodes = {
-            snode for _, kernel, members in partitions if kernel is None
-            for member in members for snode in (member, *member.get_nodes())
-        }
-        for snode, group in original_groups:
-            if snode in fallback_nodes:
-                snode.group = group
-
-        # A regular kernel can free buffers immediately. Assign last uses in
-        # actual partition order before emitting the first such kernel.
-        scheduler = self.scheduler
-        future_used_buffers = OrderedSet(
-            scheduler.mutation_real_name.get(name, name)
-            for name in node.used_or_aliased_buffer_names()
-        ) - node.last_usage
-        for _, _, members in reversed(partitions):
-            for member in reversed(members):
-                member.set_last_usage(future_used_buffers, scheduler.mutation_real_name)
-                future_used_buffers.update(member.last_usage)
-        scheduler.buffer_names_to_free.difference_update(node.last_usage)
-        for src_code, kernel, members in partitions:
-            if kernel is None:
-                for member in members:
-                    scheduler.buffer_names_to_free.update(member.last_usage)
-                    self.codegen_node(member)
-            else:
-                for member in members:
-                    scheduler.buffer_names_to_free.update(member.last_usage)
-                backend.emit_combo_partition(node, src_code, kernel, members)
-        backend.free_buffers_in_scheduler()
+        self._triton_scheduling.codegen_combo_kernel(node, codegen_member=self.codegen_node)

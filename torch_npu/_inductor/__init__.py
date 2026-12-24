@@ -181,6 +181,7 @@ def _load_dvm_backend():
 
 def _load_triton_backend():
     _apply_common_patches()
+
     import torch
     import torch_npu.utils._dynamo
     torch._inductor.runtime.benchmarking.GPU_BENCHMARK_DEVICE_TYPES = ("cuda", "xpu", "mtia", "npu")
@@ -206,7 +207,8 @@ def _load_triton_backend():
     from .choices import patch_inductor_choices
     from .export import patch_aot_load
     from .codegen._sizevars import patch_simplify
-    from .codegen.ir import patch_fixed_indexer, patch_loop_body
+    from .codegen.ir import patch_fixed_indexer
+    from .codegen.triton import patch_triton_get_block_shape
     from .decomposition import _register_triton_decompositions
     from .fx_passes import patch_pattern_mm_plus_mm, register_fav3_partition_pass
     from .fx_passes.graph_match_pass import (
@@ -338,8 +340,8 @@ def _load_triton_backend():
     patch_npu_template_fx()
     patch_simplify()
     patch_num_splits()
-    patch_loop_body()
     patch_fixed_indexer()
+    patch_triton_get_block_shape()
 
     patch_fast_launch()
     pre_grad_custom_pass_fuc()

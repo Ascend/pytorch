@@ -32,11 +32,11 @@ class TestReductionCodegenRegressions(TestCase):
             "triton.persistent_reductions": True,
             "force_disable_caches": True,
         }))
-        # Correct eager results after fallback would hide invalid native index DSL.
+        # Correct eager results after fallback would hide invalid linear kernel DSL.
         self.enterContext(mock.patch.object(
             NPUNoLinearTritonScheduling,
             "codegen_node",
-            side_effect=AssertionError("Native index codegen unexpectedly fell back"),
+            side_effect=AssertionError("Linear codegen unexpectedly fell back"),
         ))
 
     def test_persistent_multi_axis_reduction_store(self):

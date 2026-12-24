@@ -206,9 +206,8 @@ def _read_env_bool(name: str, default: str = "False") -> bool:
 # Keep it disabled by default while the new path is being rolled out.
 enable_welford = os.getenv("TORCHINDUCTOR_ENABLE_WELFORD", "0") == "1"
 
-# Enable native LayerNorm fallbacks for unbacked shapes and the known
-# width-512 / transpose-chain width-640 cases. All use the same V4 switch
-# on Ascend950 with FP16/BF16 and Welford enabled.
+# Enable native LayerNorm for large static reductions, unbacked shapes and the
+# known width-512 / transpose-chain width-640 cases on A5 with Welford enabled.
 enable_layernorm_v4 = _read_env_bool("TORCHINDUCTOR_ENABLE_LAYERNORM_V4", "1")
 
 # Reuse the pre-reduction compute inside the post-reduction epilogue of
@@ -471,6 +470,10 @@ enable_grad_matmul_transpose_opt = _parse_bool_env(
 # Extend ND x 2D MM folding to padded row-major NPU inputs. Keep it off by
 # default while the supported non-contiguous layouts are validated across models.
 enable_matmul_triton = _parse_bool_env("TORCHINDUCTOR_ENABLE_MATMUL_TRITON", False)
+
+# Compile generated Triton kernels to TTIR before publication.
+enable_ttir_check = True
+
 
 class flex_attention:
     """Configuration for the NPU FlexAttention lowering."""

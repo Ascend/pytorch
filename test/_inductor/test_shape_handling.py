@@ -523,15 +523,14 @@ class TestShapeHandlingBranchCoverage(TestCase):
         self.assertEqual(shape_info[1][0], [1])
         self.assertIs(shape_handling.get_shape_safe(1), int)
 
-        if hasattr(shape_handling_module.patch_shape_handling, "_is_patched"):
-            delattr(shape_handling_module.patch_shape_handling, "_is_patched")
-        called = []
-        with mock.patch.object(shape_handling_module, "patch_dynamo_context", side_effect=lambda: called.append(1)):
+        with (
+            mock.patch.object(shape_handling_module.patch_shape_handling, "_is_patched", False, create=True),
+            mock.patch.object(torch_npu.utils._dynamo._patch_shape_handling, "_is_patched", False, create=True),
+            mock.patch.object(shape_handling_module, "patch_dynamo_context") as patch_context,
+        ):
             shape_handling_module.patch_shape_handling()
             shape_handling_module.patch_shape_handling()
-        self.assertEqual(len(called), 1)
-        if hasattr(shape_handling_module.patch_shape_handling, "_is_patched"):
-            delattr(shape_handling_module.patch_shape_handling, "_is_patched")
+        patch_context.assert_called_once_with()
 
 
 class TestInductorWrapperShapeHandlingOptions(TestCase):

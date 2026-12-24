@@ -37,7 +37,12 @@ def _npu_init_autotune_subprocess(fp32_precision: str) -> bool:
 def patch_tuning_process():
     from torch._inductor import autotune_process
 
-    autotune_process.CUDA_VISIBLE_DEVICES = ASCEND_VISIBLE_DEVICES
+    env_vars = getattr(autotune_process, "_visible_device_env_var_maps", None)
+    if env_vars is None:
+        autotune_process.CUDA_VISIBLE_DEVICES = ASCEND_VISIBLE_DEVICES
+    else:
+        # PyTorch 2.14 switched device visibility to a per-backend mapping.
+        env_vars["npu"] = ASCEND_VISIBLE_DEVICES
     autotune_process._init_autotune_subprocess = _npu_init_autotune_subprocess
 
     # Replace GPUDeviceBenchmarkMixin with NPUDeviceBenchmarkMixin in

@@ -85,7 +85,7 @@ class TestVarMean(TestUtils):
             torch._dynamo.reset()
 
     @runIfVersion(max="2.13")
-    def test_welford_simd_codegen(self):
+    def test_welford_vectorized_rows_codegen(self):
         previous = npu_config.enable_welford
         npu_config.enable_welford = True
         try:
@@ -114,14 +114,12 @@ class TestVarMean(TestUtils):
             self.assertEqual(expected, actual, atol=1e-1, rtol=1e-1)
 
             code = "\n".join(codes)
-            self.assertIn("for x1_loop_offset in range(", code)
-            self.assertIn("X1BLOCK_SUB", code)
-            self.assertIn("_acc_sum = tl.zeros([", code)
-            self.assertIn(", 1], tl.float32)", code)
-            self.assertIn("axis=1, keep_dims=True", code)
-            self.assertIn("npu_kernel_type': 'simd'", code)
-            self.assertIn("'vectorized_welford_axis':", code)
-            self.assertIn("_mask = True", code)
+            self.assertEqual(code.count("async_compile.triton("), 1)
+            self.assertRegex(code, r"for loop_(x\d+) in range\(loops_\1\):")
+            self.assertIn("_acc_sum += tl.sum(", code)
+            self.assertRegex(code, r"= \w+_acc_sum / 64\.0")
+            self.assertIn("_acc_m2" if npu_config.enable_welford_two_pass else "_acc_sum_sq", code)
+            self.assertIn("'npu_kernel_type': 'simt_template'", code)
             self.assertNotIn("for loop_r", code)
             self.assertNotIn("_acc_count = tl.zeros", code)
             self.assertNotIn("_acc_count += tl.where", code)
@@ -132,7 +130,7 @@ class TestVarMean(TestUtils):
             ]
             self.assertTrue(rsqrt_positions)
             self.assertLess(
-                code.index("axis=1, keep_dims=True"), min(rsqrt_positions)
+                code.index("_acc_sum += tl.sum("), min(rsqrt_positions)
             )
         finally:
             npu_config.enable_welford = previous
@@ -259,8 +257,7 @@ class TestVarMean(TestUtils):
             )
 
             code = "\n".join(codes)
-            if npu_config.is_ascend950:
-                self.assertIn("npu_kernel_type': 'simd'", code)
+            self.assertIn("'npu_kernel_type': 'simt_template'", code)
             self.assertIn("mutated_arg_names': ['in_out_ptr", code)
             self.assertNotIn("'vectorized_welford_axis':", code)
         finally:
@@ -270,7 +267,7 @@ class TestVarMean(TestUtils):
     @runIfVersion(max="2.13")
     def test_welford_numerical_above_persistent_threshold(self):
         if not npu_config.is_ascend950:
-            self.skipTest("Welford SIMD rollout is Ascend 950-specific")
+            self.skipTest("This case targets the Ascend 950 persistent reduction threshold")
         previous = npu_config.enable_welford
         npu_config.enable_welford = True
         torch._dynamo.reset()
@@ -300,7 +297,7 @@ class TestVarMean(TestUtils):
 
     @parametrize("dtype", ["float16", "bfloat16"])
     @runIfVersion(max="2.13")
-    def test_welford_simd_low_precision_codegen(self, dtype):
+    def test_welford_low_precision_codegen(self, dtype):
         if not npu_config.is_ascend950:
             self.skipTest("low-precision Welford fallback is Ascend 950-specific")
 
@@ -328,14 +325,16 @@ class TestVarMean(TestUtils):
 
             self.assertEqual(expected, actual, atol=1e-1, rtol=1e-1)
             code = "\n".join(codes)
-            self.assertIn("'vectorized_welford_axis':", code)
-            self.assertIn("npu_kernel_type': 'simd'", code)
+            self.assertIn("_acc_sum += tl.sum(", code)
+            self.assertIn("_acc_m2" if npu_config.enable_welford_two_pass else "_acc_sum_sq", code)
+            self.assertRegex(code, r"tl\.load\(in_ptr0 .*\)\.to\(tl\.float32\)")
+            self.assertIn("'npu_kernel_type': 'simt_template'", code)
         finally:
             npu_config.enable_welford = previous
             torch._dynamo.reset()
 
     @runIfVersion(max="2.13")
-    def test_welford_simd_codegen_disabled(self):
+    def test_welford_codegen_disabled(self):
         previous = npu_config.enable_welford
         npu_config.enable_welford = False
         try:
@@ -366,7 +365,7 @@ class TestVarMean(TestUtils):
             torch._dynamo.reset()
 
     @runIfVersion(max="2.13")
-    def test_welford_simd_tail_codegen(self):
+    def test_welford_vectorized_rows_tail_codegen(self):
         previous = npu_config.enable_welford
         npu_config.enable_welford = True
         try:
@@ -395,13 +394,14 @@ class TestVarMean(TestUtils):
             self.assertEqual(expected, actual, atol=1e-1, rtol=1e-1)
 
             code = "\n".join(codes)
-            tail_masks = (
-                "if 81 % X1BLOCK_SUB != 0:",
-                "x1_mask = x1 < min(X1BLOCK+x1_offset, x1_numel)",
+            self.assertEqual(code.count("async_compile.triton("), 1)
+            self.assertRegex(
+                code,
+                r"(x\d+)_mask_1d = \1_index_1d < min\(X\d+BLOCK\+\1_offset, \1_numel\)",
             )
-            self.assertTrue(any(mask in code for mask in tail_masks))
             self.assertNotIn("for loop_r", code)
-            self.assertNotIn("_acc_count = tl.zeros", code)
+            self.assertIn("_acc_sum += tl.sum(", code)
+            self.assertIn("_acc_m2" if npu_config.enable_welford_two_pass else "_acc_sum_sq", code)
             self.assertEqual(code.count("tl.load(in_ptr0"), 1)
         finally:
             npu_config.enable_welford = previous

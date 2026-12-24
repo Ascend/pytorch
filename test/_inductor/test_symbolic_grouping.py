@@ -169,7 +169,7 @@ class TestPointwiseSymbolicGrouping(TestCase):
 
     @staticmethod
     def _run_benchmark_guard(meta, total_memory=108 * 1024**3):
-        kernel = object.__new__(triton_codegen.NPUIndexTritonKernel)
+        kernel = object.__new__(triton_codegen.NPULinearTritonKernel)
         properties = SimpleNamespace(total_memory=total_memory)
         with (
             patch.object(torch.npu, "get_device_properties", return_value=properties),

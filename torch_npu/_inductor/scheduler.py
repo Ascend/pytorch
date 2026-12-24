@@ -441,6 +441,8 @@ def patch_scheduler():
 
         from triton.compiler.errors import CompilationError
 
+        from .codegen.scheduling import UnsupportedLinearSchedule
+
         why = WhyNoFuse(node1, node2)
 
         device = node_list_fused[0].get_device()
@@ -851,10 +853,14 @@ def patch_scheduler():
 
                 return compile_when_ready
 
-            # Start parallel compilation for all three kernels
-            future_and_mod_l1 = compile_kernel(node_list_1)
-            future_and_mod_l2 = compile_kernel(node_list_2)
-            future_and_mod_l1_fused = compile_kernel(node_list_fused)
+            # Each baseline and the fused candidate must fit in one kernel.
+            try:
+                future_and_mod_l1 = compile_kernel(node_list_1)
+                future_and_mod_l2 = compile_kernel(node_list_2)
+                future_and_mod_l1_fused = compile_kernel(node_list_fused)
+            except UnsupportedLinearSchedule as error:
+                why("cannot benchmark fusion (%s)", error)
+                return False
 
             def benchmark_when_ready() -> bool:
                 from torch._inductor.runtime.triton_heuristics import (

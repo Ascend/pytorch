@@ -20,7 +20,7 @@ from torch.testing._internal.common_utils import (
 
 import torch_npu  # noqa: F401
 from torch_npu._inductor import config as npu_config
-from torch_npu._inductor.codegen.triton import NPUIndexTritonKernel
+from torch_npu._inductor.codegen.triton import NPULinearTritonKernel
 
 
 @unittest.skipUnless(torch.npu.is_available(), "requires an NPU")
@@ -36,8 +36,8 @@ class TestPersistentWelfordAccuracy(TestCase):
         stack = contextlib.ExitStack()
         self.addCleanup(stack.close)
         stack.enter_context(mock.patch.object(npu_config, "enable_welford", True))
-        # The accuracy cases target the two-pass algorithm; the legacy
-        # raw-moment form is the default and is checked separately.
+        # The accuracy cases target the two-pass algorithm. The legacy
+        # raw-moment form is checked separately.
         stack.enter_context(
             mock.patch.object(npu_config, "enable_welford_two_pass", True)
         )
@@ -49,7 +49,7 @@ class TestPersistentWelfordAccuracy(TestCase):
         # Exercise the same persistent algorithm on A2 and A5, including
         # lengths above A2's normal threshold. These small inputs fit in UB.
         stack.enter_context(mock.patch.object(
-            NPUIndexTritonKernel, "should_use_persistent_reduction", return_value=True,
+            NPULinearTritonKernel, "should_use_persistent_reduction", return_value=True,
         ))
 
     @parametrize("rnumel", (256, 1023, 4095))
@@ -129,6 +129,32 @@ instantiate_parametrized_tests(TestPersistentWelfordAccuracy)
     "requires the default NPU Inductor backend",
 )
 class TestLoopedWelfordAccuracy(TestCase):
+    @parametrize("multi_kernel", (0, 1))
+    @parametrize("enable_v4", (False, True))
+    @parametrize("shape,dtype,above_threshold", [
+        ((4096,), torch.float16, False),
+        ((4097,), torch.float16, True),
+        ((64, 80), torch.bfloat16, True),
+        ((8192,), torch.float16, True),
+    ])
+    @unittest.skipUnless(npu_config.is_ascend950, "requires the A5 LayerNorm decomposition")
+    def test_layer_norm_fallback_boundary(self, shape, dtype, enable_v4, above_threshold, multi_kernel):
+        def fn(x):
+            return torch.ops.aten.native_layer_norm.default(x, shape, None, None, 1e-6)
+
+        x = torch.randn((8, *shape), device="npu", dtype=dtype)
+        with (
+            mock.patch.object(npu_config, "enable_welford", True),
+            mock.patch.object(npu_config, "enable_layernorm_v4", enable_v4),
+            config.patch({"force_disable_caches": True, "triton.multi_kernel": multi_kernel}),
+        ):
+            actual, code = run_and_get_code(torch.compile(fn, fullgraph=True, dynamic=False), x)
+
+        self.assertEqual(actual, fn(x), atol=1e-2, rtol=1e-2)
+        # A lowering-only change is ineffective if AOT already decomposed the op.
+        uses_native = "= torch.ops.aten.native_layer_norm.default(" in "\n".join(code)
+        self.assertEqual(uses_native, enable_v4 and above_threshold)
+
     @parametrize("rnumel", (4097, 6143, 8191))
     @parametrize("scalar", (False, True))
     def test_large_mean_state_merge(self, rnumel, scalar):

@@ -25,12 +25,36 @@ from torch_npu._inductor.codegen.catlass.gemm_template import CATLASS_TEMPLATE_1
 class TestAutotuneProcessAdapter(TestCase):
     def setUp(self):
         super().setUp()
-        self.visible_devices_key = inductor_autotune_process.CUDA_VISIBLE_DEVICES
+        if hasattr(inductor_autotune_process, "CUDA_VISIBLE_DEVICES"):
+            self.addCleanup(
+                setattr, inductor_autotune_process, "CUDA_VISIBLE_DEVICES",
+                inductor_autotune_process.CUDA_VISIBLE_DEVICES,
+            )
+        self.addCleanup(
+            setattr, inductor_autotune_process, "_init_autotune_subprocess",
+            inductor_autotune_process._init_autotune_subprocess,
+        )
+        request = inductor_autotune_process.ExternKernelGPUBenchmarkRequest
+        self.addCleanup(setattr, request, "__bases__", request.__bases__)
+        env_vars = getattr(inductor_autotune_process, "_visible_device_env_var_maps", None)
+        if env_vars is not None:
+            restore_mapping = mock.patch.dict(env_vars)
+            restore_mapping.start()
+            self.addCleanup(restore_mapping.stop)
+            env_vars.pop("npu", None)
         self.pool = object.__new__(TuningProcessPool)
 
-    def tearDown(self):
-        inductor_autotune_process.CUDA_VISIBLE_DEVICES = self.visible_devices_key
-        super().tearDown()
+    @runIfVersion(min="2.14")
+    def test_visible_device_mapping_without_legacy_key(self):
+        if not hasattr(inductor_autotune_process, "get_visible_devices_env_var"):
+            self.skipTest("Device visibility mapping requires PyTorch 2.14")
+        if hasattr(inductor_autotune_process, "CUDA_VISIBLE_DEVICES"):
+            del inductor_autotune_process.CUDA_VISIBLE_DEVICES
+        patch_tuning_process()
+        get_key = inductor_autotune_process.get_visible_devices_env_var
+        self.assertEqual(get_key("npu"), ASCEND_VISIBLE_DEVICES)
+        self.assertEqual(get_key("cuda"), "CUDA_VISIBLE_DEVICES")
+        self.assertEqual(get_key("xpu"), "ZE_AFFINITY_MASK")
 
     @runIfVersion(max="2.13")
     def test_pool_get_device_list_is_community_method(self):
@@ -84,6 +108,7 @@ class TestAutotuneProcessAdapter(TestCase):
     def test_tuning_process_scopes_visible_device_to_child(self):
         patch_tuning_process()
         with (
+            mock.patch.object(inductor_autotune_process, "get_gpu_type", return_value="npu"),
             mock.patch.dict(
                 os.environ, {ASCEND_VISIBLE_DEVICES: "2,3"}, clear=True
             ),

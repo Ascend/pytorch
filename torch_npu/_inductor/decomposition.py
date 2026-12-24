@@ -433,7 +433,10 @@ def _register_triton_decompositions():
                     # dimensions (e.g. s0) to keep the decomposition path.
                     if getattr(reduction_numel, "free_symbols", ()):
                         return NotImplemented
-                    if reduction_numel > 4096:
+                    # Mixed affine dtypes require the decomposition's explicit output cast.
+                    if reduction_numel > 4096 and all(
+                        t is None or t.dtype == input.dtype for t in (weight, bias)
+                    ):
                         return NotImplemented
                 return _native_layer_norm_decomposition(
                     input, normalized_shape, weight, bias, eps

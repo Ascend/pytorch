@@ -1123,7 +1123,7 @@ def _patch_no_linear_define_kernel():
         compile_kwargs = {}
         dump_dir = npu_config.traced_fx_graph_cache
         nodes = [n for n in node_schedule if isinstance(n, BaseSchedulerNode)]
-        # Same bookkeeping the index path does before rebuilding.
+        # Match the linear path's bookkeeping before rebuilding.
         V.graph.removed_buffers |= kernel.removed_buffers
         V.graph.inplaced_to_remove |= kernel.inplaced_to_remove
         if not dump_dir:
