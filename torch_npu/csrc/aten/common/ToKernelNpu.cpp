@@ -1,3 +1,6 @@
+#include <cstdlib>
+#include <cstring>
+
 #include <ATen/ATen.h>
 #include <ATen/NativeFunctions.h>
 #include <c10/core/MemoryFormat.h>
@@ -33,16 +36,28 @@ at::Tensor NPUNativeFunctions::_to_copy(
     c10::optional<bool> pin_memory,
     bool non_blocking,
     c10::optional<c10::MemoryFormat> optional_memory_format) {
-  if (dtype.has_value() && !layout.has_value() && !device.has_value()) {
-    // _to_copy is used by to(..., copy=True). Same dtype tensors must
-    // still fall through to the existing copy path instead of returning self.
-    if (self.dtype() != dtype) {
-      if (dtype == at::ScalarType::Double) {
-        TORCH_NPU_WARN_ONCE(
-            "Device do not support double dtype now, "
-            "dtype cast replace with float.");
+  auto soc_version = c10_npu::GetSocVersion();
+  // read the switch only once per process, following the FORCE_OVERFLOW_CHECK pattern
+  static const bool enable_double = []() -> bool {
+    const char* env_val = std::getenv("TORCH_NPU_ENABLE_DOUBLE");
+    return env_val != nullptr && std::strcmp(env_val, "1") == 0;
+  }();
+  // converting double to float type is kept unless TORCH_NPU_ENABLE_DOUBLE=1
+  // is set on Ascend950 and later devices
+  if (!(enable_double && soc_version >= c10_npu::SocVersion::Ascend950)) {
+    if (dtype.has_value() && !layout.has_value() && !device.has_value()) {
+      // _to_copy is used by to(..., copy=True). Same dtype tensors must
+      // still fall through to the existing copy path instead of returning self.
+      if (self.dtype() != dtype) {
+        if (dtype == at::ScalarType::Double) {
+          TORCH_NPU_WARN_ONCE(
+              "Device do not support double dtype now, "
+              "dtype cast replace with float. "
+              "Set env TORCH_NPU_ENABLE_DOUBLE=1 on Ascend950 and later "
+              "devices to disable the downcast.");
+        }
+        dtype = (dtype == at::ScalarType::Double) ? at::ScalarType::Float : dtype;
       }
-      dtype = (dtype == at::ScalarType::Double) ? at::ScalarType::Float : dtype;
     }
   }
 
