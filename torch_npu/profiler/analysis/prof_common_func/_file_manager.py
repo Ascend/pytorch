@@ -145,9 +145,13 @@ class FileManager:
         PathManager.check_directory_path_writeable(output_path)
         try:
             with open(output_path, "a") as file:
-                data = json.dumps(data, ensure_ascii=False)
-                data = f",{data[1:]}"
-                file.write(data)
+                # TracePreParser 产出的 prepare 文件已去掉结尾的 "]"（data[:-1]），这里负责补回。
+                # data 为空时不能再追加前导逗号，否则会拼出 "[...,]"，产生非法 JSON。
+                if not data:
+                    file.write("]")
+                else:
+                    content = json.dumps(data, ensure_ascii=False)
+                    file.write(f",{content[1:]}")
         except Exception as err:
             raise RuntimeError(f"Can't create file: {output_path}" + prof_error(ErrCode.SYSCALL)) from err
         if output_path != new_name:
