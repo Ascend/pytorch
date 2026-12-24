@@ -1226,6 +1226,10 @@ def npu_permute(x, dims):
     instead.  A symbolic ``numel`` (or ``permute_realize_min_elems == 0``) falls
     back to the realize path."""
     result = _upstream_permute(x, dims)
+    _pn = getattr(V.graph, "current_node", None)
+    if (_pn is not None and _pn.op == "call_function" and _pn.users
+            and all(u.op == "output" for u in _pn.users)):
+        return result
     # enable_permute_gather keeps the permute as a zero-copy logical view: the
     # consumer's reduction load is rewritten (codegen) into a contiguous DMA +
     # tl.gather. It bypasses the realize path entirely (and the default upstream
