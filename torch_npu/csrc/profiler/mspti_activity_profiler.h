@@ -4,6 +4,7 @@
 #include <memory>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "torch_npu/csrc/profiler/npu_activity_profiler.h"
@@ -29,6 +30,7 @@ struct MsptiEvent {
 class MsptiActivityProfiler : public NPUActivityProfiler {
  public:
   explicit MsptiActivityProfiler(std::set<libkineto::ActivityType> activities) : activities_(std::move(activities)) {}
+  ~MsptiActivityProfiler() override;
 
   const char* name() const override {
     return "mspti";
@@ -45,6 +47,8 @@ class MsptiActivityProfiler : public NPUActivityProfiler {
   std::unique_ptr<libkineto::DeviceInfo> getDeviceInfo() override;
   // Device kernels need a (device, stream) lane or kineto drops them at export.
   std::vector<libkineto::ResourceInfo> getResourceInfos() override;
+  // Invoked by bufferCompleted() while g_mtx is held.
+  void noteDeviceAndLane(int64_t device, int64_t resource);
   std::unique_ptr<libkineto::CpuTraceBuffer> getTraceBuffer() override;
 
  private:
@@ -52,6 +56,9 @@ class MsptiActivityProfiler : public NPUActivityProfiler {
 
   std::set<libkineto::ActivityType> activities_;
   std::vector<std::string> errors_;
+  int64_t device_ = 0;
+  bool hasDevice_ = false;
+  std::set<std::pair<int64_t, int64_t>> lanes_;
 };
 
 } // namespace profiler
