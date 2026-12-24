@@ -370,7 +370,7 @@ class ConfigContext:
                                              DynamicProfilerUtils.LoggerLevelEnum.INFO)
             return True
         DynamicProfilerUtils.out_log("Rank {} not in valid rank_list {}!".format(self._rank_id, self._rank_set),
-                                     DynamicProfilerUtils.LoggerLevelEnum.WARNING)
+                                     DynamicProfilerUtils.LoggerLevelEnum.INFO)
         return False
 
     def meta_data(self):
