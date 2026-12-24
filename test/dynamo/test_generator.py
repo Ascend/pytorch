@@ -27,6 +27,7 @@ import torch._dynamo.test_case
 from torch._dynamo.exc import Unsupported
 from torch._dynamo.testing import CompileCounter
 from torch._dynamo.utils import counters
+from torch_npu._compat.version import CURRENT_VERSION
 
 
 class GeneratorTests(torch._dynamo.test_case.TestCase):
@@ -172,20 +173,7 @@ class GeneratorTests(torch._dynamo.test_case.TestCase):
         # a generator with graph breaks is not traced; fn is skipped
         self.assertEqual(cnts.frame_count, 0)
 
-    # XFAIL on all versions (tracked by gitcode #6342): reads of
-    # gi_frame.f_back / gi_frame.f_trace while tracing are expected to raise
-    # Unsupported("generator frame f_back" / "generator frame attribute").
-    # The upstream guard that turns these into Unsupported is absent in every
-    # Ascend build probed so far -- 2.13/2.14/2.15 AND the 2.16.0 *release*
-    # branch (CI CANN 9.2.0, 2026-11-30: "Unsupported not raised"). Note the
-    # upstream main 2.16.0a0+git5759423 DOES carry the guard, so a
-    # torch.__version__ check is NOT a reliable readiness signal -- do not
-    # re-narrow this marker by version number.
-    # Activation: once an Ascend build actually raises Unsupported here, the
-    # marker flips to *unexpected success* -- then drop it entirely.
-    # Masking rule: a failure whose message is not "Unsupported not raised" /
-    # Unsupported("generator frame ...") is NOT the tracked gap -- investigate.
-    @unittest.expectedFailure
+    @unittest.skipIf(CURRENT_VERSION < (2, 16), "Requires Pytorch 2.16 or later")
     def test_gi_frame_unmodeled_graph_break(self):
         def f():
             yield

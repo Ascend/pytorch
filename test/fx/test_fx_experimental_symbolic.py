@@ -9,8 +9,10 @@ This test verifies:
 - torch.fx.experimental.symbolic_shapes.ConvertIntKey.get
 """
 
+import unittest
+
 import torch
-import torch_npu
+import torch_npu  # noqa: F401
 import torch.fx.experimental.symbolic_shapes as symbolic_shapes
 from torch.testing._internal.common_utils import TestCase, run_tests
 
@@ -47,6 +49,7 @@ class TestFXExperimentalSymbolic(TestCase):
         with torch.npu.device(0):
             symbolic_shapes.constrain_range(5, min=2, max=10)
 
+    @unittest.skip("Tracked in https://gitcode.com/Ascend/pytorch/issues/7105")
     def test_constrain_unify(self):
         symbolic_shapes.constrain_unify(5, 5)
         with self.assertRaises(AssertionError):

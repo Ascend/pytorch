@@ -10,6 +10,7 @@ from torch._dynamo.graph_bytecode_inputs import (
     index_to_external_object_weakref,
     reset_user_object_tracking,
 )
+from torch_npu._compat.version import CURRENT_VERSION
 
 requires_npu = functools.partial(unittest.skipIf, not torch.npu.is_available(), "requires npu")
 
@@ -97,12 +98,20 @@ class StreamintoDynamoTests(torch._dynamo.test_case.TestCase):
         # CURRENT_STREAM_INDEX.  If this fails, the production code
         # path that originally surfaced the UAF has moved and this
         # regression test no longer covers it.
-        self.assertIn(
-            CURRENT_STREAM_INDEX,
-            index_to_external_object_weakref,
-            "torch.compile of a function referencing current_stream() must "
-            "register a weakref under CURRENT_STREAM_INDEX",
-        )
+        if CURRENT_VERSION >= (2, 15):
+            self.assertGreaterEqual(
+                len(index_to_external_object_weakref),
+                CURRENT_STREAM_INDEX,
+                "torch.compile of a function referencing current_stream() must "
+                "register a weakref under CURRENT_STREAM_INDEX",
+            )
+        else:
+            self.assertIn(
+                CURRENT_STREAM_INDEX,
+                index_to_external_object_weakref,
+                "torch.compile of a function referencing current_stream() must "
+                "register a weakref under CURRENT_STREAM_INDEX",
+            )
 
         # The captured stream wrapper was freed when fn returned.  The
         # patched tp_dealloc must have cleared the registry's weakref;

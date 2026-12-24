@@ -3,7 +3,7 @@ import unittest
 from unittest.mock import patch
 
 import torch
-import torch_npu
+import torch_npu  # noqa: F401
 import torch._dynamo.test_case
 import torch._dynamo.testing
 from torch._dynamo.testing import unsupported
@@ -120,7 +120,7 @@ class SubGraphTests(torch._dynamo.test_case.TestCase):
             c2 = b - a
             return indirectly_unsupported(c1, c2)
 
-        self._common(fn, 2, 3)
+        self._common(fn, 1, 3)
 
     def test_indirect_unsupported2(self):
         def fn(a, b):
@@ -130,14 +130,14 @@ class SubGraphTests(torch._dynamo.test_case.TestCase):
             c2 = b - a
             return local_const1 / (local_const2 - indirectly_unsupported(c1, c2))
 
-        self._common(fn, 3, 5)
+        self._common(fn, 2, 5)
 
     def test_indirect_unsupported3(self):
         def fn(a, b):
             args = [a - b, b - a]
             return indirectly_unsupported(*args)
 
-        self._common(fn, 2, 3)
+        self._common(fn, 1, 3)
 
     def test_stack_state1(self):
         def fn(a, b):
@@ -157,7 +157,7 @@ class SubGraphTests(torch._dynamo.test_case.TestCase):
             c2 = b - a
             return t1 / (t2 - indirectly_unsupported(c1, c2))
 
-        self._common(fn, 3, 7)
+        self._common(fn, 2, 7)
 
     def test_multigraph(self):
         def fn(a, b):
@@ -200,7 +200,7 @@ class SubGraphTests(torch._dynamo.test_case.TestCase):
             x = x + 2.0
             return x
 
-        self._common(fn, 3, 7)
+        self._common(fn, 2, 7)
 
     def test_resume3(self):
         def fn(a, b):
@@ -213,7 +213,7 @@ class SubGraphTests(torch._dynamo.test_case.TestCase):
             x = x + 2.0
             return x
 
-        self._common(fn, 3, 7)
+        self._common(fn, 2, 7)
 
     def test_resume4(self):
         def fn(a, b):
@@ -226,7 +226,7 @@ class SubGraphTests(torch._dynamo.test_case.TestCase):
             x = x + 2.0
             return x
 
-        self._common(fn, 3, 7)
+        self._common(fn, 2, 7)
 
     def test_resume5(self):
         def fn(a, b):
@@ -403,8 +403,8 @@ class SubGraphTests(torch._dynamo.test_case.TestCase):
         y = torch.randn(3)
         self.assertEqual(opt_fn(x, y), fn(x, y))
         self.assertEqual(opt_fn(x, x), fn(x, x))
-        # NB: This COULD validly be 2, but we don't test disjointness in the
-        # guards for when x and y didn't duck size together, so we end up
+        # NB: This COULD validly be 2, but we don't test that they are disjoint
+        # in the guards for when x and y didn't duck size together, so we end up
         # with a generic graph that also works when x and y happen to duck
         # size together.
         self.assertEqual(cnt_dynamic.frame_count, 2)

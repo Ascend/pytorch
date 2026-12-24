@@ -9,7 +9,7 @@ from torch.testing._internal.common_utils import TestCase, run_tests
 from torch._python_dispatcher import PythonDispatcher
 import torch.utils.cpp_extension
 import torch_npu
-import torch_npu.testing
+import torch_npu.testing  # noqa: F401
 
 
 Result = namedtuple('Result', 'state table provenance')
@@ -716,9 +716,9 @@ alias analysis kind: PURE_FUNCTION
 
     def test_multiple_fallback(self):
         global_m = C._dispatch_library("IMPL", "_", "XLA")
-        global_m.fallback_fallthrough(),
+        global_m.fallback_fallthrough()
         try:
-            global_m.fallback_fallthrough(),
+            global_m.fallback_fallthrough()
         except RuntimeError as e:
             self.assertExpectedInline(
                 str(e),
@@ -914,7 +914,7 @@ CompositeImplicitAutograd[alias] fn_CompositeImplicitAutograd
     def test_duplicate_registrations(self):
         dispatcher = PythonDispatcher()
 
-        with self.assertRaisesRegex(RuntimeError, r"Overriden is not allowed"):
+        with self.assertRaisesRegex(RuntimeError, r"Overridden is not allowed"):
             dispatcher.register(["CPU", "CPU"])
 
     def test_defaultbackend_math(self):

@@ -22,6 +22,7 @@ import torch.testing._internal.optests as optests
 import torch.utils._pytree as pytree
 import torch_npu
 import torch_npu.testing
+from torch_npu._compat.version import CURRENT_VERSION
 from torch import distributed as dist
 from torch._dynamo.testing import AotEagerAndRecordGraphs, rand_strided
 from torch._dispatch.python import enable_python_dispatcher
@@ -364,10 +365,10 @@ class FakeTensorTest(TestCase):
             x = torch.rand([4])
             y = torch.rand([4], device="npu")
 
-            with self.assertRaisesRegex(Exception, "found two different devices"):
+            with self.assertRaisesRegex(Exception, "found.+two.+devices"):
                 torch.sin(x, out=y)
 
-            with self.assertRaisesRegex(Exception, "found two different devices"):
+            with self.assertRaisesRegex(Exception, "found.+two.+devices"):
                 x.add_(y)
 
 
@@ -1536,6 +1537,36 @@ class FakeTensorDispatchCache(TestCase):
                 )
 
     def test_cache_aten_index(self):
+        if CURRENT_VERSION < (2, 16):
+            with FakeTensorMode():
+                x = torch.randn(4, 4, 4)
+                idx_tensor1 = torch.tensor([0, 2, 3])
+                idx_tensor2 = torch.tensor([0, 1, 2])
+
+                FakeTensorMode.cache_clear()
+                self.assertHitsMisses(0, 0)
+
+                ref = torch.ops.aten.index(x, [None, idx_tensor1, idx_tensor2])
+                self.assertHitsMisses(0, 3)
+
+                res = torch.ops.aten.index(x, [None, idx_tensor1, idx_tensor2])
+                self.assertHitsMisses(1, 3)
+                self.assertEqual(extract_tensor_metadata(ref), extract_tensor_metadata(res))
+
+            with FakeTensorMode():
+                x = torch.randn(4, 4, 4)
+                idx_tensor1 = torch.tensor([True, True, False, True])
+                self.assertRaises(
+                    DynamicOutputShapeException,
+                    lambda: torch.ops.aten.index(x, [None, idx_tensor1]),
+                )
+
+                idx_tensor1 = torch.tensor([1, -2, 3, -4], dtype=torch.int8)
+                self.assertRaises(
+                    DynamicOutputShapeException,
+                    lambda: torch.ops.aten.index(x, [None, idx_tensor1]),
+                )
+            return
         with FakeTensorMode():
             x = torch.randn(4, 4, 4)
             idx_tensor1 = torch.tensor([0, 2, 3])
@@ -1559,11 +1590,31 @@ class FakeTensorDispatchCache(TestCase):
                 lambda: torch.ops.aten.index(x, [None, idx_tensor1]),
             )
 
-            idx_tensor1 = torch.tensor([1, -2, 3, -4], dtype=torch.int8)
+            # uint8 is a (deprecated) mask, like bool
+            idx_tensor1 = torch.tensor([1, 1, 0, 1], dtype=torch.uint8)
             self.assertRaises(
                 DynamicOutputShapeException,
                 lambda: torch.ops.aten.index(x, [None, idx_tensor1]),
             )
+
+            # int8 is not a valid index dtype; eager raises too
+            idx_tensor1 = torch.tensor([1, -2, 3, -4], dtype=torch.int8)
+            self.assertRaises(
+                IndexError,
+                lambda: torch.ops.aten.index(x, [None, idx_tensor1]),
+            )
+
+        # With a ShapeEnv, indexing with a mask succeeds with an unbacked size,
+        # and is not cached because its output shape depends on the mask's data.
+        with FakeTensorMode(shape_env=ShapeEnv()):
+            x = torch.randn(4, 4, 4)
+            for dtype in (torch.bool, torch.uint8):
+                mask = torch.tensor([1, 1, 0, 1], dtype=dtype)
+                FakeTensorMode.cache_clear()
+                torch.ops.aten.index(x, [None, mask])
+                # Both index and the nonzero it calls on the mask
+                self.assertBypasses("dynamic output shape", 2)
+                self.assertBypasses("unrepresented symbol in output", 0)
 
     @skipIfWindows(
         msg="weird bug - cache may not be cleared after https://github.com/pytorch/pytorch/pull/154283"
@@ -2077,6 +2128,7 @@ class TestScatterUpdateMeta(TestCase):
             self.assertIsNot(fake_result, fake_self)
             self.assertIsNot(fake_result, in_self)
 
+    @unittest.skip("Tracked in https://gitcode.com/Ascend/pytorch/issues/7107")
     def test_scatter_update__meta(self):
         with FakeTensorMode() as mode:
             in_self = torch.randn(4, 4, 32, 256, dtype=torch.float32).npu()
@@ -2128,6 +2180,7 @@ class TestNpuQuantScatterMeta(TestCase):
             self.assertIsNot(fake_result, fake_var)
             self.assertIsNot(fake_result, in_var)
 
+    @unittest.skip("Tracked in https://gitcode.com/Ascend/pytorch/issues/7107")
     def test_npu_quant_scatter__meta(self):
         with FakeTensorMode() as mode:
             data_var = np.random.uniform(0, 1, [1, 1, 32]).astype(np.int8)

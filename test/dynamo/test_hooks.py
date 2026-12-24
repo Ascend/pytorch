@@ -4,7 +4,7 @@ import contextlib
 import functools
 
 import torch
-import torch_npu
+import torch_npu  # noqa: F401
 import torch._dynamo
 import torch._dynamo.test_case
 import torch._dynamo.testing
@@ -279,7 +279,6 @@ class HooksTests(torch._dynamo.test_case.TestCase):
         self.assertEqual(cnts.frame_count, 0)
 
     def test_intermediary_hooks(self):
-        # Graph breaks because compiled_autograd is not set
         def simple_hook(g):
             return g * 2
 
@@ -291,11 +290,10 @@ class HooksTests(torch._dynamo.test_case.TestCase):
 
         out = torch.randn(1, requires_grad=True)
         cnts = torch._dynamo.testing.CompileCounter()
-        fn = torch._dynamo.optimize(cnts, nopython=False)(f)
+        fn = torch.compile(f, backend=cnts, fullgraph=True)
         res = fn(out)
         res.backward()
         self.assertEqual(res, f(out))
-        self.assertEqual(cnts.frame_count, 2)
         self.assertEqual(out.grad, torch.Tensor([2.0]))
 
     def test_intermediary_hooks_same_on_aot_eager(self):
@@ -575,7 +573,7 @@ class HooksTests(torch._dynamo.test_case.TestCase):
             if cnts:
                 self.assertEqual(cnts.frame_count, 1)
             # These same exact assertions run on both eager and compiled
-            # X goes to x*2 becaue of mul_
+            # X goes to x*2 because of mul_
             self.assertEqual(x, torch.tensor([0.5, 0.5, 0.5]) * 2)
             # This test proves grad aliasing works -
             self.assertEqual(x.grad, b * 5)

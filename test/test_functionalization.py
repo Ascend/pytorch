@@ -4,7 +4,8 @@ import unittest
 from contextlib import nullcontext
 import torch
 import torch_npu
-import torch_npu.testing
+import torch_npu.testing  # noqa: F401
+from torch_npu._compat.version import CURRENT_VERSION
 from torch.testing._internal.common_utils import (
     TestCase, run_tests, skipIfTorchDynamo, TEST_WITH_TORCHDYNAMO, IS_WINDOWS,
     xfail_inherited_tests
@@ -157,7 +158,7 @@ class TestFunctionalization(TestCase):
             y.set_(x.storage())
             return y
 
-        # We should probaby get the crossref test to work,
+        # We should probably get the crossref test to work,
         # but fixing it for Storage() objects is annoying.
         r = _functionalize(f, reapply_views=True, crossref=False)(torch.ones(2))
         self.assertEqual(str(r.device), 'cpu')
@@ -232,9 +233,12 @@ def forward(self, arg0_1):
             y.add_(tmp)
             z = x * x
             return y
+
         self.assert_functionalization(f, torch.ones(4, 2))
         logs = self.get_logs(f, torch.ones(4, 2))
-        self.assertExpectedInline(logs, """\
+        self.assertExpectedInline(
+            logs,
+            """\
 
 
 
@@ -244,13 +248,18 @@ def forward(self, arg0_1):
     add = torch.ops.aten.add.Tensor(view_copy, ones);  view_copy = ones = None
     view_copy_1 = torch.ops.aten.view_copy.default(add, [4, 2]);  add = None
     view_copy_2 = torch.ops.aten.view_copy.default(view_copy_1, [4, 2])
-    mul = torch.ops.aten.mul.Tensor(view_copy_1, view_copy_1)
-    copy_ = torch.ops.aten.copy_.default(arg0_1, view_copy_1);  arg0_1 = view_copy_1 = None
+    mul = torch.ops.aten.mul.Tensor(view_copy_1, view_copy_1);  mul = None
+    copy_ = torch.ops.aten.copy_.default(arg0_1, view_copy_1);  arg0_1 = view_copy_1 = copy_ = None
     return view_copy_2
-    """)
+    """,
+        )
 
-        reinplaced_logs = self.get_logs(f, torch.ones(4, 2), reapply_views=True, run_reinplace=True)
-        self.assertExpectedInline(reinplaced_logs, """\
+        reinplaced_logs = self.get_logs(
+            f, torch.ones(4, 2), reapply_views=True, run_reinplace=True
+        )
+        self.assertExpectedInline(
+            reinplaced_logs,
+            """\
 
 
 
@@ -260,10 +269,11 @@ def forward(self, arg0_1):
     add = torch.ops.aten.add.Tensor(view, ones);  view = ones = None
     view_1 = torch.ops.aten.view.default(add, [4, 2]);  add = None
     view_2 = torch.ops.aten.view.default(view_1, [4, 2])
-    mul = torch.ops.aten.mul.Tensor(view_1, view_1)
-    copy_ = torch.ops.aten.copy_.default(arg0_1, view_1);  arg0_1 = view_1 = None
+    mul = torch.ops.aten.mul.Tensor(view_1, view_1);  mul = None
+    copy_ = torch.ops.aten.copy_.default(arg0_1, view_1);  arg0_1 = view_1 = copy_ = None
     return view_2
-    """)
+    """,
+        )
 
     def test_simple_out(self):
         def f(x):
@@ -274,34 +284,43 @@ def forward(self, arg0_1):
             torch.add(y, tmp, out=z)
             w = z * z
             return w
+
         self.assert_functionalization(f, torch.ones(4, 2))
         logs = self.get_logs(f, torch.ones(4, 2))
-        self.assertExpectedInline(logs, """\
+        self.assertExpectedInline(
+            logs,
+            """\
 
 
 
 def forward(self, arg0_1):
     ones = torch.ops.aten.ones.default([4, 2], device = device(type='cpu'), pin_memory = False)
     view_copy = torch.ops.aten.view_copy.default(arg0_1, [4, 2]);  arg0_1 = None
-    empty = torch.ops.aten.empty.memory_format([], device = device(type='cpu'), pin_memory = False)
+    empty = torch.ops.aten.empty.memory_format([], device = device(type='cpu'), pin_memory = False);  empty = None
     add = torch.ops.aten.add.Tensor(view_copy, ones);  view_copy = ones = None
     mul = torch.ops.aten.mul.Tensor(add, add);  add = None
     return mul
-    """)
+    """,
+        )
 
-        reinplaced_logs = self.get_logs(f, torch.ones(4, 2), reapply_views=True, run_reinplace=True)
-        self.assertExpectedInline(reinplaced_logs, """\
+        reinplaced_logs = self.get_logs(
+            f, torch.ones(4, 2), reapply_views=True, run_reinplace=True
+        )
+        self.assertExpectedInline(
+            reinplaced_logs,
+            """\
 
 
 
 def forward(self, arg0_1):
     ones = torch.ops.aten.ones.default([4, 2], device = device(type='cpu'), pin_memory = False)
     view = torch.ops.aten.view.default(arg0_1, [4, 2]);  arg0_1 = None
-    empty = torch.ops.aten.empty.memory_format([], device = device(type='cpu'), pin_memory = False)
+    empty = torch.ops.aten.empty.memory_format([], device = device(type='cpu'), pin_memory = False);  empty = None
     add = torch.ops.aten.add.Tensor(view, ones);  view = ones = None
     mul = torch.ops.aten.mul.Tensor(add, add);  add = None
     return mul
-    """)
+    """,
+        )
 
     def test_multi_out(self):
         def f(x):
@@ -311,34 +330,46 @@ def forward(self, arg0_1):
             out_max = torch.empty(4)
             torch.aminmax(x, dim=0, out=(out_max, out_min))
             return out_max
+
         self.assert_functionalization(f, torch.arange(8, dtype=torch.float32))
         logs = self.get_logs(f, torch.arange(8, dtype=torch.float32))
-        self.assertExpectedInline(logs, """\
+        self.assertExpectedInline(
+            logs,
+            """\
 
 
 
 def forward(self, arg0_1):
-    empty = torch.ops.aten.empty.memory_format([4], device = device(type='cpu'), pin_memory = False)
-    empty_1 = torch.ops.aten.empty.memory_format([4], device = device(type='cpu'), pin_memory = False)
+    empty = torch.ops.aten.empty.memory_format([4], device = device(type='cpu'), pin_memory = False);  empty = None
+    empty_1 = torch.ops.aten.empty.memory_format([4], device = device(type='cpu'), pin_memory = False);  empty_1 = None
     aminmax = torch.ops.aten.aminmax.default(arg0_1, dim = 0);  arg0_1 = None
     getitem = aminmax[0]
-    getitem_1 = aminmax[1];  aminmax = None
+    getitem_1 = aminmax[1];  aminmax = getitem_1 = None
     return getitem
-    """)
+    """,
+        )
 
-        reinplaced_logs = self.get_logs(f, torch.arange(8, dtype=torch.float32), reapply_views=True, run_reinplace=True)
-        self.assertExpectedInline(reinplaced_logs, """\
+        reinplaced_logs = self.get_logs(
+            f,
+            torch.arange(8, dtype=torch.float32),
+            reapply_views=True,
+            run_reinplace=True,
+        )
+        self.assertExpectedInline(
+            reinplaced_logs,
+            """\
 
 
 
 def forward(self, arg0_1):
-    empty = torch.ops.aten.empty.memory_format([4], device = device(type='cpu'), pin_memory = False)
-    empty_1 = torch.ops.aten.empty.memory_format([4], device = device(type='cpu'), pin_memory = False)
+    empty = torch.ops.aten.empty.memory_format([4], device = device(type='cpu'), pin_memory = False);  empty = None
+    empty_1 = torch.ops.aten.empty.memory_format([4], device = device(type='cpu'), pin_memory = False);  empty_1 = None
     aminmax = torch.ops.aten.aminmax.default(arg0_1, dim = 0);  arg0_1 = None
     getitem = aminmax[0]
-    getitem_1 = aminmax[1];  aminmax = None
+    getitem_1 = aminmax[1];  aminmax = getitem_1 = None
     return getitem
-    """)
+    """,
+        )
 
     def test_tensor_ctr(self):
         def f(x):
@@ -351,7 +382,9 @@ def forward(self, arg0_1):
         self.assert_functionalization(f, inpt)
 
         logs = self.get_logs(f, inpt)
-        self.assertExpectedInline(logs, """\
+        self.assertExpectedInline(
+            logs,
+            """\
 
 
 
@@ -361,12 +394,15 @@ def forward(self, arg0_1):
     view_copy = torch.ops.aten.view_copy.default(lift_fresh_copy, [-1]);  lift_fresh_copy = None
     add = torch.ops.aten.add.Tensor(view_copy, 1);  view_copy = None
     view_copy_1 = torch.ops.aten.view_copy.default(add, [3]);  add = None
-    view_copy_2 = torch.ops.aten.view_copy.default(view_copy_1, [-1])
+    view_copy_2 = torch.ops.aten.view_copy.default(view_copy_1, [-1]);  view_copy_2 = None
     return view_copy_1
-    """)
+    """,
+        )
 
         reinplaced_logs = self.get_logs(f, inpt, reapply_views=True, run_reinplace=True)
-        self.assertExpectedInline(reinplaced_logs, """\
+        self.assertExpectedInline(
+            reinplaced_logs,
+            """\
 
 
 
@@ -374,11 +410,12 @@ def forward(self, arg0_1):
     _tensor_constant0 = self._tensor_constant0
     lift_fresh_copy = torch.ops.aten.lift_fresh_copy.default(_tensor_constant0);  _tensor_constant0 = None
     view = torch.ops.aten.view.default(lift_fresh_copy, [-1]);  lift_fresh_copy = None
-    add = torch.ops.aten.add_.Tensor(view, 1)
+    add = torch.ops.aten.add_.Tensor(view, 1);  add = None
     view_1 = torch.ops.aten.view.default(view, [3]);  view = None
-    view_2 = torch.ops.aten.view.default(view_1, [-1])
+    view_2 = torch.ops.aten.view.default(view_1, [-1]);  view_2 = None
     return view_1
-    """)
+    """,
+        )
 
     def test_advanced_indexing_correct_strides(self):
         def f(a):
@@ -410,43 +447,56 @@ def forward(self, arg0_1):
             y = x.view(4, 2)
             x.add_(tmp)
             return y
+
         self.assert_functionalization(f, torch.ones(4, 2))
         logs = self.get_logs(f, torch.ones(4, 2))
-        self.assertExpectedInline(logs, """\
+        self.assertExpectedInline(
+            logs,
+            """\
 
 
 
 def forward(self, arg0_1):
     ones = torch.ops.aten.ones.default([4, 2], device = device(type='cpu'), pin_memory = False)
-    view_copy = torch.ops.aten.view_copy.default(arg0_1, [4, 2])
+    view_copy = torch.ops.aten.view_copy.default(arg0_1, [4, 2]);  view_copy = None
     add = torch.ops.aten.add.Tensor(arg0_1, ones);  ones = None
-    copy_ = torch.ops.aten.copy_.default(arg0_1, add);  arg0_1 = None
+    copy_ = torch.ops.aten.copy_.default(arg0_1, add);  arg0_1 = copy_ = None
     view_copy_1 = torch.ops.aten.view_copy.default(add, [4, 2]);  add = None
     return view_copy_1
-    """)
+    """,
+        )
 
-        reinplaced_logs = self.get_logs(f, torch.ones(4, 2), reapply_views=True, run_reinplace=True)
-        self.assertExpectedInline(reinplaced_logs, """\
+        reinplaced_logs = self.get_logs(
+            f, torch.ones(4, 2), reapply_views=True, run_reinplace=True
+        )
+        self.assertExpectedInline(
+            reinplaced_logs,
+            """\
 
 
 
 def forward(self, arg0_1):
     ones = torch.ops.aten.ones.default([4, 2], device = device(type='cpu'), pin_memory = False)
-    view = torch.ops.aten.view.default(arg0_1, [4, 2])
+    view = torch.ops.aten.view.default(arg0_1, [4, 2]);  view = None
     add = torch.ops.aten.add.Tensor(arg0_1, ones);  ones = None
-    copy_ = torch.ops.aten.copy_.default(arg0_1, add);  arg0_1 = None
+    copy_ = torch.ops.aten.copy_.default(arg0_1, add);  arg0_1 = copy_ = None
     view_1 = torch.ops.aten.view.default(add, [4, 2]);  add = None
     return view_1
-    """)
+    """,
+        )
 
     # Some ops that are mutable are neither inplace nor out= ops.
     # They also need special handling.
     def test_mutable_op_not_inplace_or_other(self):
         def f(x):
-            return torch._fused_moving_avg_obs_fq_helper(x, x, x, x, x, x, x, 1.0, 0, 1, 0)
+            return torch._fused_moving_avg_obs_fq_helper(
+                x, x, x, x, x, x, x, 1.0, 0, 1, 0
+            )
 
         logs = self.get_logs(f, torch.ones(1))
-        self.assertExpectedInline(logs, """\
+        self.assertExpectedInline(
+            logs,
+            """\
 
 
 
@@ -454,13 +504,14 @@ def forward(self, arg0_1):
     _fused_moving_avg_obs_fq_helper_functional = torch.ops.aten._fused_moving_avg_obs_fq_helper_functional.default(arg0_1, arg0_1, arg0_1, arg0_1, arg0_1, arg0_1, arg0_1, 1.0, 0, 1, 0)
     getitem = _fused_moving_avg_obs_fq_helper_functional[0]
     getitem_1 = _fused_moving_avg_obs_fq_helper_functional[1]
-    getitem_2 = _fused_moving_avg_obs_fq_helper_functional[2]
-    getitem_3 = _fused_moving_avg_obs_fq_helper_functional[3]
-    getitem_4 = _fused_moving_avg_obs_fq_helper_functional[4]
+    getitem_2 = _fused_moving_avg_obs_fq_helper_functional[2];  getitem_2 = None
+    getitem_3 = _fused_moving_avg_obs_fq_helper_functional[3];  getitem_3 = None
+    getitem_4 = _fused_moving_avg_obs_fq_helper_functional[4];  getitem_4 = None
     getitem_5 = _fused_moving_avg_obs_fq_helper_functional[5];  _fused_moving_avg_obs_fq_helper_functional = None
-    copy_ = torch.ops.aten.copy_.default(arg0_1, getitem_5);  arg0_1 = getitem_5 = None
+    copy_ = torch.ops.aten.copy_.default(arg0_1, getitem_5);  arg0_1 = getitem_5 = copy_ = None
     return (getitem, getitem_1)
-    """)  # noqa: B950
+    """,
+        )
 
     def test_as_strided(self):
         def f(x):
@@ -518,28 +569,37 @@ def forward(self, arg0_1):
             out = torch.empty(0)
             torch.cat((x,), out=out)
             return out
+
         self.assert_functionalization(f, torch.ones(2, 2))
         logs = self.get_logs(f, torch.ones(2, 2))
-        self.assertExpectedInline(logs, """\
+        self.assertExpectedInline(
+            logs,
+            """\
 
 
 
 def forward(self, arg0_1):
-    empty = torch.ops.aten.empty.memory_format([0], device = device(type='cpu'), pin_memory = False)
+    empty = torch.ops.aten.empty.memory_format([0], device = device(type='cpu'), pin_memory = False);  empty = None
     cat = torch.ops.aten.cat.default([arg0_1]);  arg0_1 = None
     return cat
-    """)
+    """,
+        )
 
-        reinplaced_logs = self.get_logs(f, torch.ones(2, 2), reapply_views=True, run_reinplace=True)
-        self.assertExpectedInline(reinplaced_logs, """\
+        reinplaced_logs = self.get_logs(
+            f, torch.ones(2, 2), reapply_views=True, run_reinplace=True
+        )
+        self.assertExpectedInline(
+            reinplaced_logs,
+            """\
 
 
 
 def forward(self, arg0_1):
-    empty = torch.ops.aten.empty.memory_format([0], device = device(type='cpu'), pin_memory = False)
+    empty = torch.ops.aten.empty.memory_format([0], device = device(type='cpu'), pin_memory = False);  empty = None
     cat = torch.ops.aten.cat.default([arg0_1]);  arg0_1 = None
     return cat
-    """)
+    """,
+        )
 
     def test_diagonal(self):
         def f(x):
@@ -647,57 +707,113 @@ def forward(self, arg0_1):
             return y3
         self.assert_functionalization(f, torch.ones(4, 2))
         logs = self.get_logs(f, torch.ones(4, 2))
-        self.assertExpectedInline(logs, """\
+        if CURRENT_VERSION < (2, 15):
+            self.assertExpectedInline(
+                logs,
+                """\
 
 
 
 def forward(self, arg0_1):
     ones = torch.ops.aten.ones.default([2], device = device(type='cpu'), pin_memory = False)
     split_copy = torch.ops.aten.split_copy.Tensor(arg0_1, 2)
-    getitem = split_copy[0]
+    getitem = split_copy[0];  getitem = None
     getitem_1 = split_copy[1];  split_copy = None
     diagonal_copy = torch.ops.aten.diagonal_copy.default(getitem_1);  getitem_1 = None
     add = torch.ops.aten.add.Tensor(diagonal_copy, ones);  diagonal_copy = ones = None
     split_copy_1 = torch.ops.aten.split_copy.Tensor(arg0_1, 2)
-    getitem_2 = split_copy_1[0]
+    getitem_2 = split_copy_1[0];  getitem_2 = None
     getitem_3 = split_copy_1[1];  split_copy_1 = None
     diagonal_scatter = torch.ops.aten.diagonal_scatter.default(getitem_3, add);  getitem_3 = add = None
     slice_scatter = torch.ops.aten.slice_scatter.default(arg0_1, diagonal_scatter, 0, 2, 4);  diagonal_scatter = None
     split_copy_2 = torch.ops.aten.split_copy.Tensor(slice_scatter, 2)
-    getitem_4 = split_copy_2[0]
+    getitem_4 = split_copy_2[0];  getitem_4 = None
     getitem_5 = split_copy_2[1];  split_copy_2 = None
     diagonal_copy_1 = torch.ops.aten.diagonal_copy.default(getitem_5);  getitem_5 = None
-    mul = torch.ops.aten.mul.Tensor(slice_scatter, slice_scatter)
-    copy_ = torch.ops.aten.copy_.default(arg0_1, slice_scatter);  arg0_1 = slice_scatter = None
+    mul = torch.ops.aten.mul.Tensor(slice_scatter, slice_scatter);  mul = None
+    copy_ = torch.ops.aten.copy_.default(arg0_1, slice_scatter);  arg0_1 = slice_scatter = copy_ = None
     return diagonal_copy_1
-    """)  # noqa: B950
+    """,
+            )
+        else:
+            self.assertExpectedInline(
+                logs,
+                """\
 
-        # NB: even with reapply_views=True, we expect to see scatter op
-        reinplaced_logs = self.get_logs(f, torch.ones(4, 2), reapply_views=True, run_reinplace=False)
-        self.assertExpectedInline(reinplaced_logs, """\
+
+
+def forward(self, arg0_1):
+    ones = torch.ops.aten.ones.default([2], device = device(type='cpu'), pin_memory = False)
+    split_copy = torch.ops.aten.split_copy.Tensor(arg0_1, 2)
+    getitem = split_copy[0];  getitem = None
+    getitem_1 = split_copy[1];  split_copy = None
+    diagonal_copy = torch.ops.aten.diagonal_copy.default(getitem_1);  getitem_1 = None
+    add = torch.ops.aten.add.Tensor(diagonal_copy, ones);  diagonal_copy = ones = None
+    slice_copy = torch.ops.aten.slice_copy.Tensor(arg0_1, 0, 2, 4)
+    diagonal_scatter = torch.ops.aten.diagonal_scatter.default(slice_copy, add);  slice_copy = add = None
+    slice_scatter = torch.ops.aten.slice_scatter.default(arg0_1, diagonal_scatter, 0, 2, 4);  diagonal_scatter = None
+    slice_copy_1 = torch.ops.aten.slice_copy.Tensor(slice_scatter, 0, 2, 4)
+    diagonal_copy_1 = torch.ops.aten.diagonal_copy.default(slice_copy_1);  slice_copy_1 = None
+    mul = torch.ops.aten.mul.Tensor(slice_scatter, slice_scatter);  mul = None
+    copy_ = torch.ops.aten.copy_.default(arg0_1, slice_scatter);  arg0_1 = slice_scatter = copy_ = None
+    return diagonal_copy_1
+    """,
+            )
+        reinplaced_logs = self.get_logs(
+            f, torch.ones(4, 2), reapply_views=True, run_reinplace=False
+        )
+        if CURRENT_VERSION < (2, 15):
+            self.assertExpectedInline(
+                reinplaced_logs,
+                """\
 
 
 
 def forward(self, arg0_1):
     ones = torch.ops.aten.ones.default([2], device = device(type='cpu'), pin_memory = False)
     split = torch.ops.aten.split.Tensor(arg0_1, 2)
-    getitem = split[0]
+    getitem = split[0];  getitem = None
     getitem_1 = split[1];  split = None
     diagonal = torch.ops.aten.diagonal.default(getitem_1);  getitem_1 = None
     add = torch.ops.aten.add.Tensor(diagonal, ones);  diagonal = ones = None
     split_1 = torch.ops.aten.split.Tensor(arg0_1, 2)
-    getitem_2 = split_1[0]
+    getitem_2 = split_1[0];  getitem_2 = None
     getitem_3 = split_1[1];  split_1 = None
     diagonal_scatter = torch.ops.aten.diagonal_scatter.default(getitem_3, add);  getitem_3 = add = None
     slice_scatter = torch.ops.aten.slice_scatter.default(arg0_1, diagonal_scatter, 0, 2, 4);  diagonal_scatter = None
     split_2 = torch.ops.aten.split.Tensor(slice_scatter, 2)
-    getitem_4 = split_2[0]
+    getitem_4 = split_2[0];  getitem_4 = None
     getitem_5 = split_2[1];  split_2 = None
     diagonal_1 = torch.ops.aten.diagonal.default(getitem_5);  getitem_5 = None
-    mul = torch.ops.aten.mul.Tensor(slice_scatter, slice_scatter)
-    copy_ = torch.ops.aten.copy_.default(arg0_1, slice_scatter);  arg0_1 = slice_scatter = None
+    mul = torch.ops.aten.mul.Tensor(slice_scatter, slice_scatter);  mul = None
+    copy_ = torch.ops.aten.copy_.default(arg0_1, slice_scatter);  arg0_1 = slice_scatter = copy_ = None
     return diagonal_1
-    """)  # noqa: B950
+    """,
+            )
+        else:
+            self.assertExpectedInline(
+                reinplaced_logs,
+                """\
+
+
+
+def forward(self, arg0_1):
+    ones = torch.ops.aten.ones.default([2], device = device(type='cpu'), pin_memory = False)
+    split = torch.ops.aten.split.Tensor(arg0_1, 2)
+    getitem = split[0];  getitem = None
+    getitem_1 = split[1];  split = None
+    diagonal = torch.ops.aten.diagonal.default(getitem_1);  getitem_1 = None
+    add = torch.ops.aten.add.Tensor(diagonal, ones);  diagonal = ones = None
+    slice_1 = torch.ops.aten.slice.Tensor(arg0_1, 0, 2, 4)
+    diagonal_scatter = torch.ops.aten.diagonal_scatter.default(slice_1, add);  slice_1 = add = None
+    slice_scatter = torch.ops.aten.slice_scatter.default(arg0_1, diagonal_scatter, 0, 2, 4);  diagonal_scatter = None
+    slice_2 = torch.ops.aten.slice.Tensor(slice_scatter, 0, 2, 4)
+    diagonal_1 = torch.ops.aten.diagonal.default(slice_2);  slice_2 = None
+    mul = torch.ops.aten.mul.Tensor(slice_scatter, slice_scatter);  mul = None
+    copy_ = torch.ops.aten.copy_.default(arg0_1, slice_scatter);  arg0_1 = slice_scatter = copy_ = None
+    return diagonal_1
+    """,
+            )
 
     def test_split_with_sizes(self):
         def f(x):
@@ -710,7 +826,10 @@ def forward(self, arg0_1):
             return y3
         self.assert_functionalization(f, torch.ones(4, 2))
         logs = self.get_logs(f, torch.ones(4, 2))
-        self.assertExpectedInline(logs, """\
+        if CURRENT_VERSION < (2, 15):
+            self.assertExpectedInline(
+                logs,
+                """\
 
 
 
@@ -718,26 +837,54 @@ def forward(self, arg0_1):
     ones = torch.ops.aten.ones.default([2], device = device(type='cpu'), pin_memory = False)
     split_with_sizes_copy = torch.ops.aten.split_with_sizes_copy.default(arg0_1, [2, 2])
     getitem = split_with_sizes_copy[0]
-    getitem_1 = split_with_sizes_copy[1];  split_with_sizes_copy = None
+    getitem_1 = split_with_sizes_copy[1];  split_with_sizes_copy = getitem_1 = None
     diagonal_copy = torch.ops.aten.diagonal_copy.default(getitem);  getitem = None
     add = torch.ops.aten.add.Tensor(diagonal_copy, ones);  diagonal_copy = ones = None
     split_with_sizes_copy_1 = torch.ops.aten.split_with_sizes_copy.default(arg0_1, [2, 2])
     getitem_2 = split_with_sizes_copy_1[0]
-    getitem_3 = split_with_sizes_copy_1[1];  split_with_sizes_copy_1 = None
+    getitem_3 = split_with_sizes_copy_1[1];  split_with_sizes_copy_1 = getitem_3 = None
     diagonal_scatter = torch.ops.aten.diagonal_scatter.default(getitem_2, add);  getitem_2 = add = None
     slice_scatter = torch.ops.aten.slice_scatter.default(arg0_1, diagonal_scatter, 0, 0, 2);  diagonal_scatter = None
     split_with_sizes_copy_2 = torch.ops.aten.split_with_sizes_copy.default(slice_scatter, [2, 2])
     getitem_4 = split_with_sizes_copy_2[0]
-    getitem_5 = split_with_sizes_copy_2[1];  split_with_sizes_copy_2 = None
+    getitem_5 = split_with_sizes_copy_2[1];  split_with_sizes_copy_2 = getitem_5 = None
     diagonal_copy_1 = torch.ops.aten.diagonal_copy.default(getitem_4);  getitem_4 = None
-    mul = torch.ops.aten.mul.Tensor(slice_scatter, slice_scatter)
-    copy_ = torch.ops.aten.copy_.default(arg0_1, slice_scatter);  arg0_1 = slice_scatter = None
+    mul = torch.ops.aten.mul.Tensor(slice_scatter, slice_scatter);  mul = None
+    copy_ = torch.ops.aten.copy_.default(arg0_1, slice_scatter);  arg0_1 = slice_scatter = copy_ = None
     return diagonal_copy_1
-    """)  # noqa: B950
+    """,
+            )
+        else:
+            self.assertExpectedInline(
+                logs,
+                """\
 
-        # NB: even with reapply_views=True, we expect to see scatter op
-        reinplaced_logs = self.get_logs(f, torch.ones(4, 2), reapply_views=True, run_reinplace=False)
-        self.assertExpectedInline(reinplaced_logs, """\
+
+
+def forward(self, arg0_1):
+    ones = torch.ops.aten.ones.default([2], device = device(type='cpu'), pin_memory = False)
+    split_with_sizes_copy = torch.ops.aten.split_with_sizes_copy.default(arg0_1, [2, 2])
+    getitem = split_with_sizes_copy[0]
+    getitem_1 = split_with_sizes_copy[1];  split_with_sizes_copy = getitem_1 = None
+    diagonal_copy = torch.ops.aten.diagonal_copy.default(getitem);  getitem = None
+    add = torch.ops.aten.add.Tensor(diagonal_copy, ones);  diagonal_copy = ones = None
+    slice_copy = torch.ops.aten.slice_copy.Tensor(arg0_1, 0, 0, 2)
+    diagonal_scatter = torch.ops.aten.diagonal_scatter.default(slice_copy, add);  slice_copy = add = None
+    slice_scatter = torch.ops.aten.slice_scatter.default(arg0_1, diagonal_scatter, 0, 0, 2);  diagonal_scatter = None
+    slice_copy_1 = torch.ops.aten.slice_copy.Tensor(slice_scatter, 0, 0, 2)
+    diagonal_copy_1 = torch.ops.aten.diagonal_copy.default(slice_copy_1);  slice_copy_1 = None
+    mul = torch.ops.aten.mul.Tensor(slice_scatter, slice_scatter);  mul = None
+    copy_ = torch.ops.aten.copy_.default(arg0_1, slice_scatter);  arg0_1 = slice_scatter = copy_ = None
+    return diagonal_copy_1
+    """,
+            )
+        reinplaced_logs = self.get_logs(
+            f, torch.ones(4, 2), reapply_views=True, run_reinplace=False
+        )
+        if CURRENT_VERSION < (2, 15):
+            self.assertExpectedInline(
+                reinplaced_logs,
+                """\
 
 
 
@@ -745,22 +892,47 @@ def forward(self, arg0_1):
     ones = torch.ops.aten.ones.default([2], device = device(type='cpu'), pin_memory = False)
     split_with_sizes = torch.ops.aten.split_with_sizes.default(arg0_1, [2, 2])
     getitem = split_with_sizes[0]
-    getitem_1 = split_with_sizes[1];  split_with_sizes = None
+    getitem_1 = split_with_sizes[1];  split_with_sizes = getitem_1 = None
     diagonal = torch.ops.aten.diagonal.default(getitem);  getitem = None
     add = torch.ops.aten.add.Tensor(diagonal, ones);  diagonal = ones = None
     split_with_sizes_1 = torch.ops.aten.split_with_sizes.default(arg0_1, [2, 2])
     getitem_2 = split_with_sizes_1[0]
-    getitem_3 = split_with_sizes_1[1];  split_with_sizes_1 = None
+    getitem_3 = split_with_sizes_1[1];  split_with_sizes_1 = getitem_3 = None
     diagonal_scatter = torch.ops.aten.diagonal_scatter.default(getitem_2, add);  getitem_2 = add = None
     slice_scatter = torch.ops.aten.slice_scatter.default(arg0_1, diagonal_scatter, 0, 0, 2);  diagonal_scatter = None
     split_with_sizes_2 = torch.ops.aten.split_with_sizes.default(slice_scatter, [2, 2])
     getitem_4 = split_with_sizes_2[0]
-    getitem_5 = split_with_sizes_2[1];  split_with_sizes_2 = None
+    getitem_5 = split_with_sizes_2[1];  split_with_sizes_2 = getitem_5 = None
     diagonal_1 = torch.ops.aten.diagonal.default(getitem_4);  getitem_4 = None
-    mul = torch.ops.aten.mul.Tensor(slice_scatter, slice_scatter)
-    copy_ = torch.ops.aten.copy_.default(arg0_1, slice_scatter);  arg0_1 = slice_scatter = None
+    mul = torch.ops.aten.mul.Tensor(slice_scatter, slice_scatter);  mul = None
+    copy_ = torch.ops.aten.copy_.default(arg0_1, slice_scatter);  arg0_1 = slice_scatter = copy_ = None
     return diagonal_1
-    """)  # noqa: B950
+    """,
+            )
+        else:
+            self.assertExpectedInline(
+                reinplaced_logs,
+                """\
+
+
+
+def forward(self, arg0_1):
+    ones = torch.ops.aten.ones.default([2], device = device(type='cpu'), pin_memory = False)
+    split_with_sizes = torch.ops.aten.split_with_sizes.default(arg0_1, [2, 2])
+    getitem = split_with_sizes[0]
+    getitem_1 = split_with_sizes[1];  split_with_sizes = getitem_1 = None
+    diagonal = torch.ops.aten.diagonal.default(getitem);  getitem = None
+    add = torch.ops.aten.add.Tensor(diagonal, ones);  diagonal = ones = None
+    slice_1 = torch.ops.aten.slice.Tensor(arg0_1, 0, 0, 2)
+    diagonal_scatter = torch.ops.aten.diagonal_scatter.default(slice_1, add);  slice_1 = add = None
+    slice_scatter = torch.ops.aten.slice_scatter.default(arg0_1, diagonal_scatter, 0, 0, 2);  diagonal_scatter = None
+    slice_2 = torch.ops.aten.slice.Tensor(slice_scatter, 0, 0, 2)
+    diagonal_1 = torch.ops.aten.diagonal.default(slice_2);  slice_2 = None
+    mul = torch.ops.aten.mul.Tensor(slice_scatter, slice_scatter);  mul = None
+    copy_ = torch.ops.aten.copy_.default(arg0_1, slice_scatter);  arg0_1 = slice_scatter = copy_ = None
+    return diagonal_1
+    """,
+            )
 
     def test_slice(self):
         def f(x):
@@ -769,9 +941,12 @@ def forward(self, arg0_1):
             y = x[0:2]
             y.add_(tmp)
             return x
+
         self.assert_functionalization(f, torch.ones(4, 2), mutated_input_metadata=True)
         logs = self.get_logs(f, torch.ones(4, 2))
-        self.assertExpectedInline(logs, """\
+        self.assertExpectedInline(
+            logs,
+            """\
 
 
 
@@ -784,14 +959,19 @@ def forward(self, arg0_1):
     slice_scatter = torch.ops.aten.slice_scatter.default(transpose_copy_1, add, 0, 0, 2);  transpose_copy_1 = add = None
     transpose_copy_2 = torch.ops.aten.transpose_copy.int(slice_scatter, 1, 0);  slice_scatter = None
     transpose_copy_3 = torch.ops.aten.transpose_copy.int(transpose_copy_2, 1, 0)
-    slice_copy_1 = torch.ops.aten.slice_copy.Tensor(transpose_copy_3, 0, 0, 2);  transpose_copy_3 = None
+    slice_copy_1 = torch.ops.aten.slice_copy.Tensor(transpose_copy_3, 0, 0, 2);  transpose_copy_3 = slice_copy_1 = None
     transpose_copy_4 = torch.ops.aten.transpose_copy.int(transpose_copy_2, 1, 0);  transpose_copy_2 = None
     return transpose_copy_4
-    """)  # noqa: B950
+    """,
+        )
 
         # NB: even with reapply_views=True, we expect to see scatter op
-        reinplaced_logs = self.get_logs(f, torch.ones(4, 2), reapply_views=True, run_reinplace=False)
-        self.assertExpectedInline(reinplaced_logs, """\
+        reinplaced_logs = self.get_logs(
+            f, torch.ones(4, 2), reapply_views=True, run_reinplace=False
+        )
+        self.assertExpectedInline(
+            reinplaced_logs,
+            """\
 
 
 
@@ -804,10 +984,11 @@ def forward(self, arg0_1):
     slice_scatter = torch.ops.aten.slice_scatter.default(transpose_1, add, 0, 0, 2);  transpose_1 = add = None
     transpose_2 = torch.ops.aten.transpose.int(slice_scatter, 1, 0);  slice_scatter = None
     transpose_3 = torch.ops.aten.transpose.int(transpose_2, 1, 0)
-    slice_2 = torch.ops.aten.slice.Tensor(transpose_3, 0, 0, 2);  transpose_3 = None
+    slice_2 = torch.ops.aten.slice.Tensor(transpose_3, 0, 0, 2);  transpose_3 = slice_2 = None
     transpose_4 = torch.ops.aten.transpose.int(transpose_2, 1, 0);  transpose_2 = None
     return transpose_4
-    """)  # noqa: B950
+    """,
+        )
 
     def test_view_inplace(self):
         def f(x):
@@ -867,7 +1048,10 @@ def forward(self, arg0_1):
             return x
         self.assert_functionalization(f, torch.ones(4, 2), mutated_input_metadata=True)
         logs = self.get_logs(f, torch.ones(4, 2))
-        self.assertExpectedInline(logs, """\
+        if CURRENT_VERSION < (2, 15):
+            self.assertExpectedInline(
+                logs,
+                """\
 
 
 
@@ -876,22 +1060,49 @@ def forward(self, arg0_1):
     transpose_copy = torch.ops.aten.transpose_copy.int(arg0_1, 1, 0)
     unbind_copy = torch.ops.aten.unbind_copy.int(transpose_copy);  transpose_copy = None
     getitem = unbind_copy[0]
-    getitem_1 = unbind_copy[1];  unbind_copy = None
+    getitem_1 = unbind_copy[1];  unbind_copy = getitem_1 = None
     add = torch.ops.aten.add.Tensor(getitem, ones);  getitem = ones = None
     transpose_copy_1 = torch.ops.aten.transpose_copy.int(arg0_1, 1, 0);  arg0_1 = None
     select_scatter = torch.ops.aten.select_scatter.default(transpose_copy_1, add, 0, 0);  transpose_copy_1 = add = None
     transpose_copy_2 = torch.ops.aten.transpose_copy.int(select_scatter, 1, 0);  select_scatter = None
     transpose_copy_3 = torch.ops.aten.transpose_copy.int(transpose_copy_2, 1, 0)
     unbind_copy_1 = torch.ops.aten.unbind_copy.int(transpose_copy_3);  transpose_copy_3 = None
-    getitem_2 = unbind_copy_1[0]
-    getitem_3 = unbind_copy_1[1];  unbind_copy_1 = None
+    getitem_2 = unbind_copy_1[0];  getitem_2 = None
+    getitem_3 = unbind_copy_1[1];  unbind_copy_1 = getitem_3 = None
     transpose_copy_4 = torch.ops.aten.transpose_copy.int(transpose_copy_2, 1, 0);  transpose_copy_2 = None
     return transpose_copy_4
-    """)  # noqa: B950
+    """,
+            )
+        else:
+            self.assertExpectedInline(
+                logs,
+                """\
 
-        # NB: even with reapply_views=True, we expect to see scatter op
-        reinplaced_logs = self.get_logs(f, torch.ones(4, 2), reapply_views=True, run_reinplace=False)
-        self.assertExpectedInline(reinplaced_logs, """\
+
+
+def forward(self, arg0_1):
+    ones = torch.ops.aten.ones.default([4], device = device(type='cpu'), pin_memory = False)
+    transpose_copy = torch.ops.aten.transpose_copy.int(arg0_1, 1, 0)
+    unbind_copy = torch.ops.aten.unbind_copy.int(transpose_copy);  transpose_copy = None
+    getitem = unbind_copy[0]
+    getitem_1 = unbind_copy[1];  unbind_copy = getitem_1 = None
+    add = torch.ops.aten.add.Tensor(getitem, ones);  getitem = ones = None
+    transpose_copy_1 = torch.ops.aten.transpose_copy.int(arg0_1, 1, 0);  arg0_1 = None
+    select_scatter = torch.ops.aten.select_scatter.default(transpose_copy_1, add, 0, 0);  transpose_copy_1 = add = None
+    transpose_copy_2 = torch.ops.aten.transpose_copy.int(select_scatter, 1, 0);  select_scatter = None
+    transpose_copy_3 = torch.ops.aten.transpose_copy.int(transpose_copy_2, 1, 0)
+    select_copy = torch.ops.aten.select_copy.int(transpose_copy_3, 0, 0);  transpose_copy_3 = select_copy = None
+    transpose_copy_4 = torch.ops.aten.transpose_copy.int(transpose_copy_2, 1, 0);  transpose_copy_2 = None
+    return transpose_copy_4
+    """,
+            )
+        reinplaced_logs = self.get_logs(
+            f, torch.ones(4, 2), reapply_views=True, run_reinplace=False
+        )
+        if CURRENT_VERSION < (2, 15):
+            self.assertExpectedInline(
+                reinplaced_logs,
+                """\
 
 
 
@@ -900,18 +1111,42 @@ def forward(self, arg0_1):
     transpose = torch.ops.aten.transpose.int(arg0_1, 1, 0)
     unbind = torch.ops.aten.unbind.int(transpose);  transpose = None
     getitem = unbind[0]
-    getitem_1 = unbind[1];  unbind = None
+    getitem_1 = unbind[1];  unbind = getitem_1 = None
     add = torch.ops.aten.add.Tensor(getitem, ones);  getitem = ones = None
     transpose_1 = torch.ops.aten.transpose.int(arg0_1, 1, 0);  arg0_1 = None
     select_scatter = torch.ops.aten.select_scatter.default(transpose_1, add, 0, 0);  transpose_1 = add = None
     transpose_2 = torch.ops.aten.transpose.int(select_scatter, 1, 0);  select_scatter = None
     transpose_3 = torch.ops.aten.transpose.int(transpose_2, 1, 0)
     unbind_1 = torch.ops.aten.unbind.int(transpose_3);  transpose_3 = None
-    getitem_2 = unbind_1[0]
-    getitem_3 = unbind_1[1];  unbind_1 = None
+    getitem_2 = unbind_1[0];  getitem_2 = None
+    getitem_3 = unbind_1[1];  unbind_1 = getitem_3 = None
     transpose_4 = torch.ops.aten.transpose.int(transpose_2, 1, 0);  transpose_2 = None
     return transpose_4
-    """)  # noqa: B950
+    """,
+            )
+        else:
+            self.assertExpectedInline(
+                reinplaced_logs,
+                """\
+
+
+
+def forward(self, arg0_1):
+    ones = torch.ops.aten.ones.default([4], device = device(type='cpu'), pin_memory = False)
+    transpose = torch.ops.aten.transpose.int(arg0_1, 1, 0)
+    unbind = torch.ops.aten.unbind.int(transpose);  transpose = None
+    getitem = unbind[0]
+    getitem_1 = unbind[1];  unbind = getitem_1 = None
+    add = torch.ops.aten.add.Tensor(getitem, ones);  getitem = ones = None
+    transpose_1 = torch.ops.aten.transpose.int(arg0_1, 1, 0);  arg0_1 = None
+    select_scatter = torch.ops.aten.select_scatter.default(transpose_1, add, 0, 0);  transpose_1 = add = None
+    transpose_2 = torch.ops.aten.transpose.int(select_scatter, 1, 0);  select_scatter = None
+    transpose_3 = torch.ops.aten.transpose.int(transpose_2, 1, 0)
+    select = torch.ops.aten.select.int(transpose_3, 0, 0);  transpose_3 = select = None
+    transpose_4 = torch.ops.aten.transpose.int(transpose_2, 1, 0);  transpose_2 = None
+    return transpose_4
+    """,
+            )
 
     def test_optional_tensor_list(self):
         def f(x):
@@ -922,9 +1157,12 @@ def forward(self, arg0_1):
             values = torch.arange(4, dtype=y.dtype)
             y.index_put_((indices,), values, accumulate=False)
             return y
+
         self.assert_functionalization(f, torch.ones(4, 2))
         logs = self.get_logs(f, torch.ones(4, 2))
-        self.assertExpectedInline(logs, """\
+        self.assertExpectedInline(
+            logs,
+            """\
 
 
 
@@ -935,9 +1173,10 @@ def forward(self, arg0_1):
     index_put = torch.ops.aten.index_put.default(view_copy, [arange], arange_1);  view_copy = arange = arange_1 = None
     view_copy_1 = torch.ops.aten.view_copy.default(index_put, [4, 2]);  index_put = None
     view_copy_2 = torch.ops.aten.view_copy.default(view_copy_1, [8])
-    copy_ = torch.ops.aten.copy_.default(arg0_1, view_copy_1);  arg0_1 = view_copy_1 = None
+    copy_ = torch.ops.aten.copy_.default(arg0_1, view_copy_1);  arg0_1 = view_copy_1 = copy_ = None
     return view_copy_2
-    """)  # noqa: B950
+    """,
+        )
 
     def test_scalars(self):
         def f(x):
@@ -948,23 +1187,27 @@ def forward(self, arg0_1):
             z = 2 * y
             z.div_(1)
             return z
+
         self.assert_functionalization(f, torch.ones(4, 2))
         logs = self.get_logs(f, torch.ones(4, 2))
-        self.assertExpectedInline(logs, """\
+        self.assertExpectedInline(
+            logs,
+            """\
 
 
 
 def forward(self, arg0_1):
-    ones = torch.ops.aten.ones.default([4, 2], device = device(type='cpu'), pin_memory = False)
+    ones = torch.ops.aten.ones.default([4, 2], device = device(type='cpu'), pin_memory = False);  ones = None
     view_copy = torch.ops.aten.view_copy.default(arg0_1, [4, 2])
     add = torch.ops.aten.add.Tensor(view_copy, 1);  view_copy = None
     view_copy_1 = torch.ops.aten.view_copy.default(add, [4, 2]);  add = None
     view_copy_2 = torch.ops.aten.view_copy.default(view_copy_1, [4, 2])
     mul = torch.ops.aten.mul.Tensor(view_copy_2, 2);  view_copy_2 = None
     div = torch.ops.aten.div.Tensor(mul, 1);  mul = None
-    copy_ = torch.ops.aten.copy_.default(arg0_1, view_copy_1);  arg0_1 = view_copy_1 = None
+    copy_ = torch.ops.aten.copy_.default(arg0_1, view_copy_1);  arg0_1 = view_copy_1 = copy_ = None
     return div
-    """)
+    """,
+        )
 
     @skipIfTorchDynamo("Test does not work with TorchDynamo")
     def test_metadata_change(self):
@@ -1048,7 +1291,10 @@ def forward(self, arg0_1):
             return z2
         self.assert_functionalization(f, torch.ones(4, 2))
         logs = self.get_logs(f, torch.ones(4, 2))
-        self.assertExpectedInline(logs, """\
+        if CURRENT_VERSION < (2, 15):
+            self.assertExpectedInline(
+                logs,
+                """\
 
 
 
@@ -1062,7 +1308,7 @@ def forward(self, arg0_1):
     squeeze_copy = torch.ops.aten.squeeze_copy.default(unsqueeze_copy);  unsqueeze_copy = None
     split_copy = torch.ops.aten.split_copy.Tensor(squeeze_copy, 2);  squeeze_copy = None
     getitem = split_copy[0]
-    getitem_1 = split_copy[1];  split_copy = None
+    getitem_1 = split_copy[1];  split_copy = getitem_1 = None
     add_1 = torch.ops.aten.add.Tensor(getitem, ones);  getitem = ones = None
     view_copy_2 = torch.ops.aten.view_copy.default(add, [8]);  add = None
     view_copy_3 = torch.ops.aten.view_copy.default(view_copy_2, [2, 4]);  view_copy_2 = None
@@ -1082,9 +1328,9 @@ def forward(self, arg0_1):
     squeeze_copy_3 = torch.ops.aten.squeeze_copy.default(unsqueeze_copy_3);  unsqueeze_copy_3 = None
     split_copy_1 = torch.ops.aten.split_copy.Tensor(squeeze_copy_3, 2);  squeeze_copy_3 = None
     getitem_2 = split_copy_1[0]
-    getitem_3 = split_copy_1[1];  split_copy_1 = None
-    select_copy = torch.ops.aten.select_copy.int(view_copy_1, 0, 0);  view_copy_1 = None
-    view_copy_8 = torch.ops.aten.view_copy.default(getitem_2, [4])
+    getitem_3 = split_copy_1[1];  split_copy_1 = getitem_3 = None
+    select_copy = torch.ops.aten.select_copy.int(view_copy_1, 0, 0);  view_copy_1 = select_copy = None
+    view_copy_8 = torch.ops.aten.view_copy.default(getitem_2, [4]);  view_copy_8 = None
     view_copy_9 = torch.ops.aten.view_copy.default(view_copy_5, [8])
     view_copy_10 = torch.ops.aten.view_copy.default(view_copy_9, [2, 4]);  view_copy_9 = None
     select_copy_1 = torch.ops.aten.select_copy.int(view_copy_10, 0, 0);  view_copy_10 = None
@@ -1095,14 +1341,71 @@ def forward(self, arg0_1):
     squeeze_copy_4 = torch.ops.aten.squeeze_copy.default(unsqueeze_copy_4);  unsqueeze_copy_4 = None
     split_copy_2 = torch.ops.aten.split_copy.Tensor(squeeze_copy_4, 2);  squeeze_copy_4 = None
     getitem_4 = split_copy_2[0]
-    getitem_5 = split_copy_2[1];  split_copy_2 = None
+    getitem_5 = split_copy_2[1];  split_copy_2 = getitem_5 = None
     view_copy_13 = torch.ops.aten.view_copy.default(getitem_4, [4]);  getitem_4 = None
-    add_2 = torch.ops.aten.add.Tensor(select_copy_1, view_copy_13);  select_copy_1 = view_copy_13 = None
+    add_2 = torch.ops.aten.add.Tensor(select_copy_1, view_copy_13);  select_copy_1 = view_copy_13 = add_2 = None
     return getitem_2
-    """)  # noqa: B950
+    """,
+            )
+        else:
+            self.assertExpectedInline(
+                logs,
+                """\
 
-        reinplaced_logs = self.get_logs(f, torch.ones(4, 2), reapply_views=True, run_reinplace=True)
-        self.assertExpectedInline(reinplaced_logs, """\
+
+
+def forward(self, arg0_1):
+    ones = torch.ops.aten.ones.default([2, 2], device = device(type='cpu'), pin_memory = False)
+    add = torch.ops.aten.add.Tensor(arg0_1, arg0_1);  arg0_1 = None
+    view_copy = torch.ops.aten.view_copy.default(add, [8])
+    view_copy_1 = torch.ops.aten.view_copy.default(view_copy, [2, 4]);  view_copy = None
+    transpose_copy = torch.ops.aten.transpose_copy.int(view_copy_1, 1, 0)
+    unsqueeze_copy = torch.ops.aten.unsqueeze_copy.default(transpose_copy, 0);  transpose_copy = None
+    squeeze_copy = torch.ops.aten.squeeze_copy.default(unsqueeze_copy);  unsqueeze_copy = None
+    split_copy = torch.ops.aten.split_copy.Tensor(squeeze_copy, 2);  squeeze_copy = None
+    getitem = split_copy[0]
+    getitem_1 = split_copy[1];  split_copy = getitem_1 = None
+    add_1 = torch.ops.aten.add.Tensor(getitem, ones);  getitem = ones = None
+    view_copy_2 = torch.ops.aten.view_copy.default(add, [8]);  add = None
+    view_copy_3 = torch.ops.aten.view_copy.default(view_copy_2, [2, 4]);  view_copy_2 = None
+    transpose_copy_1 = torch.ops.aten.transpose_copy.int(view_copy_3, 1, 0);  view_copy_3 = None
+    unsqueeze_copy_1 = torch.ops.aten.unsqueeze_copy.default(transpose_copy_1, 0);  transpose_copy_1 = None
+    squeeze_copy_1 = torch.ops.aten.squeeze_copy.default(unsqueeze_copy_1);  unsqueeze_copy_1 = None
+    slice_scatter = torch.ops.aten.slice_scatter.default(squeeze_copy_1, add_1, 0, 0, 2);  squeeze_copy_1 = add_1 = None
+    unsqueeze_copy_2 = torch.ops.aten.unsqueeze_copy.default(slice_scatter, 0);  slice_scatter = None
+    squeeze_copy_2 = torch.ops.aten.squeeze_copy.dim(unsqueeze_copy_2, 0);  unsqueeze_copy_2 = None
+    transpose_copy_2 = torch.ops.aten.transpose_copy.int(squeeze_copy_2, 1, 0);  squeeze_copy_2 = None
+    view_copy_4 = torch.ops.aten.view_copy.default(transpose_copy_2, [8]);  transpose_copy_2 = None
+    view_copy_5 = torch.ops.aten.view_copy.default(view_copy_4, [4, 2]);  view_copy_4 = None
+    view_copy_6 = torch.ops.aten.view_copy.default(view_copy_5, [8])
+    view_copy_7 = torch.ops.aten.view_copy.default(view_copy_6, [2, 4]);  view_copy_6 = None
+    transpose_copy_3 = torch.ops.aten.transpose_copy.int(view_copy_7, 1, 0);  view_copy_7 = None
+    unsqueeze_copy_3 = torch.ops.aten.unsqueeze_copy.default(transpose_copy_3, 0);  transpose_copy_3 = None
+    squeeze_copy_3 = torch.ops.aten.squeeze_copy.default(unsqueeze_copy_3);  unsqueeze_copy_3 = None
+    slice_copy = torch.ops.aten.slice_copy.Tensor(squeeze_copy_3, 0, 0, 2);  squeeze_copy_3 = None
+    select_copy = torch.ops.aten.select_copy.int(view_copy_1, 0, 0);  view_copy_1 = select_copy = None
+    view_copy_8 = torch.ops.aten.view_copy.default(slice_copy, [4]);  view_copy_8 = None
+    view_copy_9 = torch.ops.aten.view_copy.default(view_copy_5, [8])
+    view_copy_10 = torch.ops.aten.view_copy.default(view_copy_9, [2, 4]);  view_copy_9 = None
+    select_copy_1 = torch.ops.aten.select_copy.int(view_copy_10, 0, 0);  view_copy_10 = None
+    view_copy_11 = torch.ops.aten.view_copy.default(view_copy_5, [8]);  view_copy_5 = None
+    view_copy_12 = torch.ops.aten.view_copy.default(view_copy_11, [2, 4]);  view_copy_11 = None
+    transpose_copy_4 = torch.ops.aten.transpose_copy.int(view_copy_12, 1, 0);  view_copy_12 = None
+    unsqueeze_copy_4 = torch.ops.aten.unsqueeze_copy.default(transpose_copy_4, 0);  transpose_copy_4 = None
+    squeeze_copy_4 = torch.ops.aten.squeeze_copy.default(unsqueeze_copy_4);  unsqueeze_copy_4 = None
+    slice_copy_1 = torch.ops.aten.slice_copy.Tensor(squeeze_copy_4, 0, 0, 2);  squeeze_copy_4 = None
+    view_copy_13 = torch.ops.aten.view_copy.default(slice_copy_1, [4]);  slice_copy_1 = None
+    add_2 = torch.ops.aten.add.Tensor(select_copy_1, view_copy_13);  select_copy_1 = view_copy_13 = add_2 = None
+    return slice_copy
+    """,
+            )
+        reinplaced_logs = self.get_logs(
+            f, torch.ones(4, 2), reapply_views=True, run_reinplace=True
+        )
+        if CURRENT_VERSION < (2, 15):
+            self.assertExpectedInline(
+                reinplaced_logs,
+                """\
 
 
 
@@ -1116,8 +1419,8 @@ def forward(self, arg0_1):
     squeeze = torch.ops.aten.squeeze.default(unsqueeze);  unsqueeze = None
     split = torch.ops.aten.split.Tensor(squeeze, 2);  squeeze = None
     getitem = split[0]
-    getitem_1 = split[1];  split = None
-    add_1 = torch.ops.aten.add_.Tensor(getitem, ones);  getitem = ones = None
+    getitem_1 = split[1];  split = getitem_1 = None
+    add_1 = torch.ops.aten.add_.Tensor(getitem, ones);  getitem = ones = add_1 = None
     view_2 = torch.ops.aten.view.default(add, [8]);  add = None
     view_3 = torch.ops.aten.view.default(view_2, [2, 4]);  view_2 = None
     transpose_1 = torch.ops.aten.transpose.int(view_3, 1, 0);  view_3 = None
@@ -1135,16 +1438,62 @@ def forward(self, arg0_1):
     squeeze_3 = torch.ops.aten.squeeze.default(unsqueeze_3);  unsqueeze_3 = None
     split_1 = torch.ops.aten.split.Tensor(squeeze_3, 2);  squeeze_3 = None
     getitem_2 = split_1[0]
-    getitem_3 = split_1[1];  split_1 = None
-    select = torch.ops.aten.select.int(view_1, 0, 0);  view_1 = None
+    getitem_3 = split_1[1];  split_1 = getitem_3 = None
+    select = torch.ops.aten.select.int(view_1, 0, 0);  view_1 = select = None
     clone = torch.ops.aten.clone.default(getitem_2, memory_format = torch.contiguous_format)
     _unsafe_view = torch.ops.aten._unsafe_view.default(clone, [4]);  clone = None
     view_8 = torch.ops.aten.view.default(view_5, [8]);  view_5 = None
     view_9 = torch.ops.aten.view.default(view_8, [2, 4]);  view_8 = None
     select_1 = torch.ops.aten.select.int(view_9, 0, 0);  view_9 = None
-    add_2 = torch.ops.aten.add.Tensor(select_1, _unsafe_view);  select_1 = _unsafe_view = None
+    add_2 = torch.ops.aten.add.Tensor(select_1, _unsafe_view);  select_1 = _unsafe_view = add_2 = None
     return getitem_2
-    """)
+    """,
+            )
+        else:
+            self.assertExpectedInline(
+                reinplaced_logs,
+                """\
+
+
+
+def forward(self, arg0_1):
+    ones = torch.ops.aten.ones.default([2, 2], device = device(type='cpu'), pin_memory = False)
+    add = torch.ops.aten.add.Tensor(arg0_1, arg0_1);  arg0_1 = None
+    view = torch.ops.aten.view.default(add, [8])
+    view_1 = torch.ops.aten.view.default(view, [2, 4]);  view = None
+    transpose = torch.ops.aten.transpose.int(view_1, 1, 0)
+    unsqueeze = torch.ops.aten.unsqueeze.default(transpose, 0);  transpose = None
+    squeeze = torch.ops.aten.squeeze.default(unsqueeze);  unsqueeze = None
+    split = torch.ops.aten.split.Tensor(squeeze, 2);  squeeze = None
+    getitem = split[0]
+    getitem_1 = split[1];  split = getitem_1 = None
+    add_1 = torch.ops.aten.add_.Tensor(getitem, ones);  getitem = ones = add_1 = None
+    view_2 = torch.ops.aten.view.default(add, [8]);  add = None
+    view_3 = torch.ops.aten.view.default(view_2, [2, 4]);  view_2 = None
+    transpose_1 = torch.ops.aten.transpose.int(view_3, 1, 0);  view_3 = None
+    unsqueeze_1 = torch.ops.aten.unsqueeze.default(transpose_1, 0);  transpose_1 = None
+    squeeze_1 = torch.ops.aten.squeeze.default(unsqueeze_1);  unsqueeze_1 = None
+    unsqueeze_2 = torch.ops.aten.unsqueeze.default(squeeze_1, 0);  squeeze_1 = None
+    squeeze_2 = torch.ops.aten.squeeze.dim(unsqueeze_2, 0);  unsqueeze_2 = None
+    transpose_2 = torch.ops.aten.transpose.int(squeeze_2, 1, 0);  squeeze_2 = None
+    view_4 = torch.ops.aten.view.default(transpose_2, [8]);  transpose_2 = None
+    view_5 = torch.ops.aten.view.default(view_4, [4, 2]);  view_4 = None
+    view_6 = torch.ops.aten.view.default(view_5, [8])
+    view_7 = torch.ops.aten.view.default(view_6, [2, 4]);  view_6 = None
+    transpose_3 = torch.ops.aten.transpose.int(view_7, 1, 0);  view_7 = None
+    unsqueeze_3 = torch.ops.aten.unsqueeze.default(transpose_3, 0);  transpose_3 = None
+    squeeze_3 = torch.ops.aten.squeeze.default(unsqueeze_3);  unsqueeze_3 = None
+    slice_1 = torch.ops.aten.slice.Tensor(squeeze_3, 0, 0, 2);  squeeze_3 = None
+    select = torch.ops.aten.select.int(view_1, 0, 0);  view_1 = select = None
+    clone = torch.ops.aten.clone.default(slice_1, memory_format = torch.contiguous_format)
+    _unsafe_view = torch.ops.aten._unsafe_view.default(clone, [4]);  clone = None
+    view_8 = torch.ops.aten.view.default(view_5, [8]);  view_5 = None
+    view_9 = torch.ops.aten.view.default(view_8, [2, 4]);  view_8 = None
+    select_1 = torch.ops.aten.select.int(view_9, 0, 0);  view_9 = None
+    add_2 = torch.ops.aten.add.Tensor(select_1, _unsafe_view);  select_1 = _unsafe_view = add_2 = None
+    return slice_1
+    """,
+            )
 
     def test_reapply_views_simple(self):
         def f(x):
@@ -1153,9 +1502,12 @@ def forward(self, arg0_1):
             y.add_(tmp)
             z = x * x
             return y
+
         self.assert_functionalization(f, torch.ones(4, 2), reapply_views=True)
         logs = self.get_logs(f, torch.ones(4, 2), reapply_views=True)
-        self.assertExpectedInline(logs, """\
+        self.assertExpectedInline(
+            logs,
+            """\
 
 
 
@@ -1165,10 +1517,11 @@ def forward(self, arg0_1):
     add = torch.ops.aten.add.Tensor(view, ones);  view = ones = None
     view_1 = torch.ops.aten.view.default(add, [4, 2]);  add = None
     view_2 = torch.ops.aten.view.default(view_1, [4, 2])
-    mul = torch.ops.aten.mul.Tensor(view_1, view_1)
-    copy_ = torch.ops.aten.copy_.default(arg0_1, view_1);  arg0_1 = view_1 = None
+    mul = torch.ops.aten.mul.Tensor(view_1, view_1);  mul = None
+    copy_ = torch.ops.aten.copy_.default(arg0_1, view_1);  arg0_1 = view_1 = copy_ = None
     return view_2
-    """)
+    """,
+        )
 
     def test_aliases_maintained_after_pass_when_reapplying_views(self):
         def f(x):
@@ -1404,55 +1757,63 @@ def forward(self, arg0_1):
 
         self.assert_functionalization(f, torch.ones(8, 2))
         logs = self.get_logs(f, torch.ones(8, 2))
-        self.assertExpectedInline(logs, """\
+        self.assertExpectedInline(
+            logs,
+            """\
 
 
 
 def forward(self, arg0_1):
     add = torch.ops.aten.add.Tensor(arg0_1, 1);  arg0_1 = None
     view_copy = torch.ops.aten.view_copy.default(add, [4, 4])
-    resize = torch.ops.aten.resize.default(view_copy, [3, 3])
+    resize = torch.ops.aten.resize.default(view_copy, [3, 3]);  resize = None
     as_strided_copy = torch.ops.aten.as_strided_copy.default(view_copy, [3, 3], [3, 1]);  view_copy = None
     view_copy_1 = torch.ops.aten.view_copy.default(as_strided_copy, [-1]);  as_strided_copy = None
     add_1 = torch.ops.aten.add.Tensor(view_copy_1, 1);  view_copy_1 = None
     view_copy_2 = torch.ops.aten.view_copy.default(add, [4, 4]);  add = None
-    as_strided_copy_1 = torch.ops.aten.as_strided_copy.default(view_copy_2, [3, 3], [3, 1])
+    as_strided_copy_1 = torch.ops.aten.as_strided_copy.default(view_copy_2, [3, 3], [3, 1]);  as_strided_copy_1 = None
     view_copy_3 = torch.ops.aten.view_copy.default(add_1, [3, 3]);  add_1 = None
     as_strided_scatter = torch.ops.aten.as_strided_scatter.default(view_copy_2, view_copy_3, [3, 3], [3, 1]);  view_copy_2 = view_copy_3 = None
     view_copy_4 = torch.ops.aten.view_copy.default(as_strided_scatter, [8, 2]);  as_strided_scatter = None
     view_copy_5 = torch.ops.aten.view_copy.default(view_copy_4, [4, 4])
     as_strided_copy_2 = torch.ops.aten.as_strided_copy.default(view_copy_5, [3, 3], [3, 1]);  view_copy_5 = None
-    view_copy_6 = torch.ops.aten.view_copy.default(as_strided_copy_2, [-1]);  as_strided_copy_2 = None
+    view_copy_6 = torch.ops.aten.view_copy.default(as_strided_copy_2, [-1]);  as_strided_copy_2 = view_copy_6 = None
     view_copy_7 = torch.ops.aten.view_copy.default(view_copy_4, [4, 4]);  view_copy_4 = None
     as_strided_copy_3 = torch.ops.aten.as_strided_copy.default(view_copy_7, [3, 3], [3, 1]);  view_copy_7 = None
     add_2 = torch.ops.aten.add.Tensor(as_strided_copy_3, 1);  as_strided_copy_3 = None
     return add_2
-    """)  # noqa: B950
+    """,
+        )
 
-        reinplaced_logs = self.get_logs(f, torch.ones(8, 2), reapply_views=True, run_reinplace=True)
-        self.assertExpectedInline(reinplaced_logs, """\
+        reinplaced_logs = self.get_logs(
+            f, torch.ones(8, 2), reapply_views=True, run_reinplace=True
+        )
+        self.assertExpectedInline(
+            reinplaced_logs,
+            """\
 
 
 
 def forward(self, arg0_1):
     add = torch.ops.aten.add.Tensor(arg0_1, 1);  arg0_1 = None
     view = torch.ops.aten.view.default(add, [4, 4])
-    resize = torch.ops.aten.resize.default(view, [3, 3])
+    resize = torch.ops.aten.resize.default(view, [3, 3]);  resize = None
     as_strided = torch.ops.aten.as_strided.default(view, [3, 3], [3, 1]);  view = None
     view_1 = torch.ops.aten.view.default(as_strided, [-1]);  as_strided = None
-    add_1 = torch.ops.aten.add_.Tensor(view_1, 1)
+    add_1 = torch.ops.aten.add_.Tensor(view_1, 1);  add_1 = None
     view_2 = torch.ops.aten.view.default(add, [4, 4]);  add = None
-    as_strided_1 = torch.ops.aten.as_strided.default(view_2, [3, 3], [3, 1])
-    view_3 = torch.ops.aten.view.default(view_1, [3, 3]);  view_1 = None
+    as_strided_1 = torch.ops.aten.as_strided.default(view_2, [3, 3], [3, 1]);  as_strided_1 = None
+    view_3 = torch.ops.aten.view.default(view_1, [3, 3]);  view_1 = view_3 = None
     view_4 = torch.ops.aten.view.default(view_2, [8, 2]);  view_2 = None
     view_5 = torch.ops.aten.view.default(view_4, [4, 4])
     as_strided_2 = torch.ops.aten.as_strided.default(view_5, [3, 3], [3, 1]);  view_5 = None
-    view_6 = torch.ops.aten.view.default(as_strided_2, [-1]);  as_strided_2 = None
+    view_6 = torch.ops.aten.view.default(as_strided_2, [-1]);  as_strided_2 = view_6 = None
     view_7 = torch.ops.aten.view.default(view_4, [4, 4]);  view_4 = None
     as_strided_3 = torch.ops.aten.as_strided.default(view_7, [3, 3], [3, 1]);  view_7 = None
-    add_2 = torch.ops.aten.add_.Tensor(as_strided_3, 1)
+    add_2 = torch.ops.aten.add_.Tensor(as_strided_3, 1);  add_2 = None
     return as_strided_3
-    """)
+    """,
+        )
 
     def test_resize_same_size_diff_rank(self):
         def f(x):
@@ -1481,7 +1842,9 @@ def forward(self, arg0_1):
 
         self.assert_functionalization(f, torch.ones(8, 2))
         logs = self.get_logs(f, torch.ones(8, 2))
-        self.assertExpectedInline(logs, """\
+        self.assertExpectedInline(
+            logs,
+            """\
 
 
 
@@ -1491,26 +1854,32 @@ def forward(self, arg0_1):
     view_copy = torch.ops.aten.view_copy.default(resize, [25]);  resize = None
     fill = torch.ops.aten.fill.Scalar(view_copy, 1);  view_copy = None
     view_copy_1 = torch.ops.aten.view_copy.default(fill, [5, 5]);  fill = None
-    view_copy_2 = torch.ops.aten.view_copy.default(view_copy_1, [25])
+    view_copy_2 = torch.ops.aten.view_copy.default(view_copy_1, [25]);  view_copy_2 = None
     add_1 = torch.ops.aten.add.Tensor(view_copy_1, 1)
     return (view_copy_1, add_1)
-    """)
+    """,
+        )
 
-        reinplaced_logs = self.get_logs(f, torch.ones(8, 2), reapply_views=True, run_reinplace=True)
-        self.assertExpectedInline(reinplaced_logs, """\
+        reinplaced_logs = self.get_logs(
+            f, torch.ones(8, 2), reapply_views=True, run_reinplace=True
+        )
+        self.assertExpectedInline(
+            reinplaced_logs,
+            """\
 
 
 
 def forward(self, arg0_1):
     add = torch.ops.aten.add.Tensor(arg0_1, 1);  arg0_1 = None
-    resize = torch.ops.aten.resize_.default(add, [5, 5])
+    resize = torch.ops.aten.resize_.default(add, [5, 5]);  resize = None
     view = torch.ops.aten.view.default(add, [25]);  add = None
-    fill = torch.ops.aten.fill_.Scalar(view, 1)
+    fill = torch.ops.aten.fill_.Scalar(view, 1);  fill = None
     view_1 = torch.ops.aten.view.default(view, [5, 5]);  view = None
-    view_2 = torch.ops.aten.view.default(view_1, [25])
+    view_2 = torch.ops.aten.view.default(view_1, [25]);  view_2 = None
     add_1 = torch.ops.aten.add.Tensor(view_1, 1)
     return (view_1, add_1)
-    """)
+    """,
+        )
 
     def test_resize_larger_invalid(self):
         def f(x):
@@ -1580,9 +1949,12 @@ $3: f32[4] = torch._ops.aten.add.Tensor($2, 1)""")
             tmp = torch.zeros(10)
             tmp[5].fill_(1)
             return tmp
+
         self.assert_functionalization(f, torch.ones(2))
         logs = self.get_logs(f, torch.ones(2))
-        self.assertExpectedInline(logs, """\
+        self.assertExpectedInline(
+            logs,
+            """\
 
 
 
@@ -1591,37 +1963,59 @@ def forward(self, arg0_1):
     select_copy = torch.ops.aten.select_copy.int(zeros, 0, 5)
     fill = torch.ops.aten.fill.Scalar(select_copy, 1);  select_copy = None
     select_scatter = torch.ops.aten.select_scatter.default(zeros, fill, 0, 5);  zeros = fill = None
-    select_copy_1 = torch.ops.aten.select_copy.int(select_scatter, 0, 5)
+    select_copy_1 = torch.ops.aten.select_copy.int(select_scatter, 0, 5);  select_copy_1 = None
     return select_scatter
-    """)  # noqa: B950
+    """,
+        )
 
-        reinplaced_logs = self.get_logs(f, torch.ones(2), reapply_views=True, run_reinplace=True)
-        self.assertExpectedInline(reinplaced_logs, """\
+        reinplaced_logs = self.get_logs(
+            f, torch.ones(2), reapply_views=True, run_reinplace=True
+        )
+        self.assertExpectedInline(
+            reinplaced_logs,
+            """\
 
 
 
 def forward(self, arg0_1):
     zeros = torch.ops.aten.zeros.default([10], device = device(type='cpu'), pin_memory = False)
     select = torch.ops.aten.select.int(zeros, 0, 5)
-    fill = torch.ops.aten.fill_.Scalar(select, 1);  select = None
-    select_1 = torch.ops.aten.select.int(zeros, 0, 5)
+    fill = torch.ops.aten.fill_.Scalar(select, 1);  select = fill = None
+    select_1 = torch.ops.aten.select.int(zeros, 0, 5);  select_1 = None
     return zeros
-    """)
+    """,
+        )
 
     def test_instance_norm(self):
         size = 100
 
         def f(x, running_mean, running_var):
             with enable_python_dispatcher():
-                return torch.instance_norm(x, None, None, running_mean, running_var,
-                                           use_input_stats=True, momentum=0.1, eps=1e-5, cudnn_enabled=False)
-        self.assert_functionalization(f, torch.randn(20, size, 35, 45), torch.zeros(size), torch.ones(size))
+                return torch.instance_norm(
+                    x,
+                    None,
+                    None,
+                    running_mean,
+                    running_var,
+                    use_input_stats=True,
+                    momentum=0.1,
+                    eps=1e-5,
+                    cudnn_enabled=False,
+                )
+
+        self.assert_functionalization(
+            f, torch.randn(20, size, 35, 45), torch.zeros(size), torch.ones(size)
+        )
         # On Windows, for instance_norm, the alias_copy's are reordered to come right before they need to be used
         # whereas on other platforms, the alias_copy's are before the view_copy's.
         # e.g., the alias_copy after the getitem_4 assignment would be moved to be right before the copy assignment.
         if not IS_WINDOWS:
-            logs = self.get_logs(f, torch.randn(20, size, 35, 45), torch.zeros(size), torch.ones(size))
-            self.assertExpectedInline(logs, """\
+            logs = self.get_logs(
+                f, torch.randn(20, size, 35, 45), torch.zeros(size), torch.ones(size)
+            )
+            self.assertExpectedInline(
+                logs,
+                """\
 
 
 
@@ -1629,38 +2023,45 @@ def forward(self, arg0_1, arg1_1, arg2_1):
     repeat = torch.ops.aten.repeat.default(arg1_1, [20])
     repeat_1 = torch.ops.aten.repeat.default(arg2_1, [20])
     view_copy = torch.ops.aten.view_copy.default(arg0_1, [1, 2000, 35, 45]);  arg0_1 = None
-    empty = torch.ops.aten.empty.memory_format([0], dtype = torch.uint8, layout = torch.strided, device = device(type='cpu'))
+    empty = torch.ops.aten.empty.memory_format([0], dtype = torch.uint8, layout = torch.strided, device = device(type='cpu'));  empty = None
     _native_batch_norm_legit_functional = torch.ops.aten._native_batch_norm_legit_functional.default(view_copy, None, None, repeat, repeat_1, True, 0.1, 1e-05);  view_copy = repeat = repeat_1 = None
     getitem = _native_batch_norm_legit_functional[0]
-    getitem_1 = _native_batch_norm_legit_functional[1]
-    getitem_2 = _native_batch_norm_legit_functional[2]
+    getitem_1 = _native_batch_norm_legit_functional[1];  getitem_1 = None
+    getitem_2 = _native_batch_norm_legit_functional[2];  getitem_2 = None
     getitem_3 = _native_batch_norm_legit_functional[3]
     getitem_4 = _native_batch_norm_legit_functional[4];  _native_batch_norm_legit_functional = None
     alias_copy = torch.ops.aten.alias_copy.default(arg1_1)
-    view_copy_1 = torch.ops.aten.view_copy.default(getitem_3, [20, 100])
+    view_copy_1 = torch.ops.aten.view_copy.default(getitem_3, [20, 100]);  view_copy_1 = None
     view_copy_2 = torch.ops.aten.view_copy.default(getitem_3, [20, 100]);  getitem_3 = None
     mean = torch.ops.aten.mean.dim(view_copy_2, [0]);  view_copy_2 = None
     copy = torch.ops.aten.copy.default(alias_copy, mean);  alias_copy = mean = None
     alias_copy_1 = torch.ops.aten.alias_copy.default(copy);  copy = None
-    alias_copy_2 = torch.ops.aten.alias_copy.default(alias_copy_1)
+    alias_copy_2 = torch.ops.aten.alias_copy.default(alias_copy_1);  alias_copy_2 = None
     alias_copy_3 = torch.ops.aten.alias_copy.default(arg2_1)
-    view_copy_3 = torch.ops.aten.view_copy.default(getitem_4, [20, 100])
+    view_copy_3 = torch.ops.aten.view_copy.default(getitem_4, [20, 100]);  view_copy_3 = None
     view_copy_4 = torch.ops.aten.view_copy.default(getitem_4, [20, 100]);  getitem_4 = None
     mean_1 = torch.ops.aten.mean.dim(view_copy_4, [0]);  view_copy_4 = None
     copy_1 = torch.ops.aten.copy.default(alias_copy_3, mean_1);  alias_copy_3 = mean_1 = None
     alias_copy_4 = torch.ops.aten.alias_copy.default(copy_1);  copy_1 = None
-    alias_copy_5 = torch.ops.aten.alias_copy.default(alias_copy_4)
+    alias_copy_5 = torch.ops.aten.alias_copy.default(alias_copy_4);  alias_copy_5 = None
     view_copy_5 = torch.ops.aten.view_copy.default(getitem, [20, 100, 35, 45]);  getitem = None
-    copy_ = torch.ops.aten.copy_.default(arg1_1, alias_copy_1);  arg1_1 = alias_copy_1 = None
-    copy__1 = torch.ops.aten.copy_.default(arg2_1, alias_copy_4);  arg2_1 = alias_copy_4 = None
+    copy_ = torch.ops.aten.copy_.default(arg1_1, alias_copy_1);  arg1_1 = alias_copy_1 = copy_ = None
+    copy__1 = torch.ops.aten.copy_.default(arg2_1, alias_copy_4);  arg2_1 = alias_copy_4 = copy__1 = None
     return view_copy_5
-    """)  # noqa: B950
+    """,
+            )
 
             reinplaced_logs = self.get_logs(
-                f, torch.randn(20, size, 35, 45), torch.zeros(size), torch.ones(size),
-                reapply_views=True, run_reinplace=True
+                f,
+                torch.randn(20, size, 35, 45),
+                torch.zeros(size),
+                torch.ones(size),
+                reapply_views=True,
+                run_reinplace=True,
             )
-            self.assertExpectedInline(reinplaced_logs, """\
+            self.assertExpectedInline(
+                reinplaced_logs,
+                """\
 
 
 
@@ -1668,32 +2069,33 @@ def forward(self, arg0_1, arg1_1, arg2_1):
     repeat = torch.ops.aten.repeat.default(arg1_1, [20])
     repeat_1 = torch.ops.aten.repeat.default(arg2_1, [20])
     view = torch.ops.aten.view.default(arg0_1, [1, 2000, 35, 45]);  arg0_1 = None
-    empty = torch.ops.aten.empty.memory_format([0], dtype = torch.uint8, layout = torch.strided, device = device(type='cpu'))
+    empty = torch.ops.aten.empty.memory_format([0], dtype = torch.uint8, layout = torch.strided, device = device(type='cpu'));  empty = None
     _native_batch_norm_legit_functional = torch.ops.aten._native_batch_norm_legit_functional.default(view, None, None, repeat, repeat_1, True, 0.1, 1e-05);  view = repeat = repeat_1 = None
     getitem = _native_batch_norm_legit_functional[0]
-    getitem_1 = _native_batch_norm_legit_functional[1]
-    getitem_2 = _native_batch_norm_legit_functional[2]
+    getitem_1 = _native_batch_norm_legit_functional[1];  getitem_1 = None
+    getitem_2 = _native_batch_norm_legit_functional[2];  getitem_2 = None
     getitem_3 = _native_batch_norm_legit_functional[3]
     getitem_4 = _native_batch_norm_legit_functional[4];  _native_batch_norm_legit_functional = None
     alias = torch.ops.aten.alias.default(arg1_1)
-    view_1 = torch.ops.aten.view.default(getitem_3, [20, 100])
+    view_1 = torch.ops.aten.view.default(getitem_3, [20, 100]);  view_1 = None
     view_2 = torch.ops.aten.view.default(getitem_3, [20, 100]);  getitem_3 = None
     mean = torch.ops.aten.mean.dim(view_2, [0]);  view_2 = None
     copy = torch.ops.aten.copy.default(alias, mean);  alias = mean = None
     alias_1 = torch.ops.aten.alias.default(copy);  copy = None
-    alias_2 = torch.ops.aten.alias.default(alias_1)
+    alias_2 = torch.ops.aten.alias.default(alias_1);  alias_2 = None
     alias_3 = torch.ops.aten.alias.default(arg2_1)
-    view_3 = torch.ops.aten.view.default(getitem_4, [20, 100])
+    view_3 = torch.ops.aten.view.default(getitem_4, [20, 100]);  view_3 = None
     view_4 = torch.ops.aten.view.default(getitem_4, [20, 100]);  getitem_4 = None
     mean_1 = torch.ops.aten.mean.dim(view_4, [0]);  view_4 = None
     copy_1 = torch.ops.aten.copy.default(alias_3, mean_1);  alias_3 = mean_1 = None
     alias_4 = torch.ops.aten.alias.default(copy_1);  copy_1 = None
-    alias_5 = torch.ops.aten.alias.default(alias_4)
+    alias_5 = torch.ops.aten.alias.default(alias_4);  alias_5 = None
     view_5 = torch.ops.aten.view.default(getitem, [20, 100, 35, 45]);  getitem = None
-    copy_ = torch.ops.aten.copy_.default(arg1_1, alias_1);  arg1_1 = alias_1 = None
-    copy__1 = torch.ops.aten.copy_.default(arg2_1, alias_4);  arg2_1 = alias_4 = None
+    copy_ = torch.ops.aten.copy_.default(arg1_1, alias_1);  arg1_1 = alias_1 = copy_ = None
+    copy__1 = torch.ops.aten.copy_.default(arg2_1, alias_4);  arg2_1 = alias_4 = copy__1 = None
     return view_5
-    """)  # noqa: B950
+    """,
+            )
 
     def test_mutation_overlapping_mem(self):
         def fn(x):
@@ -1710,46 +2112,63 @@ def forward(self, arg0_1, arg1_1, arg2_1):
     def test_batch_norm(self):
         def f(x, running_mean, running_var):
             with enable_python_dispatcher():
-                return torch.batch_norm(x, None, None, running_mean, running_var, True, 0.1, 1e-5, False)
+                return torch.batch_norm(
+                    x, None, None, running_mean, running_var, True, 0.1, 1e-5, False
+                )
 
-        self.assert_functionalization(f, torch.randn(20, 100, 35, 45), torch.zeros(100), torch.ones(100))
-        logs = self.get_logs(f, torch.randn(20, 100, 35, 45), torch.zeros(100), torch.ones(100))
-        self.assertExpectedInline(logs, """\
+        self.assert_functionalization(
+            f, torch.randn(20, 100, 35, 45), torch.zeros(100), torch.ones(100)
+        )
+        logs = self.get_logs(
+            f, torch.randn(20, 100, 35, 45), torch.zeros(100), torch.ones(100)
+        )
+        self.assertExpectedInline(
+            logs,
+            """\
 
 
 
 def forward(self, arg0_1, arg1_1, arg2_1):
-    empty = torch.ops.aten.empty.memory_format([0], dtype = torch.uint8, layout = torch.strided, device = device(type='cpu'))
+    empty = torch.ops.aten.empty.memory_format([0], dtype = torch.uint8, layout = torch.strided, device = device(type='cpu'));  empty = None
     _native_batch_norm_legit_functional = torch.ops.aten._native_batch_norm_legit_functional.default(arg0_1, None, None, arg1_1, arg2_1, True, 0.1, 1e-05);  arg0_1 = None
     getitem = _native_batch_norm_legit_functional[0]
-    getitem_1 = _native_batch_norm_legit_functional[1]
-    getitem_2 = _native_batch_norm_legit_functional[2]
+    getitem_1 = _native_batch_norm_legit_functional[1];  getitem_1 = None
+    getitem_2 = _native_batch_norm_legit_functional[2];  getitem_2 = None
     getitem_3 = _native_batch_norm_legit_functional[3]
     getitem_4 = _native_batch_norm_legit_functional[4];  _native_batch_norm_legit_functional = None
-    copy_ = torch.ops.aten.copy_.default(arg1_1, getitem_3);  arg1_1 = getitem_3 = None
-    copy__1 = torch.ops.aten.copy_.default(arg2_1, getitem_4);  arg2_1 = getitem_4 = None
+    copy_ = torch.ops.aten.copy_.default(arg1_1, getitem_3);  arg1_1 = getitem_3 = copy_ = None
+    copy__1 = torch.ops.aten.copy_.default(arg2_1, getitem_4);  arg2_1 = getitem_4 = copy__1 = None
     return getitem
-    """)  # noqa: B950
+    """,
+        )
 
         reinplaced_logs = self.get_logs(
-            f, torch.randn(20, 100, 35, 45), torch.zeros(100), torch.ones(100), reapply_views=True, run_reinplace=True
+            f,
+            torch.randn(20, 100, 35, 45),
+            torch.zeros(100),
+            torch.ones(100),
+            reapply_views=True,
+            run_reinplace=True,
         )
-        self.assertExpectedInline(reinplaced_logs, """\
+        self.assertExpectedInline(
+            reinplaced_logs,
+            """\
 
 
 
 def forward(self, arg0_1, arg1_1, arg2_1):
-    empty = torch.ops.aten.empty.memory_format([0], dtype = torch.uint8, layout = torch.strided, device = device(type='cpu'))
+    empty = torch.ops.aten.empty.memory_format([0], dtype = torch.uint8, layout = torch.strided, device = device(type='cpu'));  empty = None
     _native_batch_norm_legit_functional = torch.ops.aten._native_batch_norm_legit_functional.default(arg0_1, None, None, arg1_1, arg2_1, True, 0.1, 1e-05);  arg0_1 = None
     getitem = _native_batch_norm_legit_functional[0]
-    getitem_1 = _native_batch_norm_legit_functional[1]
-    getitem_2 = _native_batch_norm_legit_functional[2]
+    getitem_1 = _native_batch_norm_legit_functional[1];  getitem_1 = None
+    getitem_2 = _native_batch_norm_legit_functional[2];  getitem_2 = None
     getitem_3 = _native_batch_norm_legit_functional[3]
     getitem_4 = _native_batch_norm_legit_functional[4];  _native_batch_norm_legit_functional = None
-    copy_ = torch.ops.aten.copy_.default(arg1_1, getitem_3);  arg1_1 = getitem_3 = None
-    copy__1 = torch.ops.aten.copy_.default(arg2_1, getitem_4);  arg2_1 = getitem_4 = None
+    copy_ = torch.ops.aten.copy_.default(arg1_1, getitem_3);  arg1_1 = getitem_3 = copy_ = None
+    copy__1 = torch.ops.aten.copy_.default(arg2_1, getitem_4);  arg2_1 = getitem_4 = copy__1 = None
     return getitem
-    """)  # noqa: B950
+    """,
+        )
 
     # This tests our python shims around C++ Functionalization: FunctionalTensor and FunctionalTensorMode
     def test_python_functionalization(self):
@@ -1769,7 +2188,8 @@ def forward(self, arg0_1, arg1_1, arg2_1):
             # We don't have an easy way of directly mutating a tensor's keyset from python,
             # so globally disabling functionalization here is easier.
             maybe_disable = torch._C._ExcludeDispatchKeyGuard(
-                torch._C.DispatchKeySet(torch._C.DispatchKey.Functionalize))
+                torch._C.DispatchKeySet(torch._C.DispatchKey.Functionalize)
+            )
             with maybe_disable, FunctionalTensorMode():
                 x_wrapped = FunctionalTensor.to_functional(x)
                 out_wrapped = f(x_wrapped)
@@ -1782,14 +2202,17 @@ def forward(self, arg0_1, arg1_1, arg2_1):
         fx_g = make_fx(f_functionalized)(x)
         # NB: view_1 below is expected (though unused) due to view replay. AOTAutograd runs a
         # DCE pass that will remove nodes like this later on.
-        self.assertExpectedInline(fx_g.code.strip(), """\
+        self.assertExpectedInline(
+            fx_g.code.strip(),
+            """\
 def forward(self, x_1):
-    view = torch.ops.aten.view.default(x_1, [-1])
+    view = torch.ops.aten.view.default(x_1, [-1]);  view = None
     mul = torch.ops.aten.mul.Tensor(x_1, 2);  x_1 = None
-    view_1 = torch.ops.aten.view.default(mul, [-1])
+    view_1 = torch.ops.aten.view.default(mul, [-1]);  view_1 = None
     view_2 = torch.ops.aten.view.default(mul, [-1]);  mul = None
     add = torch.ops.aten.add.Tensor(view_2, 1);  view_2 = None
-    return add""")
+    return add""",
+        )
 
     def test_python_functionalization_zero_tensor(self):
         def f(x):
@@ -1931,7 +2354,7 @@ def forward(self, arg0_1):
     "test_view_clone_view_inplace",
     "test_view_inplace",
 ])
-@unittest.skipIf(TEST_WITH_TORCHDYNAMO, "dynamo-ing code with proxy + fake doesnt work well")
+@unittest.skipIf(TEST_WITH_TORCHDYNAMO, "dynamo-ing code with proxy + fake does not work well")
 class TestCrossRefFunctionalization(TestFunctionalization):
     crossref = True
 

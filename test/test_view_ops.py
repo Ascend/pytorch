@@ -8,7 +8,8 @@ import numpy as np
 import torch
 from torch.testing import make_tensor
 import torch_npu
-import torch_npu.testing
+import torch_npu.testing  # noqa: F401
+from torch_npu._compat.version import CURRENT_VERSION
 from torch.testing._internal.common_utils import (
     IS_FBCODE, TestCase, run_tests, suppress_warnings, gradcheck, gradgradcheck,
     numpy_to_torch_dtype_dict, skipIfTorchDynamo
@@ -370,7 +371,8 @@ class TestViewOps(TestCase):
     def test_imag_noncomplex(self, device, dtype):
         t = torch.ones((5, 5), dtype=dtype, device=device)
 
-        with self.assertRaises(RuntimeError):
+        expected_error = TypeError if CURRENT_VERSION >= (2, 15) else RuntimeError
+        with self.assertRaises(expected_error):
             torch.imag(t)
 
     @dtypes(*complex_types())
@@ -1696,7 +1698,7 @@ class TestOldViewOps(TestCase):
             with self.assertRaises(numpy_err, msg=msg):
                 np.array_split(a.cpu().numpy(), sections_or_indices, dim)
 
-        # addtional tests for tensor_split with tensor_indices_or_sections
+        # additional tests for tensor_split with tensor_indices_or_sections
         with self.assertRaisesRegex(RuntimeError,
                                     r'tensor_split expected tensor_indices_or_sections to have dtype of long, but got Float'):
             torch.tensor_split(a, torch.tensor(1.1), dim)

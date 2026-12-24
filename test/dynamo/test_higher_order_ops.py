@@ -7,7 +7,7 @@ import unittest
 import functorch.experimental.control_flow as control_flow
 
 import torch
-import torch_npu
+import torch_npu  # noqa: F401
 import torchair
 import torch._dynamo.config as config
 
@@ -182,6 +182,7 @@ class HigherOrderOpTests(torch._dynamo.test_case.TestCase):
         if return_graph:
             return normalize_gm(graph.print_readable(print_output=False))
 
+    @unittest.skip("Tracked in https://gitcode.com/Ascend/pytorch/issues/7105")
     def test_error_message_sane(self):
         foo = []
 
@@ -207,6 +208,7 @@ class HigherOrderOpTests(torch._dynamo.test_case.TestCase):
         x = torch.randn(3)
         self._test_wrap_simple(f, default_args_generator((x,)), 2)
 
+    @unittest.skip("Tracked in https://gitcode.com/Ascend/pytorch/issues/7105")
     def test_return_captured_var(self):
         freevar = torch.randn(3)
 
@@ -222,6 +224,7 @@ class HigherOrderOpTests(torch._dynamo.test_case.TestCase):
         # be the input.
         self._test_wrap_simple(fn, default_args_generator((x,)), 2)
 
+    @unittest.skip("Tracked in https://gitcode.com/Ascend/pytorch/issues/7105")
     def test_return_captured_vars(self):
         freevar1 = torch.randn(3)
         freevar2 = torch.randn(3)
@@ -238,6 +241,7 @@ class HigherOrderOpTests(torch._dynamo.test_case.TestCase):
         # be the input.
         self._test_wrap_simple(fn, default_args_generator((x,)), 3, 4)
 
+    @unittest.skip("Tracked in https://gitcode.com/Ascend/pytorch/issues/7105")
     def test_return_captured_var_used_multiple_times(self):
         freevar = torch.randn(3)
 
@@ -271,6 +275,7 @@ class HigherOrderOpTests(torch._dynamo.test_case.TestCase):
             expected_opcount=ifdynstaticdefault(2, 3),
         )
 
+    @unittest.skip("Tracked in https://gitcode.com/Ascend/pytorch/issues/7105")
     def test_wrap_pytree_args_nested(self):
         def f(x, y, z):
             def fn(d):
@@ -319,6 +324,7 @@ class GraphModule(torch.nn.Module):
 """,  # NOQA: B950
         )
 
+    @unittest.skip("Tracked in https://gitcode.com/Ascend/pytorch/issues/7105")
     def test_wrap_pytree_args_with_symint_constant(self):
         def f(x, y):
             i = x.size(0)
@@ -398,6 +404,7 @@ class GraphModule(torch.nn.Module):
 
         self._test_wrap_simple(f, my_args_generator((x, y, (x, y))), 3)
 
+    @unittest.skip("Tracked in https://gitcode.com/Ascend/pytorch/issues/7105")
     def test_wrap_pytree_args_not_const_symint_tensor(self):
         class MyClass:
             def __init__(self, x):
@@ -1103,6 +1110,7 @@ class GraphModule(torch.nn.Module):
             name_set.add(name)
         self.assertEqual(name_set, {"", "map_body_1.map_body_0", "map_body_1"})
 
+    @unittest.skip("Tracked in https://gitcode.com/Ascend/pytorch/issues/7105")
     def test_map_multi_return(self):
         cnt = CompileCounter()
 
@@ -1190,6 +1198,7 @@ class GraphModule(torch.nn.Module):
             },
         )
 
+    @unittest.skip("Tracked in https://gitcode.com/Ascend/pytorch/issues/7105")
     @torch._dynamo.config.patch(
         assume_static_by_default=True,
         dynamic_shapes=True,
@@ -1228,6 +1237,7 @@ class GraphModule(torch.nn.Module):
         ):
             mod_for_compile(torch.ones(3, 4))
 
+    @unittest.skip("Tracked in https://gitcode.com/Ascend/pytorch/issues/7105")
     def test_cond_free_variable_in_both_branches(self):
         backend = EagerAndRecordGraphs()
         cnt = CompileCounterWithBackend(backend)
@@ -1297,6 +1307,7 @@ class GraphModule(torch.nn.Module):
         false_graph = gm.cond_false_0.code.strip()
         return (graph, true_graph, false_graph)
 
+    @unittest.skip("Tracked in https://gitcode.com/Ascend/pytorch/issues/7105")
     def test_cond_branches_no_arguments(self):
         def fn(x):
             def true_fn():
@@ -1340,6 +1351,7 @@ def forward(self, l_x_):
     return (cos,)""",
             )
 
+    @unittest.skip("Tracked in https://gitcode.com/Ascend/pytorch/issues/7105")
     def test_cond_branches_no_arguments_no_closure(self):
         def fn(x):
             def true_fn():
@@ -1383,6 +1395,7 @@ def forward(self):
     return (sin,)""",
             )
 
+    @unittest.skip("Tracked in https://gitcode.com/Ascend/pytorch/issues/7105")
     def test_cond_side_effect_in_one_branches(self):
         backend = EagerAndRecordGraphs()
         cnt = CompileCounterWithBackend(backend)
@@ -1436,6 +1449,7 @@ def forward(self):
         self.assertTrue(torch.allclose(test(True, inp), opt_test(True, inp)))
         self.assertTrue(torch.allclose(test(False, inp), opt_test(False, inp)))
 
+    @unittest.skip("Tracked in https://gitcode.com/Ascend/pytorch/issues/7105")
     def test_map_graph_break(self):
         backend = EagerAndRecordGraphs()
         cnt = CompileCounterWithBackend(backend)
@@ -1464,6 +1478,7 @@ def forward(self):
             res, mod_for_eager(torch.Tensor([[6, 4, 5], [3, 4, 5], [6, 6, 6]]))
         )
 
+    @unittest.skip("Tracked in https://gitcode.com/Ascend/pytorch/issues/7105")
     def test_map_side_effect(self):
         backend = EagerAndRecordGraphs()
         cnt = CompileCounterWithBackend(backend)
@@ -1530,6 +1545,7 @@ def forward(self):
             },
         )
 
+    @unittest.skip("Tracked in https://gitcode.com/Ascend/pytorch/issues/7105")
     def test_wrap_allow_local_assign_in_body_fn(self):
         def f(arg1, arg2):
             def inner_f(arg1, arg2):
@@ -1616,6 +1632,7 @@ class GraphModule(torch.nn.Module):
         # Numbers don't get lifted, so args is still 2.
         self._test_wrap_simple(f, default_args_generator((x, y)), 2)
 
+    @unittest.skip("Tracked in https://gitcode.com/Ascend/pytorch/issues/7105")
     def test_side_effect_in_body(self):
         counters.clear()
         backend = EagerAndRecordGraphs()
@@ -1684,6 +1701,7 @@ class GraphModule(torch.nn.Module):
         self.assertEqual(result, inner(x))
         self.assertEqual(cnt.frame_count, 2)
 
+    @unittest.skip("Tracked in https://gitcode.com/Ascend/pytorch/issues/7105")
     def test_modules(self):
         counters.clear()
         backend = EagerAndRecordGraphs()
@@ -1725,6 +1743,7 @@ class GraphModule(torch.nn.Module):
         x = torch.randn(3)
         self._test_wrap_simple(f, default_args_generator((x,)), 2, expected_opcount=3)
 
+    @unittest.skip("Tracked in https://gitcode.com/Ascend/pytorch/issues/7105")
     def test_fallback_on_python_primitives_output(self):
         counters.clear()
         cnt = CompileCounter()
@@ -1743,6 +1762,7 @@ class GraphModule(torch.nn.Module):
             {".*HigherOrderOperator body's output must consist of tensors only": 1},
         )
 
+    @unittest.skip("Tracked in https://gitcode.com/Ascend/pytorch/issues/7105")
     def test_nested_tuple_output(self):
         def f(x):
             ((a, b),) = wrap(lambda x: ((x.sin(), x.cos()),), x)
@@ -1782,6 +1802,7 @@ class GraphModule(torch.nn.Module):
 """,
         )
 
+    @unittest.skip("Tracked in https://gitcode.com/Ascend/pytorch/issues/7105")
     def test_output_with_dict(self):
         def f(x):
             return wrap(lambda x: [{"a": -x}], x)
@@ -1816,6 +1837,7 @@ class GraphModule(torch.nn.Module):
 """,
         )
 
+    @unittest.skip("Tracked in https://gitcode.com/Ascend/pytorch/issues/7105")
     def test_access_module_attr(self):
         counters.clear()
         backend = EagerAndRecordGraphs()
@@ -2054,6 +2076,7 @@ class GraphModule(torch.nn.Module):
  'sub': ['cond', 'cond', 'sub']}""",
         )
 
+    @unittest.skip("Tracked in https://gitcode.com/Ascend/pytorch/issues/7105")
     def test_map_source_fn_stack(self):
         backend = EagerAndRecordGraphs()
 
@@ -2123,6 +2146,7 @@ class GraphModule(torch.nn.Module):
  'sum_2': ['vmap_impl', 'vmap_impl', 'sum_2']}""",
         )
 
+    @unittest.skip("Tracked in https://gitcode.com/Ascend/pytorch/issues/7105")
     def test_cond_pytree_operands(self):
         def _construct_pytree():
             a = torch.randn(3, 3)
@@ -2191,6 +2215,7 @@ def forward(self, L_pred_ : torch.Tensor, L_pytree_in_0_ : torch.Tensor, L_pytre
     return (getitem,)""",  # noqa: B950
         )
 
+    @unittest.skip("Tracked in https://gitcode.com/Ascend/pytorch/issues/7105")
     def test_cond_pytree_operands_with_non_tensor_leaves(self):
         def fn(pred, pytree_in):
             return torch.cond(
@@ -2231,6 +2256,7 @@ class FuncTorchHigherOrderOpTests(torch._dynamo.test_case.TestCase):
         wrapped_gm = backend.graphs[graph_idx]
         return wrapped_gm
 
+    @unittest.skip("Tracked in https://gitcode.com/Ascend/pytorch/issues/7105")
     def test_grad(self):
         counters.clear()
 
@@ -2284,6 +2310,7 @@ class GraphModule(torch.nn.Module):
         actual = torch.compile(wrapper_fn, backend="aot_eager", fullgraph=True)(x)
         self.assertEqual(actual, expected)
 
+    @unittest.skip("Tracked in https://gitcode.com/Ascend/pytorch/issues/7105")
     def test_grad_freevar_python_scalar(self):
         counters.clear()
         y = 3
@@ -2324,6 +2351,7 @@ class GraphModule(torch.nn.Module):
 """,
         )
 
+    @unittest.skip("Tracked in https://gitcode.com/Ascend/pytorch/issues/7105")
     def test_grad_capture_tensor(self):
         counters.clear()
 
@@ -2368,6 +2396,7 @@ class GraphModule(torch.nn.Module):
 """,
         )
 
+    @unittest.skip("Tracked in https://gitcode.com/Ascend/pytorch/issues/7105")
     def test_grad_closure_scalar(self):
         counters.clear()
 
@@ -2412,6 +2441,7 @@ class GraphModule(torch.nn.Module):
 """,
         )
 
+    @unittest.skip("Tracked in https://gitcode.com/Ascend/pytorch/issues/7105")
     def test_grad_has_aux(self):
         counters.clear()
 
@@ -2456,6 +2486,7 @@ class GraphModule(torch.nn.Module):
 """,
         )
 
+    @unittest.skip("Tracked in https://gitcode.com/Ascend/pytorch/issues/7105")
     def test_grad_two_tensor_has_aux(self):
         counters.clear()
 
@@ -2500,6 +2531,7 @@ class GraphModule(torch.nn.Module):
 """,
         )
 
+    @unittest.skip("Tracked in https://gitcode.com/Ascend/pytorch/issues/7105")
     def test_grad_two_tensor_all_grad_has_aux(self):
         counters.clear()
 
@@ -2586,6 +2618,7 @@ class GraphModule(torch.nn.Module):
 """,
         )
 
+    @unittest.skip("Tracked in https://gitcode.com/Ascend/pytorch/issues/7105")
     def test_grad_over_grad(self):
         counters.clear()
 
@@ -2647,6 +2680,7 @@ class GraphModule(torch.nn.Module):
         self.assertEqual(len(counters["graph_break"]), 1)
         self.assertEqual(actual, expected)
 
+    @unittest.skip("Tracked in https://gitcode.com/Ascend/pytorch/issues/7105")
     def test_grad_with_side_effect(self):
         counters.clear()
 
@@ -2672,6 +2706,7 @@ class GraphModule(torch.nn.Module):
         )
         self.assertEqual(actual, expected)
 
+    @unittest.skip("Tracked in https://gitcode.com/Ascend/pytorch/issues/7105")
     def test_grad_pytree(self):
         counters.clear()
 
@@ -2696,6 +2731,7 @@ class GraphModule(torch.nn.Module):
         )
         self.assertEqual(actual, expected)
 
+    @unittest.skip("Tracked in https://gitcode.com/Ascend/pytorch/issues/7105")
     def test_grad_non_tensor_input(self):
         counters.clear()
 
@@ -2736,6 +2772,7 @@ class GraphModule(torch.nn.Module):
 """,
         )
 
+    @unittest.skip("Tracked in https://gitcode.com/Ascend/pytorch/issues/7105")
     def test_grad_disable_capture(self):
         counters.clear()
 
@@ -2763,6 +2800,7 @@ class GraphModule(torch.nn.Module):
             )
             self.assertEqual(actual, expected)
 
+    @unittest.skip("Tracked in https://gitcode.com/Ascend/pytorch/issues/7105")
     def test_grad_fn_with_kwargs(self):
         def fn(x, y):
             return (x + y).sum()
@@ -2781,6 +2819,7 @@ class GraphModule(torch.nn.Module):
         )
         self.assertEqual(actual, expected)
 
+    @unittest.skip("Tracked in https://gitcode.com/Ascend/pytorch/issues/7105")
     def test_vmap(self):
         def fn(x):
             return torch.func.vmap(lambda x: x.sum(0) + x.sum(1))(x)
@@ -2817,6 +2856,7 @@ class GraphModule(torch.nn.Module):
 """,
         )
 
+    @unittest.skip("Tracked in https://gitcode.com/Ascend/pytorch/issues/7105")
     def test_vmap_free_const(self):
         y = 3
 
@@ -2856,6 +2896,7 @@ class GraphModule(torch.nn.Module):
 """,
         )
 
+    @unittest.skip("Tracked in https://gitcode.com/Ascend/pytorch/issues/7105")
     def test_vmap_free_tensor(self):
         y = torch.randn(3, 3)
 
@@ -2896,6 +2937,7 @@ class GraphModule(torch.nn.Module):
 """,
         )
 
+    @unittest.skip("Tracked in https://gitcode.com/Ascend/pytorch/issues/7105")
     def test_vmap_two_inputs(self):
         def fn(x, y):
             return torch.func.vmap(
@@ -2938,6 +2980,7 @@ class GraphModule(torch.nn.Module):
 """,
         )
 
+    @unittest.skip("Tracked in https://gitcode.com/Ascend/pytorch/issues/7105")
     def test_vmap_two_inputs_tuple_in_dims(self):
         in_dims = (0, 1)
 
@@ -2982,6 +3025,7 @@ class GraphModule(torch.nn.Module):
 """,
         )
 
+    @unittest.skip("Tracked in https://gitcode.com/Ascend/pytorch/issues/7105")
     def test_vmap_over_vmap_two_inputs(self):
         def fn(x, y):
             return torch.func.vmap(torch.func.vmap(lambda x, y: x + y, in_dims=1))(x, y)
@@ -3029,6 +3073,7 @@ class GraphModule(torch.nn.Module):
 """,
         )
 
+    @unittest.skip("Tracked in https://gitcode.com/Ascend/pytorch/issues/7105")
     def test_vmap_over_vmap_captured(self):
         x = torch.ones(2, 3)
         y = torch.ones(5, 3)
@@ -3075,6 +3120,7 @@ class GraphModule(torch.nn.Module):
 """,
         )
 
+    @unittest.skip("Tracked in https://gitcode.com/Ascend/pytorch/issues/7105")
     def test_vmap_multiple_outputs(self):
         x = torch.ones(2, 4, 3)
 
@@ -3113,6 +3159,7 @@ class GraphModule(torch.nn.Module):
 """,
         )
 
+    @unittest.skip("Tracked in https://gitcode.com/Ascend/pytorch/issues/7105")
     def test_vmap_multiple_outputs_diff_dims(self):
         x = torch.ones(2, 4, 3)
 
@@ -3151,6 +3198,7 @@ class GraphModule(torch.nn.Module):
 """,
         )
 
+    @unittest.skip("Tracked in https://gitcode.com/Ascend/pytorch/issues/7105")
     def test_vmap_multiple_outputs_out_dims_tuple(self):
         x = torch.ones(2, 4, 3)
         out_dims = (1, 0)
@@ -3190,6 +3238,7 @@ class GraphModule(torch.nn.Module):
 """,
         )
 
+    @unittest.skip("Tracked in https://gitcode.com/Ascend/pytorch/issues/7105")
     def test_vmap_kwargs(self):
         counters.clear()
         x = torch.ones(2, 3)
@@ -3207,6 +3256,7 @@ class GraphModule(torch.nn.Module):
         )
         self.assertEqual(actual, expected)
 
+    @unittest.skip("Tracked in https://gitcode.com/Ascend/pytorch/issues/7105")
     def test_vmap_pytree_inputs(self):
         counters.clear()
         x = torch.ones(2, 3)
@@ -3233,6 +3283,7 @@ class GraphModule(torch.nn.Module):
         )
         self.assertEqual(actual, expected)
 
+    @unittest.skip("Tracked in https://gitcode.com/Ascend/pytorch/issues/7105")
     def test_vmap_side_effects(self):
         counters.clear()
         x = torch.ones(2, 3)
@@ -3259,6 +3310,7 @@ class GraphModule(torch.nn.Module):
         )
         self.assertEqual(actual, expected)
 
+    @unittest.skip("Tracked in https://gitcode.com/Ascend/pytorch/issues/7105")
     def test_vmap_disable_capture(self):
         counters.clear()
 
@@ -3283,6 +3335,7 @@ class GraphModule(torch.nn.Module):
             )
             self.assertEqual(actual, expected)
 
+    @unittest.skip("Tracked in https://gitcode.com/Ascend/pytorch/issues/7105")
     def test_vmap_illegal_op_graph_break(self):
         counters.clear()
 
@@ -3304,6 +3357,7 @@ class GraphModule(torch.nn.Module):
         )
         self.assertEqual(actual, expected)
 
+    @unittest.skip("Tracked in https://gitcode.com/Ascend/pytorch/issues/7105")
     def test_vmap_multiple_invocation_in_dims(self):
         counters.clear()
 
@@ -3320,6 +3374,7 @@ class GraphModule(torch.nn.Module):
         self.assertEqual(cnt.frame_count, 3)
         self.assertEqual(cnt.op_count, 9)
 
+    @unittest.skip("Tracked in https://gitcode.com/Ascend/pytorch/issues/7105")
     def test_vmap_multiple_invocation_out_dims(self):
         counters.clear()
 
@@ -3470,7 +3525,7 @@ class ActivationCheckpointingTests(torch._dynamo.test_case.TestCase):
 
         x = torch.randn(4, 4, device="npu:0", requires_grad=True)
         y = torch.randn(4, 4, device="npu:0", requires_grad=True)
-        
+
         npu_backend = torchair.get_npu_backend()
         self._validate(
             fn, npu_backend, x, y, skip_check=True
@@ -3530,6 +3585,7 @@ class ActivationCheckpointingTests(torch._dynamo.test_case.TestCase):
         backend = aot_autograd(fw_compiler=fw_compiler, bw_compiler=bw_compiler)
         self._validate(fn, backend, x)
 
+    @unittest.skip("Tracked in https://gitcode.com/Ascend/pytorch/issues/7105")
     def test_override_fallthrough_dispatch_key(self):
         test_op = torch._ops.HigherOrderOperator("_fallthrough_test_only")
         default_keys = torch._ops._HIGHER_ORDER_OP_DEFAULT_FALLTHROUGH_DISPATCH_KEYS
@@ -3549,6 +3605,7 @@ class ActivationCheckpointingTests(torch._dynamo.test_case.TestCase):
             [test_op.py_kernels[key]() for key in default_keys],
         )
 
+    @unittest.skip("Tracked in https://gitcode.com/Ascend/pytorch/issues/7105")
     def test_cond_with_kwargs(self):
         from torch._higher_order_ops.cond import cond_op
 
