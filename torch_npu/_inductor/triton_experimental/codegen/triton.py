@@ -3212,6 +3212,37 @@ class _NPUEmissionProxy:
         self._orig_write(line)
 
 
+# ``aten.bucketize`` keeps its binary-search state in ``indexing_dtype``, which
+# is ``tl.int64`` whenever the result is int64; AIV has no fast int64
+# arithmetic, so each of the log2(BOUNDARIES_SIZE) iterations pays an emulated
+# int64 add / divide / compare on the whole tile. The state only ranges over
+# ``[0, BOUNDARIES_SIZE]``, and the widest intermediate is ``high + low``
+# (2 * size) plus the mask's ``mid * BOUNDARIES_STRIDE``, so an int32 state is
+# exact while those bounds fit. The decision lives in the kernel instead of a
+# global ``triton_helpers`` patch: the helper is shared by every backend in the
+# process, and only the TE codegen may lower this op.
+_BUCKETIZE_INT32_STATE_LIMIT = 2**30
+
+
+def _bucketize_int32_state_ok(boundaries, sizevars=None) -> bool:
+    """Whether the bucketize search state provably fits in int32.
+
+    ``mid = (high + low) // 2`` reaches ``2 * BOUNDARIES_SIZE`` and the mask
+    index ``mid * BOUNDARIES_STRIDE + boundary_indices`` stays below
+    ``BOUNDARIES_UNDERLYING_NUMEL``, so an int32 state is exact only when the
+    size and the storage extent are compile-time constants within int32.
+    Symbolic sizes keep the upstream int64 state.
+    """
+    if sizevars is None:
+        sizevars = V.graph.sizevars
+    size, underlying, stride = boundaries[1], boundaries[2], boundaries[3]
+    if not sizevars.statically_known_equals(stride, 1):
+        return False
+    if not sizevars.statically_known_lt(size, _BUCKETIZE_INT32_STATE_LIMIT):
+        return False
+    return sizevars.statically_known_lt(size + underlying, 2**31)
+
+
 class NPUTritonKernel(TritonKernel):
     overrides = NPUTritonKernelOverrides  # type: ignore[assignment]
     _npu_disable_linearize = False
@@ -3394,6 +3425,55 @@ class NPUTritonKernel(TritonKernel):
                 )
             )
         return result_max, result_sum
+
+    def bucketize(
+        self,
+        values,
+        boundaries,
+        boundary_indices,
+        indexing_dtype: torch.dtype,
+        right: bool,
+        sorter=None,
+        sorter_indices=None,
+    ):
+        """Run the upstream binary search with an int32 state on AIV.
+
+        The observable dtype is restored by a widening cast, so the kernel
+        still returns int64 when ``indexing_dtype`` is int64. Shapes whose
+        bounds are not provably safe (symbolic sizes, non-unit stride, or a
+        sorter) keep the upstream int64 state.
+        """
+        if (
+            indexing_dtype != torch.int64
+            or sorter is not None
+            or not _bucketize_int32_state_ok(boundaries)
+        ):
+            return super().bucketize(
+                values,
+                boundaries,
+                boundary_indices,
+                indexing_dtype,
+                right,
+                sorter,
+                sorter_indices,
+            )
+        result = super().bucketize(
+            values,
+            boundaries,
+            boundary_indices,
+            torch.int32,
+            right,
+            sorter,
+            sorter_indices,
+        )
+        widened = self.cse.generate(
+            self.compute,
+            f"{result}.to(tl.int64)",
+            dtype=torch.int64,
+            shape=result.shape,
+        )
+        widened.mask_vars = result.mask_vars
+        return widened
 
     def codegen_shape_assert(self, buffer, var, shape):
         if self._npu_linearize:
