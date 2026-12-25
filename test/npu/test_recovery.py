@@ -1,5 +1,6 @@
+from concurrent.futures import ThreadPoolExecutor
+
 import torch
-import torch_npu
 
 from torch_npu.npu._recovery import (
     check_npu_tensor_is_safe,
@@ -12,6 +13,16 @@ from torch_npu.npu._recovery import restart_device
 
 
 class TestNpu(TestCase):
+
+    def test_unsafe_flag_is_shared_across_threads(self):
+        original = get_npu_tensor_unsafe_check_flag()
+        self.addCleanup(set_npu_tensor_unsafe_check_flag, original)
+        with ThreadPoolExecutor(max_workers=1) as worker:
+            for flag in (False, True):
+                set_npu_tensor_unsafe_check_flag(flag)
+                self.assertIs(worker.submit(get_npu_tensor_unsafe_check_flag).result(), flag)
+                worker.submit(set_npu_tensor_unsafe_check_flag, not flag).result()
+                self.assertIs(get_npu_tensor_unsafe_check_flag(), not flag)
 
     def test_catch_data_check_error(self):
         torch.npu.set_device(0)

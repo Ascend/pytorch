@@ -1,4 +1,5 @@
-#include <shared_mutex>
+#include <atomic>
+#include <mutex>
 
 #include "torch_npu/csrc/core/npu/DeviceUtils.h"
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
@@ -11,19 +12,19 @@
 namespace c10_npu {
 namespace {
 
-static bool NPU_DATA_UNSAFE_FLAG = false;
-std::shared_mutex rw_mutex;
+std::atomic<bool> npu_data_unsafe_flag{false};
+std::mutex flag_write_mutex;
 
 } // namespace
 
 bool get_npu_data_unsafe_flag() {
-  std::shared_lock<std::shared_mutex> lock(rw_mutex);
-  return NPU_DATA_UNSAFE_FLAG;
+  return npu_data_unsafe_flag.load();
 }
 
 void set_npu_data_unsafe_flag(bool flag) {
-  std::unique_lock<std::shared_mutex> lock(rw_mutex);
-  NPU_DATA_UNSAFE_FLAG = flag;
+  // Keep updates and their log messages in order without locking readers.
+  std::lock_guard<std::mutex> lock(flag_write_mutex);
+  npu_data_unsafe_flag.store(flag);
   ASCEND_LOGI("Set npu data unsafe flag to %d", flag);
   return;
 }
