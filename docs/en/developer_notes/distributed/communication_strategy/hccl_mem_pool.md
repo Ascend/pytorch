@@ -84,7 +84,6 @@ if __name__ == "__main__":
 ## Constraints
 
 - CANN 9.2.0 or later is required. The supported hardware and communication operators are subject to the description of the CANN/HCCL version in use.
-- The NPU caching allocator must be enabled and `expandable_segments` must be disabled. For details, see [PYTORCH_NPU_ALLOC_CONF](../../../api/environment_variable/memory_management/PYTORCH_NPU_ALLOC_CONF.md).
 - Each rank should keep the size and order of the corresponding memory allocations consistent, and register and deregister them in a consistent order. The input and output buffers of operations such as AllGather and ReduceScatter should all be allocated in the pool.
 - Registration and deregistration should use the same device, the same HCCL backend, and the same memory pool. Before deregistration, wait for the communication and device operations to complete. Then release the Tensor and memory pool, and finally destroy the process group.
 <!-- npu="A3,950" id1 -->

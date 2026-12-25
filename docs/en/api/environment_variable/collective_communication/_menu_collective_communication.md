@@ -10,7 +10,7 @@ Configure HCCL process groups, communication synchronization, timeout diagnosis,
 - [P2P_HCCL_BUFFSIZE](P2P_HCCL_BUFFSIZE.md)
 - [RANK_TABLE_FILE](RANK_TABLE_FILE.md)
 - [TORCH_HCCL_RANKS_PER_ROOT](TORCH_HCCL_RANKS_PER_ROOT.md)
-- [(beta) TORCH_HCCL_ZERO_COPY](（beta）TORCH_HCCL_ZERO_COPY.md)
+- [(beta) TORCH_HCCL_ZERO_COPY]((beta)TORCH_HCCL_ZERO_COPY.md)
 
 ## Timeout Monitoring and Fault Recording
 

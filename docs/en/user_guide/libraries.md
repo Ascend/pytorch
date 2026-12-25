@@ -1,4 +1,4 @@
-# Supporting Software Libraries
+# Companion Software Libraries
 
 To extend the capabilities of TorchNPU, Ascend provides self-developed plugins such as TorchAir, OpPlugin, HyperParallel, AKG, Triton-Ascend, TACO, TorchAO Ascend, and TorchTitan Ascend.
 

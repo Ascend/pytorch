@@ -31,7 +31,7 @@ Configure device initialization, availability detection, stream resources, and d
 |[PYTORCH_HAL_BASED_NPU_CHECK](device_management/PYTORCH_HAL_BASED_NPU_CHECK.md)|Select the NPU availability detection path. When set to 1, the number of devices is queried through Ascend HAL first and falls back to Runtime if the query fails.|
 |[STREAMS_PER_DEVICE](device_management/STREAMS_PER_DEVICE.md)|Use this environment variable to configure the maximum number of streams in the stream pool.|
 |[ACL_DEVICE_SYNC_TIMEOUT](device_management/ACL_DEVICE_SYNC_TIMEOUT.md)|Use this environment variable to configure the timeout for device synchronization.|
-|[(beta) ACL_STREAM_TIMEOUT](device_management/（beta）ACL_STREAM_TIMEOUT.md)|Use this environment variable to configure the timeout for waiting for NPU stream synchronization.|
+|[(beta) ACL_STREAM_TIMEOUT](device_management/(beta)ACL_STREAM_TIMEOUT.md)|Use this environment variable to configure the timeout for waiting for NPU stream synchronization.|
 |[TORCH_NPU_DEVICE_CAPABILITY](device_management/TORCH_NPU_DEVICE_CAPABILITY.md)|Use this environment variable to configure the return value of `torch_npu.npu.get_device_capability()`.|
 |[TORCH_TRANSFER_TO_NPU](device_management/TORCH_TRANSFER_TO_NPU.md)|Use this environment variable to configure whether to automatically enable the transfer_to_npu feature, which automatically replaces PyTorch CUDA-related APIs with their NPU counterparts.|
 
@@ -90,7 +90,7 @@ Configure the HCCL process group, communication synchronization, timeout diagnos
 |[P2P_HCCL_BUFFSIZE](collective_communication/P2P_HCCL_BUFFSIZE.md)|Use this environment variable to configure whether to enable point-to-point communication (`torch.distributed.isend`, `torch.distributed.irecv`, and `torch.distributed.batch_isend_irecv`) and use the independent communicator feature.|
 |[RANK_TABLE_FILE](collective_communication/RANK_TABLE_FILE.md)|Use this environment variable to configure the path of the RANK_TABLE_FILE file, used for link establishment in the collective communicator.|
 |[TORCH_HCCL_RANKS_PER_ROOT](collective_communication/TORCH_HCCL_RANKS_PER_ROOT.md)|Use this environment variable to configure the number of ranks that each root is expected to manage in Scalable RootInfo hierarchical link establishment. The default value is 128. Setting it to -1 disables hierarchical link establishment.|
-|[(beta) TORCH_HCCL_ZERO_COPY](collective_communication/（beta）TORCH_HCCL_ZERO_COPY.md)|In training or online inference scenarios, you can use this environment variable to enable the on-chip zero-copy feature of collective communication, reducing the number of on-chip copies performed by communication operators during communication, improving collective communication efficiency, and reducing communication latency. In computing-communication parallel scenarios, it also reduces the preemption of memory bandwidth during communication.|
+|[(beta) TORCH_HCCL_ZERO_COPY](collective_communication/(beta)TORCH_HCCL_ZERO_COPY.md)|In training or online inference scenarios, you can use this environment variable to enable the on-chip zero-copy feature of collective communication, reducing the number of on-chip copies performed by communication operators during communication, improving collective communication efficiency, and reducing communication latency. In computing-communication parallel scenarios, it also reduces the preemption of memory bandwidth during communication.|
 
 ### Timeout Monitoring and Fault Recording
 
@@ -149,7 +149,7 @@ Configure the eigenvalue detection feature and its detection thresholds.
 
 ## Performance Optimization and Profiling
 
-Configure CPU core binding, Eager operator fusion, and dynamic Profiler collection.
+Configure CPU core binding, Eager operator fusion, and dynamic profiling.
 
 ### Execution Optimization
 

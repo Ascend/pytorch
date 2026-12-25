@@ -2,7 +2,7 @@
 
 This document describes the core features supported by TorchNPU in distributed training scenarios, covering key capabilities such as parallel strategies, sharding primitives, communication strategies, and distributed startup and fault tolerance, and explains how each feature is used on the NPU and the differences from native PyTorch.
 
-## Parallel Strategies
+## Parallelism Strategies
 
 TorchNPU fully inherits PyTorch's parallel strategies, and these high-level APIs can be directly combined into existing models. The following parallel strategies are all available in the TorchNPU environment, with the backend uniformly switched to HCCL.
 
@@ -64,7 +64,7 @@ The communication behavior of an HCCL communicator can be configured through par
 |--|--|--|
 |**Configuring HCCL Communicator Parameters via pg_options**|TorchNPU supports configuring HCCL parameters for different communicators through `pg_options`, such as `hccl_buffer_size` and `group_name`. Compared with the process-level unified settings of environment variables, this feature enables differentiated tuning by communicator, providing more fine-grained control for optimizing communication efficiency and memory usage.|For the supported parameters and usage examples, see [Parameter Configuration](./parameter_configuration/setting_HCCL_communicator_parameter.md).|
 
-## How to Choose a Parallel Strategy
+## How to Choose a Parallelism Strategy
 
 Refer to the following general guidelines to determine which parallel strategy to use:
 

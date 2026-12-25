@@ -1,8 +1,8 @@
-# Graph Compilation (torch.compile / Inductor)
+# Graph Compilation (torch.compile/Inductor)
 
 Find configurations for backend selection, caching, fusion tuning, and debugging diagnostics by compilation workflow.
 
-## Compilation Modes and Fallback
+## Compilation Mode and Fallback
 
 - [TORCHINDUCTOR_NPU_BACKEND](TORCHINDUCTOR_NPU_BACKEND.md)
 - [TORCH_NPU_FXRT_EXECUTOR](TORCH_NPU_FXRT_EXECUTOR.md)
@@ -13,7 +13,7 @@ Find configurations for backend selection, caching, fusion tuning, and debugging
 - [TORCHINDUCTOR_COMPILE_THREADS](TORCHINDUCTOR_COMPILE_THREADS.md)
 - [TORCHNPU_PRECOMPILE_THREADS](TORCHNPU_PRECOMPILE_THREADS.md)
 
-## Operator Fusion and Automatic Tuning
+## Operator Fusion and Auto-Tuning
 
 - [TORCHINDUCTOR_MAX_AUTOTUNE](TORCHINDUCTOR_MAX_AUTOTUNE.md)
 - [TORCHINDUCTOR_MAX_AUTOTUNE_GEMM_BACKENDS](TORCHINDUCTOR_MAX_AUTOTUNE_GEMM_BACKENDS.md)
@@ -32,7 +32,7 @@ Find configurations for backend selection, caching, fusion tuning, and debugging
 - [ENABLE_PARALLEL_SCHEDULER](ENABLE_PARALLEL_SCHEDULER.md)
 - [SHUT_DOWN_FX_PASS_LIST](SHUT_DOWN_FX_PASS_LIST.md)
 
-## Debugging, Logs, and Accuracy Checks
+## Debugging, Logs, and Accuracy Check
 
 - [(beta) INDUCTOR_ASCEND_CHECK_ACCURACY](INDUCTOR_ASCEND_CHECK_ACCURACY.md)
 - [INDUCTOR_ASCEND_LOG_LEVEL](INDUCTOR_ASCEND_LOG_LEVEL.md)
