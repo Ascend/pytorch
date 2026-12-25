@@ -2,7 +2,7 @@
 
 The TorchNPU plugin is a deep learning adaptation framework based on Ascend, enabling Ascend NPUs to support the PyTorch framework and providing PyTorch framework users with the exceptional computing power of Ascend AI processors. The TorchNPU plugin adopts the **device adaptation** implementation approach. It registers the Ascend NPU as a new backend device in the Device abstraction layer of PyTorch, alongside device types such as CPU and CUDA. Developers only need to specify the device as NPU in their code, and the native operator dispatch mechanism of PyTorch automatically routes computation tasks to the NPU for execution, without modifying the model structure or training logic.
 
-The TorchNPU plugin sits between the upper-layer APIs of PyTorch and the underlying Ascend CANN (heterogeneous computing architecture) software stack. Upward, it carries all the features of the PyTorch framework (dynamic graphs, automatic differentiation, Profiling, and so on). Downward, it interfaces with the ACL (Ascend Compute Language) runtime, operator library, and HCCL collective communication library of CANN, completing the full mapping from PyTorch operators to NPU-executable kernels.
+The TorchNPU plugin sits between the upper-layer APIs of PyTorch and the underlying Ascend CANN (Compute Architecture for Neural Networks) software stack. Upward, it carries all the features of the PyTorch framework (dynamic graphs, automatic differentiation, Profiling, and so on). Downward, it interfaces with the AscendCL (Ascend Computing Language) runtime, operator library, and HCCL collective communication library of CANN, completing the full mapping from PyTorch operators to NPU-executable kernels.
 
 By design, the TorchNPU plugin inherits the native features of the PyTorch framework to the greatest extent possible. Developers almost do not need to change their original development habits or coding style:
 
@@ -23,32 +23,32 @@ The TorchNPU plugin adopts a **C++/Python two-layer architecture**. The C++ laye
 | **PyTorch framework layer** | PyTorch Core | Open-source PyTorch core framework, providing infrastructure such as autograd automatic differentiation, nn.Module, optimizers, DataLoader, and Dispatcher operator dispatch |
 | **TorchNPU adaptation layer (Python)** | TorchNPU Python package | User-oriented Python API layer, including modules such as the initialization framework, NPU device interfaces, graph compilation backends, distributed training, and Profiling |
 | **TorchNPU adaptation layer (C++)** | `torch_npu._C` extension module | C++ core bound through PyBind11, including underlying implementations such as tensor infrastructure, memory allocators, operator execution framework, HCCL communication, and the Inductor backend |
-| **Computing library layer** | CANN software stack | Ascend heterogeneous computing architecture, providing the ACL runtime, GE graph engine, AICPU/TBE/AI Core operator libraries, and HCCL collective communication library |
+| **Computing library layer** | CANN software stack | Ascend heterogeneous computing architecture, providing the AscendCL runtime, GE, AI CPU/TBE/AI Core operator libraries, and HCCL collective communication library |
 | **Hardware layer** | Ascend NPU processors | Ascend AI processor hardware, integrating heterogeneous computing units such as AI Core, AI CPU, and Vector Core, as well as HCCS high-speed interconnection |
 
 ## Initialization Process
 
 The startup of the TorchNPU plugin follows a strict six-stage initialization sequence to ensure that modules are loaded and initialized in the correct dependency order, achieving seamless integration between PyTorch and Ascend NPU:
 
-![](../figures/initialization_flow.png)
+![Flowchart of the six-stage initialization sequence of the TorchNPU plugin, with modules loaded in dependency order](../figures/initialization_flow.png)
 
 ## Data Flow
 
 **End-to-end data flow in Eager Mode (dynamic graph mode):**
 
-![](../figures/eager_mode_flow.png)
+![Eager Mode data flow: PyTorch initiates operator-by-operator calls, which are dispatched to the NPU for execution through the Dispatcher, TorchNPU adaptation, and the Host task queue, with results returned to the Host](../figures/eager_mode_flow.png)
 
 In Eager Mode, each operator is dispatched and executed independently, retaining the flexibility and real-time feedback capability of PyTorch dynamic graphs. The NPU supports concurrent execution of multiple streams. Through Stream-level TaskQueue, two-level pipeline parallel dispatch is implemented, reducing the scheduling latency between the Host and Device.
 
 **End-to-end data flow in Graph Mode (graph compilation mode):**
 
-![](../figures/graph_mode_flow.png)
+![Graph Mode data flow: Dynamo captures Python code and generates FX graphs, and the compilation backend generates fused kernels or static graphs, which are then dispatched to the NPU for execution](../figures/graph_mode_flow.png)
 
 Graph Mode is enabled with one click through `torch.compile()`. The Dynamo frontend compiles Eager code into FX Graph in real time, and the compilation backend is responsible for operator fusion, memory optimization, and code generation. NPUGraphs sinks the captured graph to the NPU side, supporting one-time capture and multiple replays to eliminate repeated kernel launch overhead. The Inductor backend implements deep optimization at the computation graph level through operator fusion and code generation.
 
 **Tensor data flow:**
 
-![](../figures/tensor_flow.png)
+![Tensor data flow: model parameters and inputs are copied from Host memory to Device HBM, and intermediate results are passed on the Device side](../figures/tensor_flow.png)
 
 Model parameters and input data are copied from the CPU Host memory to the NPU Device memory (HBM). During computation, tensor data resides on the NPU Device side, and each operator passes intermediate results directly through Device memory. Finally, the output results are transferred back to the Host side as required.
 

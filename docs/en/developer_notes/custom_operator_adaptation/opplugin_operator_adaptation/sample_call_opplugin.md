@@ -5,10 +5,10 @@ After completing the development of the adaptation plugin for the PyTorch framew
 ## Preparation Before Adaptation
 
 1. Install PyTorch and TorchNPU. For details, see [Building from Source](../../../installation_guide/building_from_source.md).
-2. Before adaptation, run the following commands to pull the code of the corresponding branch from the TorchNPU repository and enter the OpPlugin directory.
+2. Before adaptation, run the following commands to pull the code of the corresponding branch from the TorchNPU repository and enter the op-plugin directory:
 
     ```bash
-    git clone https://gitcode.com/ascend/pytorch.git -b master --recursive
+    git clone --branch v2.7.1 --recursive https://gitcode.com/Ascend/pytorch.git
     cd pytorch/third_party/op-plugin
     ```
 
@@ -23,16 +23,16 @@ After completing the development of the adaptation plugin for the PyTorch framew
 1. Configure the YAML file for the custom operator.
    1. Run the following command to open the `op_plugin_functions.yaml` file for operator YAML configuration.
 
-        ```yaml
+        ```bash
         vi op_plugin/config/op_plugin_functions.yaml
         ```
 
-        Copy the following information to the `custom` node in `op_plugin_functions.yaml`.
+        Copy the following information to the `custom` node in `op_plugin_functions.yaml`:
 
         ```yaml
         - func: npu_add_custom(Tensor x, Tensor y, *, Scalar alpha=1) -> Tensor
           op_api: v2.7
-        - func: npu_add_custom_backward(Tensor grad) -> (Tensor, Tensor)
+        - func: npu_add_custom_backward(Tensor grad, Scalar alpha) -> (Tensor, Tensor)
           op_api: v2.7
         ```
 
@@ -42,21 +42,21 @@ After completing the development of the adaptation plugin for the PyTorch framew
         custom: 
           - func: npu_add_custom(Tensor x, Tensor y, *, Scalar alpha=1) -> Tensor
             op_api: v2.7
-          - func: npu_add_custom_backward(Tensor grad) -> (Tensor, Tensor)
+          - func: npu_add_custom_backward(Tensor grad, Scalar alpha) -> (Tensor, Tensor)
             op_api: v2.7
         ```
 
    2. Open the `derivatives.yaml` file to register and bind the forward and backward passes of the custom operator.
 
-        ```yaml
+        ```bash
         vi op_plugin/config/derivatives.yaml
         ```
 
-        Copy the following information into the `backward` node of the `derivatives.yaml` file.
+        Copy the following information into the `backward` node of the `derivatives.yaml` file:
 
         ```yaml
         - name: npu_add_custom(Tensor x, Tensor y, *, Scalar alpha=1) -> Tensor
-          x, y: npu_add_custom_backward(grad)
+          x, y: npu_add_custom_backward(grad, alpha)
           version: v2.7
         ```
 
@@ -65,11 +65,11 @@ After completing the development of the adaptation plugin for the PyTorch framew
         ```yaml
         backward: 
         - name: npu_add_custom(Tensor x, Tensor y, *, Scalar alpha=1) -> Tensor
-          x, y: npu_add_custom_backward(grad)
+          x, y: npu_add_custom_backward(grad, alpha)
           version: v2.7
         ```
 
-2. Adapt the code of the custom operator using the following methods. Select a method based on the actual situation.
+2. For the forward interface, you can choose structured or general adaptation. Both modes require implementing the backward interface described later. To simplify the example, the two input tensors must have the same shape. The forward adaptation methods are as follows:
    - Perform structured operator adaptation in `op_plugin_functions.yaml`.
 
       > [!NOTE]  
@@ -84,20 +84,21 @@ After completing the development of the adaptation plugin for the PyTorch framew
                 size: x
                 dtype: x
               exec: aclnnAdd, x, y, alpha, out
-          - func: npu_add_custom_backward(Tensor grad) -> (Tensor, Tensor)
+          - func: npu_add_custom_backward(Tensor grad, Scalar alpha) -> (Tensor, Tensor)
             op_api: v2.7
         ```
 
    - General operator adaptation.
-      1. In the `op_plugin/ops/opapi` directory, create the `AddCustomKernelNpuOpApi.cpp` file and implement the main operator adaptation functions `npu_add_custom` and `npu_add_custom_backward`. The core logic is to call the `EXEC_NPU_CMD` interface to compute the output results. The first argument of `EXEC_NPU_CMD` follows the format `aclnn+Optype` (the operator type), and the subsequent arguments are the inputs and outputs. Because the backward computation of the add operation is relatively simple, you do not need to call an operator for the computation.
+      1. In the `op_plugin/ops/opapi` directory, create the `AddCustomKernelNpuOpApi.cpp` file and implement the main operator adaptation functions `npu_add_custom` and `npu_add_custom_backward`. The core logic is to call the `EXEC_NPU_CMD` interface to compute the output results. The first input parameter of `EXEC_NPU_CMD` follows the format `aclnn+OpType` (the operator type), and the subsequent parameters are the inputs and outputs respectively. The backward interface computes the gradient of the second input based on alpha.
 
           ```bash
           vi op_plugin/ops/opapi/AddCustomKernelNpuOpApi.cpp
           ```
 
-      2. After completing the operator adaptation, the complete `AddCustomKernelNpuOpApi.cpp` file is as follows.
+      2. Complete the operator adaptation. When structured adaptation is selected, retain only the backward interface and the header files and namespace it requires in `AddCustomKernelNpuOpApi.cpp`, and the forward interface is generated by code. When general adaptation is selected, implement both the forward and backward interfaces. The complete file is as follows:
 
           ```cpp
+          #include <ATen/ops/mul.h>
           #include "op_plugin/OpApiInterface.h"
           #include "op_plugin/utils/op_api_common.h"
           
@@ -117,13 +118,9 @@ After completing the development of the adaptation plugin for the PyTorch framew
           }
           
           // Backward interface
-          std::tuple<at::Tensor, at::Tensor> npu_add_custom_backward(const at::Tensor& grad)
+          std::tuple<at::Tensor, at::Tensor> npu_add_custom_backward(const at::Tensor& grad, const at::Scalar& alpha)
           {
-              // Construct the output tensor
-              at::Tensor result = npu_preparation::apply_tensor_without_format(grad);
-              result.copy_(grad);
-              // Compute the output result
-              return {result, result};
+              return {grad, at::mul(grad, alpha)};
           }
           }  // namespace op_api
           ```
@@ -138,15 +135,15 @@ After completing the development of the adaptation plugin for the PyTorch framew
       _add_torch_npu_docstr(
           "npu_add_custom",
           """
-      torch_npu.npu_add_custom(self, other, alpha=1) -> Tensor
+      torch_npu.npu_add_custom(x, y, *, alpha=1) -> Tensor
 
       Function description
       Performs a custom addition operation on two tensors, supporting coefficient scaling of the second input tensor before adding. Supports FakeTensor mode.
 
       Parameters
-      self (Tensor) - The first input tensor.
-      other (Tensor) - The second input tensor, whose shape must be broadcastable with self.
-      alpha (float, default value is 1) - The scaling coefficient applied to other, computed as self + alpha * other.
+      x (Tensor) - The first input tensor.
+      y (Tensor) - The second input tensor, whose shape must be the same as x.
+      alpha (float, default value is 1) - The scaling coefficient applied to y, computed as x + alpha * y.
 
       Example
       >>> x = torch.tensor([1.0, 2.0, 3.0]).npu()
@@ -158,7 +155,7 @@ After completing the development of the adaptation plugin for the PyTorch framew
       )
       ```
 
-   2. The public interfaces must be configured in the following documents.
+   2. The public interfaces must be configured in the following files:
 
       - Add the following entry to `test/allowlist_for_publicAPI.json`:
 
@@ -178,7 +175,13 @@ After completing the development of the adaptation plugin for the PyTorch framew
             "op_api: torch_npu.npu_add_custom(*args, **kwargs)": {
               "version": ["v2.7"]
             },
-            "func: npu_add_custom(Tensor self, Tensor other, float alpha=1) -> Tensor": {
+            "func: npu_add_custom(Tensor x, Tensor y, *, Scalar alpha=1) -> Tensor": {
+              "version": ["v2.7"]
+            },
+            "op_api: torch_npu.npu_add_custom_backward(*args, **kwargs)": {
+              "version": ["v2.7"]
+            },
+            "func: npu_add_custom_backward(Tensor grad, Scalar alpha) -> (Tensor, Tensor)": {
               "version": ["v2.7"]
             }
           }
@@ -190,10 +193,10 @@ After completing the development of the adaptation plugin for the PyTorch framew
 
         ```python
         @impl(m, "npu_add_custom")
-        def npu_add_custom_meta(self, other, alpha=1):
+        def npu_add_custom_meta(x, y, *, alpha=1):
             # Simulate the computation logic of the custom addition, used in FakeTensor mode
-            output = self + alpha * other
-            return torch.empty_like(output, dtype=self.dtype)
+            output = x + alpha * y
+            return torch.empty_like(output, dtype=x.dtype)
         ```
 
 ## Compilation and Verification
@@ -204,7 +207,7 @@ After completing the development of the adaptation plugin for the PyTorch framew
 
    1. In the `test/test_custom_ops` directory, create the developer test file `test_npu_add_custom.py` and add the following content:
 
-      ```Python
+      ```python
       import torch
       import torch_npu
       from torch_npu.testing.testcase import TestCase, run_tests
@@ -224,37 +227,31 @@ After completing the development of the adaptation plugin for the PyTorch framew
 
           def test_add_custom_backward(self):
               length = [8, 2048]
-              x = torch.rand(length, device='cpu', dtype=torch.float16, requires_grad=True)
-              y = torch.rand(length, device='cpu', dtype=torch.float16, requires_grad=True)
-
-              output = torch_npu.npu_add_custom(x.npu(), y.npu()).cpu()
+              alpha = 0.5
               grad_output = torch.rand(length, device='cpu', dtype=torch.float16)
-
-              x_grad, y_grad = torch_npu.npu_add_custom_backward(grad_output.npu())
+              x_grad, y_grad = torch_npu.npu_add_custom_backward(grad_output.npu(), alpha)
               self.assertRtolEqual(x_grad.cpu(), grad_output)
-              self.assertRtolEqual(y_grad.cpu(), grad_output)
+              self.assertRtolEqual(y_grad.cpu(), alpha * grad_output)
 
       if __name__ == "__main__":
-         run_tests()
+          run_tests()
        ```
 
    2. Run the following command to verify that the new operator functions correctly:
       > [!CAUTION]  
       >
-      > Do not run this script in the root directory of the TorchNPU repository. Otherwise, an error may occur indicating that `torch_npu._C` cannot be found.
+      > Run the script from the `pytorch/third_party/op-plugin` directory entered before adaptation. Avoid using the root directory of the TorchNPU repository as the Python working directory; otherwise, an error may occur indicating that `torch_npu._C` cannot be found.
 
       ```bash
-      python op-plugin/test/test_custom_ops/test_npu_add_custom.py -v
+      python test/test_custom_ops/test_npu_add_custom.py -v
       ```
 
-      The following output indicates successful execution:
+      If both test cases show `ok` and the final output is `OK`, the verification passes. The following is an output snippet.
 
       ```text
       test_add_custom (__main__.TestCustomAdd) ... ok
       test_add_custom_backward (__main__.TestCustomAdd) ... ok
 
-      ----------------------------------------------------------------------
-      Ran 2 test in 1.199s
-
+      ...
       OK
       ```

@@ -1,5 +1,7 @@
 # Adaptation Development
 
+This document describes OpPlugin operator adaptation development, covering the configuration methods and development steps for the adaptation file structure, operator YAML adaptation, operator code adaptation, and auxiliary operator adaptation. It applies to operator developers who need to add custom operator adaptation.
+
 ## Adaptation File Structure
 
 ```text
@@ -12,7 +14,7 @@
 │   │   │   ├── AbsKernelNpu.cpp
 │   │   │   └── ...
 │   │   └── opapi                              # Directory for aclnn operator adaptation
-│   │       ├── AbsKernelNpuOpApi.cpp
+│   │       ├── AddmmKernelNpuOpApi.cpp
 │   │       └── ...
 │   ├── python
 │   │   └── meta
@@ -125,21 +127,23 @@ Parameters
 - `name`: The operator interface that requires forward-backward binding, same as the function declaration in `op_plugin_functions.yaml`.
 - `self` and operator interface input parameters: Define the gradient computation method for input parameters. Simple cases can be described directly using mathematical formulas, while complex cases are declared through the backward functions implemented at the lower layer.
 - output_differentiability: Defines the differentiability of outputs. A list is used to define which of the multiple outputs are differentiable.
-- `result`: The return result of the operator interface.
+- `non_differentiable`: Marks inputs for which gradients do not need to be computed. For example, `index: non_differentiable` indicates that the index of `gather` is not differentiated.
+- `result`: Specifies the forward automatic differentiation formula for the return value of a single-output operator. For example, `result: auto_linear` indicates that the operator is linear with respect to differentiable inputs. The code generator replaces the differentiable inputs with the corresponding tangent vectors, and then calls the same operator to compute the output tangent vectors.
 
 > [!NOTE]  
 > Forward-backward bindings of operators of all versions are defined in the same `derivatives.yaml`, with different versions distinguished by the `version` field.
 
 ### Symint Operator Adaptation
 
-> [!NOTE]  
-> Operators of the symint type must be adapted by referring to this section.<br>
-> The following YAML configuration and adaptation files are existing configurations and files, provided as examples only. You need to modify them based on your actual scenarios.
+> [!NOTE]
+>
+> - Operators of the symint type must be adapted by referring to this section.
+> - The following YAML configuration and adaptation files are existing configurations and files, provided as examples only. You need to modify them based on your actual scenarios.
 
 symint is a data type newly added in PyTorch v2.0 and later. Correspondingly, the `symint` type is added to the configuration in `op_plugin/config/op_plugin_functions.yaml`. Functions configured under the `symint` field indicate that the underlying function implementation supports symint-type input parameters. Functions whose underlying implementation does not support symint do not need to be configured under the `symint` field. When configuration under the `symint` field is required, you need to perform the following operations to adapt the operator:
 
 1. In the YAML configuration, in addition to declaring the function under `official` or `custom`, you also need to configure the operator under `symint`.
-2. Add the `_symint` suffix to the original operator name. For example, to configure a `zeros` operator that supports symint-type input parameters, the YAML configuration is as follows:
+2. Add the `_symint` suffix to the operator implementation function name, while the `func` name in the YAML configuration remains unchanged. For example, to configure a `zeros` operator that supports symint-type input parameters, the YAML configuration is as follows:
 
     ```yaml
     # Official operators
@@ -184,7 +188,7 @@ To add a custom operator, you need to create the corresponding operator adaptati
 
 #### General Adaptation
 
-The adaptation file path for aclnn operators is `op_plugin/ops/opapi/AbsKernelNpuOpApi.cpp`. The file naming convention is Operator Name + `KernelNpuOpApi`, with the first letter of the operator name capitalized. The specific steps are as follows:
+The general aclnn adaptation file is placed in `op_plugin/ops/opapi/`. The `AddmmKernelNpuOpApi.cpp` in the repository is an example of manual adaptation. The following Abs snippet demonstrates how to write adaptation code, and the file name is illustrative. The specific steps are as follows:
 
 1. Create the operator adaptation file and include the dependency header files, including the aclnn external interface, operator declarations, base functions, and so on.
 2. Implement the operator interface adaptation. aclnn operators must be defined in the `op_api` namespace, and the input and output parameters of the implementation function must be consistent with the torch API.
@@ -221,7 +225,7 @@ The adaptation file path for aclnn operators is `op_plugin/ops/opapi/AbsKernelNp
     ```
 
     > [!NOTE]  
-    > For more common API interfaces used in operator adaptation, see [LINK](reference.md#section002). For more common macro definitions, see [LINK](reference.md#section003).
+    > For more common API interfaces used in operator adaptation, see [Common APIs for Operator Adaptation](reference.md#section002). For more common macro definitions, see [Common Macro Definitions for Operator Adaptation](reference.md#section003).
 
 3. If the interface contains multiple variants, such as a variant with an `out` parameter or an in-place operation variant, you need to add the corresponding adaptation code. Refer to the following for adaptation:
 
@@ -282,7 +286,7 @@ The adaptation file path for aclnn operators is `op_plugin/ops/opapi/AbsKernelNp
 > [!NOTE]  
 > Only aclnn operators can use this method for adaptation.
 
-Structured adaptation refers to automatically completing the operator adaptation implementation through configuration in `op_plugin_functions.yaml`. The automatically generated adaptation file is located at `op_plugin/ops/opapi/StructKernelNpuOpApi.cpp`.
+Structured adaptation refers to automatically completing the operator adaptation implementation through configuration in `op_plugin_functions.yaml`. The automatically generated adaptation file is located at `op_plugin/ops/opapi/StructKernelNpuOpApi_*.cpp`.
 The criterion for determining whether structured adaptation is applicable is that the aclnn operator corresponding to opapi is semantically aligned with the Aten IR, and the adaptation layer has no adaptation logic other than allocating the output tensor.
 
 There are two YAML configuration methods, and you can choose either based on the actual situation. Each function that requires structured adaptation must be configured in `op_plugin_functions.yaml`. The specific implementation is as follows:
@@ -341,7 +345,7 @@ There are two YAML configuration methods, and you can choose either based on the
         ```
 
     - `name`: When the output result involves named tensor logic, you can configure this field. Currently, only configurations where the name is the same as an input parameter are supported. You can ignore it if it is not involved.
-    - `exec`: Configures the parameters corresponding to `EXEC_NPU_CMD`. If the order of the other parameters, except `aclnnname`, is the same as that in the Aten IR, only `aclnnname` needs to be configured, such as `_aclnnAbs_`. Taking abs as an example, the exec field can be configured in the following two ways.
+    - `exec`: Configures the call parameters of `EXEC_NPU_CMD`. If the parameter order is consistent with the ATen operator definition, you only need to fill in the aclnn interface name, for example, `aclnnAbs`. The following two writing methods are equivalent:
 
         ```yaml
         - func: abs.out(Tensor self, *, Tensor(a!) out) -> Tensor(a!)
@@ -412,7 +416,7 @@ aclop operators are an earlier operator implementation method and are not recomm
             .Run(); 
         return result; 
     } 
-    } // namespace acl_op
+    } // anonymous namespace
     
     // Implementation function of the abs API, with a unique name and parameters consistent with the torch API. 
     at::Tensor abs(const at::Tensor& self)
@@ -481,6 +485,7 @@ aclop operators are an earlier operator implementation method and are not recomm
     #endif
     } // namespace acl_op
     ```
+
 <!-- end id3 -->
 
 ## Auxiliary Operator Adaptation
