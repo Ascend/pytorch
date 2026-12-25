@@ -83,6 +83,42 @@ triton_helpers.min2 = min2
 
 
 @triton.jit
+def _argreduce_with_index(value, index, dim: tl.constexpr, is_max: tl.constexpr):
+    if value.dtype.is_floating():
+        val = max2(value, dim) if is_max else min2(value, dim)
+    elif value.dtype.is_bool():
+        val_i8 = value.to(tl.int8)
+        val = (tl.max(val_i8, dim) if is_max else tl.min(val_i8, dim)).to(tl.int1)
+    else:
+        val = tl.max(value, dim) if is_max else tl.min(value, dim)
+
+    val_bcast = tl.expand_dims(val, dim) if len(value.shape) > 1 else val
+    is_best = value == val_bcast
+    if value.dtype.is_floating():
+        is_best = is_best | (value != value)
+
+    if index.dtype == tl.int64:
+        sentinel = tl.full([1], 9223372036854775807, tl.int64)
+    else:
+        sentinel = tl.full([1], 2147483647, tl.int32)
+    return val, tl.min(tl.where(is_best, index, sentinel), dim)
+
+
+@triton.jit
+def max_with_index(value, index, dim: tl.constexpr):
+    return _argreduce_with_index(value, index, dim, True)
+
+
+@triton.jit
+def min_with_index(value, index, dim: tl.constexpr):
+    return _argreduce_with_index(value, index, dim, False)
+
+
+triton_helpers.max_with_index = max_with_index
+triton_helpers.min_with_index = min_with_index
+
+
+@triton.jit
 def lt(a, b):
     if a.dtype.is_bool():
         return b & (a != b)

@@ -653,6 +653,82 @@ class TestLoweringFallbackBlacklist(TestCase):
         self.assertGreater(trace.generated_kernel_count, 0)
         self.assertEqual(trace.fallback_ops, [])
 
+    @unittest.skipUnless(torch.npu.is_available(), "requires an NPU")
+    def test_integer_and_dim_overloads_keep_original_semantics(self):
+        x = torch.arange(2048 * 4096, dtype=torch.int32, device="npu").reshape(2048, 4096)
+
+        def fn(t):
+            return t.amax(), t.amin(), t.max(dim=1), t.min(dim=0)
+
+        actual, trace = self._compile(fn, (x,))
+        actual = torch.utils._pytree.tree_map(lambda t: t.cpu(), actual)
+        torch.testing.assert_close(actual, fn(x.cpu()), rtol=0, atol=0)
+        self.assertEqual(trace.fallback_ops, [])
+
+    @unittest.skipUnless(torch.npu.is_available(), "requires an NPU")
+    def test_int32_dim_minmax_outputs(self):
+        limits = torch.iinfo(torch.int32)
+        host = torch.tensor([
+            [0, limits.max, limits.min, limits.max, limits.min],
+            [limits.min + 1, limits.max - 1, 0, limits.min, limits.max],
+            [limits.min] * 5,
+            [limits.max] * 5,
+        ], dtype=torch.int32)
+        x = host.npu()
+        for reduce, op in ((torch.max, aten.max.dim), (torch.min, aten.min.dim)):
+            for output in ("both", "values", "indices"):
+                with self.subTest(op=op, output=output):
+                    def fn(t, reduce=reduce, output=output):
+                        result = reduce(t, dim=-1, keepdim=True)
+                        return result if output == "both" else getattr(result, output)
+
+                    actual, trace = self._compile(fn, (x,))
+                    actual = torch.utils._pytree.tree_map(lambda t: t.cpu(), actual)
+                    torch.testing.assert_close(actual, fn(host), rtol=0, atol=0)
+                    self.assertNotIn(op, trace.fallback_ops)
+
+    @unittest.skipUnless(torch.npu.is_available(), "requires an NPU")
+    def test_max_min_dim_multitile_regression(self):
+        rows = torch.zeros(32, 16384, dtype=torch.int32)
+        rows[:, [8191, 12288]] = 1
+        rows[:, [8190, 12289]] = -1
+        floats = rows.float()
+        floats[0, [8191, 12288]] = float("nan")
+        floats[1].fill_(float("-inf"))
+        floats[2].fill_(float("inf"))
+        ties = torch.zeros(10007, dtype=torch.int32)
+        ties[[4095, 8192]] = 1
+        ties[[4094, 8193]] = -1
+
+        for host, dim in (
+            (rows, 1), (floats, 1), (rows.bfloat16(), 1),
+            (rows.t().contiguous(), 0), (ties, 0),
+        ):
+            with self.subTest(dtype=host.dtype, shape=tuple(host.shape), dim=dim):
+
+                def fn(t, dim=dim):
+                    return t.max(dim=dim), t.min(dim=dim)
+
+                actual, trace = self._compile(fn, (host.npu(),))
+                actual = torch.utils._pytree.tree_map(lambda t: t.cpu(), actual)
+                torch.testing.assert_close(actual, fn(host), rtol=0, atol=0, equal_nan=True)
+                self.assertEqual(trace.fallback_ops, [])
+
+    @unittest.skipUnless(torch.npu.is_available(), "requires an NPU")
+    def test_int32_fused_add_max_dim(self):
+        host = torch.arange(256 * 16384, dtype=torch.int32).reshape(256, 16384)
+        x = host.npu()
+
+        def fn(t):
+            return (t + 1).max(dim=1)
+
+        actual, trace = self._compile(fn, (x,))
+        actual = torch.utils._pytree.tree_map(lambda t: t.cpu(), actual)
+        torch.testing.assert_close(actual, fn(host), rtol=0, atol=0)
+        self.assertEqual(trace.fallback_ops, [])
+        self.assertEqual(len(trace.defined_kernels), 1, trace.defined_kernels.keys())
+        self.assertEqual(trace.launched_triton, list(trace.defined_kernels))
+
 
 if __name__ == "__main__":
     run_tests()
