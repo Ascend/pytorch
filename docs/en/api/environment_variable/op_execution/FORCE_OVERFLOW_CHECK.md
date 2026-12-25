@@ -20,6 +20,7 @@ b = a + a  # fp16 overflow; the result is inf in INF_NAN mode
 torch_npu.npu.synchronize()
 print(torch_npu.npu.utils.get_npu_overflow_flag())  # True, detected via the overflow status flag
 ```
+
 <!-- end id5 -->
 
 <!-- npu="950" id6 -->

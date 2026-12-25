@@ -23,7 +23,7 @@ Disabling a specified pass:
 export SHUT_DOWN_FX_PASS_LIST="view_fold_pass,fold_cat"
 ```
 
-Disabling all custom passes:
+Disabling all custom FX passes:
 
 ```bash
 export SHUT_DOWN_FX_PASS_LIST="all"

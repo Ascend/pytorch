@@ -30,7 +30,7 @@ Parameter settings:
     >
     > `force:1` only skips software-level conflict detection. It cannot break through the hard limit of the OS or Cgroup. The actual binding result is still constrained by the CPU core range allowed by the operating system.
 
-- `npu<value1>:<value2>-<value3>`: Optional parameter. Specifies a custom CPU binding range for the NPU service. The custom binding range takes effect only when the binding feature is enabled, that is, when `mode` is set to `1` or `2`.
+- `npu<value1>:<value2>-<value3>`: Optional parameter. Specifies a custom CPU binding range for the NPU service. The custom binding range takes effect only when the binding feature is enabled, that is, when `<mode>` is set to `1` or `2`.
     - `npu<value1>:<value2>-<value3>` binds the threads of card `value1` to the CPU cores in the closed interval from `value2` to `value3`. For example, `npu0:0-2` indicates that the binding range of the service threads of NPU card 0 is [0,2].
     - You can configure multiple binding ranges for one NPU card. For example, if you set the environment variable `CPU_AFFINITY_CONF=1,npu0:0-2,npu0:4-5`, the binding range of NPU card 0 is [0,2] and [4,5].
     - You can configure binding ranges for multiple NPU cards. For example, if you set the environment variable `CPU_AFFINITY_CONF=1,npu0:0-0,npu2:1-2,npu2:4-4`, the binding range of NPU card 0 is changed to [0,0], the binding range of NPU card 2 is changed to [1,2] and [4,4], and the binding ranges of other NPU cards remain unchanged.
@@ -68,7 +68,7 @@ export CPU_AFFINITY_CONF=2
 
 Example 3: Customizing the CPU binding range of the NPU service
 
-For example, the binding range of NPU card 0 is [0,1], the binding range of NPU card 1 is [2,5] and [7,8], the binding range of NPU card 3 is [9,9], and the binding ranges of other NPU cards use the default settings. Set the binding ranges as follows:
+For example, the binding range of NPU card 0 is [0,1], the binding range of NPU card 1 is [2,5] and [7,8], the binding range of NPU card 3 is [9,9], and the binding ranges of other NPU cards use the default settings; set them as follows:
 
 ```bash
 export CPU_AFFINITY_CONF=1,npu0:0-1,npu1:2-5,npu1:7-8,npu3:9-9
@@ -88,6 +88,7 @@ Example 5: NPU affinity binding
 ```bash
 export CPU_AFFINITY_CONF=1,npu_affine:1
 ```
+
 <!-- end id5 -->
 
 <!-- npu="910b" id8 -->

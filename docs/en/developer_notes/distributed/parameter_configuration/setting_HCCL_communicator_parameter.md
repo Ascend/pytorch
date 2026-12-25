@@ -2,7 +2,7 @@
 
 ## Introduction
 
-This feature allows different HCCL parameters to be configured for different communicators. Add the hccl\_config configuration through pg\_options to pass HCCL configuration parameters from the Python layer to HCCL via TorchNPU for use.
+This feature allows different HCCL parameters to be configured for different communicators. Add the `hccl_config` configuration through `pg_options` to pass HCCL configuration parameters from the Python layer to HCCL via TorchNPU for use.
 
 ## Application Scenarios
 
@@ -21,9 +21,11 @@ For `hccl_config` configuration items, use the parameter names shown in the left
 | hccl_config Parameter | HcclCommConfig Field |
 | --- | --- |
 | `hccl_buffer_size` | `hcclBufferSize` |
+| `hccl_deterministic` | `hcclDeterministic` |
 | `group_name` | `hcclUdi` |
 | `qos_traffic_class` | `hcclRdmaTrafficClass` |
 | `qos_service_level` | `hcclRdmaServiceLevel` |
+| `hccl_qos` | `hcclQos` |
 | `hccl_sdma_qos` | `hcclQos` |
 | `hccl_op_expansion_mode` | `hcclOpExpansionMode` |
 | `hccl_exec_timeout` | `hcclExecTimeOut` |
@@ -33,16 +35,22 @@ For `hccl_config` configuration items, use the parameter names shown in the left
 | `hccl_buffer_name` | `hcclBufferName` |
 | `hccl_sym_win_max_mem_size_per_rank` | `hcclSymWinMaxMemSizePerRank` |
 
+> [!NOTICE]
+>
+> The `hccl_sdma_qos` parameter is used normally only when there is existing business. When `hccl_sdma_qos` and `hccl_qos` are configured at the same time, the `hccl_qos` configuration item takes effect, and a warning log is output, indicating that `hccl_sdma_qos` is no longer recommended (you are advised to migrate to `hccl_qos`).
+
+### Symmetric Memory Window Configuration
+
+`hccl_sym_win_max_mem_size_per_rank` sets the size of the symmetric memory virtual address space reserved for each rank. Its type is an integer and its unit is GB. It does not immediately occupy an equal amount of physical memory during initialization. For the default value and value range, see the preceding `HcclCommConfig` description. For usage, see [HCCL Symmetric Memory Pool](../communication_strategy/hccl_mem_pool.md).
+
 ### Configuration Priority
 
 For configuration items that support corresponding environment variables, the priority is: **valid configuration in `hccl_config` (communicator granularity) > corresponding environment variable (global configuration) > default configuration**.
 
-- When no communicator configuration is specified: use the corresponding environment variable;
+- When no communicator configuration is specified: use the corresponding environment variable.
 - When the environment variable is not set: use the default configuration. The special values indicating "not configured" and the specific rules of each field are subject to the HCCL configuration priority.
 
-For example, if the environment variable is configured as `HCCL_BUFFSIZE=200`, and in the `hccl_config` of a communicator, `"hccl_buffer_size": 100` is set, that communicator uses a 100 MB buffer; communicators without this parameter configured separately use the 200 MB specified by the environment variable.
-
-The default communicator and communicators created via `new_group` are configured separately. A new communicator does not automatically inherit the `hccl_config` of the default communicator; it needs to be passed through its own `pg_options`.
+For example, if the environment variable is configured as `HCCL_BUFFSIZE=200`, and in the `hccl_config` of a communicator, `"hccl_buffer_size": 100` is set, that communicator uses a 100 MB buffer; communicators without this parameter configured separately use the 200 MB specified by the environment variable. The default communicator and communicators created via `new_group` are configured separately. A new communicator does not automatically inherit the `hccl_config` of the default communicator; it needs to be passed through its own `pg_options`.
 
 ## Usage Examples
 
@@ -88,6 +96,6 @@ dist.destroy_process_group()
 
 - The configuration must be passed before the communicator is created; modifying the dictionary does not reconfigure an already created HCCL communicator.
 - TorchNPU validates the types of configuration values. When a string exceeds the buffer length of the corresponding field, it is truncated with a warning; set values according to the length constraints in the HCCL documentation.
-- `group_name` writes `hcclUdi`. `hcclCommName` and `hcclDeterministic` are handled by the framework and are not configured through this dictionary.
+- `group_name` writes `hcclUdi`. `hcclCommName` is automatically set by the framework based on the communicator name and is not configured through this dictionary.
 - When `hccl_buffer_name` is used, TorchNPU also reuses communication streams for the same buffer name on the same device.
 - `hccl_world_rank_id` and `hccl_job_id` correspond to `hcclWorldRankID` and `hcclJobID` respectively. They are used in NSLB scenarios and are set internally by the framework, so no manual configuration is required.

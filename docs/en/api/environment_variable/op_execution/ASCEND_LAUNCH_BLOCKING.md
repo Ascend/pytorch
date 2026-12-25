@@ -6,9 +6,9 @@ This environment variable controls whether to enable synchronous mode during ope
 
 During model training on Ascend NPUs, operators are executed asynchronously by default. As a result, when an error occurs during operator execution, the printed error stack information is not the actual call stack information. When set to "1", operators are forced to run in synchronous mode, which prints the correct call stack information, making it easier to debug and locate issues in the code. When set to "0", operators are executed asynchronously.
 
-The default configuration is "0".
+It can be set to "0" or "1", and the default value is "0". The configuration value is cached when the program reads this variable for the first time.
 
-This environment variable corresponds to [CUDA_LAUNCH_BLOCKING](https://docs.pytorch.org/docs/stable/cuda_environment_variables.html) in PyTorch and has the same function. Both are used to control whether operators are executed in synchronous mode.
+This environment variable corresponds to [CUDA_LAUNCH_BLOCKING](https://docs.pytorch.org/docs/stable/cuda_environment_variables.html) in PyTorch and has the same function. Both are used to control whether operators adopt synchronous mode.
 
 ## Configuration Example
 

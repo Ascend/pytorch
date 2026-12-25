@@ -7,8 +7,8 @@
 
 In training or online inference scenarios, this environment variable enables the on-chip zero-copy feature of collective communication, reducing the number of on-chip copies of communication operators during communication, improving collective communication efficiency, and reducing communication time. In computation-communication parallel scenarios, it also reduces the preemption of memory bandwidth during communication.
 
-- 0: Disables the collective communication zero-copy feature.
-- 1: Enables the collective communication zero-copy feature.
+- 0: Disables the on-chip zero-copy feature of collective communication.
+- 1: Enables the on-chip zero-copy feature of collective communication.
 
 The default value is 0.
 

@@ -5,7 +5,7 @@
 This environment variable configures the save path of memory data when an out-of-memory (OOM) error occurs.
 
 - When not configured, the memory data is saved to the current path by default.
-- When configured, the memory data is saved to the specified path. Ensure that the path already exists and that the running process has write permission to it.
+- When configured, the memory data is saved to the specified directory. An absolute path or a path relative to the current working directory can be entered, and the trailing slash can be omitted. The directory must already exist and the running process must have write permission to it.
 
 This environment variable is not configured by default.
 
@@ -17,7 +17,7 @@ export OOM_SNAPSHOT_PATH="/home/usr/"
 
 ## Usage Constraints
 
-Must be used in conjunction with [OOM\_SNAPSHOT\_ENABLE](OOM_SNAPSHOT_ENABLE.md).
+When [OOM\_SNAPSHOT\_ENABLE](OOM_SNAPSHOT_ENABLE.md) is set to "1" or "2", this directory is used to save the corresponding memory data.
 
 ## Supported Products
 

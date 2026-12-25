@@ -29,6 +29,7 @@ Trying the CATLASS and ATen candidate implementations:
 
 ```bash
 export TORCHINDUCTOR_MAX_AUTOTUNE=1
+export TORCHINDUCTOR_NPU_CATLASS_DIR=/path/to/catlass
 export TORCHINDUCTOR_MAX_AUTOTUNE_GEMM_BACKENDS="CATLASS,ATEN"
 ```
 

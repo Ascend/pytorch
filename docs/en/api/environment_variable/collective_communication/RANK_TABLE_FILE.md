@@ -15,7 +15,7 @@ This environment variable is not configured by default.
 
 ## Configuration Example
 
-Example of enabling link establishment using the ranktable file:
+Example of enabling link establishment using the RANK_TABLE_FILE file:
 
 ```bash
 export RANK_TABLE_FILE=/home/ranktable.json

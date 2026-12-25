@@ -2,10 +2,10 @@
 
 ## Introduction
 
-Supports establishing a communicator by configuring the ranktable file to accelerate the communicator establishment time, and makes the link setup time almost independent of cluster scale, thereby solving the performance bottleneck of establishing communicators in large clusters.
+Supports establishing a communicator by configuring the ranktable file to shorten the communicator establishment time, and makes the link setup time almost independent of cluster scale, thereby solving the performance bottleneck of establishing communicators in large clusters.
 
-**Figure 1**  Flowchart for establishing a communicator using a ranktable file  
-![](../../../figures/flowchart_for_creating_a_communicator_using_a_ranktable_file.png)
+**Figure 1** Flowchart for establishing a communicator using a ranktable file  
+![Flowchart for establishing a communicator using a ranktable file, showing the process of establishing a global communicator and splitting sub-communicators after configuring the ranktable file](../../../figures/flowchart_for_creating_a_communicator_using_a_ranktable_file.png)
 
 PyTorch establishes the global communicator through the ranktable file. Sub-communicators are established by splitting the global communicator.
 
@@ -27,7 +27,7 @@ This environment variable is not configured by default.
 > [!CAUTION]
 >
 >- If the configured file path does not exist, collective communicator links are established through the default negotiation process.
->- If the configured file path exists but the configuration information is incorrect, collective communicator links are not established through the default negotiation process. Instead, a corresponding error is reported during actual communication.
+>- If the configured file path exists but the configuration information is incorrect, collective communicator links are not established through the default negotiation process. Instead, a corresponding error is thrown during actual communication.
 >- The configured file path cannot be a symbolic link and must have read permission.
 
 For details on using this environment variable, see the "[RANK\_TABLE\_FILE](../../../api/environment_variable/collective_communication/RANK_TABLE_FILE.md)" section in Environment Variables.

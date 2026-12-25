@@ -2,11 +2,11 @@
 
 ## Function Description
 
-This environment variable configures the heap size of NPU symmetric memory. Symmetric memory is used for direct memory access between NPU devices and is the foundation of the NPUSHMEM feature.
+This environment variable configures the heap size of NPU symmetric memory. Symmetric memory is used for direct memory access between NPU devices and is the foundation of the NPUSHMEM feature. This heap is used for NPUSHMEM symmetric memory read/write, buffer views, and signal synchronization. For usage details, see [NPUSHMEM symmetric memory](../../../developer_notes/distributed/communication_strategy/npushmem_ops.md).
 
 - Default value: 1 GiB, allocating a 1 GiB symmetric memory heap size.
-- Configure as a pure number (in bytes): for example, `1073741824`, allocating a 1073741824-byte symmetric memory heap size.
-- Configure as a number with a suffix: `k/K` (KB), `m/M` (MB), `g/G` (GB), `t/T` (TB). For example, `2G` allocates a 2 GiB symmetric memory heap size, and `512M` allocates a 512 MB symmetric memory heap size.
+- Configure as a pure number (in bytes): for example, `1073741824` allocates a 1 GiB symmetric memory heap size.
+- Configure as a number with a suffix: `k/K` (KiB), `m/M` (MiB), `g/G` (GiB), `t/T` (TiB). For example, `2G` allocates a 2 GiB symmetric memory heap size, and `512M` allocates a 512 MiB symmetric memory heap size.
 
 A larger heap can hold more symmetric memory data for direct access between devices. An overly small configuration may cause symmetric memory allocation to fail.
 
@@ -23,7 +23,7 @@ This environment variable is provided by TorchNPU. PyTorch does not have a direc
 # Configure it to 2 GiB
 export NPU_SHMEM_SYMMETRIC_SIZE=2G
 
-# Configure it to 512 MB
+# Configure it to 512 MiB
 export NPU_SHMEM_SYMMETRIC_SIZE=512M
 ```
 

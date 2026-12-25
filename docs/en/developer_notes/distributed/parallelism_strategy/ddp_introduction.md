@@ -10,7 +10,7 @@ The recommended way to use DDP is to start an independent process for each model
 
 In addition, DDP supports saving and restoring training states through distributed checkpoints, and can be flexibly combined with parallelism strategies such as tensor parallelism (TP) and pipeline parallelism (PP).
 
-To systematically understand the design and usage of DDP, it is recommended to start with the [Official PyTorch DDP Example Tutorial](https://docs.pytorch.org/tutorials/intermediate/ddp_tutorial.html) to master the standard practices. Interface details can be found in the [API Documentation](https://docs.pytorch.org/docs/2.14/generated/torch.nn.parallel.DistributedDataParallel.html). To gain an in-depth understanding of the underlying synchronization mechanism, you can further read the [Developer Notes](https://docs.pytorch.org/docs/2.14/notes/ddp.html).
+To systematically understand the design and usage of DDP, it is recommended to start with the [Official PyTorch DDP Example Tutorial](https://docs.pytorch.org/tutorials/intermediate/ddp_tutorial.html) to master the standard practices. Interface details can be found in the [API Documentation](https://docs.pytorch.org/docs/2.15/generated/torch.nn.parallel.DistributedDataParallel.html). To gain an in-depth understanding of the underlying synchronization mechanism, you can further read the [Developer Notes](https://docs.pytorch.org/docs/2.15/notes/ddp.html).
 
 ## Application Scenarios
 
@@ -22,7 +22,7 @@ When using DDP on TorchNPU, you only need to set the communication backend to `h
 
 ## Usage Examples
 
-The following example uses `torch.nn.Linear` as the local model, wraps it with DDP, and runs one forward pass, one backward pass, and one optimizer step on the NPU device. After the model parameters are updated, the models on all processes are exactly the same. The comments show what needs to be modified when migrating from a GPU device to an NPU device. Assume the code is `train.py` and start it with `python train.py`.
+The following example uses `torch.nn.Linear` as the local model, wraps it with DDP, and runs one forward pass, one backward pass, and one optimizer step on the NPU device. After the model parameters are updated, the models on all processes are exactly the same. The comments show what needs to be modified when migrating from a GPU device to an NPU device. Assume the code file is train_ddp.py and start it by running `python train_ddp.py`.
 
 ```python
 import torch

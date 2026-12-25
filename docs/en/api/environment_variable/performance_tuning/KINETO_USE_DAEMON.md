@@ -4,6 +4,8 @@
 
 This environment variable is used to set whether to enable dynamic\_profile collection through msMonitor nputrace in training scenarios.
 
+When `PROF_CONFIG_PATH` and `MSMONITOR_USE_DAEMON` are not configured, setting `KINETO_USE_DAEMON` to "1" enables this collection method. When set to "0" or not configured, this variable does not enable this collection method.
+
 ## Configuration Example
 
 ```bash
@@ -20,9 +22,9 @@ For detailed usage, see "[dynamic\_profile dynamic profiling](https://gitcode.co
     ```python
     # Load the dynamic_profile module
     from torch_npu.profiler import dynamic_profile as dp
-    # Set the path of the Profiling configuration file
+    # Specify the directory of the Profiling configuration file
     dp.init("profiler_config_path")
-    …
+    #...
     for step in steps:
         train_one_step()
         # Split into steps

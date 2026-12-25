@@ -4,7 +4,7 @@
 
 This environment variable configures the path of the Catlass template library. Catlass is a matrix multiplication template acceleration library on the NPU platform. During autotune, Inductor can use the Catlass template library to perform template tuning on matmul operators.
 
-- Default value not configured: uses the `../third_party/catlass` path under the `torch` installation directory (source compilation scenario); if the path does not exist, the Catlass template library is not loaded.
+- Not configured (default value): uses the `../third_party/catlass` path under the `torch` installation directory (source compilation scenario); if the path does not exist, the Catlass template library is not loaded.
 - Set to a valid path: loads the Catlass template library from the configured path.
 - Set to an invalid path: loading the Catlass template library fails, a WARNING log is printed, and the Catlass template library is automatically skipped, without affecting the tuning of other candidate implementations.
 

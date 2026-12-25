@@ -1,4 +1,4 @@
-# Environment Variable Reference
+# Environment Variables
 
 - [Environment Variable List](env_variable_list.md)
 <!-- npu="950,A3,910b,910,310p" id19 -->
@@ -18,6 +18,9 @@
   <!-- npu="950,A3,910b,910,310p" id4 -->
   - [ACL_DEVICE_SYNC_TIMEOUT](device_management/ACL_DEVICE_SYNC_TIMEOUT.md)
   <!-- end id4 -->
+  <!-- npu="950,A3,910b" id79 -->
+  - [(beta) ACL_STREAM_TIMEOUT](device_management/(beta)ACL_STREAM_TIMEOUT.md)
+  <!-- end id79 -->
   <!-- npu="950,A3,910b,910" id5 -->
   - [TORCH_NPU_DEVICE_CAPABILITY](device_management/TORCH_NPU_DEVICE_CAPABILITY.md)
   <!-- end id5 -->
@@ -107,18 +110,69 @@
   <!-- npu="950,A3,910b,910" id33 -->
   - [RANK_TABLE_FILE](collective_communication/RANK_TABLE_FILE.md)
   <!-- end id33 -->
-  <!-- npu="A3,910b" id34 -->
-  - [ROOTINFO_SCALABLE_ENABLE](collective_communication/ROOTINFO_SCALABLE_ENABLE.md)
-  <!-- end id34 -->
-  <!-- npu="A3,910b" id35 -->
+  <!-- npu="950,A3,910b" id35 -->
   - [TORCH_HCCL_RANKS_PER_ROOT](collective_communication/TORCH_HCCL_RANKS_PER_ROOT.md)
   <!-- end id35 -->
   <!-- npu="A3" id36 -->
-  - [(beta) TORCH_HCCL_ZERO_COPY](collective_communication/（beta）TORCH_HCCL_ZERO_COPY.md)
+  - [(beta) TORCH_HCCL_ZERO_COPY](collective_communication/(beta)TORCH_HCCL_ZERO_COPY.md)
   <!-- end id36 -->
   <!-- npu="950,A3,910b,910,310p" id37 -->
   - [TORCH_HCCL_DESYNC_DEBUG](collective_communication/TORCH_HCCL_DESYNC_DEBUG.md)
   <!-- end id37 -->
+  <!-- npu="950,A3,910b,910" id96 -->
+  - [TORCH_HCCL_ENABLE_MONITORING](collective_communication/TORCH_HCCL_ENABLE_MONITORING.md)
+  <!-- end id96 -->
+  <!-- npu="950,A3,910b,910" id97 -->
+  - [TORCH_HCCL_DUMP_ON_TIMEOUT](collective_communication/TORCH_HCCL_DUMP_ON_TIMEOUT.md)
+  <!-- end id97 -->
+  <!-- npu="950,A3,910b,910" id100 -->
+  - [TORCH_HCCL_HEARTBEAT_TIMEOUT_SEC](collective_communication/TORCH_HCCL_HEARTBEAT_TIMEOUT_SEC.md)
+  <!-- end id100 -->
+  <!-- npu="950,A3,910b,910" id101 -->
+  - [TORCH_HCCL_WAIT_TIMEOUT_DUMP_MILSEC](collective_communication/TORCH_HCCL_WAIT_TIMEOUT_DUMP_MILSEC.md)
+  <!-- end id101 -->
+  <!-- npu="950,A3,910b,910" id102 -->
+  - [TORCH_HCCL_COORD_CHECK_MILSEC](collective_communication/TORCH_HCCL_COORD_CHECK_MILSEC.md)
+  <!-- end id102 -->
+  <!-- npu="950,A3,910b,910" id103 -->
+  - [TORCH_HCCL_RETHROW_HCCL_ERRORS](collective_communication/TORCH_HCCL_RETHROW_HCCL_ERRORS.md)
+  <!-- end id103 -->
+  <!-- npu="950,A3,910b,910" id104 -->
+  - [TORCH_HCCL_TEARDOWN_ON_TIMEOUT](collective_communication/TORCH_HCCL_TEARDOWN_ON_TIMEOUT.md)
+  <!-- end id104 -->
+  <!-- npu="950,A3,910b,910" id105 -->
+  - [TORCH_HCCL_PROPAGATE_ERROR](collective_communication/TORCH_HCCL_PROPAGATE_ERROR.md)
+  <!-- end id105 -->
+  <!-- npu="950,A3,910b,910" id106 -->
+  - [TORCH_HCCL_LOG_CPP_STACK_ON_UNCLEAN_SHUTDOWN](collective_communication/TORCH_HCCL_LOG_CPP_STACK_ON_UNCLEAN_SHUTDOWN.md)
+  <!-- end id106 -->
+  <!-- npu="950,A3,910b,910" id107 -->
+  - [TORCH_FR_BUFFER_SIZE](collective_communication/TORCH_FR_BUFFER_SIZE.md)
+  <!-- end id107 -->
+  <!-- npu="950,A3,910b,910" id81 -->
+  - [TORCH_FR_CPP_STACK](collective_communication/TORCH_FR_CPP_STACK.md)
+  <!-- end id81 -->
+  <!-- npu="950,A3,910b,910" id83 -->
+  - [TORCH_HCCL_ENABLE_TIMING](collective_communication/TORCH_HCCL_ENABLE_TIMING.md)
+  <!-- end id83 -->
+  <!-- npu="950,A3,910b,910" id84 -->
+  - [TORCH_FR_DUMP_TEMP_FILE](collective_communication/TORCH_FR_DUMP_TEMP_FILE.md)
+  <!-- end id84 -->
+  <!-- npu="950,A3,910b,910" id86 -->
+  - [TORCH_FR_DUMP_DYNAMIC_FILE_NAME](collective_communication/TORCH_FR_DUMP_DYNAMIC_FILE_NAME.md)
+  <!-- end id86 -->
+  <!-- npu="950,A3,910b,910" id89 -->
+  - [TORCH_HCCL_EXTRA_DUMP_ON_EXEC](collective_communication/TORCH_HCCL_EXTRA_DUMP_ON_EXEC.md)
+  <!-- end id89 -->
+  <!-- npu="950,A3,910b,910" id93 -->
+  - [TORCH_HCCL_DEBUG_INFO_PIPE_FILE](collective_communication/TORCH_HCCL_DEBUG_INFO_PIPE_FILE.md)
+  <!-- end id93 -->
+  <!-- npu="950,A3,910b,910" id94 -->
+  - [TORCH_INCLUDE_STACK_TRACE](collective_communication/TORCH_INCLUDE_STACK_TRACE.md)
+  <!-- end id94 -->
+  <!-- npu="950,A3,910b,910" id95 -->
+  - [TORCH_INCLUDE_ONLY_ACTIVE](collective_communication/TORCH_INCLUDE_ONLY_ACTIVE.md)
+  <!-- end id95 -->
   <!-- npu="950,A3,910b,910" id38 -->
   - [TORCH_HCCL_STATUS_SAVE_ENABLE](collective_communication/TORCH_HCCL_STATUS_SAVE_ENABLE.md)
   <!-- end id38 -->
@@ -163,7 +217,7 @@
   <!-- end id51 -->
 <!-- end id52 -->
 <!-- npu="950,A3,910b,910" id57 -->
-- [Performance Optimization and Collection](performance_tuning/_menu_performance_tuning.md)
+- [Performance Optimization and Profiling](performance_tuning/_menu_performance_tuning.md)
   <!-- npu="950,A3,910b,910" id53 -->
   - [CPU_AFFINITY_CONF](performance_tuning/CPU_AFFINITY_CONF.md)
   <!-- end id53 -->
@@ -182,6 +236,9 @@
   <!-- npu="950,A3,910b,910" id58 -->
   - [TORCHINDUCTOR_NPU_BACKEND](inductor/TORCHINDUCTOR_NPU_BACKEND.md)
   <!-- end id58 -->
+  <!-- npu="950" id80 -->
+  - [TORCH_NPU_FXRT_EXECUTOR](inductor/TORCH_NPU_FXRT_EXECUTOR.md)
+  <!-- end id80 -->
   <!-- npu="950,A3,910b,910" id59 -->
   - [TORCH_CACHING_PRECOMPILE](inductor/TORCH_CACHING_PRECOMPILE.md)
   <!-- end id59 -->

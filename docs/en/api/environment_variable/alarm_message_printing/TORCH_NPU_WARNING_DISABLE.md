@@ -9,7 +9,7 @@ This environment variable configures whether to print TorchNPU warning messages.
 
 This environment variable is not configured by default.
 
-> [!CAUTION]  
+> [!CAUTION]
 >
 > - Disables warning message printing. It only applies to TorchNPU warning messages and does not affect warnings in native PyTorch, third-party libraries, or user scripts.
 > - This environment variable has exactly the same function as the deprecated [TORCH_NPU_DISABLED_WARNING](TORCH_NPU_DISABLED_WARNING.md). When both are configured, this environment variable takes precedence.

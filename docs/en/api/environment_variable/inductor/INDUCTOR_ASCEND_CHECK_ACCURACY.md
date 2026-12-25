@@ -13,11 +13,13 @@ This tool captures the FX subgraphs corresponding to fused operators, generates 
 >
 > When this environment variable is enabled, Triton mode (`TORCHINDUCTOR_NPU_BACKEND="default"`) automatically sets `torch._inductor.config.split_reductions` to `False`.
 
+When accuracy comparison is enabled, you can configure the tolerance through `INDUCTOR_ASCEND_CHECK_ACCURACY_RTOL_ATOL`. Separate `rtol=<relative tolerance>,atol=<absolute tolerance>` with commas. The values are non-negative floating-point numbers, and scientific notation is supported. Tolerances that are not specified use default values.
+
 This environment variable is provided by TorchNPU; PyTorch has no directly corresponding environment variable.
 
 ## Configuration Example
 
-Example 1: Enable the accuracy tool with default accuracy threshold configuration
+Example 1: Enable the accuracy check tool with the default accuracy threshold configuration:
 
 ```bash
 export INDUCTOR_ASCEND_CHECK_ACCURACY=1
@@ -25,14 +27,14 @@ export INDUCTOR_ASCEND_CHECK_ACCURACY=1
 
 The default accuracy thresholds are as follows:
 
-| Data Type | Relative Error rtol | Absolute Error atol |
+| Data Type | Relative Tolerance (`rtol`) | Absolute Tolerance (`atol`) |
 |:---|:---|:---|
 | float32 | 1.3e-6 | 1e-5 |
 | float16 | 1e-3 | 1e-5 |
 | bfloat16 | 1.6e-2 | 1e-5 |
 | Others | 1.3e-6 | 1e-5 |
 
-Example 2: Enable the accuracy tool and set accuracy comparison thresholds
+Example 2: Enable the accuracy check tool and set accuracy comparison thresholds:
 
 ```bash
 export INDUCTOR_ASCEND_CHECK_ACCURACY=1
@@ -49,7 +51,7 @@ export INDUCTOR_ASCEND_CHECK_ACCURACY_RTOL_ATOL="rtol=1e-6,atol=1e-7"
 
 No additional information is printed when the accuracy comparison is normal. When a discrepancy is detected, a warning in the following format is printed:
 
-```bash
+```text
 CHECK ACCURACY FAILED! Kernel: <kernel_name>, Output idx: <idx>, Mismatched: <m>/<n> (<pct>%), Greatest Rel Diff: <rel>, Greatest Abs Diff: <abs>, rtol: <rtol>, atol: <atol>, dump_path: <path> 
 ```
 

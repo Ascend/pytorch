@@ -15,12 +15,12 @@ The new TorchNPU modules do not support configuration through the native `TORCH_
 | recovery | Process-Level Online Recovery | Print process-level online recovery-related logs |
 | op\_plugin | Operator Adaptation | Print operator adaptation-related logs |
 | shmem | Shared Memory | Print shared memory-related logs |
-| env | Environment Variable | Print environment variable call logs |
-| acl | acl | Print ACL-related logs |
-| aclgraph | aclgraph | Print aclgraph-related logs |
+| env | Environment Variable | Print environment variable-related logs |
+| acl | ACL | Print ACL-related logs |
+| aclgraph | ACL graph mode | Print ACL graph mode-related logs |
 | fxrt | FXRT Graph Runtime | Print FXRT-related logs. The log content carries the `[FXRT]` prefix |
 
-TorchNPU enhances the native logging print function and supports log printing on the C++ side.
+On this basis, TorchNPU enhances the native log printing function and supports log printing on the C++ side.
 
 - When configured, logging information printing is enabled, and the log information of the specified modules is printed on the screen of the primary node.
 - When not configured, logging information printing is disabled, and log information is not printed on the screen.

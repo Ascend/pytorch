@@ -2,7 +2,7 @@
 
 ## Function Description
 
-This environment variable enables DVM operator fusion in TorchNPU Eager mode. DVM merges multiple adjacent small operators into a single fused kernel, reducing the number of kernel launches and intermediate tensor data movement, thereby accelerating training and inference.
+This environment variable enables DVM operator fusion in TorchNPU Eager mode. DVM merges multiple adjacent small operators into a single fused operator, reducing the number of operator launches and intermediate tensor data movement, thereby accelerating training and inference.
 
 - When set to "True": DVM operator fusion is enabled.
 - When not configured or set to "False": DVM operator fusion is disabled.
@@ -23,9 +23,9 @@ export TORCH_NPU_LAZY_FUSION=True
 
 ### Enabling Fusion on Demand in Scripts
 
-The environment variable must be set before `import torch_npu`. After the environment variable is enabled, you can control graph-free fusion by code range in user scripts.
+The environment variable must be set before `import torch_npu`. After the environment variable is enabled, you can control DVM operator fusion in Eager mode by code range in user scripts.
 
-For example, to temporarily disable graph-free fusion for a code segment and restore the previous state after exit:
+For example, to temporarily disable DVM operator fusion in Eager mode for a code segment and restore the previous state after exit:
 
 ```python
 from torch_npu.npu import lazy_fusion
@@ -62,7 +62,7 @@ output = model(x)
 
 The two methods can be mixed: when the context exits, the state before entering is restored (ignoring `set_enable()` or `set_disable()` calls inside the context).
 
-- The environment variable is the master switch. When the environment variable is not enabled, neither `lazy_fusion.enabled()` nor `lazy_fusion.set_enable()` can enable graph-free fusion alone.
+- The environment variable is the master switch. When the environment variable is not enabled, neither `lazy_fusion.enabled()` nor `lazy_fusion.set_enable()` can enable DVM operator fusion in Eager mode alone.
 - Contexts support nesting. The previous state is restored both on normal exit and on abnormal exit within the range.
 - When the switch state changes, the current pending fusion graph is submitted to prevent operators from being fused across the enable/disable boundary. The interfaces do not wait for device execution to complete.
 - The switch is process-level and should be called at code range boundaries. Do not build fusion graphs concurrently when switching.

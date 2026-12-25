@@ -5,9 +5,9 @@
 This environment variable configures whether to enable multi-stream memory reuse. In multi-stream scenarios involving collective communication, it optimizes the multi-stream memory management of TorchNPU, preventing delayed release of collective communication input and output memory in multi-stream scenarios and reducing peak memory usage.
 
 - 0: Disable memory reuse.
-- 1: Enable memory reuse. Based on the `eraseStream` method, it erases previous `recordStream` marks to ensure memory reuse, holds a weak reference to the tensor, and does not extend the lifecycle of the tensor.
-- 2: Enables memory reuse. Based on the method that does not execute the recordStream marker, memory reuse is guaranteed, and holding strong references to tensors may extend the tensor lifecycle.
-- 3: Enable memory reuse. Based on the value "1", it performs further reuse optimization and can erase `recordStream` marks in scenarios where tensors are released early.
+- 1: Enable memory reuse. Based on the `eraseStream` method, it erases previous `recordStream` marks to ensure memory reuse, holds a weak reference to the Tensor, and does not extend the lifecycle of the Tensor.
+- 2: Enables memory reuse. Based on the method that does not execute the recordStream marker, memory reuse is guaranteed, and holding strong references to Tensors may extend the Tensor lifecycle.
+- 3: Enable memory reuse. Based on the value "1", it performs further reuse optimization and can erase `recordStream` marks in scenarios where Tensors are released early.
 
 The default value is 2.
 
@@ -21,8 +21,8 @@ export MULTI_STREAM_MEMORY_REUSE=0
 
 MULTI_STREAM_MEMORY_REUSE=2:
 
-1. For asynchronous collective communication that returns a Work object, you must call the wait() method of the object.
-2. The memory protection mechanism of point-to-point communication falls back to recordStream.
+- For asynchronous collective communication that returns a Work object, you must call the wait() method of the object.
+- The memory protection mechanism of point-to-point communication falls back to recordStream.
 
 ## Supported Products
 

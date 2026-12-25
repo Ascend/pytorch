@@ -6,7 +6,7 @@ This environment variable controls whether to enable the parallel scheduler FX p
 
 - Default value `false`: the parallel scheduler is not enabled.
 - Set to `true`: enables the parallel scheduler.
-- Set to other values such as "1": the parallel scheduler is not enabled; only `true` (case-insensitive) takes effect.
+- Set to other values such as `1`: the parallel scheduler is not enabled; only `true` (case-insensitive) takes effect.
 
 > [!NOTE]
 >

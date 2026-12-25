@@ -2,10 +2,10 @@
 
 ## Function Description
 
-This environment variable controls whether profiling is used for performance measurement during autotune. When enabled, Inductor uses profiling to obtain more accurate kernel execution time instead of estimates based on event timing.
+This environment variable controls whether profiling is used for performance measurement during autotune. When enabled, Inductor uses profiling to obtain more accurate Kernel execution time instead of estimates based on event timing.
 
 - Default value "0": profiling is not used; performance is estimated based on event timing.
-- Set to "1": uses profiling to measure kernel execution time.
+- Set to "1": uses profiling to measure Kernel execution time.
 
 > [!NOTE]
 >

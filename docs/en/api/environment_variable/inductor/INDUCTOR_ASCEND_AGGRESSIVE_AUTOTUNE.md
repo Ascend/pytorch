@@ -2,10 +2,10 @@
 
 ## Function Description
 
-Controls whether to enable the batch profiler, with a default value of "0".
+Controls whether to enable aggressive autotuning on the Ascend backend, with a default value of "0".
 
-- Default value "0": disables the batch profiler.
-- Set to "1": enables the batch profiler.
+- Default value "0": disables aggressive autotuning.
+- Set to "1": enables aggressive autotuning, which performs batch performance measurement of candidate kernels on supported tuning paths.
 
 ## Configuration Example
 

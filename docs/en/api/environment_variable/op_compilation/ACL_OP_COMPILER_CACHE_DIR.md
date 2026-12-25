@@ -4,7 +4,7 @@
 
 This environment variable configures the directory for the operator compilation disk cache.
 
-Priority: `ACL_OP_COMPILER_CACHE_DIR` > `ASCEND_CACHE_PATH` > default path (`$HOME/atc_data`)
+Priority: `ACL_OP_COMPILER_CACHE_DIR` > `ASCEND_CACHE_PATH` > default path (`$HOME/atc_data`).
 
 If this environment variable is set, the operator compilation cache is written to the path specified by this environment variable. If it is not set, the path specified by `ASCEND_CACHE_PATH` is used. If this environment variable is not set and no path is specified by `ASCEND_CACHE_PATH`, the default path (`$HOME/atc_data`) is used.
 

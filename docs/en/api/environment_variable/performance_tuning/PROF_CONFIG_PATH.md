@@ -2,7 +2,7 @@
 
 ## Function Description
 
-In TorchNPU training scenarios, this environment variable specifies the path to the profiler_config.json configuration file of the dynamic_profile collection function of the TorchNPU Profiler interface.
+In TorchNPU training scenarios, this environment variable specifies the directory of the `profiler_config.json` configuration file read by the dynamic collection function of the TorchNPU Profiler. It is not configured by default. In the training script, you can also specify the directory of the configuration file through `dynamic_profile.init()`.
 
 ## Configuration Example
 
@@ -22,9 +22,9 @@ export PROF_CONFIG_PATH="/path/to/profiler_config_path"
     ```python
     # Load the dynamic_profile module
     from torch_npu.profiler import dynamic_profile as dp
-    # Set the path of the Profiling configuration file
-    dp.init("profiler_config_path")
-    …
+    # Specify the directory of the Profiling configuration file
+    dp.init("/path/to/profiler_config_path")
+    #...
     for step in steps:
         train_one_step()
         # Split into steps

@@ -10,7 +10,7 @@ This environment variable configures the NPU availability detection method used 
   - If HAL probing fails, detection falls back to the Runtime method.
 - When set to other values or not configured: `torch_npu.npu.is_available()` queries the number of devices through the Runtime interface.
   - The first non-zero device count obtained by the query is cached.
-  - Effectively reduces the overhead of frequently calling `is_available()` before NPU initialization.
+  - Thereby effectively reducing the overhead of frequently calling `is_available()` before NPU initialization.
 
 This environment variable is not configured by default.
 

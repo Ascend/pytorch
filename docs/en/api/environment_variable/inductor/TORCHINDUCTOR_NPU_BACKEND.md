@@ -2,7 +2,7 @@
 
 ## Function Description
 
-This environment variable configures the compilation mode in graph mode (Inductor), supporting switching among Triton, DVM, Ascend C, and other modes.
+This environment variable configures the compilation mode in graph mode (Inductor), supporting switching among the three modes: Triton, DVM, and Ascend C.
 
 - Default value `default`: uses the default Triton mode.
 - Set to `dvm`: uses DVM mode.

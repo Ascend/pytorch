@@ -2,18 +2,18 @@
 
 > [!CAUTION]
 >
-> This environment variable is deprecated. It is recommended to use [TORCH_NPU_WARNING_DISABLE](TORCH_NPU_WARNING_DISABLE.md) instead.
+> This environment variable is deprecated. It is recommended to use [TORCH\_NPU\_WARNING\_DISABLE](TORCH_NPU_WARNING_DISABLE.md) instead. When both are configured, the new environment variable is read preferentially.
 
 ## Function Description
 
 This environment variable configures whether to print TorchNPU warning messages.
 
-- When not configured or the configured value is not 1, warning message printing is enabled, and warning messages are printed normally on the screen of the first node.
-- When the configured value is 1, warning message printing is disabled, and warning messages are not printed on the screen.
+- When `TORCH_NPU_WARNING_DISABLE` is not set and this variable is not configured or its value is not 1, only the process with global rank 0 prints such warnings. Warnings are also printed when `RANK` is not set.
+- When the configured value is 1, the TorchNPU warnings controlled by this switch are disabled. If `TORCH_NPU_WARNING_DISABLE` is also set, that variable takes precedence.
 
 This environment variable is not configured by default.
 
-> [!CAUTION]  
+> [!CAUTION]
 >
 > Disables warning message printing. It only applies to TorchNPU warning messages and does not affect warnings in native PyTorch, third-party libraries, or user scripts.
 

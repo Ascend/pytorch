@@ -10,7 +10,7 @@ FSDP2 (the fully_shard API) is the new implementation recommended by PyTorch. It
 
 In addition, FSDP2 can be flexibly combined with strategies such as tensor parallelism (TP) and pipeline parallelism (PP) to meet the training needs of models of different scales. It also supports distributed checkpoints for saving and restoring training states.
 
-To systematically understand the design and usage of FSDP/FSDP2, it is recommended to start with the [PyTorch FSDP Example Tutorial](https://docs.pytorch.org/tutorials/intermediate/FSDP_tutorial.html) to master the standard practices. Interface details can be found in the [API Documentation](https://docs.pytorch.org/docs/2.14/distributed.fsdp.fully_shard.html).
+To systematically understand the design and usage of FSDP/FSDP2, it is recommended to start with the [PyTorch FSDP Example Tutorial](https://docs.pytorch.org/tutorials/intermediate/FSDP_tutorial.html) to master the standard practices. Interface details can be found in the [API Documentation](https://docs.pytorch.org/docs/2.15/distributed.fsdp.fully_shard.html).
 
 ## Application Scenarios
 
@@ -18,11 +18,11 @@ It applies to various training scenarios from single-machine multi-card to large
 
 ## Usage Guide
 
-When using FSDP2 on TorchNPU, you only need to set the communication backend to `hccl`. The usage is consistent with native PyTorch FSDP2. `import torch_npu` automatically adapts through the patching mechanism, and users do not need to modify the original code logic.
+When using FSDP2 on TorchNPU, you only need to set the communication backend to `hccl`. The rest of the usage is consistent with native PyTorch FSDP2. `import torch_npu` automatically adapts through the patching mechanism, and users do not need to modify the original code logic except for device-related calls.
 
 ## Usage Examples
 
-The following example uses torch.nn.Sequential to build a simple 4-layer Linear model and trains it for 5 epochs on TorchNPU using the fully_shard API of FSDP2. Model parameters, gradients, and optimizer states are sharded and stored on each NPU chip to reduce per-card memory usage. Assume the code is train.py and start it with `torchrun train.py`.
+The following example uses torch.nn.Sequential to build a simple 4-layer Linear model and trains it for 5 steps on TorchNPU using the fully_shard API of FSDP2. Model parameters, gradients, and optimizer states are sharded and stored on each NPU chip to reduce per-card memory usage. Assume the code file is train_fsdp.py. When two NPUs are used on a single machine, start it with `torchrun --nproc-per-node=2 train_fsdp.py`.
 
 ```python
 import torch
@@ -35,11 +35,12 @@ from torch.distributed.fsdp import fully_shard
 
 
 def main():
-    rank = int(os.environ["LOCAL_RANK"])
+    rank = int(os.environ["RANK"])
+    local_rank = int(os.environ["LOCAL_RANK"])
     world_size = int(os.environ["WORLD_SIZE"])
     # Change: the backend is changed from "nccl" to "hccl".
     dist.init_process_group("hccl", rank=rank, world_size=world_size)
-    torch.npu.set_device(rank)
+    torch.npu.set_device(local_rank)
 
     layers = nn.ModuleList([nn.Linear(512, 512) for _ in range(4)])
     model = nn.Sequential(*layers).npu()

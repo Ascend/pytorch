@@ -1,10 +1,10 @@
-# Encountering the Error "RuntimeError: The Inner Error ..." During Distributed Model Training
+# Encountering the Error `RuntimeError: The Inner Error ...` During Distributed Model Training
 
 ## Symptom
 
 In a scenario where `RANK_TABLE_FILE` is configured, the error "RuntimeError: The Inner Error ..." occurs during distributed model training, and the printed operator name is a specific communication operator.
 
-![](../../../figures/RuntimeError.png)
+![Command-line echo of the error RuntimeError: The Inner Error during distributed training with RANK_TABLE_FILE configured](../../../figures/RuntimeError.png)
 
 ## Cause Analysis
 
