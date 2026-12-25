@@ -144,6 +144,29 @@ class Int64PointwiseFusionModel(torch.nn.Module):
 
 
 class TestDvmByMlir(TestCase):
+    @mock.patch.dict(os.environ, {"TORCHINDUCTOR_NPU_BACKEND": "dvm"})
+    def test_masked_bf16_mul_fallback_consumer(self):
+        def model(residual, time_major, scale, valid):
+            mixed = time_major.transpose(0, 1) * scale
+            masked = mixed * valid.unsqueeze(-1)
+            return residual + masked
+
+        batch, length, width = 8, 31, 64
+        dtype = torch.bfloat16
+        residual = torch.zeros((batch, 5, length, width), device="npu", dtype=dtype)[:, 0]
+        values = torch.arange(length * batch).reshape(length, batch, 1)
+        time_major = values.repeat(1, 1, width).to(device="npu", dtype=dtype)
+        scale = torch.ones(width, device="npu", dtype=dtype)
+        valid = (torch.arange(length) % 5 != 0).repeat(batch, 1).to("npu")
+        args = (residual, time_major, scale, valid)
+        torch._dynamo.reset()
+        with torch._inductor.config.patch({"force_disable_caches": True}):
+            compiled = torch.compile(model, fullgraph=True, dynamic=False)
+            expected = model(*args)
+            actual, codes = run_and_get_code(compiled, *args)
+            self.assertIn("aten.mul.Tensor(", "\n".join(codes))
+            torch.testing.assert_close(actual, expected, rtol=0, atol=0)
+
     @parametrize("autotune", [False, True])
     @parametrize("dynamic", [False, True])
     @parametrize("fallback", [False, True])
