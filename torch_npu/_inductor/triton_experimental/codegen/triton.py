@@ -2967,6 +2967,9 @@ class NPUTritonKernelOverrides(TritonKernelOverrides):
             return kernel.load(src_name, weight_index)
 
         try:
+            if kernel.inside_reduction:
+                # The gather's full-residency assumption breaks inside the r-tree loop.
+                return fallback_load("inside reduction kernel")
             tmp_syms = [s for s in weight_index.free_symbols
                         if symbol_is_type(s, SymT.TMP)]
             if len(tmp_syms) != 1:
@@ -11864,10 +11867,12 @@ def {combine_name}(in_ptr0, out_ptr0, xnumel, r0_numel, XBLOCK : tl.constexpr, R
                 # but the dim arg inside tl.sum/max/min/triton_helpers still points at X.
                 # Rewrite to R's slot, restricted to reduction-call lines so unrelated
                 # ", 1)" (tl.full([1],...), tuples) aren't mangled.
-                if (not _promoted_any) and old_reduction_dim != real_reduction_dim:
+                if (kernel.inside_reduction and (not _promoted_any)
+                        and old_reduction_dim != real_reduction_dim):
                     line = _get()
                     if (
                         f", {old_reduction_dim})" in line
+                        and "npu_triton_helpers." not in line
                         and any(tok in line for tok in (
                             "tl.sum(", "tl.max(", "tl.min(", "tl.prod(",
                             "tl.argmax(", "tl.argmin(", "tl.reduce(",
@@ -12126,17 +12131,27 @@ def _patch_zero_dim_cpu_tensor_for_npu():
 
 
 def _npu_check_config(
-    cfg, *, xnumel=None, ynumel=None, znumel=None, z0_numel=None
+    cfg, *, xnumel=None, ynumel=None, znumel=None, z0_numel=None, size_hints=None, **_kwargs
 ):
     # Older Ascend callers use znumel/ZBLOCK; newer upstream callers use
-    # z0_numel and may provide Z0_BLOCK.
+    # z0_numel/Z0_BLOCK or size_hints={prefix: hint}. The z prefix is
+    # spelled "z0_"/"z0"/"z"; accept all spellings (and extra kwargs).
     if z0_numel is not None:
         znumel = z0_numel
+    z_prefixed = z0_numel is not None  # z axis uses Z0_BLOCK naming
+    if size_hints:
+        xnumel = size_hints.get("x", xnumel)
+        ynumel = size_hints.get("y", ynumel)
+        for cand in ("z0_", "z0", "z"):
+            if cand in size_hints:
+                znumel = size_hints[cand]
+                z_prefixed = cand.startswith("z0")
+                break
     for numel, label in zip((xnumel, ynumel, znumel), "XYZ"):
         if numel is None:
             continue
         block_name = f"{label}BLOCK"
-        if label == "Z" and z0_numel is not None and "Z0_BLOCK" in cfg:
+        if label == "Z" and z_prefixed and "Z0_BLOCK" in cfg:
             block_name = "Z0_BLOCK"
         block = cfg[block_name]
         if numel == 1 and block != 1:

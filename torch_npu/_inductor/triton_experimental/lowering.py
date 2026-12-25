@@ -46,7 +46,7 @@ from torch._inductor.utils import (
 )
 
 from torch._inductor.decomposition import decompositions
-from torch._prims_common import get_computation_dtype
+from torch._prims_common import get_computation_dtype, is_integer_dtype
 from torch._inductor.virtualized import ops, V
 from .. import _get_backend
 from ..lowering_patch import (
@@ -65,6 +65,11 @@ prims = torch.ops.prims
 npu = torch.ops.npu
 
 FALLBACK_LIST = []
+
+
+def _is_integer_index_dtype(dtype):
+    """True for integer indices; excludes uint8/bool (byte masks in x[idx])."""
+    return is_integer_dtype(dtype) and dtype != torch.uint8
 
 
 def _register_softmax_aclnn_fallback():
@@ -274,13 +279,17 @@ def npu_var_mean_helper_(x, *, axis, correction, keepdim, return_mean):
 torch._inductor.lowering.var_mean_helper_ = npu_var_mean_helper_
 
 
-def npu_lowering_index_select(x, select_dim, indices):
-    """A5: lower a row gather so inner_fn emits ops.index_select (CANN register
-    gather) instead of an indirect load. Falls back to indirect load on a nested
-    (indirect output coord) gather the register op can't express."""
+def npu_lowering_index_select(x, select_dim, indices, wrap_neg=True,
+                              allow_register_gather=True):
+    """Indirect-load lowering for index_select / embedding gathers.
+
+    wrap_neg=True keeps the indirect index behind a tl.where, dodging the
+    triton-ascend t1==1 offset-doubling bug. allow_register_gather=True
+    additionally tries the A5 CANN register gather (embedding fast path).
+    """
     assert isinstance(x, ir.TensorBox)
     assert isinstance(indices, ir.TensorBox)
-    assert "int" in str(indices.get_dtype())
+    assert _is_integer_index_dtype(indices.get_dtype())
     weight_loader = x.make_loader()
     indices_loader = indices.make_loader()
     indices_ndim = len(indices.get_size())
@@ -291,9 +300,11 @@ def npu_lowering_index_select(x, select_dim, indices):
         assert len(idx) == len(new_size), f"{idx} != {new_size}"
         nested_indirect = any("tmp" in str(v) or "indirect" in str(v) for v in idx)
         var_index = indices_loader(idx[select_dim:select_dim + indices_ndim])
-        set_indirect = ops.indirect_indexing(var_index, x_size[select_dim])
+        # wrap_neg=True: emits tl.where so the indirect index stays a computed
+        # value, dodging the t1==1 offset-doubling on raw-load fallbacks.
+        set_indirect = ops.indirect_indexing(var_index, x_size[select_dim], wrap_neg=wrap_neg)
         x_idx = [*idx[:select_dim]] + [set_indirect] + [*idx[select_dim + indices_ndim:]]
-        if nested_indirect:
+        if nested_indirect or not allow_register_gather:
             return weight_loader(x_idx)
         try:
             weight_indexer = x.data.make_indexer()
@@ -341,10 +352,42 @@ def npu_embedding(weight, indices, padding_idx=-1, scale_grad_by_freq=False, spa
         return _upstream()
     if isinstance(weight, ir.TensorBox) and isinstance(weight.data, ir.BaseView):
         return _upstream()
-    return npu_lowering_index_select(weight, 0, indices)
+    # wrap_neg=True: upstream embedding semantic + t1==1 shield (see docstring).
+    return npu_lowering_index_select(weight, 0, indices, wrap_neg=True)
 
 
 overwrite_lowering(aten.embedding, npu_embedding, type_promotion_kind=None)
+
+
+def npu_index_select(x, select_dim, indices):
+    """Lower aten.index_select as a wrap_neg indirect load on any dim.
+
+    Precision-fallback dtypes and degenerate 0-d forms keep the aclnn
+    extern; no register-gather path is used.
+    """
+    assert isinstance(x, ir.TensorBox)
+    assert isinstance(indices, ir.TensorBox)
+    assert _is_integer_index_dtype(indices.get_dtype())
+    fallback = fallback_handler(aten.index_select.default)
+    if (
+        x.get_dtype() in LOWERING_PRECISION_FALLBACK_DTYPES
+        or len(x.get_size()) == 0
+        or len(indices.get_size()) == 0
+    ):
+        return fallback(x, select_dim, indices)
+    select_dim = select_dim % len(x.get_size())
+    # wrap_neg=True: upstream index_select semantic + t1==1 shield (see docstring).
+    return npu_lowering_index_select(
+        x, select_dim, indices, wrap_neg=True, allow_register_gather=False)
+
+
+# Register only aten.index_select.default; .out keeps its upstream decomposition.
+for _ov in (aten.index_select, aten.index_select.default):
+    decompositions.pop(_ov, None)
+    lowerings.pop(_ov, None)
+if hasattr(aten.index_select, "out"):
+    lowerings.pop(aten.index_select.out, None)
+overwrite_lowering(aten.index_select.default, npu_index_select, type_promotion_kind=None)
 
 
 _upstream_round = lowerings.get(aten.round.default)
@@ -1652,7 +1695,7 @@ def _index_select_rewrite(x, indices, _up):
     p = tensor_pos[0]
     idxs = [indices[p + k] for k in range(len(tensor_pos))]
     for t in idxs:
-        if "int" not in str(t.get_dtype()):
+        if not _is_integer_index_dtype(t.get_dtype()):
             return _up(x, indices)
         size = list(t.get_size())
         if len(size) == 2:
@@ -1707,6 +1750,20 @@ def _index_select_rewrite(x, indices, _up):
     return out
 
 
+def _is_simple_row_gather(x, indices):
+    """True for x[idx] with a single leading-dim 1-D integer index
+    (== index_select(x, 0, idx))."""
+    if not (
+        isinstance(x, ir.TensorBox)
+        and len(x.get_size()) > 0
+        and len(indices) == 1
+        and isinstance(indices[0], ir.TensorBox)
+        and len(indices[0].get_size()) == 1
+    ):
+        return False
+    return _is_integer_index_dtype(indices[0].get_dtype())
+
+
 def npu_unsafe_index(x, indices):
     from torch._inductor.subgraph_lowering import PointwiseSubgraphLowering
 
@@ -1714,6 +1771,20 @@ def npu_unsafe_index(x, indices):
         from torch._inductor.lowering import index_impl
 
         return index_impl(x, indices, check=False)
+    # Precision-fallback dtypes keep the aclnn extern (as in npu_index_select).
+    if (
+        isinstance(x, ir.TensorBox)
+        and x.get_dtype() in LOWERING_PRECISION_FALLBACK_DTYPES
+    ):
+        return fallback_handler(aten._unsafe_index.Tensor)(x, indices)
+    # Simple row gather x[idx] == index_select(x, 0, idx): same wrap_neg
+    # lowering, unless master's perf decision prefers the wrapped aclnn
+    # index_select (non-A5 large gathers).
+    if _is_simple_row_gather(x, indices) and not _should_use_wrapped_index_select(
+            0, [indices[0]]):
+        return npu_lowering_index_select(
+            x, 0, indices[0], wrap_neg=True, allow_register_gather=False
+        )
     return _index_select_rewrite(x, indices, _up_unsafe_index_tail)
 
 
@@ -1724,6 +1795,20 @@ def npu_index(x, indices):
         from torch._inductor.lowering import index_impl
 
         return index_impl(x, indices, check=True)
+    # Precision-fallback dtypes keep the aclnn extern (as in npu_index_select).
+    if (
+        isinstance(x, ir.TensorBox)
+        and x.get_dtype() in LOWERING_PRECISION_FALLBACK_DTYPES
+    ):
+        return fallback_handler(aten.index.Tensor)(x, indices)
+    # Simple row gather x[idx] == index_select(x, 0, idx): same wrap_neg
+    # lowering, unless master's perf decision prefers the wrapped aclnn
+    # index_select (non-A5 large gathers).
+    if _is_simple_row_gather(x, indices) and not _should_use_wrapped_index_select(
+            0, [indices[0]]):
+        return npu_lowering_index_select(
+            x, 0, indices[0], wrap_neg=True, allow_register_gather=False
+        )
     return _index_select_rewrite(x, indices, _up_index_tail)
 
 
