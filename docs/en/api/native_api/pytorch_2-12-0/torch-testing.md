@@ -31,7 +31,7 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id3 -->
 
-**Constraints & Notes**: `input` only supports fp32
+**Constraints & Notes**: `actual` and `expected` only support fp32
 
 </div>
 
@@ -53,7 +53,7 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id6 -->
 
-**Constraints & Notes**: `input` only supports fp32, bool
+**Constraints & Notes**: The `dtype` only supports `torch.float32` and `torch.bool`
 
 </div>
 
@@ -72,9 +72,9 @@
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id8 -->
 <!-- npu="950" id9 -->
-- <term>Ascend 950DT products</term>: Not Supported
+- <term>Ascend 950DT products</term>: Supported
 <!-- end id9 -->
 
-**Constraints & Notes**: `input` only supports fp32
+**Constraints & Notes**: It has been verified that the NPU Tensor inputs of `actual` and `expected` support float16, float32, bfloat16, int32, int64, and bool; float64 is not supported yet in unequal comparison scenarios
 
 </div>

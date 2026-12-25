@@ -27,50 +27,6 @@
 
 </div>
 
-### torch._foreach_pow
-
-<div style="margin-left: 2em">
-
-**Support Status**:
-
-<!-- npu="910b" id4 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id4 -->
-<!-- npu="A3" id5 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id5 -->
-<!-- npu="950" id6 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id6 -->
-
-**Constraints & Notes**:
-
-- Supported: bf16, fp16, fp32, int32
-
-</div>
-
-### torch.\_foreach_pow\_
-
-<div style="margin-left: 2em">
-
-**Support Status**:
-
-<!-- npu="910b" id7 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id7 -->
-<!-- npu="A3" id8 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id8 -->
-<!-- npu="950" id9 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id9 -->
-
-**Constraints & Notes**:
-
-- Supported: bf16, fp16, fp32, int32
-
-</div>
-
 ### torch._foreach_tanh
 
 <div style="margin-left: 2em">
@@ -106,7 +62,7 @@
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id14 -->
 <!-- npu="950" id15 -->
-- <term>Ascend 950DT products</term>: Not Supported
+- <term>Ascend 950DT products</term>: Supported
 <!-- end id15 -->
 
 **Constraints & Notes**:
@@ -326,7 +282,7 @@
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id44 -->
 <!-- npu="950" id45 -->
-- <term>Ascend 950DT products</term>: Not Supported
+- <term>Ascend 950DT products</term>: Supported
 <!-- end id45 -->
 
 **Constraints & Notes**:
@@ -442,7 +398,7 @@
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id59 -->
 <!-- npu="950" id60 -->
-- <term>Ascend 950DT products</term>: Not Supported
+- <term>Ascend 950DT products</term>: Supported
 <!-- end id60 -->
 
 **Constraints & Notes**:
@@ -457,7 +413,7 @@
 
 <div style="margin-left: 2em">
 
-**NPU Form Name**: `torch_npu.npu.reset_accumulated_host_memory_stats`
+**NPU-Adapted Name**: `torch_npu.npu.reset_accumulated_host_memory_stats`
 
 **Support Status**:
 
@@ -481,7 +437,7 @@
 
 <div style="margin-left: 2em">
 
-**NPU Form Name**: `torch_npu.npu.host_memory_stats_as_nested_dict`
+**NPU-Adapted Name**: `torch_npu.npu.host_memory_stats_as_nested_dict`
 
 **Support Status**:
 
@@ -674,7 +630,7 @@
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id89 -->
 <!-- npu="950" id90 -->
-- <term>Ascend 950DT products</term>: Not Supported
+- <term>Ascend 950DT products</term>: Supported
 <!-- end id90 -->
 
 **Constraints & Notes**:
@@ -699,7 +655,7 @@
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id92 -->
 <!-- npu="950" id93 -->
-- <term>Ascend 950DT products</term>: Not Supported
+- <term>Ascend 950DT products</term>: Supported
 <!-- end id93 -->
 
 **Constraints & Notes**:
@@ -722,7 +678,7 @@
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id95 -->
 <!-- npu="950" id96 -->
-- <term>Ascend 950DT products</term>: Not Supported
+- <term>Ascend 950DT products</term>: Supported
 <!-- end id96 -->
 
 **Constraints & Notes**:
@@ -745,7 +701,7 @@
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id98 -->
 <!-- npu="950" id99 -->
-- <term>Ascend 950DT products</term>: Not Supported
+- <term>Ascend 950DT products</term>: Supported
 <!-- end id99 -->
 
 **Constraints & Notes**:
@@ -796,10 +752,6 @@
 - <term>Ascend 950DT products</term>: Not Supported
 <!-- end id105 -->
 
-**Constraints & Notes**:
-
-- -
-
 </div>
 
 ### torch.fx.passes.split_module.split_module
@@ -817,10 +769,6 @@
 <!-- npu="950" id108 -->
 - <term>Ascend 950DT products</term>: Not Supported
 <!-- end id108 -->
-
-**Constraints & Notes**:
-
-- -
 
 </div>
 

@@ -3,8 +3,8 @@
 > [!NOTE]
 >
 > - If an API has "Constraints & Notes", it means that the support level of the API on the Ascend NPU differs from the native version. Refer to the specific notes to ensure compatibility with the Ascend NPU platform.
-> - Some APIs exist in the [PyTorch Community Documentation](https://pytorch.org/docs/2.14/) but are not included in this support list. These APIs have not been verified yet. Use them with caution. We will continue the verification work and update the document upon completion.
-> - Product support scope: This document only provides verified product information. Unverified products are temporarily excluded.
+> - The scope of this support list is subject to the [PyTorch native documentation](https://pytorch.org/docs/2.14/). APIs not listed in the native documentation are outside the scope of this list. APIs that exist in the native documentation but are not included in this list have not been verified yet. Use them with caution. We will update the document after verification is complete.
+> - Product support scope: This document only lists verified products.
 > - The modules listed in this directory are consistent with the native documentation. For module-related notes, refer to the native documentation [LINK](https://pytorch.org/docs/2.14/futures.html).
 
 <div style="display:none;">
@@ -31,6 +31,8 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id3 -->
 
+<a class="method_anchor" id="torch_futures_Future_add_done_callback"></a>
+
 > <font size="3">add_done_callback()</font>
 
 <div style="margin-left: 2em">
@@ -50,6 +52,8 @@
 <!-- end id6 -->
 
 </div>
+
+<a class="method_anchor" id="torch_futures_Future_done"></a>
 
 > <font size="3">done()</font>
 
@@ -71,6 +75,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_futures_Future_set_exception"></a>
+
 > <font size="3">set_exception()</font>
 
 <div style="margin-left: 2em">
@@ -90,6 +96,8 @@
 <!-- end id12 -->
 
 </div>
+
+<a class="method_anchor" id="torch_futures_Future_set_result"></a>
 
 > <font size="3">set_result()</font>
 
@@ -111,6 +119,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_futures_Future_then"></a>
+
 > <font size="3">then()</font>
 
 <div style="margin-left: 2em">
@@ -131,6 +141,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_futures_Future_value"></a>
+
 > <font size="3">value()</font>
 
 <div style="margin-left: 2em">
@@ -150,6 +162,8 @@
 <!-- end id21 -->
 
 </div>
+
+<a class="method_anchor" id="torch_futures_Future_wait"></a>
 
 > <font size="3">wait()</font>
 

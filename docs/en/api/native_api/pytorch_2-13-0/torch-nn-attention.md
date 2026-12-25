@@ -3,8 +3,9 @@
 > [!NOTE]
 >
 > - If an API has "Constraints & Notes", it means that the support level of the API on the Ascend NPU differs from the native version. Refer to the specific notes to ensure compatibility with the Ascend NPU platform.
-> - Some APIs exist in the [PyTorch Community Documentation](https://pytorch.org/docs/2.13/) but are not included in this support list. These APIs have not been verified yet. Use them with caution. We will continue the verification work and update the document upon completion.
-> - Product support scope: This document only provides verified product information. Unverified products are temporarily excluded.
+> - The scope of this support list is subject to the [PyTorch native documentation](https://pytorch.org/docs/2.13/). APIs not listed in the native documentation are outside the scope of this list. APIs that exist in the native documentation but are not included in this list have not been verified yet. Use them with caution. We will update the document after verification is complete.
+> - Product support scope: This document only lists verified products.
+> - The modules listed in this directory are consistent with the native documentation. For module-related notes, refer to the native documentation [LINK](https://docs.pytorch.org/docs/2.13/nn.attention.html).
 
 <div style="border:1px solid #d1d5da;margin:10px 0;padding:16px 20px;background-color:#f3f4f5;border-radius:.25rem">
 <div style="margin: 8px 0"><font size="5"><b>Contents</b></font></div>
@@ -21,6 +22,26 @@
 </div>
 
 ## Utils
+
+### torch.nn.attention.sdpa_kernel
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.nn.attention.sdpa_kernel](https://docs.pytorch.org/docs/2.13/generated/torch.nn.attention.sdpa_kernel.html#torch.nn.attention.sdpa_kernel)
+
+**Support Status**:
+
+<!-- npu="910b" id1032 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1032 -->
+<!-- npu="A3" id1033 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1033 -->
+<!-- npu="950" id1034 -->
+- <term>Ascend 950PR products</term>: Supported
+<!-- end id1034 -->
+
+</div>
 
 ### <code><i>class</i></code> torch.nn.attention.SDPBackend
 
@@ -39,6 +60,8 @@
 <!-- npu="950" id12 -->
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id12 -->
+
+<a class="method_anchor" id="torch_nn_attention_SDPBackend_name"></a>
 
 > <font size="3">name</font>
 
@@ -68,6 +91,46 @@
 
 #### BlockMask Utilities
 
+##### torch.nn.attention.flex_attention.create_mask
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.nn.attention.flex_attention.create_mask](https://docs.pytorch.org/docs/2.13/nn.attention.flex_attention.html#torch.nn.attention.flex_attention.create_mask)
+
+**Support Status**:
+
+<!-- npu="910b" id25 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id25 -->
+<!-- npu="A3" id26 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id26 -->
+<!-- npu="950" id27 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id27 -->
+
+</div>
+
+##### torch.nn.attention.flex_attention.and_masks
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.nn.attention.flex_attention.and_masks](https://docs.pytorch.org/docs/2.13/nn.attention.flex_attention.html#torch.nn.attention.flex_attention.and_masks)
+
+**Support Status**:
+
+<!-- npu="910b" id28 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id28 -->
+<!-- npu="A3" id29 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id29 -->
+<!-- npu="950" id30 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id30 -->
+
+</div>
+
 ##### torch.nn.attention.flex_attention.or_masks
 
 <div style="margin-left: 2em">
@@ -76,15 +139,15 @@
 
 **Support Status**:
 
-<!-- npu="910b" id22 -->
+<!-- npu="910b" id1017 -->
 - <term>Atlas A2 training products</term>: Supported
-<!-- end id22 -->
-<!-- npu="A3" id23 -->
+<!-- end id1017 -->
+<!-- npu="A3" id1018 -->
 - <term>Atlas A3 training products</term>: Supported
-<!-- end id23 -->
-<!-- npu="950" id24 -->
+<!-- end id1018 -->
+<!-- npu="950" id1019 -->
 - <term>Ascend 950DT products</term>: Supported
-<!-- end id24 -->
+<!-- end id1019 -->
 
 </div>
 
@@ -128,7 +191,7 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id3 -->
 
-**Constraints & Notes**: -
+<a class="method_anchor" id="torch_nn_attention_flex_attention_BlockMask_BLOCK_SIZE"></a>
 
 > <font size="3">BLOCK_SIZE</font>
 
@@ -150,6 +213,30 @@
 
 </div>
 
+<a class="method_anchor" id="torch_nn_attention_flex_attention_BlockMask_full_q_indices"></a>
+
+> <font size="3">full_q_indices</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.nn.attention.flex_attention.BlockMask.full_q_indices](https://docs.pytorch.org/docs/2.13/nn.attention.flex_attention.html#torch.nn.attention.flex_attention.BlockMask.full_q_indices)
+
+**Support Status**:
+
+<!-- npu="910b" id1035 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1035 -->
+<!-- npu="A3" id1036 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1036 -->
+<!-- npu="950" id1037 -->
+- <term>Ascend 950PR products</term>: Supported
+<!-- end id1037 -->
+
+</div>
+
+<a class="method_anchor" id="torch_nn_attention_flex_attention_BlockMask_kv_indices"></a>
+
 > <font size="3">kv_indices</font>
 
 <div style="margin-left: 2em">
@@ -168,9 +255,9 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id9 -->
 
-**Constraints & Notes**: -
-
 </div>
+
+<a class="method_anchor" id="torch_nn_attention_flex_attention_BlockMask_seq_lengths"></a>
 
 > <font size="3">seq\_lengths</font>
 
@@ -192,6 +279,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_nn_attention_flex_attention_BlockMask_shape"></a>
+
 > <font size="3"><code><i>property</i></code> shape</font>
 
 <div style="margin-left: 2em">
@@ -200,17 +289,41 @@
 
 **Support Status**:
 
-<!-- npu="910b" id25 -->
+<!-- npu="910b" id1020 -->
 - <term>Atlas A2 training products</term>: Supported
-<!-- end id25 -->
-<!-- npu="A3" id26 -->
+<!-- end id1020 -->
+<!-- npu="A3" id1021 -->
 - <term>Atlas A3 training products</term>: Supported
-<!-- end id26 -->
-<!-- npu="950" id27 -->
+<!-- end id1021 -->
+<!-- npu="950" id1022 -->
 - <term>Ascend 950DT products</term>: Supported
-<!-- end id27 -->
+<!-- end id1022 -->
 
 </div>
+
+<a class="method_anchor" id="torch_nn_attention_flex_attention_BlockMask_sparsity"></a>
+
+> <font size="3">sparsity()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.nn.attention.flex_attention.BlockMask.sparsity](https://docs.pytorch.org/docs/2.13/nn.attention.flex_attention.html#torch.nn.attention.flex_attention.BlockMask.sparsity)
+
+**Support Status**:
+
+<!-- npu="910b" id2000 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id2000 -->
+<!-- npu="A3" id2001 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id2001 -->
+<!-- npu="950" id2002 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id2002 -->
+
+</div>
+
+<a class="method_anchor" id="torch_nn_attention_flex_attention_BlockMask_to"></a>
 
 > <font size="3">to()</font>
 
@@ -220,17 +333,19 @@
 
 **Support Status**:
 
-<!-- npu="910b" id28 -->
+<!-- npu="910b" id1023 -->
 - <term>Atlas A2 training products</term>: Supported
-<!-- end id28 -->
-<!-- npu="A3" id29 -->
+<!-- end id1023 -->
+<!-- npu="A3" id1024 -->
 - <term>Atlas A3 training products</term>: Supported
-<!-- end id29 -->
-<!-- npu="950" id30 -->
+<!-- end id1024 -->
+<!-- npu="950" id1025 -->
 - <term>Ascend 950DT products</term>: Supported
-<!-- end id30 -->
+<!-- end id1025 -->
 
 </div>
+
+<a class="method_anchor" id="torch_nn_attention_flex_attention_BlockMask_to_dense"></a>
 
 > <font size="3">to_dense()</font>
 
@@ -252,6 +367,28 @@
 
 </div>
 
+<a class="method_anchor" id="torch_nn_attention_flex_attention_BlockMask_to_string"></a>
+
+> <font size="3">to_string</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.nn.attention.flex_attention.BlockMask.to_string](https://docs.pytorch.org/docs/2.13/nn.attention.flex_attention.html#torch.nn.attention.flex_attention.BlockMask.to_string)
+
+**Support Status**:
+
+<!-- npu="910b" id22 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id22 -->
+<!-- npu="A3" id23 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id23 -->
+<!-- npu="950" id24 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id24 -->
+
+</div>
+
 </div>
 
 ### torch.nn.attention.bias
@@ -264,14 +401,42 @@
 
 **Support Status**:
 
-<!-- npu="910b" id31 -->
+<!-- npu="910b" id1026 -->
 - <term>Atlas A2 training products</term>: Supported
-<!-- end id31 -->
-<!-- npu="A3" id32 -->
+<!-- end id1026 -->
+<!-- npu="A3" id1027 -->
 - <term>Atlas A3 training products</term>: Supported
-<!-- end id32 -->
-<!-- npu="950" id33 -->
+<!-- end id1027 -->
+<!-- npu="950" id1028 -->
 - <term>Ascend 950DT products</term>: Supported
-<!-- end id33 -->
+<!-- end id1028 -->
+
+</div>
+
+### <code><i>class</i></code> torch.nn.attention.flex\_attention.BlockMask
+
+<div style="margin-left: 2em">
+
+<a class="method_anchor" id="torch_nn_attention_flex_attention_BlockMask_from_kv_blocks"></a>
+
+> <font size="3">from_kv_blocks()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.nn.attention.flex\_attention.BlockMask.from\_kv\_blocks](https://docs.pytorch.org/docs/2.13/nn.attention.flex_attention.html#torch.nn.attention.flex_attention.BlockMask.from_kv_blocks)
+
+**Support Status**:
+
+<!-- npu="910b" id1029 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1029 -->
+<!-- npu="A3" id1030 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1030 -->
+<!-- npu="950" id1031 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1031 -->
+
+</div>
 
 </div>

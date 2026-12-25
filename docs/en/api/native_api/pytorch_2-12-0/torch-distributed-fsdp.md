@@ -3,8 +3,8 @@
 > [!NOTE]
 >
 > - If an API has "Constraints & Notes", it means that the support level of the API on the Ascend NPU differs from the native version. Refer to the specific notes to ensure compatibility with the Ascend NPU platform.
-> - Some APIs exist in the [PyTorch Community Documentation](https://pytorch.org/docs/2.12/) but are not included in this support list. These APIs have not been verified yet. Use them with caution. We will continue the verification work and update the document upon completion.
-> - Product support scope: This document only provides verified product information. Unverified products are temporarily excluded.
+> - The scope of this support list is subject to the [PyTorch native documentation](https://pytorch.org/docs/2.12/). APIs not listed in the native documentation are outside the scope of this list. APIs that exist in the native documentation but are not included in this list have not been verified yet. Use them with caution. We will update the document after verification is complete.
+> - Product support scope: This document only lists verified products.
 > - The modules listed in this directory are consistent with the native documentation. For module-related notes, refer to the native documentation [LINK](https://pytorch.org/docs/2.12/fsdp.html).
 
 <div style="display:none;">
@@ -36,6 +36,8 @@
 - `input` only supports bf16, fp16, fp32
 - When using FSDP on Ascend NPUs, it is recommended to pass device-related parameters such as `device_id=torch.device("npu:0")`.
 
+<a class="method_anchor" id="torch_distributed_fsdp_FullyShardedDataParallel_apply"></a>
+
 > <font size="3">apply()</font>
 
 <div style="margin-left: 2em">
@@ -56,6 +58,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributed_fsdp_FullyShardedDataParallel_check_is_root"></a>
+
 > <font size="3">check_is_root()</font>
 
 <div style="margin-left: 2em">
@@ -70,11 +74,13 @@
 <!-- npu="A3" id8 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id8 -->
-<!-- npu="950" id9 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id9 -->
+<!-- npu="950" id136 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id136 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributed_fsdp_FullyShardedDataParallel_clip_grad_norm_"></a>
 
 > <font size="3">clip_grad_norm_()</font>
 
@@ -96,25 +102,26 @@
 
 </div>
 
+<!-- npu="950" id160 -->
+<a class="method_anchor" id="torch_distributed_fsdp_FullyShardedDataParallel_flatten_sharded_optim_state_dict"></a>
+
 > <font size="3">flatten_sharded_optim_state_dict()</font>
 
 <div style="margin-left: 2em">
 
-**Native Documentation**: [torch.distributed.fsdp.FullyShardedDataParallel.flatten_sharded_optim_state_dict](https://pytorch.org/docs/2.12/fsdp.html#torch.distributed.fsdp.FullyShardedDataParallel.flatten_sharded_optim_state_dict)
+**Native Documentation**: [torch.distributed.fsdp.FullyShardedDataParallel.flatten\_sharded\_optim\_state\_dict](https://docs.pytorch.org/docs/2.12/fsdp.html#torch.distributed.fsdp.FullyShardedDataParallel.flatten_sharded_optim_state_dict)
 
 **Support Status**:
 
-<!-- npu="910b" id13 -->
-- <term>Atlas A2 training products</term>: Not Supported
-<!-- end id13 -->
-<!-- npu="A3" id14 -->
-- <term>Atlas A3 training products</term>: Not Supported
-<!-- end id14 -->
-<!-- npu="950" id15 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id15 -->
+<!-- npu="950" id159 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id159 -->
 
 </div>
+
+<!-- end id160 -->
+
+<a class="method_anchor" id="torch_distributed_fsdp_FullyShardedDataParallel_forward"></a>
 
 > <font size="3">forward()</font>
 
@@ -136,6 +143,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributed_fsdp_FullyShardedDataParallel_fsdp_modules"></a>
+
 > <font size="3">fsdp_modules()</font>
 
 <div style="margin-left: 2em">
@@ -150,11 +159,13 @@
 <!-- npu="A3" id20 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id20 -->
-<!-- npu="950" id21 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id21 -->
+<!-- npu="950" id137 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id137 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributed_fsdp_FullyShardedDataParallel_full_optim_state_dict"></a>
 
 > <font size="3">full_optim_state_dict()</font>
 
@@ -170,51 +181,51 @@
 <!-- npu="A3" id23 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id23 -->
-<!-- npu="950" id24 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id24 -->
+<!-- npu="950" id138 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id138 -->
 
 </div>
+
+<!-- npu="950" id146 -->
+<a class="method_anchor" id="torch_distributed_fsdp_FullyShardedDataParallel_get_state_dict_type"></a>
 
 > <font size="3">get_state_dict_type()</font>
 
 <div style="margin-left: 2em">
 
-**Native Documentation**: [torch.distributed.fsdp.FullyShardedDataParallel.get_state_dict_type](https://pytorch.org/docs/2.12/fsdp.html#torch.distributed.fsdp.FullyShardedDataParallel.get_state_dict_type)
+**Native Documentation**: [torch.distributed.fsdp.FullyShardedDataParallel.get\_state\_dict\_type](https://docs.pytorch.org/docs/2.12/fsdp.html#torch.distributed.fsdp.FullyShardedDataParallel.get_state_dict_type)
 
 **Support Status**:
 
-<!-- npu="910b" id25 -->
-- <term>Atlas A2 training products</term>: Not Supported
-<!-- end id25 -->
-<!-- npu="A3" id26 -->
-- <term>Atlas A3 training products</term>: Not Supported
-<!-- end id26 -->
-<!-- npu="950" id27 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id27 -->
+<!-- npu="950" id145 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id145 -->
 
 </div>
 
-> <font size="3">module()</font>
+<!-- end id146 -->
+
+<!-- npu="950" id162 -->
+<a class="method_anchor" id="torch_distributed_fsdp_FullyShardedDataParallel_module"></a>
+
+> <font size="3">module</font>
 
 <div style="margin-left: 2em">
 
-**Native Documentation**: [torch.distributed.fsdp.FullyShardedDataParallel.module](https://pytorch.org/docs/2.12/fsdp.html#torch.distributed.fsdp.FullyShardedDataParallel.module)
+**Native Documentation**: [torch.distributed.fsdp.FullyShardedDataParallel.module](https://docs.pytorch.org/docs/2.12/fsdp.html#torch.distributed.fsdp.FullyShardedDataParallel.module)
 
 **Support Status**:
 
-<!-- npu="910b" id28 -->
-- <term>Atlas A2 training products</term>: Not Supported
-<!-- end id28 -->
-<!-- npu="A3" id29 -->
-- <term>Atlas A3 training products</term>: Not Supported
-<!-- end id29 -->
-<!-- npu="950" id30 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id30 -->
+<!-- npu="950" id161 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id161 -->
 
 </div>
+
+<!-- end id162 -->
+
+<a class="method_anchor" id="torch_distributed_fsdp_FullyShardedDataParallel_named_buffers"></a>
 
 > <font size="3">named_buffers()</font>
 
@@ -236,6 +247,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributed_fsdp_FullyShardedDataParallel_named_parameters"></a>
+
 > <font size="3">named_parameters()</font>
 
 <div style="margin-left: 2em">
@@ -255,6 +268,8 @@
 <!-- end id36 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributed_fsdp_FullyShardedDataParallel_no_sync"></a>
 
 > <font size="3">no_sync()</font>
 
@@ -276,25 +291,26 @@
 
 </div>
 
+<!-- npu="950" id148 -->
+<a class="method_anchor" id="torch_distributed_fsdp_FullyShardedDataParallel_optim_state_dict"></a>
+
 > <font size="3">optim_state_dict()</font>
 
 <div style="margin-left: 2em">
 
-**Native Documentation**: [torch.distributed.fsdp.FullyShardedDataParallel.optim_state_dict](https://pytorch.org/docs/2.12/fsdp.html#torch.distributed.fsdp.FullyShardedDataParallel.optim_state_dict)
+**Native Documentation**: [torch.distributed.fsdp.FullyShardedDataParallel.optim\_state\_dict](https://docs.pytorch.org/docs/2.12/fsdp.html#torch.distributed.fsdp.FullyShardedDataParallel.optim_state_dict)
 
 **Support Status**:
 
-<!-- npu="910b" id40 -->
-- <term>Atlas A2 training products</term>: Not Supported
-<!-- end id40 -->
-<!-- npu="A3" id41 -->
-- <term>Atlas A3 training products</term>: Not Supported
-<!-- end id41 -->
-<!-- npu="950" id42 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id42 -->
+<!-- npu="950" id147 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id147 -->
 
 </div>
+
+<!-- end id148 -->
+
+<a class="method_anchor" id="torch_distributed_fsdp_FullyShardedDataParallel_optim_state_dict_to_load"></a>
 
 > <font size="3">optim_state_dict_to_load()</font>
 
@@ -310,11 +326,13 @@
 <!-- npu="A3" id44 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id44 -->
-<!-- npu="950" id45 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id45 -->
+<!-- npu="950" id139 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id139 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributed_fsdp_FullyShardedDataParallel_register_comm_hook"></a>
 
 > <font size="3">register_comm_hook()</font>
 
@@ -336,105 +354,102 @@
 
 </div>
 
+<!-- npu="950" id150 -->
+<a class="method_anchor" id="torch_distributed_fsdp_FullyShardedDataParallel_rekey_optim_state_dict"></a>
+
 > <font size="3">rekey_optim_state_dict()</font>
 
 <div style="margin-left: 2em">
 
-**Native Documentation**: [torch.distributed.fsdp.FullyShardedDataParallel.rekey_optim_state_dict](https://pytorch.org/docs/2.12/fsdp.html#torch.distributed.fsdp.FullyShardedDataParallel.rekey_optim_state_dict)
+**Native Documentation**: [torch.distributed.fsdp.FullyShardedDataParallel.rekey\_optim\_state\_dict](https://docs.pytorch.org/docs/2.12/fsdp.html#torch.distributed.fsdp.FullyShardedDataParallel.rekey_optim_state_dict)
 
 **Support Status**:
 
-<!-- npu="910b" id49 -->
-- <term>Atlas A2 training products</term>: Not Supported
-<!-- end id49 -->
-<!-- npu="A3" id50 -->
-- <term>Atlas A3 training products</term>: Not Supported
-<!-- end id50 -->
-<!-- npu="950" id51 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id51 -->
+<!-- npu="950" id149 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id149 -->
 
 </div>
+
+<!-- end id150 -->
+
+<!-- npu="950" id152 -->
+<a class="method_anchor" id="torch_distributed_fsdp_FullyShardedDataParallel_scatter_full_optim_state_dict"></a>
 
 > <font size="3">scatter_full_optim_state_dict()</font>
 
 <div style="margin-left: 2em">
 
-**Native Documentation**: [torch.distributed.fsdp.FullyShardedDataParallel.scatter_full_optim_state_dict](https://pytorch.org/docs/2.12/fsdp.html#torch.distributed.fsdp.FullyShardedDataParallel.scatter_full_optim_state_dict)
+**Native Documentation**: [torch.distributed.fsdp.FullyShardedDataParallel.scatter\_full\_optim\_state\_dict](https://docs.pytorch.org/docs/2.12/fsdp.html#torch.distributed.fsdp.FullyShardedDataParallel.scatter_full_optim_state_dict)
 
 **Support Status**:
 
-<!-- npu="910b" id52 -->
-- <term>Atlas A2 training products</term>: Not Supported
-<!-- end id52 -->
-<!-- npu="A3" id53 -->
-- <term>Atlas A3 training products</term>: Not Supported
-<!-- end id53 -->
-<!-- npu="950" id54 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id54 -->
+<!-- npu="950" id151 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id151 -->
 
 </div>
+
+<!-- end id152 -->
+
+<!-- npu="950" id154 -->
+<a class="method_anchor" id="torch_distributed_fsdp_FullyShardedDataParallel_set_state_dict_type"></a>
 
 > <font size="3">set_state_dict_type()</font>
 
 <div style="margin-left: 2em">
 
-**Native Documentation**: [torch.distributed.fsdp.FullyShardedDataParallel.set_state_dict_type](https://pytorch.org/docs/2.12/fsdp.html#torch.distributed.fsdp.FullyShardedDataParallel.set_state_dict_type)
+**Native Documentation**: [torch.distributed.fsdp.FullyShardedDataParallel.set\_state\_dict\_type](https://docs.pytorch.org/docs/2.12/fsdp.html#torch.distributed.fsdp.FullyShardedDataParallel.set_state_dict_type)
 
 **Support Status**:
 
-<!-- npu="910b" id55 -->
-- <term>Atlas A2 training products</term>: Not Supported
-<!-- end id55 -->
-<!-- npu="A3" id56 -->
-- <term>Atlas A3 training products</term>: Not Supported
-<!-- end id56 -->
-<!-- npu="950" id57 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id57 -->
+<!-- npu="950" id153 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id153 -->
 
 </div>
+
+<!-- end id154 -->
+
+<!-- npu="950" id156 -->
+<a class="method_anchor" id="torch_distributed_fsdp_FullyShardedDataParallel_shard_full_optim_state_dict"></a>
 
 > <font size="3">shard_full_optim_state_dict()</font>
 
 <div style="margin-left: 2em">
 
-**Native Documentation**: [torch.distributed.fsdp.FullyShardedDataParallel.shard_full_optim_state_dict](https://pytorch.org/docs/2.12/fsdp.html#torch.distributed.fsdp.FullyShardedDataParallel.shard_full_optim_state_dict)
+**Native Documentation**: [torch.distributed.fsdp.FullyShardedDataParallel.shard\_full\_optim\_state\_dict](https://docs.pytorch.org/docs/2.12/fsdp.html#torch.distributed.fsdp.FullyShardedDataParallel.shard_full_optim_state_dict)
 
 **Support Status**:
 
-<!-- npu="910b" id58 -->
-- <term>Atlas A2 training products</term>: Not Supported
-<!-- end id58 -->
-<!-- npu="A3" id59 -->
-- <term>Atlas A3 training products</term>: Not Supported
-<!-- end id59 -->
-<!-- npu="950" id60 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id60 -->
+<!-- npu="950" id155 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id155 -->
 
 </div>
+
+<!-- end id156 -->
+
+<!-- npu="950" id164 -->
+<a class="method_anchor" id="torch_distributed_fsdp_FullyShardedDataParallel_sharded_optim_state_dict"></a>
 
 > <font size="3">sharded_optim_state_dict()</font>
 
 <div style="margin-left: 2em">
 
-**Native Documentation**: [torch.distributed.fsdp.FullyShardedDataParallel.sharded_optim_state_dict](https://pytorch.org/docs/2.12/fsdp.html#torch.distributed.fsdp.FullyShardedDataParallel.sharded_optim_state_dict)
+**Native Documentation**: [torch.distributed.fsdp.FullyShardedDataParallel.sharded\_optim\_state\_dict](https://docs.pytorch.org/docs/2.12/fsdp.html#torch.distributed.fsdp.FullyShardedDataParallel.sharded_optim_state_dict)
 
 **Support Status**:
 
-<!-- npu="910b" id61 -->
-- <term>Atlas A2 training products</term>: Not Supported
-<!-- end id61 -->
-<!-- npu="A3" id62 -->
-- <term>Atlas A3 training products</term>: Not Supported
-<!-- end id62 -->
-<!-- npu="950" id63 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id63 -->
+<!-- npu="950" id163 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id163 -->
 
 </div>
+
+<!-- end id164 -->
+
+<a class="method_anchor" id="torch_distributed_fsdp_FullyShardedDataParallel_state_dict_type"></a>
 
 > <font size="3">state_dict_type()</font>
 
@@ -450,31 +465,30 @@
 <!-- npu="A3" id65 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id65 -->
-<!-- npu="950" id66 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id66 -->
+<!-- npu="950" id140 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id140 -->
 
 </div>
+
+<!-- npu="950" id158 -->
+<a class="method_anchor" id="torch_distributed_fsdp_FullyShardedDataParallel_summon_full_params"></a>
 
 > <font size="3">summon_full_params()</font>
 
 <div style="margin-left: 2em">
 
-**Native Documentation**: [torch.distributed.fsdp.FullyShardedDataParallel.summon_full_params](https://pytorch.org/docs/2.12/fsdp.html#torch.distributed.fsdp.FullyShardedDataParallel.summon_full_params)
+**Native Documentation**: [torch.distributed.fsdp.FullyShardedDataParallel.summon\_full\_params](https://docs.pytorch.org/docs/2.12/fsdp.html#torch.distributed.fsdp.FullyShardedDataParallel.summon_full_params)
 
 **Support Status**:
 
-<!-- npu="910b" id67 -->
-- <term>Atlas A2 training products</term>: Not Supported
-<!-- end id67 -->
-<!-- npu="A3" id68 -->
-- <term>Atlas A3 training products</term>: Not Supported
-<!-- end id68 -->
-<!-- npu="950" id69 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id69 -->
+<!-- npu="950" id157 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id157 -->
 
 </div>
+
+<!-- end id158 -->
 
 </div>
 
@@ -558,6 +572,7 @@
 
 </div>
 
+<!-- npu="910b,A3" id118 -->
 ### <code><i>class</i></code> torch.distributed.fsdp.StateDictConfig
 
 <div style="margin-left: 2em">
@@ -565,6 +580,7 @@
 **Native Documentation**: [torch.distributed.fsdp.StateDictConfig](https://pytorch.org/docs/2.12/fsdp.html#torch.distributed.fsdp.StateDictConfig)
 
 **Support Status**:
+<!-- end id118 -->
 
 <!-- npu="910b" id82 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -572,11 +588,10 @@
 <!-- npu="A3" id83 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id83 -->
-<!-- npu="950" id84 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id84 -->
 
+<!-- npu="910b,A3" id119 -->
 </div>
+<!-- end id119 -->
 
 ### <code><i>class</i></code> torch.distributed.fsdp.FullStateDictConfig
 
@@ -592,9 +607,9 @@
 <!-- npu="A3" id86 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id86 -->
-<!-- npu="950" id87 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id87 -->
+<!-- npu="950" id141 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id141 -->
 
 </div>
 
@@ -612,12 +627,13 @@
 <!-- npu="A3" id89 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id89 -->
-<!-- npu="950" id90 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id90 -->
+<!-- npu="950" id142 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id142 -->
 
 </div>
 
+<!-- npu="910b,A3" id124 -->
 ### <code><i>class</i></code> torch.distributed.fsdp.LocalStateDictConfig
 
 <div style="margin-left: 2em">
@@ -625,6 +641,7 @@
 **Native Documentation**: [torch.distributed.fsdp.LocalStateDictConfig](https://pytorch.org/docs/2.12/fsdp.html#torch.distributed.fsdp.LocalStateDictConfig)
 
 **Support Status**:
+<!-- end id124 -->
 
 <!-- npu="910b" id91 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -632,12 +649,12 @@
 <!-- npu="A3" id92 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id92 -->
-<!-- npu="950" id93 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id93 -->
 
+<!-- npu="910b,A3" id125 -->
 </div>
+<!-- end id125 -->
 
+<!-- npu="910b,A3" id126 -->
 ### <code><i>class</i></code> torch.distributed.fsdp.OptimStateDictConfig
 
 <div style="margin-left: 2em">
@@ -645,6 +662,7 @@
 **Native Documentation**: [torch.distributed.fsdp.OptimStateDictConfig](https://pytorch.org/docs/2.12/fsdp.html#torch.distributed.fsdp.OptimStateDictConfig)
 
 **Support Status**:
+<!-- end id126 -->
 
 <!-- npu="910b" id94 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -652,11 +670,10 @@
 <!-- npu="A3" id95 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id95 -->
-<!-- npu="950" id96 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id96 -->
 
+<!-- npu="910b,A3" id127 -->
 </div>
+<!-- end id127 -->
 
 ### <code><i>class</i></code> torch.distributed.fsdp.FullOptimStateDictConfig
 
@@ -672,9 +689,9 @@
 <!-- npu="A3" id98 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id98 -->
-<!-- npu="950" id99 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id99 -->
+<!-- npu="950" id143 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id143 -->
 
 </div>
 
@@ -692,12 +709,13 @@
 <!-- npu="A3" id101 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id101 -->
-<!-- npu="950" id102 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id102 -->
+<!-- npu="950" id144 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id144 -->
 
 </div>
 
+<!-- npu="910b,A3" id132 -->
 ### <code><i>class</i></code> torch.distributed.fsdp.LocalOptimStateDictConfig
 
 <div style="margin-left: 2em">
@@ -705,6 +723,7 @@
 **Native Documentation**: [torch.distributed.fsdp.LocalOptimStateDictConfig](https://pytorch.org/docs/2.12/fsdp.html#torch.distributed.fsdp.LocalOptimStateDictConfig)
 
 **Support Status**:
+<!-- end id132 -->
 
 <!-- npu="910b" id103 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -712,12 +731,12 @@
 <!-- npu="A3" id104 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id104 -->
-<!-- npu="950" id105 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id105 -->
 
+<!-- npu="910b,A3" id133 -->
 </div>
+<!-- end id133 -->
 
+<!-- npu="910b,A3" id134 -->
 ### <code><i>class</i></code> torch.distributed.fsdp.StateDictSettings
 
 <div style="margin-left: 2em">
@@ -725,6 +744,7 @@
 **Native Documentation**: [torch.distributed.fsdp.StateDictSettings](https://pytorch.org/docs/2.12/fsdp.html#torch.distributed.fsdp.StateDictSettings)
 
 **Support Status**:
+<!-- end id134 -->
 
 <!-- npu="910b" id106 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -732,8 +752,7 @@
 <!-- npu="A3" id107 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id107 -->
-<!-- npu="950" id108 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id108 -->
 
+<!-- npu="910b,A3" id135 -->
 </div>
+<!-- end id135 -->

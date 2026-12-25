@@ -3,8 +3,8 @@
 > [!NOTE]
 >
 > - If an API has "Constraints & Notes", it means that the support level of the API on the Ascend NPU differs from the native version. Refer to the specific notes to ensure compatibility with the Ascend NPU platform.
-> - Some APIs exist in the [PyTorch Community Documentation](https://pytorch.org/docs/2.12/) but are not included in this support list. These APIs have not been verified yet. Use them with caution. We will continue the verification work and update the document upon completion.
-> - Product support scope: This document only provides verified product information. Unverified products are temporarily excluded.
+> - The scope of this support list is subject to the [PyTorch native documentation](https://pytorch.org/docs/2.12/). APIs not listed in the native documentation are outside the scope of this list. APIs that exist in the native documentation but are not included in this list have not been verified yet. Use them with caution. We will update the document after verification is complete.
+> - Product support scope: This document only lists verified products.
 > - The modules listed in this directory are consistent with the native documentation. For module-related notes, refer to the native documentation [LINK](https://pytorch.org/docs/2.12/rpc.html).
 
 <div style="border:1px solid #d1d5da;margin:10px 0;padding:16px 20px;background-color:#f3f4f5;border-radius:.25rem">
@@ -45,8 +45,8 @@
 
 **Constraints & Notes**:
 
-- When RPC is enabled on an NPU device, specific settings need to be configured in `init_rpc`: bind `backend` to `rpc.backend_registry.BackendType.NPU_TENSORPIPE`.
-- `options` is bound to `NPUTensorPipeRpcBackendOptions`. You need `from torch_npu.distributed.rpc.options import NPUTensorPipeRpcBackendOptions` to set the option. The parameter format is the same as that of the original `TensorPipeRpcBackendOptions`.
+- When RPC is enabled on an NPU device, specific settings need to be configured in `init_rpc`: bind `backend` to `rpc.backend_registry.BackendType.NPU_TENSORPIPE`;
+- Bind `rpc_backend_options` to `NPUTensorPipeRpcBackendOptions`. You need `from torch_npu.distributed.rpc.options import NPUTensorPipeRpcBackendOptions` and set the `rpc_backend_options` parameter. The parameter format is the same as that of the original `TensorPipeRpcBackendOptions`.
 
 </div>
 
@@ -168,6 +168,50 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id21 -->
 
+<a class="method_anchor" id="torch_distributed_rpc_WorkerInfo_id"></a>
+
+> <font size="3">id</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.rpc.WorkerInfo.id](https://docs.pytorch.org/docs/2.12/rpc.html#torch.distributed.rpc.WorkerInfo.id)
+
+**Support Status**:
+
+<!-- npu="910b" id61 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id61 -->
+<!-- npu="A3" id62 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id62 -->
+<!-- npu="950" id63 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id63 -->
+
+</div>
+
+<a class="method_anchor" id="torch_distributed_rpc_WorkerInfo_name"></a>
+
+> <font size="3">name</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.rpc.WorkerInfo.name](https://docs.pytorch.org/docs/2.12/rpc.html#torch.distributed.rpc.WorkerInfo.name)
+
+**Support Status**:
+
+<!-- npu="910b" id64 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id64 -->
+<!-- npu="A3" id65 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id65 -->
+<!-- npu="950" id66 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id66 -->
+
+</div>
+
 </div>
 
 ### torch.distributed.rpc.functions.async_execution
@@ -228,6 +272,50 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id30 -->
 
+<a class="method_anchor" id="torch_distributed_rpc_RpcBackendOptions_init_method"></a>
+
+> <font size="3">init_method</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.rpc.RpcBackendOptions.init\_method](https://docs.pytorch.org/docs/2.12/rpc.html#torch.distributed.rpc.RpcBackendOptions.init_method)
+
+**Support Status**:
+
+<!-- npu="910b" id67 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id67 -->
+<!-- npu="A3" id68 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id68 -->
+<!-- npu="950" id69 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id69 -->
+
+</div>
+
+<a class="method_anchor" id="torch_distributed_rpc_RpcBackendOptions_rpc_timeout"></a>
+
+> <font size="3">rpc_timeout</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.rpc.RpcBackendOptions.rpc\_timeout](https://docs.pytorch.org/docs/2.12/rpc.html#torch.distributed.rpc.RpcBackendOptions.rpc_timeout)
+
+**Support Status**:
+
+<!-- npu="910b" id70 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id70 -->
+<!-- npu="A3" id71 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id71 -->
+<!-- npu="950" id72 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id72 -->
+
+</div>
+
 </div>
 
 ### <code><i>class</i></code> torch.distributed.rpc.TensorPipeRpcBackendOptions
@@ -248,7 +336,75 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id33 -->
 
-**Constraints & Notes**: It is recommended to use the adapted `torch_npu.distributed.rpc.options.NPUTensorPipeRpcBackendOptions`.
+**Constraints & Notes**: It is recommended to use the adapted `torch_npu.distributed.rpc.options.NPUTensorPipeRpcBackendOptions`
+
+<a class="method_anchor" id="torch_distributed_rpc_TensorPipeRpcBackendOptions_device_maps"></a>
+
+> <font size="3">device_maps</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.rpc.TensorPipeRpcBackendOptions.device\_maps](https://docs.pytorch.org/docs/2.12/rpc.html#torch.distributed.rpc.TensorPipeRpcBackendOptions.device_maps)
+
+**Support Status**:
+
+<!-- npu="910b" id73 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id73 -->
+<!-- npu="A3" id74 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id74 -->
+<!-- npu="950" id75 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id75 -->
+
+</div>
+
+<a class="method_anchor" id="torch_distributed_rpc_TensorPipeRpcBackendOptions_devices"></a>
+
+> <font size="3">devices</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.rpc.TensorPipeRpcBackendOptions.devices](https://docs.pytorch.org/docs/2.12/rpc.html#torch.distributed.rpc.TensorPipeRpcBackendOptions.devices)
+
+**Support Status**:
+
+<!-- npu="910b" id76 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id76 -->
+<!-- npu="A3" id77 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id77 -->
+<!-- npu="950" id78 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id78 -->
+
+</div>
+
+<a class="method_anchor" id="torch_distributed_rpc_TensorPipeRpcBackendOptions_num_worker_threads"></a>
+
+> <font size="3">num_worker_threads</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.rpc.TensorPipeRpcBackendOptions.num\_worker\_threads](https://docs.pytorch.org/docs/2.12/rpc.html#torch.distributed.rpc.TensorPipeRpcBackendOptions.num_worker_threads)
+
+**Support Status**:
+
+<!-- npu="910b" id79 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id79 -->
+<!-- npu="A3" id80 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id80 -->
+<!-- npu="950" id81 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id81 -->
+
+</div>
+
+<a class="method_anchor" id="torch_distributed_rpc_TensorPipeRpcBackendOptions_set_device_map"></a>
 
 > <font size="3">set_device_map()</font>
 
@@ -268,9 +424,11 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id36 -->
 
-**Constraints & Notes**: It is recommended to use the adapted `torch_npu.distributed.rpc.options.NPUTensorPipeRpcBackendOptions.set_device_map`.
+**Constraints & Notes**: It is recommended to use the adapted `torch_npu.distributed.rpc.options.NPUTensorPipeRpcBackendOptions.set_device_map`
 
 </div>
+
+<a class="method_anchor" id="torch_distributed_rpc_TensorPipeRpcBackendOptions_set_devices"></a>
 
 > <font size="3">set_devices()</font>
 
@@ -290,7 +448,7 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id39 -->
 
-**Constraints & Notes**: It is recommended to use the adapted `torch_npu.distributed.rpc.options.NPUTensorPipeRpcBackendOptions.set_devices`.
+**Constraints & Notes**: It is recommended to use the adapted `torch_npu.distributed.rpc.options.NPUTensorPipeRpcBackendOptions.set_devices`
 
 </div>
 
@@ -338,6 +496,8 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id45 -->
 
+<a class="method_anchor" id="torch_distributed_nn_api_remote_module_RemoteModule_get_module_rref"></a>
+
 > <font size="3">get_module_rref()</font>
 
 <div style="margin-left: 2em">
@@ -357,6 +517,8 @@
 <!-- end id48 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributed_nn_api_remote_module_RemoteModule_remote_parameters"></a>
 
 > <font size="3">remote_parameters()</font>
 
@@ -411,13 +573,13 @@
 **Support Status**:
 
 <!-- npu="910b" id55 -->
-- <term>Atlas A2 training products</term>: Supported
+- <term>Atlas A2 training products</term>: Not Supported
 <!-- end id55 -->
 <!-- npu="A3" id56 -->
-- <term>Atlas A3 training products</term>: Supported
+- <term>Atlas A3 training products</term>: Not Supported
 <!-- end id56 -->
 <!-- npu="950" id57 -->
-- <term>Ascend 950DT products</term>: Supported
+- <term>Ascend 950DT products</term>: Not Supported
 <!-- end id57 -->
 
 </div>

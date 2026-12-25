@@ -3,8 +3,8 @@
 > [!NOTE]
 >
 > - If an API has "Constraints & Notes", it means that the support level of the API on the Ascend NPU differs from the native version. Refer to the specific notes to ensure compatibility with the Ascend NPU platform.
-> - Some APIs exist in the [PyTorch Community Documentation](https://pytorch.org/docs/2.10/) but are not included in this support list. These APIs have not been verified yet. Use them with caution. We will continue the verification work and update the document upon completion.
-> - Product support scope: This document only provides verified product information. Unverified products are temporarily excluded.
+> - The scope of this support list is subject to the [PyTorch Community Documentation](https://pytorch.org/docs/2.10/). Interfaces not listed in the community documentation are outside the scope of this list. APIs that exist in the community documentation but are not included in this list have not been verified yet. Use them with caution. We will update the document after verification is complete.
+> - Product support scope: This document only lists verified products.
 > - The modules listed in this directory are consistent with the native documentation. For module-related notes, refer to the native documentation [LINK](https://pytorch.org/docs/2.10/distributed.checkpoint.html).
 
 <div style="border:1px solid #d1d5da;margin:10px 0;padding:16px 20px;background-color:#f3f4f5;border-radius:.25rem">
@@ -21,6 +21,23 @@
 </div>
 
 ## Additional resources
+
+<!-- npu="950" id365 -->
+### <code><i>class</i></code> torch.distributed.checkpoint.state\_dict\_saver.AsyncCheckpointerType
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.checkpoint.state\_dict\_saver.AsyncCheckpointerType](https://docs.pytorch.org/docs/2.10/distributed.checkpoint.html#torch.distributed.checkpoint.state_dict_saver.AsyncCheckpointerType)
+
+**Support Status**:
+
+<!-- npu="950" id364 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id364 -->
+
+</div>
+
+<!-- end id365 -->
 
 ### torch.distributed.checkpoint.state_dict_saver.save
 
@@ -39,6 +56,26 @@
 <!-- npu="950" id3 -->
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id3 -->
+
+</div>
+
+### torch.distributed.checkpoint.state_dict_saver.async_save
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.checkpoint.state_dict_saver.async_save](https://docs.pytorch.org/docs/2.10/distributed.checkpoint.html#torch.distributed.checkpoint.state_dict_saver.async_save)
+
+**Support Status**:
+
+<!-- npu="910b" id313 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id313 -->
+<!-- npu="A3" id314 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id314 -->
+<!-- npu="950" id315 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id315 -->
 
 </div>
 
@@ -62,6 +99,89 @@
 
 </div>
 
+### <code><i>class</i></code> torch.distributed.checkpoint.stateful.Stateful
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.checkpoint.stateful.Stateful](https://pytorch.org/docs/2.10/distributed.checkpoint.html#torch.distributed.checkpoint.stateful.Stateful)
+
+**Support Status**:
+
+<!-- npu="910b" id10 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id10 -->
+<!-- npu="A3" id11 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id11 -->
+<!-- npu="950" id346 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id346 -->
+<a class="method_anchor" id="torch_distributed_checkpoint_stateful_Stateful_load_state_dict"></a>
+
+> <font size="3">load_state_dict()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.checkpoint.stateful.Stateful.load_state_dict](https://pytorch.org/docs/2.10/distributed.checkpoint.html#torch.distributed.checkpoint.stateful.Stateful.load_state_dict)
+
+**Support Status**:
+
+<!-- npu="910b" id13 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id13 -->
+<!-- npu="A3" id14 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id14 -->
+<!-- npu="950" id347 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id347 -->
+</div>
+<!-- npu="910b,A3" id332 -->
+
+<!-- end id332 -->
+<a class="method_anchor" id="torch_distributed_checkpoint_stateful_Stateful_state_dict"></a>
+
+> <font size="3">state_dict()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.checkpoint.stateful.Stateful.state_dict](https://pytorch.org/docs/2.10/distributed.checkpoint.html#torch.distributed.checkpoint.stateful.Stateful.state_dict)
+
+**Support Status**:
+
+<!-- npu="910b" id16 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id16 -->
+<!-- npu="A3" id17 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id17 -->
+<!-- npu="950" id348 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id348 -->
+</div>
+
+</div>
+
+### torch.distributed.checkpoint.state_dict_loader.load
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.checkpoint.state_dict_loader.load](https://docs.pytorch.org/docs/2.10/distributed.checkpoint.html#torch.distributed.checkpoint.state_dict_loader.load)
+
+**Support Status**:
+
+<!-- npu="910b" id310 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id310 -->
+<!-- npu="A3" id311 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id311 -->
+<!-- npu="950" id312 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id312 -->
+
+</div>
+
 ### torch.distributed.checkpoint.state_dict_loader.load_state_dict
 
 <div style="margin-left: 2em">
@@ -82,103 +202,63 @@
 
 </div>
 
-### <code><i>class</i></code> torch.distributed.checkpoint.stateful.Stateful
+### <code><i>class</i></code> torch.distributed.checkpoint.hf_storage.HuggingFaceStorageReader
 
 <div style="margin-left: 2em">
 
-**Native Documentation**: [torch.distributed.checkpoint.stateful.Stateful](https://pytorch.org/docs/2.10/distributed.checkpoint.html#torch.distributed.checkpoint.stateful.Stateful)
+**Native Documentation**: [torch.distributed.checkpoint.hf_storage.HuggingFaceStorageReader](https://github.com/pytorch/pytorch/blob/v2.10.0/torch/distributed/checkpoint/hf_storage.py)
 
 **Support Status**:
 
-<!-- npu="910b" id10 -->
+<!-- npu="910b" id319 -->
 - <term>Atlas A2 training products</term>: Supported
-<!-- end id10 -->
-<!-- npu="A3" id11 -->
+<!-- end id319 -->
+<!-- npu="A3" id320 -->
 - <term>Atlas A3 training products</term>: Supported
-<!-- end id11 -->
-<!-- npu="950" id12 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id12 -->
-
-> <font size="3">load_state_dict()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.distributed.checkpoint.stateful.Stateful.load_state_dict](https://pytorch.org/docs/2.10/distributed.checkpoint.html#torch.distributed.checkpoint.stateful.Stateful.load_state_dict)
-
-**Support Status**:
-
-<!-- npu="910b" id13 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id13 -->
-<!-- npu="A3" id14 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id14 -->
-<!-- npu="950" id15 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id15 -->
-
-</div>
-
-> <font size="3">state_dict()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.distributed.checkpoint.stateful.Stateful.state_dict](https://pytorch.org/docs/2.10/distributed.checkpoint.html#torch.distributed.checkpoint.stateful.Stateful.state_dict)
-
-**Support Status**:
-
-<!-- npu="910b" id16 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id16 -->
-<!-- npu="A3" id17 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id17 -->
-<!-- npu="950" id18 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id18 -->
-
-</div>
-
-</div>
-
-### <code><i>class</i></code> torch.distributed.checkpoint.FileSystemReader
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.distributed.checkpoint.FileSystemReader](https://pytorch.org/docs/2.10/distributed.checkpoint.html#torch.distributed.checkpoint.FileSystemReader)
-
-**Support Status**:
-
-<!-- npu="910b" id19 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id19 -->
-<!-- npu="A3" id20 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id20 -->
-<!-- npu="950" id21 -->
+<!-- end id320 -->
+<!-- npu="950" id321 -->
 - <term>Ascend 950DT products</term>: Supported
-<!-- end id21 -->
+<!-- end id321 -->
 
 </div>
 
-### <code><i>class</i></code> torch.distributed.checkpoint.FileSystemWriter
+### <code><i>class</i></code> torch.distributed.checkpoint.hf_storage.HuggingFaceStorageWriter
 
 <div style="margin-left: 2em">
 
-**Native Documentation**: [torch.distributed.checkpoint.FileSystemWriter](https://pytorch.org/docs/2.10/distributed.checkpoint.html#torch.distributed.checkpoint.FileSystemWriter)
+**Native Documentation**: [torch.distributed.checkpoint.hf_storage.HuggingFaceStorageWriter](https://github.com/pytorch/pytorch/blob/v2.10.0/torch/distributed/checkpoint/hf_storage.py)
 
 **Support Status**:
 
-<!-- npu="910b" id22 -->
+<!-- npu="910b" id322 -->
 - <term>Atlas A2 training products</term>: Supported
-<!-- end id22 -->
-<!-- npu="A3" id23 -->
+<!-- end id322 -->
+<!-- npu="A3" id323 -->
 - <term>Atlas A3 training products</term>: Supported
-<!-- end id23 -->
-<!-- npu="950" id24 -->
+<!-- end id323 -->
+<!-- npu="950" id324 -->
 - <term>Ascend 950DT products</term>: Supported
-<!-- end id24 -->
+<!-- end id324 -->
+
+</div>
+
+### <code><i>class</i></code> torch.distributed.checkpoint.quantized_hf_storage.QuantizedHuggingFaceStorageReader
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.checkpoint.quantized_hf_storage.QuantizedHuggingFaceStorageReader](https://github.com/pytorch/pytorch/blob/v2.10.0/torch/distributed/checkpoint/quantized_hf_storage.py)
+
+**Support Status**:
+
+<!-- npu="910b" id325 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id325 -->
+<!-- npu="A3" id326 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id326 -->
+<!-- npu="950" id327 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id327 -->
 
 </div>
 
@@ -196,9 +276,10 @@
 <!-- npu="A3" id26 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id26 -->
-<!-- npu="950" id27 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id27 -->
+<!-- npu="950" id349 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id349 -->
+<a class="method_anchor" id="torch_distributed_checkpoint_staging_AsyncStager_should_synchronize_after_execute"></a>
 
 > <font size="3">should_synchronize_after_execute()</font>
 
@@ -214,11 +295,14 @@
 <!-- npu="A3" id29 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id29 -->
-<!-- npu="950" id30 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id30 -->
-
+<!-- npu="950" id350 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id350 -->
 </div>
+<!-- npu="910b,A3" id340 -->
+
+<!-- npu="910b,A3" id248 -->
+<a class="method_anchor" id="torch_distributed_checkpoint_staging_AsyncStager_stage"></a>
 
 > <font size="3">stage()</font>
 
@@ -227,6 +311,7 @@
 **Native Documentation**: [torch.distributed.checkpoint.staging.AsyncStager.stage](https://pytorch.org/docs/2.10/distributed.checkpoint.html#torch.distributed.checkpoint.staging.AsyncStager.stage)
 
 **Support Status**:
+<!-- end id248 -->
 
 <!-- npu="910b" id31 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -234,11 +319,13 @@
 <!-- npu="A3" id32 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id32 -->
-<!-- npu="950" id33 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id33 -->
 
+<!-- npu="910b,A3" id249 -->
 </div>
+<!-- end id249 -->
+
+<!-- npu="910b,A3" id250 -->
+<a class="method_anchor" id="torch_distributed_checkpoint_staging_AsyncStager_synchronize_staging"></a>
 
 > <font size="3">synchronize_staging()</font>
 
@@ -247,6 +334,7 @@
 **Native Documentation**: [torch.distributed.checkpoint.staging.AsyncStager.synchronize_staging](https://pytorch.org/docs/2.10/distributed.checkpoint.html#torch.distributed.checkpoint.staging.AsyncStager.synchronize_staging)
 
 **Support Status**:
+<!-- end id250 -->
 
 <!-- npu="910b" id34 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -254,14 +342,15 @@
 <!-- npu="A3" id35 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id35 -->
-<!-- npu="950" id36 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id36 -->
+
+<!-- npu="910b,A3" id251 -->
+</div>
+<!-- end id251 -->
+<!-- end id340 -->
 
 </div>
 
-</div>
-
+<!-- npu="910b,A3" id304 -->
 ### <code><i>class</i></code> torch.distributed.checkpoint.staging.DefaultStager
 
 <div style="margin-left: 2em">
@@ -276,9 +365,8 @@
 <!-- npu="A3" id224 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id224 -->
-<!-- npu="950" id225 -->
-- <term>Ascend 950DT</term>: Not verified (no multi-card environment in A5)
-<!-- end id225 -->
+
+<a class="method_anchor" id="torch_distributed_checkpoint_staging_DefaultStager_close"></a>
 
 > <font size="3">close()</font>
 
@@ -294,11 +382,10 @@
 <!-- npu="A3" id227 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id227 -->
-<!-- npu="950" id228 -->
-- <term>Ascend 950DT</term>: Not verified (no multi-card environment in A5)
-<!-- end id228 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributed_checkpoint_staging_DefaultStager_stage"></a>
 
 > <font size="3">stage()</font>
 
@@ -314,11 +401,10 @@
 <!-- npu="A3" id230 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id230 -->
-<!-- npu="950" id231 -->
-- <term>Ascend 950DT</term>: Not verified (no multi-card environment in A5)
-<!-- end id231 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributed_checkpoint_staging_DefaultStager_synchronize_staging"></a>
 
 > <font size="3">synchronize_staging()</font>
 
@@ -334,13 +420,11 @@
 <!-- npu="A3" id233 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id233 -->
-<!-- npu="950" id234 -->
-- <term>Ascend 950DT</term>: Not verified (no multi-card environment in A5)
-<!-- end id234 -->
 
 </div>
 
 </div>
+<!-- end id304 -->
 
 ### <code><i>class</i></code> torch.distributed.checkpoint.staging.StagingOptions
 
@@ -376,9 +460,13 @@
 <!-- npu="A3" id38 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id38 -->
-<!-- npu="950" id39 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id39 -->
+<!-- npu="950" id351 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id351 -->
+<!-- npu="910b,A3" id342 -->
+
+<!-- npu="910b,A3" id254 -->
+<a class="method_anchor" id="torch_distributed_checkpoint_staging_BlockingAsyncStager_stage"></a>
 
 > <font size="3">stage()</font>
 
@@ -387,6 +475,7 @@
 **Native Documentation**: [torch.distributed.checkpoint.staging.BlockingAsyncStager.stage](https://pytorch.org/docs/2.10/distributed.checkpoint.html#torch.distributed.checkpoint.staging.BlockingAsyncStager.stage)
 
 **Support Status**:
+<!-- end id254 -->
 
 <!-- npu="910b" id40 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -394,11 +483,13 @@
 <!-- npu="A3" id41 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id41 -->
-<!-- npu="950" id42 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id42 -->
 
+<!-- npu="910b,A3" id255 -->
 </div>
+<!-- end id255 -->
+
+<!-- npu="910b,A3" id256 -->
+<a class="method_anchor" id="torch_distributed_checkpoint_staging_BlockingAsyncStager_synchronize_staging"></a>
 
 > <font size="3">synchronize_staging()</font>
 
@@ -407,6 +498,7 @@
 **Native Documentation**: [torch.distributed.checkpoint.staging.BlockingAsyncStager.synchronize_staging](https://pytorch.org/docs/2.10/distributed.checkpoint.html#torch.distributed.checkpoint.staging.BlockingAsyncStager.synchronize_staging)
 
 **Support Status**:
+<!-- end id256 -->
 
 <!-- npu="910b" id43 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -414,431 +506,11 @@
 <!-- npu="A3" id44 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id44 -->
-<!-- npu="950" id45 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id45 -->
 
+<!-- npu="910b,A3" id257 -->
 </div>
-
-</div>
-
-### <code><i>class</i></code> torch.distributed.checkpoint.DefaultSavePlanner
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.distributed.checkpoint.DefaultSavePlanner](https://pytorch.org/docs/2.10/distributed.checkpoint.html#torch.distributed.checkpoint.DefaultSavePlanner)
-
-**Support Status**:
-
-<!-- npu="910b" id46 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id46 -->
-<!-- npu="A3" id47 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id47 -->
-<!-- npu="950" id48 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id48 -->
-
-> <font size="3">lookup_object()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.distributed.checkpoint.DefaultSavePlanner.lookup_object](https://pytorch.org/docs/2.10/distributed.checkpoint.html#torch.distributed.checkpoint.DefaultSavePlanner.lookup_object)
-
-**Support Status**:
-
-<!-- npu="910b" id49 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id49 -->
-<!-- npu="A3" id50 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id50 -->
-<!-- npu="950" id51 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id51 -->
-
-</div>
-
-> <font size="3">transform_object()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.distributed.checkpoint.DefaultSavePlanner.transform_object](https://pytorch.org/docs/2.10/distributed.checkpoint.html#torch.distributed.checkpoint.DefaultSavePlanner.transform_object)
-
-**Support Status**:
-
-<!-- npu="910b" id52 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id52 -->
-<!-- npu="A3" id53 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id53 -->
-<!-- npu="950" id54 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id54 -->
-
-</div>
-
-</div>
-
-### <code><i>class</i></code> torch.distributed.checkpoint.DefaultLoadPlanner
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.distributed.checkpoint.DefaultLoadPlanner](https://pytorch.org/docs/2.10/distributed.checkpoint.html#torch.distributed.checkpoint.DefaultLoadPlanner)
-
-**Support Status**:
-
-<!-- npu="910b" id55 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id55 -->
-<!-- npu="A3" id56 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id56 -->
-<!-- npu="950" id57 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id57 -->
-
-> <font size="3">lookup_tensor()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.distributed.checkpoint.DefaultLoadPlanner.lookup_tensor](https://pytorch.org/docs/2.10/distributed.checkpoint.html#torch.distributed.checkpoint.DefaultLoadPlanner.lookup_tensor)
-
-**Support Status**:
-
-<!-- npu="910b" id58 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id58 -->
-<!-- npu="A3" id59 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id59 -->
-<!-- npu="950" id60 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id60 -->
-
-</div>
-
-> <font size="3">transform_tensor()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.distributed.checkpoint.DefaultLoadPlanner.transform_tensor](https://pytorch.org/docs/2.10/distributed.checkpoint.html#torch.distributed.checkpoint.DefaultLoadPlanner.transform_tensor)
-
-**Support Status**:
-
-<!-- npu="910b" id61 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id61 -->
-<!-- npu="A3" id62 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id62 -->
-<!-- npu="950" id63 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id63 -->
-
-</div>
-
-</div>
-
-### torch.distributed.checkpoint.state_dict.get_state_dict
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.distributed.checkpoint.state_dict.get_state_dict](https://pytorch.org/docs/2.10/distributed.checkpoint.html#torch.distributed.checkpoint.state_dict.get_state_dict)
-
-**Support Status**:
-
-<!-- npu="910b" id64 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id64 -->
-<!-- npu="A3" id65 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id65 -->
-<!-- npu="950" id66 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id66 -->
-
-</div>
-
-### torch.distributed.checkpoint.state_dict.get_model_state_dict
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.distributed.checkpoint.state_dict.get_model_state_dict](https://pytorch.org/docs/2.10/distributed.checkpoint.html#torch.distributed.checkpoint.state_dict.get_model_state_dict)
-
-**Support Status**:
-
-<!-- npu="910b" id67 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id67 -->
-<!-- npu="A3" id68 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id68 -->
-<!-- npu="950" id69 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id69 -->
-
-</div>
-
-### torch.distributed.checkpoint.state_dict.get_optimizer_state_dict
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.distributed.checkpoint.state_dict.get_optimizer_state_dict](https://pytorch.org/docs/2.10/distributed.checkpoint.html#torch.distributed.checkpoint.state_dict.get_optimizer_state_dict)
-
-**Support Status**:
-
-<!-- npu="910b" id70 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id70 -->
-<!-- npu="A3" id71 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id71 -->
-<!-- npu="950" id72 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id72 -->
-
-</div>
-
-### torch.distributed.checkpoint.state_dict.set_state_dict
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.distributed.checkpoint.state_dict.set_state_dict](https://pytorch.org/docs/2.10/distributed.checkpoint.html#torch.distributed.checkpoint.state_dict.set_state_dict)
-
-**Support Status**:
-
-<!-- npu="910b" id73 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id73 -->
-<!-- npu="A3" id74 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id74 -->
-<!-- npu="950" id75 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id75 -->
-
-</div>
-
-### torch.distributed.checkpoint.state_dict.set_model_state_dict
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.distributed.checkpoint.state_dict.set_model_state_dict](https://pytorch.org/docs/2.10/distributed.checkpoint.html#torch.distributed.checkpoint.state_dict.set_model_state_dict)
-
-**Support Status**:
-
-<!-- npu="910b" id76 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id76 -->
-<!-- npu="A3" id77 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id77 -->
-<!-- npu="950" id78 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id78 -->
-
-</div>
-
-### torch.distributed.checkpoint.state_dict.set_optimizer_state_dict
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.distributed.checkpoint.state_dict.set_optimizer_state_dict](https://pytorch.org/docs/2.10/distributed.checkpoint.html#torch.distributed.checkpoint.state_dict.set_optimizer_state_dict)
-
-**Support Status**:
-
-<!-- npu="910b" id79 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id79 -->
-<!-- npu="A3" id80 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id80 -->
-<!-- npu="950" id81 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id81 -->
-
-</div>
-
-### <code><i>class</i></code> torch.distributed.checkpoint.format_utils.BroadcastingTorchSaveReader
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.distributed.checkpoint.format_utils.BroadcastingTorchSaveReader](https://pytorch.org/docs/2.10/distributed.checkpoint.html#torch.distributed.checkpoint.format_utils.BroadcastingTorchSaveReader)
-
-**Support Status**:
-
-<!-- npu="910b" id82 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id82 -->
-<!-- npu="A3" id83 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id83 -->
-<!-- npu="950" id84 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id84 -->
-
-> <font size="3">read_metadata()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.distributed.checkpoint.format_utils.BroadcastingTorchSaveReader.read_metadata](https://pytorch.org/docs/2.10/distributed.checkpoint.html#torch.distributed.checkpoint.format_utils.BroadcastingTorchSaveReader.read_metadata)
-
-**Support Status**:
-
-<!-- npu="910b" id85 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id85 -->
-<!-- npu="A3" id86 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id86 -->
-<!-- npu="950" id87 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id87 -->
-
-</div>
-
-> <font size="3">prepare_local_plan()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.distributed.checkpoint.format_utils.BroadcastingTorchSaveReader.prepare_local_plan](https://pytorch.org/docs/2.10/distributed.checkpoint.html#torch.distributed.checkpoint.format_utils.BroadcastingTorchSaveReader.prepare_local_plan)
-
-**Support Status**:
-
-<!-- npu="910b" id88 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id88 -->
-<!-- npu="A3" id89 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id89 -->
-<!-- npu="950" id90 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id90 -->
-
-</div>
-
-> <font size="3">prepare_global_plan()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.distributed.checkpoint.format_utils.BroadcastingTorchSaveReader.prepare_global_plan](https://pytorch.org/docs/2.10/distributed.checkpoint.html#torch.distributed.checkpoint.format_utils.BroadcastingTorchSaveReader.prepare_global_plan)
-
-**Support Status**:
-
-<!-- npu="910b" id91 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id91 -->
-<!-- npu="A3" id92 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id92 -->
-<!-- npu="950" id93 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id93 -->
-
-</div>
-
-> <font size="3">read_data()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.distributed.checkpoint.format_utils.BroadcastingTorchSaveReader.read_data](https://pytorch.org/docs/2.10/distributed.checkpoint.html#torch.distributed.checkpoint.format_utils.BroadcastingTorchSaveReader.read_data)
-
-**Support Status**:
-
-<!-- npu="910b" id94 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id94 -->
-<!-- npu="A3" id95 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id95 -->
-<!-- npu="950" id96 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id96 -->
-
-</div>
-
-> <font size="3">reset()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.distributed.checkpoint.format_utils.BroadcastingTorchSaveReader.reset](https://pytorch.org/docs/2.10/distributed.checkpoint.html#torch.distributed.checkpoint.format_utils.BroadcastingTorchSaveReader.reset)
-
-**Support Status**:
-
-<!-- npu="910b" id97 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id97 -->
-<!-- npu="A3" id98 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id98 -->
-<!-- npu="950" id99 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id99 -->
-
-</div>
-
-> <font size="3">set_up_storage_reader()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.distributed.checkpoint.format_utils.BroadcastingTorchSaveReader.set_up_storage_reader](https://pytorch.org/docs/2.10/distributed.checkpoint.html#torch.distributed.checkpoint.format_utils.BroadcastingTorchSaveReader.set_up_storage_reader)
-
-**Support Status**:
-
-<!-- npu="910b" id100 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id100 -->
-<!-- npu="A3" id101 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id101 -->
-<!-- npu="950" id102 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id102 -->
-
-</div>
-
-> <font size="3">validate_checkpoint_id()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.distributed.checkpoint.format_utils.BroadcastingTorchSaveReader.validate_checkpoint_id](https://pytorch.org/docs/2.10/distributed.checkpoint.html#torch.distributed.checkpoint.format_utils.BroadcastingTorchSaveReader.validate_checkpoint_id)
-
-**Support Status**:
-
-<!-- npu="910b" id103 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id103 -->
-<!-- npu="A3" id104 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id104 -->
-<!-- npu="950" id105 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id105 -->
-
-</div>
-
-</div>
-
-### <code><i>class</i></code> torch.distributed.checkpoint.format_utils.DynamicMetaLoadPlanner
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.distributed.checkpoint.format_utils.DynamicMetaLoadPlanner](https://pytorch.org/docs/2.10/distributed.checkpoint.html#torch.distributed.checkpoint.format_utils.DynamicMetaLoadPlanner)
-
-**Support Status**:
-
-<!-- npu="910b" id106 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id106 -->
-<!-- npu="A3" id107 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id107 -->
-<!-- npu="950" id108 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id108 -->
+<!-- end id257 -->
+<!-- end id342 -->
 
 </div>
 
@@ -860,6 +532,8 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id111 -->
 
+<a class="method_anchor" id="torch_distributed_checkpoint_StorageReader_prepare_global_plan"></a>
+
 > <font size="3">prepare_global_plan()</font>
 
 <div style="margin-left: 2em">
@@ -879,6 +553,8 @@
 <!-- end id114 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributed_checkpoint_StorageReader_prepare_local_plan"></a>
 
 > <font size="3">prepare_local_plan()</font>
 
@@ -900,6 +576,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributed_checkpoint_StorageReader_read_data"></a>
+
 > <font size="3">read_data()</font>
 
 <div style="margin-left: 2em">
@@ -919,6 +597,8 @@
 <!-- end id120 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributed_checkpoint_StorageReader_read_metadata"></a>
 
 > <font size="3">read_metadata()</font>
 
@@ -940,6 +620,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributed_checkpoint_StorageReader_reset"></a>
+
 > <font size="3">reset()</font>
 
 <div style="margin-left: 2em">
@@ -959,6 +641,8 @@
 <!-- end id126 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributed_checkpoint_StorageReader_set_up_storage_reader"></a>
 
 > <font size="3">set_up_storage_reader()</font>
 
@@ -980,6 +664,9 @@
 
 </div>
 
+<!-- npu="910b,A3" id286 -->
+<a class="method_anchor" id="torch_distributed_checkpoint_StorageReader_validate_checkpoint_id"></a>
+
 > <font size="3">validate_checkpoint_id()</font>
 
 <div style="margin-left: 2em">
@@ -987,6 +674,7 @@
 **Native Documentation**: [torch.distributed.checkpoint.StorageReader.validate_checkpoint_id](https://pytorch.org/docs/2.10/distributed.checkpoint.html#torch.distributed.checkpoint.StorageReader.validate_checkpoint_id)
 
 **Support Status**:
+<!-- end id286 -->
 
 <!-- npu="910b" id130 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -994,11 +682,10 @@
 <!-- npu="A3" id131 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id131 -->
-<!-- npu="950" id132 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id132 -->
 
+<!-- npu="910b,A3" id287 -->
 </div>
+<!-- end id287 -->
 
 </div>
 
@@ -1020,6 +707,8 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id135 -->
 
+<a class="method_anchor" id="torch_distributed_checkpoint_StorageWriter_finish"></a>
+
 > <font size="3">finish()</font>
 
 <div style="margin-left: 2em">
@@ -1039,6 +728,8 @@
 <!-- end id138 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributed_checkpoint_StorageWriter_prepare_global_plan"></a>
 
 > <font size="3">prepare_global_plan()</font>
 
@@ -1060,6 +751,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributed_checkpoint_StorageWriter_prepare_local_plan"></a>
+
 > <font size="3">prepare_local_plan()</font>
 
 <div style="margin-left: 2em">
@@ -1079,6 +772,8 @@
 <!-- end id144 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributed_checkpoint_StorageWriter_reset"></a>
 
 > <font size="3">reset()</font>
 
@@ -1100,6 +795,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributed_checkpoint_StorageWriter_set_up_storage_writer"></a>
+
 > <font size="3">set_up_storage_writer()</font>
 
 <div style="margin-left: 2em">
@@ -1119,6 +816,8 @@
 <!-- end id150 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributed_checkpoint_StorageWriter_storage_meta"></a>
 
 > <font size="3">storage_meta()</font>
 
@@ -1140,6 +839,9 @@
 
 </div>
 
+<!-- npu="910b,A3" id288 -->
+<a class="method_anchor" id="torch_distributed_checkpoint_StorageWriter_validate_checkpoint_id"></a>
+
 > <font size="3">validate_checkpoint_id()</font>
 
 <div style="margin-left: 2em">
@@ -1147,6 +849,7 @@
 **Native Documentation**: [torch.distributed.checkpoint.StorageWriter.validate_checkpoint_id](https://pytorch.org/docs/2.10/distributed.checkpoint.html#torch.distributed.checkpoint.StorageWriter.validate_checkpoint_id)
 
 **Support Status**:
+<!-- end id288 -->
 
 <!-- npu="910b" id154 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -1154,11 +857,12 @@
 <!-- npu="A3" id155 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id155 -->
-<!-- npu="950" id156 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id156 -->
 
+<!-- npu="910b,A3" id289 -->
 </div>
+<!-- end id289 -->
+
+<a class="method_anchor" id="torch_distributed_checkpoint_StorageWriter_write_data"></a>
 
 > <font size="3">write_data()</font>
 
@@ -1200,6 +904,8 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id162 -->
 
+<a class="method_anchor" id="torch_distributed_checkpoint_LoadPlanner_commit_tensor"></a>
+
 > <font size="3">commit_tensor()</font>
 
 <div style="margin-left: 2em">
@@ -1219,6 +925,8 @@
 <!-- end id165 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributed_checkpoint_LoadPlanner_create_global_plan"></a>
 
 > <font size="3">create_global_plan()</font>
 
@@ -1240,6 +948,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributed_checkpoint_LoadPlanner_create_local_plan"></a>
+
 > <font size="3">create_local_plan()</font>
 
 <div style="margin-left: 2em">
@@ -1259,6 +969,8 @@
 <!-- end id171 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributed_checkpoint_LoadPlanner_finish_plan"></a>
 
 > <font size="3">finish_plan()</font>
 
@@ -1280,6 +992,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributed_checkpoint_LoadPlanner_load_bytes"></a>
+
 > <font size="3">load_bytes()</font>
 
 <div style="margin-left: 2em">
@@ -1300,6 +1014,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributed_checkpoint_LoadPlanner_resolve_tensor"></a>
+
 > <font size="3">resolve_tensor()</font>
 
 <div style="margin-left: 2em">
@@ -1319,6 +1035,8 @@
 <!-- end id180 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributed_checkpoint_LoadPlanner_set_up_planner"></a>
 
 > <font size="3">set_up_planner()</font>
 
@@ -1356,9 +1074,9 @@
 <!-- npu="A3" id185 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id185 -->
-<!-- npu="950" id186 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id186 -->
+<!-- npu="950" id352 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id352 -->
 
 </div>
 
@@ -1376,29 +1094,9 @@
 <!-- npu="A3" id188 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id188 -->
-<!-- npu="950" id189 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id189 -->
-
-</div>
-
-### <code><i>class</i></code> torch.distributed.checkpoint.metadata.MetadataIndex
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.distributed.checkpoint.ReadItem](https://pytorch.org/docs/2.10/distributed.checkpoint.html#torch.distributed.checkpoint.ReadItem)
-
-**Support Status**:
-
-<!-- npu="910b" id190 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id190 -->
-<!-- npu="A3" id191 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id191 -->
-<!-- npu="950" id192 -->
+<!-- npu="950" id353 -->
 - <term>Ascend 950DT products</term>: Supported
-<!-- end id192 -->
+<!-- end id353 -->
 
 </div>
 
@@ -1420,6 +1118,8 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id195 -->
 
+<a class="method_anchor" id="torch_distributed_checkpoint_SavePlanner_create_global_plan"></a>
+
 > <font size="3">create_global_plan()</font>
 
 <div style="margin-left: 2em">
@@ -1439,6 +1139,8 @@
 <!-- end id198 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributed_checkpoint_SavePlanner_create_local_plan"></a>
 
 > <font size="3">create_local_plan()</font>
 
@@ -1460,6 +1162,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributed_checkpoint_SavePlanner_finish_plan"></a>
+
 > <font size="3">finish_plan()</font>
 
 <div style="margin-left: 2em">
@@ -1480,6 +1184,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributed_checkpoint_SavePlanner_resolve_data"></a>
+
 > <font size="3">resolve_data()</font>
 
 <div style="margin-left: 2em">
@@ -1499,6 +1205,8 @@
 <!-- end id207 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributed_checkpoint_SavePlanner_set_up_planner"></a>
 
 > <font size="3">set_up_planner()</font>
 
@@ -1536,11 +1244,498 @@
 <!-- npu="A3" id212 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id212 -->
-<!-- npu="950" id213 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id213 -->
+<!-- npu="950" id354 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id354 -->
 
 </div>
+
+### <code><i>class</i></code> torch.distributed.checkpoint.FileSystemReader
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.checkpoint.FileSystemReader](https://pytorch.org/docs/2.10/distributed.checkpoint.html#torch.distributed.checkpoint.FileSystemReader)
+
+**Support Status**:
+
+<!-- npu="910b" id19 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id19 -->
+<!-- npu="A3" id20 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id20 -->
+<!-- npu="950" id21 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id21 -->
+
+<!-- npu="950" id367 -->
+<a class="method_anchor" id="torch_distributed_checkpoint_FileSystemReader_checkpoint_id"></a>
+
+> <font size="3">checkpoint_id</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.checkpoint.FileSystemReader.checkpoint\_id](https://docs.pytorch.org/docs/2.10/distributed.checkpoint.html#torch.distributed.checkpoint.FileSystemReader.checkpoint_id)
+
+**Support Status**:
+
+<!-- npu="950" id366 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id366 -->
+
+</div>
+
+<!-- end id367 -->
+
+</div>
+
+### <code><i>class</i></code> torch.distributed.checkpoint.format_utils.BroadcastingTorchSaveReader
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.checkpoint.format_utils.BroadcastingTorchSaveReader](https://pytorch.org/docs/2.10/distributed.checkpoint.html#torch.distributed.checkpoint.format_utils.BroadcastingTorchSaveReader)
+
+**Support Status**:
+
+<!-- npu="910b" id82 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id82 -->
+<!-- npu="A3" id83 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id83 -->
+<!-- npu="950" id355 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id355 -->
+
+<!-- npu="910b,A3" id272 -->
+<a class="method_anchor" id="torch_distributed_checkpoint_format_utils_BroadcastingTorchSaveReader_read_metadata"></a>
+
+> <font size="3">read_metadata()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.checkpoint.format_utils.BroadcastingTorchSaveReader.read_metadata](https://pytorch.org/docs/2.10/distributed.checkpoint.html#torch.distributed.checkpoint.format_utils.BroadcastingTorchSaveReader.read_metadata)
+
+**Support Status**:
+<!-- end id272 -->
+
+<!-- npu="910b" id85 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id85 -->
+<!-- npu="A3" id86 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id86 -->
+
+<!-- npu="910b,A3" id273 -->
+</div>
+<!-- end id273 -->
+
+<a class="method_anchor" id="torch_distributed_checkpoint_format_utils_BroadcastingTorchSaveReader_prepare_local_plan"></a>
+
+> <font size="3">prepare_local_plan()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.checkpoint.format_utils.BroadcastingTorchSaveReader.prepare_local_plan](https://pytorch.org/docs/2.10/distributed.checkpoint.html#torch.distributed.checkpoint.format_utils.BroadcastingTorchSaveReader.prepare_local_plan)
+
+**Support Status**:
+
+<!-- npu="910b" id88 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id88 -->
+<!-- npu="A3" id89 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id89 -->
+<!-- npu="950" id356 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id356 -->
+
+</div>
+
+<a class="method_anchor" id="torch_distributed_checkpoint_format_utils_BroadcastingTorchSaveReader_prepare_global_plan"></a>
+
+> <font size="3">prepare_global_plan()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.checkpoint.format_utils.BroadcastingTorchSaveReader.prepare_global_plan](https://pytorch.org/docs/2.10/distributed.checkpoint.html#torch.distributed.checkpoint.format_utils.BroadcastingTorchSaveReader.prepare_global_plan)
+
+**Support Status**:
+
+<!-- npu="910b" id91 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id91 -->
+<!-- npu="A3" id92 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id92 -->
+<!-- npu="950" id357 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id357 -->
+
+</div>
+
+<a class="method_anchor" id="torch_distributed_checkpoint_format_utils_BroadcastingTorchSaveReader_read_data"></a>
+
+> <font size="3">read_data()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.checkpoint.format_utils.BroadcastingTorchSaveReader.read_data](https://pytorch.org/docs/2.10/distributed.checkpoint.html#torch.distributed.checkpoint.format_utils.BroadcastingTorchSaveReader.read_data)
+
+**Support Status**:
+
+<!-- npu="910b" id94 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id94 -->
+<!-- npu="A3" id95 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id95 -->
+<!-- npu="950" id96 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id96 -->
+
+</div>
+
+<a class="method_anchor" id="torch_distributed_checkpoint_format_utils_BroadcastingTorchSaveReader_reset"></a>
+
+> <font size="3">reset()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.checkpoint.format_utils.BroadcastingTorchSaveReader.reset](https://pytorch.org/docs/2.10/distributed.checkpoint.html#torch.distributed.checkpoint.format_utils.BroadcastingTorchSaveReader.reset)
+
+**Support Status**:
+
+<!-- npu="910b" id97 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id97 -->
+<!-- npu="A3" id98 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id98 -->
+<!-- npu="950" id358 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id358 -->
+
+</div>
+
+<a class="method_anchor" id="torch_distributed_checkpoint_format_utils_BroadcastingTorchSaveReader_set_up_storage_reader"></a>
+
+> <font size="3">set_up_storage_reader()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.checkpoint.format_utils.BroadcastingTorchSaveReader.set_up_storage_reader](https://pytorch.org/docs/2.10/distributed.checkpoint.html#torch.distributed.checkpoint.format_utils.BroadcastingTorchSaveReader.set_up_storage_reader)
+
+**Support Status**:
+
+<!-- npu="910b" id100 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id100 -->
+<!-- npu="A3" id101 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id101 -->
+<!-- npu="950" id359 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id359 -->
+
+</div>
+
+<a class="method_anchor" id="torch_distributed_checkpoint_format_utils_BroadcastingTorchSaveReader_validate_checkpoint_id"></a>
+
+> <font size="3">validate_checkpoint_id()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.checkpoint.format_utils.BroadcastingTorchSaveReader.validate_checkpoint_id](https://pytorch.org/docs/2.10/distributed.checkpoint.html#torch.distributed.checkpoint.format_utils.BroadcastingTorchSaveReader.validate_checkpoint_id)
+
+**Support Status**:
+
+<!-- npu="910b" id103 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id103 -->
+<!-- npu="A3" id104 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id104 -->
+<!-- npu="950" id360 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id360 -->
+
+</div>
+
+</div>
+
+### <code><i>class</i></code> torch.distributed.checkpoint.FileSystemWriter
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.checkpoint.FileSystemWriter](https://pytorch.org/docs/2.10/distributed.checkpoint.html#torch.distributed.checkpoint.FileSystemWriter)
+
+**Support Status**:
+
+<!-- npu="910b" id22 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id22 -->
+<!-- npu="A3" id23 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id23 -->
+<!-- npu="950" id24 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id24 -->
+
+</div>
+
+### <code><i>class</i></code> torch.distributed.checkpoint.DefaultSavePlanner
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.checkpoint.DefaultSavePlanner](https://pytorch.org/docs/2.10/distributed.checkpoint.html#torch.distributed.checkpoint.DefaultSavePlanner)
+
+**Support Status**:
+
+<!-- npu="910b" id46 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id46 -->
+<!-- npu="A3" id47 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id47 -->
+<!-- npu="950" id48 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id48 -->
+
+<a class="method_anchor" id="torch_distributed_checkpoint_DefaultSavePlanner_lookup_object"></a>
+
+> <font size="3">lookup_object()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.checkpoint.DefaultSavePlanner.lookup_object](https://pytorch.org/docs/2.10/distributed.checkpoint.html#torch.distributed.checkpoint.DefaultSavePlanner.lookup_object)
+
+**Support Status**:
+
+<!-- npu="910b" id49 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id49 -->
+<!-- npu="A3" id50 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id50 -->
+<!-- npu="950" id51 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id51 -->
+
+</div>
+
+<a class="method_anchor" id="torch_distributed_checkpoint_DefaultSavePlanner_transform_object"></a>
+
+> <font size="3">transform_object()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.checkpoint.DefaultSavePlanner.transform_object](https://pytorch.org/docs/2.10/distributed.checkpoint.html#torch.distributed.checkpoint.DefaultSavePlanner.transform_object)
+
+**Support Status**:
+
+<!-- npu="910b" id52 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id52 -->
+<!-- npu="A3" id53 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id53 -->
+<!-- npu="950" id54 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id54 -->
+
+</div>
+
+</div>
+
+### <code><i>class</i></code> torch.distributed.checkpoint.DefaultLoadPlanner
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.checkpoint.DefaultLoadPlanner](https://pytorch.org/docs/2.10/distributed.checkpoint.html#torch.distributed.checkpoint.DefaultLoadPlanner)
+
+**Support Status**:
+
+<!-- npu="910b" id55 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id55 -->
+<!-- npu="A3" id56 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id56 -->
+<!-- npu="950" id57 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id57 -->
+
+<a class="method_anchor" id="torch_distributed_checkpoint_DefaultLoadPlanner_lookup_tensor"></a>
+
+> <font size="3">lookup_tensor()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.checkpoint.DefaultLoadPlanner.lookup_tensor](https://pytorch.org/docs/2.10/distributed.checkpoint.html#torch.distributed.checkpoint.DefaultLoadPlanner.lookup_tensor)
+
+**Support Status**:
+
+<!-- npu="910b" id58 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id58 -->
+<!-- npu="A3" id59 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id59 -->
+<!-- npu="950" id60 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id60 -->
+
+</div>
+
+<a class="method_anchor" id="torch_distributed_checkpoint_DefaultLoadPlanner_transform_tensor"></a>
+
+> <font size="3">transform_tensor()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.checkpoint.DefaultLoadPlanner.transform_tensor](https://pytorch.org/docs/2.10/distributed.checkpoint.html#torch.distributed.checkpoint.DefaultLoadPlanner.transform_tensor)
+
+**Support Status**:
+
+<!-- npu="910b" id61 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id61 -->
+<!-- npu="A3" id62 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id62 -->
+<!-- npu="950" id63 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id63 -->
+
+</div>
+
+</div>
+
+<!-- npu="910b,A3" id258 -->
+### torch.distributed.checkpoint.state_dict.get_state_dict
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.checkpoint.state_dict.get_state_dict](https://pytorch.org/docs/2.10/distributed.checkpoint.html#torch.distributed.checkpoint.state_dict.get_state_dict)
+
+**Support Status**:
+<!-- end id258 -->
+
+<!-- npu="910b" id64 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id64 -->
+<!-- npu="A3" id65 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id65 -->
+
+<!-- npu="910b,A3" id259 -->
+</div>
+<!-- end id259 -->
+
+<!-- npu="910b,A3" id260 -->
+### torch.distributed.checkpoint.state_dict.get_model_state_dict
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.checkpoint.state_dict.get_model_state_dict](https://pytorch.org/docs/2.10/distributed.checkpoint.html#torch.distributed.checkpoint.state_dict.get_model_state_dict)
+
+**Support Status**:
+<!-- end id260 -->
+
+<!-- npu="910b" id67 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id67 -->
+<!-- npu="A3" id68 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id68 -->
+
+<!-- npu="910b,A3" id261 -->
+</div>
+<!-- end id261 -->
+
+<!-- npu="910b,A3" id262 -->
+### torch.distributed.checkpoint.state_dict.get_optimizer_state_dict
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.checkpoint.state_dict.get_optimizer_state_dict](https://pytorch.org/docs/2.10/distributed.checkpoint.html#torch.distributed.checkpoint.state_dict.get_optimizer_state_dict)
+
+**Support Status**:
+<!-- end id262 -->
+
+<!-- npu="910b" id70 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id70 -->
+<!-- npu="A3" id71 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id71 -->
+
+<!-- npu="910b,A3" id263 -->
+</div>
+<!-- end id263 -->
+
+### <code><i>class</i></code> torch.distributed.checkpoint.metadata.MetadataIndex
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.checkpoint.metadata.MetadataIndex](https://pytorch.org/docs/2.10/distributed.checkpoint.html#torch.distributed.checkpoint.metadata.MetadataIndex)
+
+**Support Status**:
+
+<!-- npu="910b" id190 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id190 -->
+<!-- npu="A3" id191 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id191 -->
+<!-- npu="950" id192 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id192 -->
+
+</div>
+
+<!-- npu="910b,A3" id264 -->
+### torch.distributed.checkpoint.state_dict.set_state_dict
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.checkpoint.state_dict.set_state_dict](https://pytorch.org/docs/2.10/distributed.checkpoint.html#torch.distributed.checkpoint.state_dict.set_state_dict)
+
+**Support Status**:
+<!-- end id264 -->
+
+<!-- npu="910b" id73 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id73 -->
+<!-- npu="A3" id74 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id74 -->
+
+<!-- npu="910b,A3" id265 -->
+</div>
+<!-- end id265 -->
+
+<!-- npu="910b,A3" id266 -->
+### torch.distributed.checkpoint.state_dict.set_model_state_dict
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.checkpoint.state_dict.set_model_state_dict](https://pytorch.org/docs/2.10/distributed.checkpoint.html#torch.distributed.checkpoint.state_dict.set_model_state_dict)
+
+**Support Status**:
+<!-- end id266 -->
+
+<!-- npu="910b" id76 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id76 -->
+<!-- npu="A3" id77 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id77 -->
+
+<!-- npu="910b,A3" id267 -->
+</div>
+<!-- end id267 -->
 
 ### <code><i>class</i></code> torch.distributed.checkpoint.planner.WriteItem
 
@@ -1556,9 +1751,13 @@
 <!-- npu="A3" id215 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id215 -->
-<!-- npu="950" id216 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id216 -->
+<!-- npu="950" id361 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id361 -->
+<!-- npu="910b,A3" id344 -->
+
+<!-- npu="910b,A3" id298 -->
+<a class="method_anchor" id="torch_distributed_checkpoint_planner_WriteItem_tensor_storage_size"></a>
 
 > <font size="3">tensor_storage_size()</font>
 
@@ -1567,6 +1766,7 @@
 **Native Documentation**: [torch.distributed.checkpoint.planner.WriteItem.tensor_storage_size](https://pytorch.org/docs/2.10/distributed.checkpoint.html#torch.distributed.checkpoint.planner.WriteItem.tensor_storage_size)
 
 **Support Status**:
+<!-- end id298 -->
 
 <!-- npu="910b" id217 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -1574,13 +1774,34 @@
 <!-- npu="A3" id218 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id218 -->
-<!-- npu="950" id219 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id219 -->
+
+<!-- npu="910b,A3" id299 -->
+</div>
+<!-- end id299 -->
+<!-- end id344 -->
 
 </div>
 
+<!-- npu="910b,A3" id268 -->
+### torch.distributed.checkpoint.state_dict.set_optimizer_state_dict
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.checkpoint.state_dict.set_optimizer_state_dict](https://pytorch.org/docs/2.10/distributed.checkpoint.html#torch.distributed.checkpoint.state_dict.set_optimizer_state_dict)
+
+**Support Status**:
+<!-- end id268 -->
+
+<!-- npu="910b" id79 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id79 -->
+<!-- npu="A3" id80 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id80 -->
+
+<!-- npu="910b,A3" id269 -->
 </div>
+<!-- end id269 -->
 
 ### <code><i>class</i></code> torch.distributed.checkpoint.state_dict.StateDictOptions
 
@@ -1596,8 +1817,68 @@
 <!-- npu="A3" id221 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id221 -->
-<!-- npu="950" id222 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id222 -->
+<!-- npu="950" id362 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id362 -->
+
+</div>
+
+### torch.distributed.checkpoint.format_utils.dcp_to_torch_save
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.checkpoint.format_utils.dcp_to_torch_save](https://docs.pytorch.org/docs/2.10/distributed.checkpoint.html#torch.distributed.checkpoint.format_utils.dcp_to_torch_save)
+
+**Support Status**:
+
+<!-- npu="910b" id307 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id307 -->
+<!-- npu="A3" id308 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id308 -->
+<!-- npu="950" id309 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id309 -->
+
+</div>
+
+### torch.distributed.checkpoint.format_utils.torch_save_to_dcp
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.checkpoint.format_utils.torch_save_to_dcp](https://docs.pytorch.org/docs/2.10/distributed.checkpoint.html#torch.distributed.checkpoint.format_utils.torch_save_to_dcp)
+
+**Support Status**:
+
+<!-- npu="910b" id316 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id316 -->
+<!-- npu="A3" id317 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id317 -->
+<!-- npu="950" id318 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id318 -->
+
+</div>
+
+### <code><i>class</i></code> torch.distributed.checkpoint.format_utils.DynamicMetaLoadPlanner
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.checkpoint.format_utils.DynamicMetaLoadPlanner](https://pytorch.org/docs/2.10/distributed.checkpoint.html#torch.distributed.checkpoint.format_utils.DynamicMetaLoadPlanner)
+
+**Support Status**:
+
+<!-- npu="910b" id106 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id106 -->
+<!-- npu="A3" id107 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id107 -->
+<!-- npu="950" id363 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id363 -->
 
 </div>

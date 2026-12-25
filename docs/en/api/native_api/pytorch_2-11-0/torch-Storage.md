@@ -3,8 +3,8 @@
 > [!NOTE]
 >
 > - If an API has "Constraints & Notes", it means that the support level of the API on the Ascend NPU differs from the native version. Refer to the specific notes to ensure compatibility with the Ascend NPU platform.
-> - Some APIs exist in the [PyTorch Community Documentation](https://pytorch.org/docs/2.11/) but are not included in this support list. These APIs have not been verified yet. Use them with caution. We will continue the verification work and update the document upon completion.
-> - Product support scope: This document only provides verified product information. Unverified products are temporarily excluded.
+> - This support list is scoped to the [PyTorch Native Documentation](https://pytorch.org/docs/2.11/). APIs not listed in the native documentation are outside the scope of this list; APIs that exist in the native documentation but are not included in this list have not been verified yet. Use them with caution. We will update the document upon completion of verification.
+> - Product support scope: This document only lists verified products.
 > - The modules listed in this directory are consistent with the native documentation. For module-related notes, refer to the native documentation [LINK](https://pytorch.org/docs/2.11/storage.html).
 
 <div style="border:1px solid #d1d5da;margin:10px 0;padding:16px 20px;background-color:#f3f4f5;border-radius:.25rem">
@@ -41,6 +41,9 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id3 -->
 
+<!-- npu="910b,A3" id376 -->
+<a class="method_anchor" id="torch_UntypedStorage_bfloat16"></a>
+
 > <font size="3">bfloat16()</font>
 
 <div style="margin-left: 2em">
@@ -48,6 +51,7 @@
 **Native Documentation**: [torch.UntypedStorage.bfloat16](https://pytorch.org/docs/2.11/storage.html#torch.UntypedStorage.bfloat16)
 
 **Support Status**:
+<!-- end id376 -->
 
 <!-- npu="910b" id4 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -55,11 +59,12 @@
 <!-- npu="A3" id5 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id5 -->
-<!-- npu="950" id6 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id6 -->
 
+<!-- npu="910b,A3" id377 -->
 </div>
+<!-- end id377 -->
+
+<a class="method_anchor" id="torch_UntypedStorage_bool"></a>
 
 > <font size="3">bool()</font>
 
@@ -81,6 +86,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_UntypedStorage_byte"></a>
+
 > <font size="3">byte()</font>
 
 <div style="margin-left: 2em">
@@ -101,6 +108,9 @@
 
 </div>
 
+<!-- npu="910b,A3" id378 -->
+<a class="method_anchor" id="torch_UntypedStorage_byteswap"></a>
+
 > <font size="3">byteswap()</font>
 
 <div style="margin-left: 2em">
@@ -108,6 +118,7 @@
 **Native Documentation**: [torch.UntypedStorage.byteswap](https://pytorch.org/docs/2.11/storage.html#torch.UntypedStorage.byteswap)
 
 **Support Status**:
+<!-- end id378 -->
 
 <!-- npu="910b" id13 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -115,11 +126,12 @@
 <!-- npu="A3" id14 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id14 -->
-<!-- npu="950" id15 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id15 -->
 
+<!-- npu="910b,A3" id379 -->
 </div>
+<!-- end id379 -->
+
+<a class="method_anchor" id="torch_UntypedStorage_char"></a>
 
 > <font size="3">char()</font>
 
@@ -141,6 +153,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_UntypedStorage_clone"></a>
+
 > <font size="3">clone()</font>
 
 <div style="margin-left: 2em">
@@ -161,6 +175,9 @@
 
 </div>
 
+<!-- npu="910b,A3" id380 -->
+<a class="method_anchor" id="torch_UntypedStorage_complex_double"></a>
+
 > <font size="3">complex_double()</font>
 
 <div style="margin-left: 2em">
@@ -168,6 +185,7 @@
 **Native Documentation**: [torch.UntypedStorage.complex_double](https://pytorch.org/docs/2.11/storage.html#torch.UntypedStorage.complex_double)
 
 **Support Status**:
+<!-- end id380 -->
 
 <!-- npu="910b" id22 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -175,11 +193,13 @@
 <!-- npu="A3" id23 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id23 -->
-<!-- npu="950" id24 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id24 -->
 
+<!-- npu="910b,A3" id381 -->
 </div>
+<!-- end id381 -->
+
+<!-- npu="910b,A3" id382 -->
+<a class="method_anchor" id="torch_UntypedStorage_complex_float"></a>
 
 > <font size="3">complex_float()</font>
 
@@ -188,6 +208,7 @@
 **Native Documentation**: [torch.UntypedStorage.complex_float](https://pytorch.org/docs/2.11/storage.html#torch.UntypedStorage.complex_float)
 
 **Support Status**:
+<!-- end id382 -->
 
 <!-- npu="910b" id25 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -195,11 +216,12 @@
 <!-- npu="A3" id26 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id26 -->
-<!-- npu="950" id27 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id27 -->
 
+<!-- npu="910b,A3" id383 -->
 </div>
+<!-- end id383 -->
+
+<a class="method_anchor" id="torch_UntypedStorage_copy_"></a>
 
 > <font size="3">copy_()</font>
 
@@ -221,6 +243,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_UntypedStorage_cpu"></a>
+
 > <font size="3">cpu()</font>
 
 <div style="margin-left: 2em">
@@ -240,6 +264,8 @@
 <!-- end id33 -->
 
 </div>
+
+<a class="method_anchor" id="torch_UntypedStorage_cuda"></a>
 
 > <font size="3">cuda()</font>
 
@@ -261,6 +287,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_UntypedStorage_data_ptr"></a>
+
 > <font size="3">data_ptr()</font>
 
 <div style="margin-left: 2em">
@@ -280,6 +308,8 @@
 <!-- end id39 -->
 
 </div>
+
+<a class="method_anchor" id="torch_UntypedStorage_device"></a>
 
 > <font size="3">device()</font>
 
@@ -301,6 +331,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_UntypedStorage_double"></a>
+
 > <font size="3">double()</font>
 
 <div style="margin-left: 2em">
@@ -320,6 +352,8 @@
 <!-- end id45 -->
 
 </div>
+
+<a class="method_anchor" id="torch_UntypedStorage_element_size"></a>
 
 > <font size="3">element_size()</font>
 
@@ -341,6 +375,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_UntypedStorage_filename"></a>
+
 > <font size="3">filename()</font>
 
 <div style="margin-left: 2em">
@@ -360,6 +396,8 @@
 <!-- end id51 -->
 
 </div>
+
+<a class="method_anchor" id="torch_UntypedStorage_fill_"></a>
 
 > <font size="3">fill_()</font>
 
@@ -381,6 +419,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_UntypedStorage_float"></a>
+
 > <font size="3">float()</font>
 
 <div style="margin-left: 2em">
@@ -401,85 +441,7 @@
 
 </div>
 
-> <font size="3">float8_e4m3fn()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.UntypedStorage.float8_e4m3fn](https://pytorch.org/docs/2.11/storage.html#torch.UntypedStorage.float8_e4m3fn)
-
-**Support Status**:
-
-<!-- npu="910b" id58 -->
-- <term>Atlas A2 training products</term>: Not Supported
-<!-- end id58 -->
-<!-- npu="A3" id59 -->
-- <term>Atlas A3 training products</term>: Not Supported
-<!-- end id59 -->
-<!-- npu="950" id60 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id60 -->
-
-</div>
-
-> <font size="3">float8_e5m2()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.UntypedStorage.float8_e5m2](https://pytorch.org/docs/2.11/storage.html#torch.UntypedStorage.float8_e5m2)
-
-**Support Status**:
-
-<!-- npu="910b" id61 -->
-- <term>Atlas A2 training products</term>: Not Supported
-<!-- end id61 -->
-<!-- npu="A3" id62 -->
-- <term>Atlas A3 training products</term>: Not Supported
-<!-- end id62 -->
-<!-- npu="950" id63 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id63 -->
-
-</div>
-
-> <font size="3">float8_e4m3fnuz()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.UntypedStorage.float8_e4m3fnuz](https://pytorch.org/docs/2.11/storage.html#torch.UntypedStorage.float8_e4m3fnuz)
-
-**Support Status**:
-
-<!-- npu="910b" id64 -->
-- <term>Atlas A2 training products</term>: Not Supported
-<!-- end id64 -->
-<!-- npu="A3" id65 -->
-- <term>Atlas A3 training products</term>: Not Supported
-<!-- end id65 -->
-<!-- npu="950" id66 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id66 -->
-
-</div>
-
-> <font size="3">float8_e5m2fnuz()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.UntypedStorage.float8_e5m2fnuz](https://pytorch.org/docs/2.11/storage.html#torch.UntypedStorage.float8_e5m2fnuz)
-
-**Support Status**:
-
-<!-- npu="910b" id67 -->
-- <term>Atlas A2 training products</term>: Not Supported
-<!-- end id67 -->
-<!-- npu="A3" id68 -->
-- <term>Atlas A3 training products</term>: Not Supported
-<!-- end id68 -->
-<!-- npu="950" id69 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id69 -->
-
-</div>
+<a class="method_anchor" id="torch_UntypedStorage_from_buffer"></a>
 
 > <font size="3">from_buffer()</font>
 
@@ -501,6 +463,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_UntypedStorage_from_file"></a>
+
 > <font size="3">from_file()</font>
 
 <div style="margin-left: 2em">
@@ -520,6 +484,8 @@
 <!-- end id75 -->
 
 </div>
+
+<a class="method_anchor" id="torch_UntypedStorage_get_device"></a>
 
 > <font size="3">get_device()</font>
 
@@ -541,6 +507,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_UntypedStorage_half"></a>
+
 > <font size="3">half()</font>
 
 <div style="margin-left: 2em">
@@ -561,25 +529,7 @@
 
 </div>
 
-> <font size="3">hpu()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.UntypedStorage.hpu](https://pytorch.org/docs/2.11/storage.html#torch.UntypedStorage.hpu)
-
-**Support Status**:
-
-<!-- npu="910b" id82 -->
-- <term>Atlas A2 training products</term>: Not Supported
-<!-- end id82 -->
-<!-- npu="A3" id83 -->
-- <term>Atlas A3 training products</term>: Not Supported
-<!-- end id83 -->
-<!-- npu="950" id84 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id84 -->
-
-</div>
+<a class="method_anchor" id="torch_UntypedStorage_int"></a>
 
 > <font size="3">int()</font>
 
@@ -601,6 +551,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_UntypedStorage_is_cuda"></a>
+
 > <font size="3">is_cuda()</font>
 
 <div style="margin-left: 2em">
@@ -621,25 +573,7 @@
 
 </div>
 
-> <font size="3">is_hpu()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.UntypedStorage.is_hpu](https://pytorch.org/docs/2.11/storage.html#torch.UntypedStorage.is_hpu)
-
-**Support Status**:
-
-<!-- npu="910b" id91 -->
-- <term>Atlas A2 training products</term>: Not Supported
-<!-- end id91 -->
-<!-- npu="A3" id92 -->
-- <term>Atlas A3 training products</term>: Not Supported
-<!-- end id92 -->
-<!-- npu="950" id93 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id93 -->
-
-</div>
+<a class="method_anchor" id="torch_UntypedStorage_is_pinned"></a>
 
 > <font size="3">is_pinned()</font>
 
@@ -661,6 +595,9 @@
 
 </div>
 
+<!-- npu="910b,A3" id384 -->
+<a class="method_anchor" id="torch_UntypedStorage_is_shared"></a>
+
 > <font size="3">is_shared()</font>
 
 <div style="margin-left: 2em">
@@ -668,6 +605,7 @@
 **Native Documentation**: [torch.UntypedStorage.is_shared](https://pytorch.org/docs/2.11/storage.html#torch.UntypedStorage.is_shared)
 
 **Support Status**:
+<!-- end id384 -->
 
 <!-- npu="910b" id97 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -675,11 +613,13 @@
 <!-- npu="A3" id98 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id98 -->
-<!-- npu="950" id99 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id99 -->
 
+<!-- npu="910b,A3" id385 -->
 </div>
+<!-- end id385 -->
+
+<!-- npu="910b,A3" id386 -->
+<a class="method_anchor" id="torch_UntypedStorage_is_sparse"></a>
 
 > <font size="3">is_sparse()</font>
 
@@ -688,6 +628,7 @@
 **Native Documentation**: [torch.UntypedStorage.is_sparse](https://pytorch.org/docs/2.11/storage.html#torch.UntypedStorage.is_sparse)
 
 **Support Status**:
+<!-- end id386 -->
 
 <!-- npu="910b" id100 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -695,11 +636,13 @@
 <!-- npu="A3" id101 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id101 -->
-<!-- npu="950" id102 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id102 -->
 
+<!-- npu="910b,A3" id387 -->
 </div>
+<!-- end id387 -->
+
+<!-- npu="910b,A3" id388 -->
+<a class="method_anchor" id="torch_UntypedStorage_is_sparse_csr"></a>
 
 > <font size="3">is_sparse_csr()</font>
 
@@ -708,6 +651,7 @@
 **Native Documentation**: [torch.UntypedStorage.is_sparse_csr](https://pytorch.org/docs/2.11/storage.html#torch.UntypedStorage.is_sparse_csr)
 
 **Support Status**:
+<!-- end id388 -->
 
 <!-- npu="910b" id103 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -715,11 +659,12 @@
 <!-- npu="A3" id104 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id104 -->
-<!-- npu="950" id105 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id105 -->
 
+<!-- npu="910b,A3" id389 -->
 </div>
+<!-- end id389 -->
+
+<a class="method_anchor" id="torch_UntypedStorage_long"></a>
 
 > <font size="3">long()</font>
 
@@ -741,25 +686,7 @@
 
 </div>
 
-> <font size="3">mps()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.UntypedStorage.mps](https://pytorch.org/docs/2.11/storage.html#torch.UntypedStorage.mps)
-
-**Support Status**:
-
-<!-- npu="910b" id109 -->
-- <term>Atlas A2 training products</term>: Not Supported
-<!-- end id109 -->
-<!-- npu="A3" id110 -->
-- <term>Atlas A3 training products</term>: Not Supported
-<!-- end id110 -->
-<!-- npu="950" id111 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id111 -->
-
-</div>
+<a class="method_anchor" id="torch_UntypedStorage_nbytes"></a>
 
 > <font size="3">nbytes()</font>
 
@@ -781,6 +708,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_UntypedStorage_new"></a>
+
 > <font size="3">new()</font>
 
 <div style="margin-left: 2em">
@@ -800,6 +729,8 @@
 <!-- end id117 -->
 
 </div>
+
+<a class="method_anchor" id="torch_UntypedStorage_pin_memory"></a>
 
 > <font size="3">pin_memory()</font>
 
@@ -821,6 +752,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_UntypedStorage_resizable"></a>
+
 > <font size="3">resizable()</font>
 
 <div style="margin-left: 2em">
@@ -840,6 +773,8 @@
 <!-- end id375 -->
 
 </div>
+
+<a class="method_anchor" id="torch_UntypedStorage_resize_"></a>
 
 > <font size="3">resize_()</font>
 
@@ -861,6 +796,9 @@
 
 </div>
 
+<!-- npu="910b,A3" id390 -->
+<a class="method_anchor" id="torch_UntypedStorage_share_memory_"></a>
+
 > <font size="3">share_memory_()</font>
 
 <div style="margin-left: 2em">
@@ -868,6 +806,7 @@
 **Native Documentation**: [torch.UntypedStorage.share_memory_](https://pytorch.org/docs/2.11/storage.html#torch.UntypedStorage.share_memory_)
 
 **Support Status**:
+<!-- end id390 -->
 
 <!-- npu="910b" id124 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -875,11 +814,12 @@
 <!-- npu="A3" id125 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id125 -->
-<!-- npu="950" id126 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id126 -->
 
+<!-- npu="910b,A3" id391 -->
 </div>
+<!-- end id391 -->
+
+<a class="method_anchor" id="torch_UntypedStorage_short"></a>
 
 > <font size="3">short()</font>
 
@@ -901,6 +841,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_UntypedStorage_size"></a>
+
 > <font size="3">size()</font>
 
 <div style="margin-left: 2em">
@@ -921,6 +863,31 @@
 
 </div>
 
+<a class="method_anchor" id="torch_UntypedStorage_to"></a>
+
+> <font size="3">to()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.UntypedStorage.to](https://pytorch.org/docs/2.11/storage.html#torch.UntypedStorage.to)
+
+**Support Status**:
+
+<!-- npu="910b" id436 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id436 -->
+<!-- npu="A3" id437 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id437 -->
+<!-- npu="950" id438 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id438 -->
+
+</div>
+
+<!-- npu="910b,A3" id392 -->
+<a class="method_anchor" id="torch_UntypedStorage_tolist"></a>
+
 > <font size="3">tolist()</font>
 
 <div style="margin-left: 2em">
@@ -928,6 +895,7 @@
 **Native Documentation**: [torch.UntypedStorage.tolist](https://pytorch.org/docs/2.11/storage.html#torch.UntypedStorage.tolist)
 
 **Support Status**:
+<!-- end id392 -->
 
 <!-- npu="910b" id133 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -935,11 +903,12 @@
 <!-- npu="A3" id134 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id134 -->
-<!-- npu="950" id135 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id135 -->
 
+<!-- npu="910b,A3" id393 -->
 </div>
+<!-- end id393 -->
+
+<a class="method_anchor" id="torch_UntypedStorage_type"></a>
 
 > <font size="3">type()</font>
 
@@ -960,6 +929,8 @@
 <!-- end id138 -->
 
 </div>
+
+<a class="method_anchor" id="torch_UntypedStorage_untyped"></a>
 
 > <font size="3">untyped()</font>
 
@@ -985,6 +956,866 @@
 
 ## Legacy Typed Storage
 
+### <code><i>class</i></code> torch.TypedStorage
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.TypedStorage](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage)
+
+**Support Status**:
+
+<!-- npu="910b" id232 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id232 -->
+<!-- npu="A3" id233 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id233 -->
+<!-- npu="950" id234 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id234 -->
+
+<!-- npu="910b,A3" id420 -->
+<a class="method_anchor" id="torch_TypedStorage_bfloat16"></a>
+
+> <font size="3">bfloat16()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.TypedStorage.bfloat16](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.bfloat16)
+
+**Support Status**:
+<!-- end id420 -->
+
+<!-- npu="910b" id235 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id235 -->
+<!-- npu="A3" id236 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id236 -->
+
+<!-- npu="910b,A3" id421 -->
+</div>
+<!-- end id421 -->
+
+<a class="method_anchor" id="torch_TypedStorage_bool"></a>
+
+> <font size="3">bool()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.TypedStorage.bool](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.bool)
+
+**Support Status**:
+
+<!-- npu="910b" id238 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id238 -->
+<!-- npu="A3" id239 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id239 -->
+<!-- npu="950" id240 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id240 -->
+
+</div>
+
+<a class="method_anchor" id="torch_TypedStorage_byte"></a>
+
+> <font size="3">byte()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.TypedStorage.byte](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.byte)
+
+**Support Status**:
+
+<!-- npu="910b" id241 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id241 -->
+<!-- npu="A3" id242 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id242 -->
+<!-- npu="950" id243 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id243 -->
+
+</div>
+
+<a class="method_anchor" id="torch_TypedStorage_char"></a>
+
+> <font size="3">char()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.TypedStorage.char](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.char)
+
+**Support Status**:
+
+<!-- npu="910b" id244 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id244 -->
+<!-- npu="A3" id245 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id245 -->
+<!-- npu="950" id246 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id246 -->
+
+</div>
+
+<a class="method_anchor" id="torch_TypedStorage_clone"></a>
+
+> <font size="3">clone()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.TypedStorage.clone](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.clone)
+
+**Support Status**:
+
+<!-- npu="910b" id247 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id247 -->
+<!-- npu="A3" id248 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id248 -->
+<!-- npu="950" id249 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id249 -->
+
+</div>
+
+<a class="method_anchor" id="torch_TypedStorage_complex_double"></a>
+
+> <font size="3">complex_double()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.TypedStorage.complex_double](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.complex_double)
+
+**Support Status**:
+
+<!-- npu="910b" id250 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id250 -->
+<!-- npu="A3" id251 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id251 -->
+<!-- npu="950" id252 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id252 -->
+
+</div>
+
+<!-- npu="910b,A3" id424 -->
+<a class="method_anchor" id="torch_TypedStorage_complex_float"></a>
+
+> <font size="3">complex_float()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.TypedStorage.complex_float](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.complex_float)
+
+**Support Status**:
+<!-- end id424 -->
+
+<!-- npu="910b" id253 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id253 -->
+<!-- npu="A3" id254 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id254 -->
+
+<!-- npu="910b,A3" id425 -->
+</div>
+<!-- end id425 -->
+
+<a class="method_anchor" id="torch_TypedStorage_copy_"></a>
+
+> <font size="3">copy_()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.TypedStorage.copy_](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.copy_)
+
+**Support Status**:
+
+<!-- npu="910b" id256 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id256 -->
+<!-- npu="A3" id257 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id257 -->
+<!-- npu="950" id258 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id258 -->
+
+</div>
+
+<a class="method_anchor" id="torch_TypedStorage_cpu"></a>
+
+> <font size="3">cpu()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.TypedStorage.cpu](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.cpu)
+
+**Support Status**:
+
+<!-- npu="910b" id259 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id259 -->
+<!-- npu="A3" id260 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id260 -->
+<!-- npu="950" id261 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id261 -->
+
+</div>
+
+<a class="method_anchor" id="torch_TypedStorage_cuda"></a>
+
+> <font size="3">cuda()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.TypedStorage.cuda](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.cuda)
+
+**Support Status**:
+
+<!-- npu="910b" id262 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id262 -->
+<!-- npu="A3" id263 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id263 -->
+<!-- npu="950" id264 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id264 -->
+
+</div>
+
+<a class="method_anchor" id="torch_TypedStorage_data_ptr"></a>
+
+> <font size="3">data_ptr()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.TypedStorage.data_ptr](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.data_ptr)
+
+**Support Status**:
+
+<!-- npu="910b" id265 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id265 -->
+<!-- npu="A3" id266 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id266 -->
+<!-- npu="950" id267 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id267 -->
+
+</div>
+
+<a class="method_anchor" id="torch_TypedStorage_device"></a>
+
+> <font size="3">device()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.TypedStorage.device](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.device)
+
+**Support Status**:
+
+<!-- npu="910b" id268 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id268 -->
+<!-- npu="A3" id269 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id269 -->
+<!-- npu="950" id270 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id270 -->
+
+</div>
+
+<a class="method_anchor" id="torch_TypedStorage_double"></a>
+
+> <font size="3">double()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.TypedStorage.double](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.double)
+
+**Support Status**:
+
+<!-- npu="910b" id271 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id271 -->
+<!-- npu="A3" id272 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id272 -->
+<!-- npu="950" id273 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id273 -->
+
+</div>
+
+<a class="method_anchor" id="torch_TypedStorage_dtype"></a>
+
+> <font size="3">dtype()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.TypedStorage.dtype](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.dtype)
+
+**Support Status**:
+
+<!-- npu="910b" id274 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id274 -->
+<!-- npu="A3" id275 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id275 -->
+<!-- npu="950" id276 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id276 -->
+
+</div>
+
+<a class="method_anchor" id="torch_TypedStorage_element_size"></a>
+
+> <font size="3">element_size()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.TypedStorage.element_size](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.element_size)
+
+**Support Status**:
+
+<!-- npu="910b" id277 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id277 -->
+<!-- npu="A3" id278 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id278 -->
+<!-- npu="950" id279 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id279 -->
+
+</div>
+
+<!-- npu="910b,A3" id426 -->
+<a class="method_anchor" id="torch_TypedStorage_filename"></a>
+
+> <font size="3">filename()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.TypedStorage.filename](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.filename)
+
+**Support Status**:
+<!-- end id426 -->
+
+<!-- npu="910b" id280 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id280 -->
+<!-- npu="A3" id281 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id281 -->
+
+<!-- npu="910b,A3" id427 -->
+</div>
+<!-- end id427 -->
+
+<a class="method_anchor" id="torch_TypedStorage_fill_"></a>
+
+> <font size="3">fill_()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.TypedStorage.fill_](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.fill_)
+
+**Support Status**:
+
+<!-- npu="910b" id283 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id283 -->
+<!-- npu="A3" id284 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id284 -->
+<!-- npu="950" id285 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id285 -->
+
+</div>
+
+<a class="method_anchor" id="torch_TypedStorage_float"></a>
+
+> <font size="3">float()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.TypedStorage.float](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.float)
+
+**Support Status**:
+
+<!-- npu="910b" id286 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id286 -->
+<!-- npu="A3" id287 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id287 -->
+<!-- npu="950" id288 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id288 -->
+
+</div>
+
+<a class="method_anchor" id="torch_TypedStorage_from_buffer"></a>
+
+> <font size="3">from_buffer()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.TypedStorage.from_buffer](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.from_buffer)
+
+**Support Status**:
+
+<!-- npu="910b" id295 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id295 -->
+<!-- npu="A3" id296 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id296 -->
+<!-- npu="950" id297 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id297 -->
+
+</div>
+
+<a class="method_anchor" id="torch_TypedStorage_from_file"></a>
+
+> <font size="3">from_file()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.TypedStorage.from_file](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.from_file)
+
+**Support Status**:
+
+<!-- npu="910b" id298 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id298 -->
+<!-- npu="A3" id299 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id299 -->
+<!-- npu="950" id300 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id300 -->
+
+</div>
+
+<a class="method_anchor" id="torch_TypedStorage_get_device"></a>
+
+> <font size="3">get_device()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.TypedStorage.get_device](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.get_device)
+
+**Support Status**:
+
+<!-- npu="910b" id301 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id301 -->
+<!-- npu="A3" id302 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id302 -->
+<!-- npu="950" id303 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id303 -->
+
+</div>
+
+<a class="method_anchor" id="torch_TypedStorage_half"></a>
+
+> <font size="3">half()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.TypedStorage.half](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.half)
+
+**Support Status**:
+
+<!-- npu="910b" id304 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id304 -->
+<!-- npu="A3" id305 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id305 -->
+<!-- npu="950" id306 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id306 -->
+
+</div>
+
+<a class="method_anchor" id="torch_TypedStorage_int"></a>
+
+> <font size="3">int()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.TypedStorage.int](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.int)
+
+**Support Status**:
+
+<!-- npu="910b" id310 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id310 -->
+<!-- npu="A3" id311 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id311 -->
+<!-- npu="950" id312 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id312 -->
+
+</div>
+
+<a class="method_anchor" id="torch_TypedStorage_is_cuda"></a>
+
+> <font size="3">is_cuda()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.TypedStorage.is_cuda](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.is_cuda)
+
+**Support Status**:
+
+<!-- npu="910b" id313 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id313 -->
+<!-- npu="A3" id314 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id314 -->
+<!-- npu="950" id315 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id315 -->
+
+</div>
+
+<a class="method_anchor" id="torch_TypedStorage_is_pinned"></a>
+
+> <font size="3">is_pinned()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.TypedStorage.is_pinned](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.is_pinned)
+
+**Support Status**:
+
+<!-- npu="910b" id319 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id319 -->
+<!-- npu="A3" id320 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id320 -->
+<!-- npu="950" id321 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id321 -->
+
+</div>
+
+<!-- npu="910b,A3" id428 -->
+<a class="method_anchor" id="torch_TypedStorage_is_shared"></a>
+
+> <font size="3">is_shared()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.TypedStorage.is_shared](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.is_shared)
+
+**Support Status**:
+<!-- end id428 -->
+
+<!-- npu="910b" id322 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id322 -->
+<!-- npu="A3" id323 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id323 -->
+
+<!-- npu="910b,A3" id429 -->
+</div>
+<!-- end id429 -->
+
+<a class="method_anchor" id="torch_TypedStorage_is_sparse"></a>
+
+> <font size="3">is_sparse()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.TypedStorage.is_sparse](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.is_sparse)
+
+**Support Status**:
+
+<!-- npu="910b" id325 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id325 -->
+<!-- npu="A3" id326 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id326 -->
+<!-- npu="950" id327 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id327 -->
+
+</div>
+
+<a class="method_anchor" id="torch_TypedStorage_long"></a>
+
+> <font size="3">long()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.TypedStorage.long](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.long)
+
+**Support Status**:
+
+<!-- npu="910b" id328 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id328 -->
+<!-- npu="A3" id329 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id329 -->
+<!-- npu="950" id330 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id330 -->
+
+</div>
+
+<a class="method_anchor" id="torch_TypedStorage_nbytes"></a>
+
+> <font size="3">nbytes()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.TypedStorage.nbytes](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.nbytes)
+
+**Support Status**:
+
+<!-- npu="910b" id331 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id331 -->
+<!-- npu="A3" id332 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id332 -->
+<!-- npu="950" id333 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id333 -->
+
+</div>
+
+<a class="method_anchor" id="torch_TypedStorage_pickle_storage_type"></a>
+
+> <font size="3">pickle_storage_type()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.TypedStorage.pickle_storage_type](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.pickle_storage_type)
+
+**Support Status**:
+
+<!-- npu="910b" id334 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id334 -->
+<!-- npu="A3" id335 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id335 -->
+<!-- npu="950" id336 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id336 -->
+
+</div>
+
+<a class="method_anchor" id="torch_TypedStorage_pin_memory"></a>
+
+> <font size="3">pin_memory()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.TypedStorage.pin_memory](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.pin_memory)
+
+**Support Status**:
+
+<!-- npu="910b" id337 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id337 -->
+<!-- npu="A3" id338 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id338 -->
+<!-- npu="950" id339 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id339 -->
+
+</div>
+
+<a class="method_anchor" id="torch_TypedStorage_resizable"></a>
+
+> <font size="3">resizable()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.TypedStorage.resizable](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.resizable)
+
+**Support Status**:
+
+<!-- npu="910b" id439 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id439 -->
+<!-- npu="A3" id440 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id440 -->
+<!-- npu="950" id441 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id441 -->
+
+</div>
+
+<a class="method_anchor" id="torch_TypedStorage_resize_"></a>
+
+> <font size="3">resize_()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.TypedStorage.resize_](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.resize_)
+
+**Support Status**:
+
+<!-- npu="910b" id340 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id340 -->
+<!-- npu="A3" id341 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id341 -->
+<!-- npu="950" id342 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id342 -->
+
+</div>
+
+<a class="method_anchor" id="torch_TypedStorage_short"></a>
+
+> <font size="3">short()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.TypedStorage.short](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.short)
+
+**Support Status**:
+
+<!-- npu="910b" id346 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id346 -->
+<!-- npu="A3" id347 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id347 -->
+<!-- npu="950" id348 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id348 -->
+
+</div>
+
+<a class="method_anchor" id="torch_TypedStorage_size"></a>
+
+> <font size="3">size()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.TypedStorage.size](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.size)
+
+**Support Status**:
+
+<!-- npu="910b" id349 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id349 -->
+<!-- npu="A3" id350 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id350 -->
+<!-- npu="950" id351 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id351 -->
+
+</div>
+
+<a class="method_anchor" id="torch_TypedStorage_tolist"></a>
+
+> <font size="3">tolist()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.TypedStorage.tolist](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.tolist)
+
+**Support Status**:
+
+<!-- npu="910b" id352 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id352 -->
+<!-- npu="A3" id353 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id353 -->
+<!-- npu="950" id354 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id354 -->
+
+</div>
+
+<a class="method_anchor" id="torch_TypedStorage_type"></a>
+
+> <font size="3">type()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.TypedStorage.type](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.type)
+
+**Support Status**:
+
+<!-- npu="910b" id355 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id355 -->
+<!-- npu="A3" id356 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id356 -->
+<!-- npu="950" id357 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id357 -->
+
+</div>
+
+<a class="method_anchor" id="torch_TypedStorage_untyped"></a>
+
+> <font size="3">untyped()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.TypedStorage.untyped](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.untyped)
+
+**Support Status**:
+
+<!-- npu="910b" id358 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id358 -->
+<!-- npu="A3" id359 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id359 -->
+<!-- npu="950" id360 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id360 -->
+
+</div>
+
+</div>
+
 ### <code><i>class</i></code> torch.DoubleStorage
 
 <div style="margin-left: 2em">
@@ -1002,6 +1833,8 @@
 <!-- npu="950" id144 -->
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id144 -->
+
+<a class="method_anchor" id="torch_DoubleStorage_dtype"></a>
 
 > <font size="3">dtype()</font>
 
@@ -1025,6 +1858,48 @@
 
 </div>
 
+### <code><i>class</i></code> torch.FloatStorage
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.FloatStorage](https://pytorch.org/docs/2.11/storage.html#torch.FloatStorage)
+
+**Support Status**:
+
+<!-- npu="910b" id361 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id361 -->
+<!-- npu="A3" id362 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id362 -->
+<!-- npu="950" id363 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id363 -->
+
+<a class="method_anchor" id="torch_FloatStorage_dtype"></a>
+
+> <font size="3">dtype()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.FloatStorage.dtype](https://pytorch.org/docs/2.11/storage.html#torch.FloatStorage.dtype)
+
+**Support Status**:
+
+<!-- npu="910b" id364 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id364 -->
+<!-- npu="A3" id365 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id365 -->
+<!-- npu="950" id366 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id366 -->
+
+</div>
+
+</div>
+
 ### <code><i>class</i></code> torch.HalfStorage
 
 <div style="margin-left: 2em">
@@ -1042,6 +1917,8 @@
 <!-- npu="950" id150 -->
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id150 -->
+
+<a class="method_anchor" id="torch_HalfStorage_dtype"></a>
 
 > <font size="3">dtype()</font>
 
@@ -1083,6 +1960,8 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id156 -->
 
+<a class="method_anchor" id="torch_LongStorage_dtype"></a>
+
 > <font size="3">dtype()</font>
 
 <div style="margin-left: 2em">
@@ -1100,6 +1979,48 @@
 <!-- npu="950" id159 -->
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id159 -->
+
+</div>
+
+</div>
+
+### <code><i>class</i></code> torch.IntStorage
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.IntStorage](https://pytorch.org/docs/2.11/storage.html#torch.IntStorage)
+
+**Support Status**:
+
+<!-- npu="910b" id367 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id367 -->
+<!-- npu="A3" id368 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id368 -->
+<!-- npu="950" id369 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id369 -->
+
+<a class="method_anchor" id="torch_IntStorage_dtype"></a>
+
+> <font size="3">dtype()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.IntStorage.dtype](https://pytorch.org/docs/2.11/storage.html#torch.IntStorage.dtype)
+
+**Support Status**:
+
+<!-- npu="910b" id370 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id370 -->
+<!-- npu="A3" id371 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id371 -->
+<!-- npu="950" id372 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id372 -->
 
 </div>
 
@@ -1123,6 +2044,8 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id162 -->
 
+<a class="method_anchor" id="torch_ShortStorage_dtype"></a>
+
 > <font size="3">dtype()</font>
 
 <div style="margin-left: 2em">
@@ -1145,6 +2068,240 @@
 
 </div>
 
+<!-- npu="910b,A3" id430 -->
+<!-- npu="910b,A3" id394 -->
+### <code><i>class</i></code> torch.BFloat16Storage
+<!-- end id394 -->
+
+<div style="margin-left: 2em">
+
+<!-- npu="910b,A3" id395 -->
+**Native Documentation**: [torch.BFloat16Storage](https://pytorch.org/docs/2.11/storage.html#torch.BFloat16Storage)
+
+**Support Status**:
+<!-- end id395 -->
+
+<!-- npu="910b" id184 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id184 -->
+<!-- npu="A3" id185 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id185 -->
+
+<!-- npu="910b,A3" id396 -->
+<a class="method_anchor" id="torch_BFloat16Storage_dtype"></a>
+
+> <font size="3">dtype()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.BFloat16Storage.dtype](https://pytorch.org/docs/2.11/storage.html#torch.BFloat16Storage.dtype)
+
+**Support Status**:
+<!-- end id396 -->
+
+<!-- npu="910b" id187 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id187 -->
+<!-- npu="A3" id188 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id188 -->
+
+<!-- npu="910b,A3" id397 -->
+</div>
+<!-- end id397 -->
+
+</div>
+<!-- end id430 -->
+
+<!-- npu="910b,A3" id431 -->
+<!-- npu="910b,A3" id398 -->
+### <code><i>class</i></code> torch.ComplexDoubleStorage
+<!-- end id398 -->
+
+<div style="margin-left: 2em">
+
+<!-- npu="910b,A3" id399 -->
+**Native Documentation**: [torch.ComplexDoubleStorage](https://pytorch.org/docs/2.11/storage.html#torch.ComplexDoubleStorage)
+
+**Support Status**:
+<!-- end id399 -->
+
+<!-- npu="910b" id190 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id190 -->
+<!-- npu="A3" id191 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id191 -->
+
+<!-- npu="910b,A3" id400 -->
+<a class="method_anchor" id="torch_ComplexDoubleStorage_dtype"></a>
+
+> <font size="3">dtype()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.ComplexDoubleStorage.dtype](https://pytorch.org/docs/2.11/storage.html#torch.ComplexDoubleStorage.dtype)
+
+**Support Status**:
+<!-- end id400 -->
+
+<!-- npu="910b" id193 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id193 -->
+<!-- npu="A3" id194 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id194 -->
+
+<!-- npu="910b,A3" id401 -->
+</div>
+<!-- end id401 -->
+
+</div>
+<!-- end id431 -->
+
+<!-- npu="910b,A3" id432 -->
+<!-- npu="910b,A3" id402 -->
+### <code><i>class</i></code> torch.ComplexFloatStorage
+<!-- end id402 -->
+
+<div style="margin-left: 2em">
+
+<!-- npu="910b,A3" id403 -->
+**Native Documentation**: [torch.ComplexFloatStorage](https://pytorch.org/docs/2.11/storage.html#torch.ComplexFloatStorage)
+
+**Support Status**:
+<!-- end id403 -->
+
+<!-- npu="910b" id196 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id196 -->
+<!-- npu="A3" id197 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id197 -->
+
+<!-- npu="910b,A3" id404 -->
+<a class="method_anchor" id="torch_ComplexFloatStorage_dtype"></a>
+
+> <font size="3">dtype()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.ComplexFloatStorage.dtype](https://pytorch.org/docs/2.11/storage.html#torch.ComplexFloatStorage.dtype)
+
+**Support Status**:
+<!-- end id404 -->
+
+<!-- npu="910b" id199 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id199 -->
+<!-- npu="A3" id200 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id200 -->
+
+<!-- npu="910b,A3" id405 -->
+</div>
+<!-- end id405 -->
+
+</div>
+<!-- end id432 -->
+
+<!-- npu="910b,A3" id433 -->
+<!-- npu="910b,A3" id406 -->
+### <code><i>class</i></code> torch.QUInt8Storage
+<!-- end id406 -->
+
+<div style="margin-left: 2em">
+
+<!-- npu="910b,A3" id407 -->
+**Native Documentation**: [torch.QUInt8Storage](https://pytorch.org/docs/2.11/storage.html#torch.QUInt8Storage)
+
+**Support Status**:
+<!-- end id407 -->
+
+<!-- npu="910b" id202 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id202 -->
+<!-- npu="A3" id203 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id203 -->
+
+<!-- npu="910b,A3" id408 -->
+<a class="method_anchor" id="torch_QUInt8Storage_dtype"></a>
+
+> <font size="3">dtype()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.QUInt8Storage.dtype](https://pytorch.org/docs/2.11/storage.html#torch.QUInt8Storage.dtype)
+
+**Support Status**:
+<!-- end id408 -->
+
+<!-- npu="910b" id205 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id205 -->
+<!-- npu="A3" id206 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id206 -->
+
+<!-- npu="910b,A3" id409 -->
+</div>
+<!-- end id409 -->
+
+**Constraints & Notes**: `self` supports uint8.
+
+</div>
+<!-- end id433 -->
+
+<!-- npu="910b,A3" id434 -->
+<!-- npu="910b,A3" id410 -->
+### <code><i>class</i></code> torch.QInt8Storage
+<!-- end id410 -->
+
+<div style="margin-left: 2em">
+
+<!-- npu="910b,A3" id411 -->
+**Native Documentation**: [torch.QInt8Storage](https://pytorch.org/docs/2.11/storage.html#torch.QInt8Storage)
+
+**Support Status**:
+<!-- end id411 -->
+
+<!-- npu="910b" id208 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id208 -->
+<!-- npu="A3" id209 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id209 -->
+
+<!-- npu="910b,A3" id412 -->
+<a class="method_anchor" id="torch_QInt8Storage_dtype"></a>
+
+> <font size="3">dtype()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.QInt8Storage.dtype](https://pytorch.org/docs/2.11/storage.html#torch.QInt8Storage.dtype)
+
+**Support Status**:
+<!-- end id412 -->
+
+<!-- npu="910b" id211 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id211 -->
+<!-- npu="A3" id212 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id212 -->
+
+<!-- npu="910b,A3" id413 -->
+**Constraints & Notes**: `self` only supports int8
+
+</div>
+<!-- end id413 -->
+
+</div>
+<!-- end id434 -->
+
 ### <code><i>class</i></code> torch.CharStorage
 
 <div style="margin-left: 2em">
@@ -1162,6 +2319,8 @@
 <!-- npu="950" id168 -->
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id168 -->
+
+<a class="method_anchor" id="torch_CharStorage_dtype"></a>
 
 > <font size="3">dtype()</font>
 
@@ -1203,6 +2362,8 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id174 -->
 
+<a class="method_anchor" id="torch_ByteStorage_dtype"></a>
+
 > <font size="3">dtype()</font>
 
 <div style="margin-left: 2em">
@@ -1243,6 +2404,8 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id180 -->
 
+<a class="method_anchor" id="torch_BoolStorage_dtype"></a>
+
 > <font size="3">dtype()</font>
 
 <div style="margin-left: 2em">
@@ -1265,227 +2428,15 @@
 
 </div>
 
-### <code><i>class</i></code> torch.BFloat16Storage
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.BFloat16Storage](https://pytorch.org/docs/2.11/storage.html#torch.BFloat16Storage)
-
-**Support Status**:
-
-<!-- npu="910b" id184 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id184 -->
-<!-- npu="A3" id185 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id185 -->
-<!-- npu="950" id186 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id186 -->
-
-> <font size="3">dtype()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.BFloat16Storage.dtype](https://pytorch.org/docs/2.11/storage.html#torch.BFloat16Storage.dtype)
-
-**Support Status**:
-
-<!-- npu="910b" id187 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id187 -->
-<!-- npu="A3" id188 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id188 -->
-<!-- npu="950" id189 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id189 -->
-
-</div>
-
-</div>
-
-### <code><i>class</i></code> torch.ComplexDoubleStorage
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.ComplexDoubleStorage](https://pytorch.org/docs/2.11/storage.html#torch.ComplexDoubleStorage)
-
-**Support Status**:
-
-<!-- npu="910b" id190 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id190 -->
-<!-- npu="A3" id191 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id191 -->
-<!-- npu="950" id192 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id192 -->
-
-> <font size="3">dtype()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.ComplexDoubleStorage.dtype](https://pytorch.org/docs/2.11/storage.html#torch.ComplexDoubleStorage.dtype)
-
-**Support Status**:
-
-<!-- npu="910b" id193 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id193 -->
-<!-- npu="A3" id194 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id194 -->
-<!-- npu="950" id195 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id195 -->
-
-</div>
-
-</div>
-
-### <code><i>class</i></code> torch.ComplexFloatStorage
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.ComplexFloatStorage](https://pytorch.org/docs/2.11/storage.html#torch.ComplexFloatStorage)
-
-**Support Status**:
-
-<!-- npu="910b" id196 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id196 -->
-<!-- npu="A3" id197 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id197 -->
-<!-- npu="950" id198 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id198 -->
-
-> <font size="3">dtype()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.ComplexFloatStorage.dtype](https://pytorch.org/docs/2.11/storage.html#torch.ComplexFloatStorage.dtype)
-
-**Support Status**:
-
-<!-- npu="910b" id199 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id199 -->
-<!-- npu="A3" id200 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id200 -->
-<!-- npu="950" id201 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id201 -->
-
-</div>
-
-</div>
-
-### <code><i>class</i></code> torch.QUInt8Storage
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.QUInt8Storage](https://pytorch.org/docs/2.11/storage.html#torch.QUInt8Storage)
-
-**Support Status**:
-
-<!-- npu="910b" id202 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id202 -->
-<!-- npu="A3" id203 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id203 -->
-<!-- npu="950" id204 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id204 -->
-
-> <font size="3">dtype()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.QUInt8Storage.dtype](https://pytorch.org/docs/2.11/storage.html#torch.QUInt8Storage.dtype)
-
-**Support Status**:
-
-<!-- npu="910b" id205 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id205 -->
-<!-- npu="A3" id206 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id206 -->
-<!-- npu="950" id207 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id207 -->
-
-</div>
-
-**Constraints & Notes**: Supports uint8
-
-</div>
-
-### <code><i>class</i></code> torch.QInt8Storage
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.QInt8Storage](https://pytorch.org/docs/2.11/storage.html#torch.QInt8Storage)
-
-**Support Status**:
-
-<!-- npu="910b" id208 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id208 -->
-<!-- npu="A3" id209 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id209 -->
-<!-- npu="950" id210 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id210 -->
-
-> <font size="3">dtype()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.QInt8Storage.dtype](https://pytorch.org/docs/2.11/storage.html#torch.QInt8Storage.dtype)
-
-**Support Status**:
-
-<!-- npu="910b" id211 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id211 -->
-<!-- npu="A3" id212 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id212 -->
-<!-- npu="950" id213 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id213 -->
-
-**Constraints & Notes**: `self` only supports int8
-
-</div>
-
-</div>
-
+<!-- npu="910b,A3" id435 -->
 ### <code><i>class</i></code> torch.QInt32Storage
 
 <div style="margin-left: 2em">
 
 **Native Documentation**: [torch.QInt32Storage](https://pytorch.org/docs/2.11/storage.html#torch.QInt32Storage)
 
-**Support Status**:
-
-<!-- npu="910b" id214 -->
-- <term>Atlas A2 training products</term>: Not Supported
-<!-- end id214 -->
-<!-- npu="A3" id215 -->
-- <term>Atlas A3 training products</term>: Not Supported
-<!-- end id215 -->
-<!-- npu="950" id216 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id216 -->
+<!-- npu="910b,A3" id414 -->
+<a class="method_anchor" id="torch_QInt32Storage_dtype"></a>
 
 > <font size="3">dtype()</font>
 
@@ -1494,6 +2445,7 @@
 **Native Documentation**: [torch.QInt32Storage.dtype](https://pytorch.org/docs/2.11/storage.html#torch.QInt32Storage.dtype)
 
 **Support Status**:
+<!-- end id414 -->
 
 <!-- npu="910b" id217 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -1501,15 +2453,15 @@
 <!-- npu="A3" id218 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id218 -->
-<!-- npu="950" id219 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id219 -->
 
+<!-- npu="910b,A3" id415 -->
 **Constraints & Notes**: `self` only supports int32
 
 </div>
+<!-- end id415 -->
 
 </div>
+<!-- end id435 -->
 
 ### <code><i>class</i></code> torch.QUInt4x2Storage
 
@@ -1529,6 +2481,9 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id222 -->
 
+<!-- npu="910b,A3" id416 -->
+<a class="method_anchor" id="torch_QUInt4x2Storage_dtype"></a>
+
 > <font size="3">dtype()</font>
 
 <div style="margin-left: 2em">
@@ -1536,6 +2491,7 @@
 **Native Documentation**: [torch.QUInt4x2Storage.dtype](https://pytorch.org/docs/2.11/storage.html#torch.QUInt4x2Storage.dtype)
 
 **Support Status**:
+<!-- end id416 -->
 
 <!-- npu="910b" id223 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -1543,13 +2499,12 @@
 <!-- npu="A3" id224 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id224 -->
-<!-- npu="950" id225 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id225 -->
 
+<!-- npu="910b,A3" id417 -->
 **Constraints & Notes**: `self` only supports uint8
 
 </div>
+<!-- end id417 -->
 
 </div>
 
@@ -1571,6 +2526,9 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id228 -->
 
+<!-- npu="910b,A3" id418 -->
+<a class="method_anchor" id="torch_QUInt2x4Storage_dtype"></a>
+
 > <font size="3">dtype()</font>
 
 <div style="margin-left: 2em">
@@ -1578,6 +2536,7 @@
 **Native Documentation**: [torch.QUInt2x4Storage.dtype](https://pytorch.org/docs/2.11/storage.html#torch.QUInt2x4Storage.dtype)
 
 **Support Status**:
+<!-- end id418 -->
 
 <!-- npu="910b" id229 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -1585,972 +2544,11 @@
 <!-- npu="A3" id230 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id230 -->
-<!-- npu="950" id231 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id231 -->
 
+<!-- npu="910b,A3" id419 -->
 **Constraints & Notes**: `self` only supports uint8
 
 </div>
-
-</div>
-
-### <code><i>class</i></code> torch.TypedStorage
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.TypedStorage](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage)
-
-**Support Status**:
-
-<!-- npu="910b" id232 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id232 -->
-<!-- npu="A3" id233 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id233 -->
-<!-- npu="950" id234 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id234 -->
-
-> <font size="3">bfloat16()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.TypedStorage.bfloat16](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.bfloat16)
-
-**Support Status**:
-
-<!-- npu="910b" id235 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id235 -->
-<!-- npu="A3" id236 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id236 -->
-<!-- npu="950" id237 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id237 -->
-
-</div>
-
-> <font size="3">bool()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.TypedStorage.bool](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.bool)
-
-**Support Status**:
-
-<!-- npu="910b" id238 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id238 -->
-<!-- npu="A3" id239 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id239 -->
-<!-- npu="950" id240 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id240 -->
-
-</div>
-
-> <font size="3">byte()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.TypedStorage.byte](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.byte)
-
-**Support Status**:
-
-<!-- npu="910b" id241 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id241 -->
-<!-- npu="A3" id242 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id242 -->
-<!-- npu="950" id243 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id243 -->
-
-</div>
-
-> <font size="3">char()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.TypedStorage.char](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.char)
-
-**Support Status**:
-
-<!-- npu="910b" id244 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id244 -->
-<!-- npu="A3" id245 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id245 -->
-<!-- npu="950" id246 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id246 -->
-
-</div>
-
-> <font size="3">clone()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.TypedStorage.clone](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.clone)
-
-**Support Status**:
-
-<!-- npu="910b" id247 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id247 -->
-<!-- npu="A3" id248 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id248 -->
-<!-- npu="950" id249 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id249 -->
-
-</div>
-
-> <font size="3">complex_double()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.TypedStorage.complex_double](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.complex_double)
-
-**Support Status**:
-
-<!-- npu="910b" id250 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id250 -->
-<!-- npu="A3" id251 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id251 -->
-<!-- npu="950" id252 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id252 -->
-
-</div>
-
-> <font size="3">complex_float()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.TypedStorage.complex_float](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.complex_float)
-
-**Support Status**:
-
-<!-- npu="910b" id253 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id253 -->
-<!-- npu="A3" id254 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id254 -->
-<!-- npu="950" id255 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id255 -->
-
-</div>
-
-> <font size="3">copy_()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.TypedStorage.copy_](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.copy_)
-
-**Support Status**:
-
-<!-- npu="910b" id256 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id256 -->
-<!-- npu="A3" id257 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id257 -->
-<!-- npu="950" id258 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id258 -->
-
-</div>
-
-> <font size="3">cpu()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.TypedStorage.cpu](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.cpu)
-
-**Support Status**:
-
-<!-- npu="910b" id259 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id259 -->
-<!-- npu="A3" id260 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id260 -->
-<!-- npu="950" id261 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id261 -->
-
-</div>
-
-> <font size="3">cuda()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.TypedStorage.cuda](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.cuda)
-
-**Support Status**:
-
-<!-- npu="910b" id262 -->
-- <term>Atlas A2 training products</term>: Not Supported
-<!-- end id262 -->
-<!-- npu="A3" id263 -->
-- <term>Atlas A3 training products</term>: Not Supported
-<!-- end id263 -->
-<!-- npu="950" id264 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id264 -->
-
-</div>
-
-> <font size="3">data_ptr()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.TypedStorage.data_ptr](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.data_ptr)
-
-**Support Status**:
-
-<!-- npu="910b" id265 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id265 -->
-<!-- npu="A3" id266 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id266 -->
-<!-- npu="950" id267 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id267 -->
-
-</div>
-
-> <font size="3">device()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.TypedStorage.device](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.device)
-
-**Support Status**:
-
-<!-- npu="910b" id268 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id268 -->
-<!-- npu="A3" id269 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id269 -->
-<!-- npu="950" id270 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id270 -->
-
-</div>
-
-> <font size="3">double()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.TypedStorage.double](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.double)
-
-**Support Status**:
-
-<!-- npu="910b" id271 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id271 -->
-<!-- npu="A3" id272 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id272 -->
-<!-- npu="950" id273 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id273 -->
-
-</div>
-
-> <font size="3">dtype()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.TypedStorage.dtype](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.dtype)
-
-**Support Status**:
-
-<!-- npu="910b" id274 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id274 -->
-<!-- npu="A3" id275 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id275 -->
-<!-- npu="950" id276 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id276 -->
-
-</div>
-
-> <font size="3">element_size()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.TypedStorage.element_size](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.element_size)
-
-**Support Status**:
-
-<!-- npu="910b" id277 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id277 -->
-<!-- npu="A3" id278 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id278 -->
-<!-- npu="950" id279 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id279 -->
-
-</div>
-
-> <font size="3">filename()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.TypedStorage.filename](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.filename)
-
-**Support Status**:
-
-<!-- npu="910b" id280 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id280 -->
-<!-- npu="A3" id281 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id281 -->
-<!-- npu="950" id282 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id282 -->
-
-</div>
-
-> <font size="3">fill_()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.TypedStorage.fill_](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.fill_)
-
-**Support Status**:
-
-<!-- npu="910b" id283 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id283 -->
-<!-- npu="A3" id284 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id284 -->
-<!-- npu="950" id285 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id285 -->
-
-</div>
-
-> <font size="3">float()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.TypedStorage.float](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.float)
-
-**Support Status**:
-
-<!-- npu="910b" id286 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id286 -->
-<!-- npu="A3" id287 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id287 -->
-<!-- npu="950" id288 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id288 -->
-
-</div>
-
-> <font size="3">float8_e4m3fn()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.TypedStorage.float8_e4m3fn](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.float8_e4m3fn)
-
-**Support Status**:
-
-<!-- npu="910b" id289 -->
-- <term>Atlas A2 training products</term>: Not Supported
-<!-- end id289 -->
-<!-- npu="A3" id290 -->
-- <term>Atlas A3 training products</term>: Not Supported
-<!-- end id290 -->
-<!-- npu="950" id291 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id291 -->
-
-</div>
-
-> <font size="3">float8_e4m3fnuz()</font>
- 
-<div style="margin-left: 2em">
- 
-**Native Documentation**: [torch.TypedStorage.float8_e4m3fnuz](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.float8_e4m3fnuz)
- 
-**Support Status**:
-
-<!-- npu="910b" id373 -->
-- <term>Atlas A2 training products</term>: Not Supported
-<!-- end id373 -->
-<!-- npu="A3" id374 -->
-- <term>Atlas A3 training products</term>: Not Supported
-<!-- end id374 -->
-<!-- npu="950" id375 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id375 -->
- 
-</div>
- 
-> <font size="3">float8_e5m2()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.TypedStorage.float8_e5m2](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.float8_e5m2)
-
-**Support Status**:
-
-<!-- npu="910b" id292 -->
-- <term>Atlas A2 training products</term>: Not Supported
-<!-- end id292 -->
-<!-- npu="A3" id293 -->
-- <term>Atlas A3 training products</term>: Not Supported
-<!-- end id293 -->
-<!-- npu="950" id294 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id294 -->
-
-</div>
-
-> <font size="3">from_buffer()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.TypedStorage.from_buffer](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.from_buffer)
-
-**Support Status**:
-
-<!-- npu="910b" id295 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id295 -->
-<!-- npu="A3" id296 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id296 -->
-<!-- npu="950" id297 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id297 -->
-
-</div>
-
-> <font size="3">from_file()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.TypedStorage.from_file](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.from_file)
-
-**Support Status**:
-
-<!-- npu="910b" id298 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id298 -->
-<!-- npu="A3" id299 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id299 -->
-<!-- npu="950" id300 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id300 -->
-
-</div>
-
-> <font size="3">get_device()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.TypedStorage.get_device](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.get_device)
-
-**Support Status**:
-
-<!-- npu="910b" id301 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id301 -->
-<!-- npu="A3" id302 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id302 -->
-<!-- npu="950" id303 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id303 -->
-
-</div>
-
-> <font size="3">half()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.TypedStorage.half](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.half)
-
-**Support Status**:
-
-<!-- npu="910b" id304 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id304 -->
-<!-- npu="A3" id305 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id305 -->
-<!-- npu="950" id306 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id306 -->
-
-</div>
-
-> <font size="3">hpu()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.TypedStorage.hpu](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.hpu)
-
-**Support Status**:
-
-<!-- npu="910b" id307 -->
-- <term>Atlas A2 training products</term>: Not Supported
-<!-- end id307 -->
-<!-- npu="A3" id308 -->
-- <term>Atlas A3 training products</term>: Not Supported
-<!-- end id308 -->
-<!-- npu="950" id309 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id309 -->
-
-</div>
-
-> <font size="3">int()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.TypedStorage.int](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.int)
-
-**Support Status**:
-
-<!-- npu="910b" id310 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id310 -->
-<!-- npu="A3" id311 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id311 -->
-<!-- npu="950" id312 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id312 -->
-
-</div>
-
-> <font size="3">is_cuda()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.TypedStorage.is_cuda](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.is_cuda)
-
-**Support Status**:
-
-<!-- npu="910b" id313 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id313 -->
-<!-- npu="A3" id314 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id314 -->
-<!-- npu="950" id315 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id315 -->
-
-</div>
-
-> <font size="3">is_hpu()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.TypedStorage.is_hpu](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.is_hpu)
-
-**Support Status**:
-
-<!-- npu="910b" id316 -->
-- <term>Atlas A2 training products</term>: Not Supported
-<!-- end id316 -->
-<!-- npu="A3" id317 -->
-- <term>Atlas A3 training products</term>: Not Supported
-<!-- end id317 -->
-<!-- npu="950" id318 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id318 -->
-
-</div>
-
-> <font size="3">is_pinned()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.TypedStorage.is_pinned](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.is_pinned)
-
-**Support Status**:
-
-<!-- npu="910b" id319 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id319 -->
-<!-- npu="A3" id320 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id320 -->
-<!-- npu="950" id321 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id321 -->
-
-</div>
-
-> <font size="3">is_shared()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.TypedStorage.is_shared](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.is_shared)
-
-**Support Status**:
-
-<!-- npu="910b" id322 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id322 -->
-<!-- npu="A3" id323 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id323 -->
-<!-- npu="950" id324 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id324 -->
-
-</div>
-
-> <font size="3">is_sparse()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.TypedStorage.is_sparse](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.is_sparse)
-
-**Support Status**:
-
-<!-- npu="910b" id325 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id325 -->
-<!-- npu="A3" id326 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id326 -->
-<!-- npu="950" id327 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id327 -->
-
-</div>
-
-> <font size="3">long()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.TypedStorage.long](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.long)
-
-**Support Status**:
-
-<!-- npu="910b" id328 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id328 -->
-<!-- npu="A3" id329 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id329 -->
-<!-- npu="950" id330 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id330 -->
-
-</div>
-
-> <font size="3">nbytes()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.TypedStorage.nbytes](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.nbytes)
-
-**Support Status**:
-
-<!-- npu="910b" id331 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id331 -->
-<!-- npu="A3" id332 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id332 -->
-<!-- npu="950" id333 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id333 -->
-
-</div>
-
-> <font size="3">pickle_storage_type()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.TypedStorage.pickle_storage_type](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.pickle_storage_type)
-
-**Support Status**:
-
-<!-- npu="910b" id334 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id334 -->
-<!-- npu="A3" id335 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id335 -->
-<!-- npu="950" id336 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id336 -->
-
-</div>
-
-> <font size="3">pin_memory()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.TypedStorage.pin_memory](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.pin_memory)
-
-**Support Status**:
-
-<!-- npu="910b" id337 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id337 -->
-<!-- npu="A3" id338 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id338 -->
-<!-- npu="950" id339 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id339 -->
-
-</div>
-
-> <font size="3">resize_()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.TypedStorage.resize_](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.resize_)
-
-**Support Status**:
-
-<!-- npu="910b" id340 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id340 -->
-<!-- npu="A3" id341 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id341 -->
-<!-- npu="950" id342 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id342 -->
-
-</div>
-
-> <font size="3">share_memory_()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.TypedStorage.share_memory_](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.share_memory_)
-
-**Support Status**:
-
-<!-- npu="910b" id343 -->
-- <term>Atlas A2 training products</term>: Not Supported
-<!-- end id343 -->
-<!-- npu="A3" id344 -->
-- <term>Atlas A3 training products</term>: Not Supported
-<!-- end id344 -->
-<!-- npu="950" id345 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id345 -->
-
-</div>
-
-> <font size="3">short()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.TypedStorage.short](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.short)
-
-**Support Status**:
-
-<!-- npu="910b" id346 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id346 -->
-<!-- npu="A3" id347 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id347 -->
-<!-- npu="950" id348 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id348 -->
-
-</div>
-
-> <font size="3">size()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.TypedStorage.size](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.size)
-
-**Support Status**:
-
-<!-- npu="910b" id349 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id349 -->
-<!-- npu="A3" id350 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id350 -->
-<!-- npu="950" id351 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id351 -->
-
-</div>
-
-> <font size="3">tolist()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.TypedStorage.tolist](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.tolist)
-
-**Support Status**:
-
-<!-- npu="910b" id352 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id352 -->
-<!-- npu="A3" id353 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id353 -->
-<!-- npu="950" id354 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id354 -->
-
-</div>
-
-> <font size="3">type()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.TypedStorage.type](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.type)
-
-**Support Status**:
-
-<!-- npu="910b" id355 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id355 -->
-<!-- npu="A3" id356 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id356 -->
-<!-- npu="950" id357 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id357 -->
-
-</div>
-
-> <font size="3">untyped()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.TypedStorage.untyped](https://pytorch.org/docs/2.11/storage.html#torch.TypedStorage.untyped)
-
-**Support Status**:
-
-<!-- npu="910b" id358 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id358 -->
-<!-- npu="A3" id359 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id359 -->
-<!-- npu="950" id360 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id360 -->
-
-</div>
-
-</div>
-
-### <code><i>class</i></code> torch.FloatStorage
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.FloatStorage](https://pytorch.org/docs/2.11/storage.html#torch.FloatStorage)
-
-**Support Status**:
-
-<!-- npu="910b" id361 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id361 -->
-<!-- npu="A3" id362 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id362 -->
-<!-- npu="950" id363 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id363 -->
-
-> <font size="3">dtype()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.FloatStorage.dtype](https://pytorch.org/docs/2.11/storage.html#torch.FloatStorage.dtype)
-
-**Support Status**:
-
-<!-- npu="910b" id364 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id364 -->
-<!-- npu="A3" id365 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id365 -->
-<!-- npu="950" id366 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id366 -->
-
-</div>
-
-</div>
-
-### <code><i>class</i></code> torch.IntStorage
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.IntStorage](https://pytorch.org/docs/2.11/storage.html#torch.IntStorage)
-
-**Support Status**:
-
-<!-- npu="910b" id367 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id367 -->
-<!-- npu="A3" id368 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id368 -->
-<!-- npu="950" id369 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id369 -->
-
-> <font size="3">dtype()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.IntStorage.dtype](https://pytorch.org/docs/2.11/storage.html#torch.IntStorage.dtype)
-
-**Support Status**:
-
-<!-- npu="910b" id370 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id370 -->
-<!-- npu="A3" id371 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id371 -->
-<!-- npu="950" id372 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id372 -->
-
-</div>
+<!-- end id419 -->
 
 </div>

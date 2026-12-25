@@ -4,8 +4,8 @@
 >
 > - TorchScript has been deprecated. Use `torch.export` or `torch.compile` preferentially. This page retains the support information of the inherited versions for reference by legacy code.
 > - If an API has "Constraints & Notes", it means that the support level of the API on the Ascend NPU differs from the native version. Refer to the specific notes to ensure compatibility with the Ascend NPU platform.
-> - Some APIs exist in the [PyTorch Community Documentation](https://pytorch.org/docs/2.10/) but are not included in this support list. These APIs have not been verified yet. Use them with caution. We will continue the verification work and update the document upon completion.
-> - Product support scope: This document only provides verified product information. Unverified products are temporarily excluded.
+> - The scope of this support list is subject to the [PyTorch Community Documentation](https://pytorch.org/docs/2.10/). Interfaces not listed in the community documentation are outside the scope of this list. APIs that exist in the community documentation but are not included in this list have not been verified yet. Use them with caution. We will update the document after verification is complete.
+> - Product support scope: This document only lists verified products.
 > - The modules listed in this directory are consistent with the native documentation. For module-related notes, refer to the native documentation [LINK](https://pytorch.org/docs/2.10/jit.html).
 
 <div style="border:1px solid #d1d5da;margin:10px 0;padding:16px 20px;background-color:#f3f4f5;border-radius:.25rem">
@@ -123,12 +123,13 @@
 <!-- npu="A3" id14 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id14 -->
-<!-- npu="950" id15 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id15 -->
+<!-- npu="950" id252 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id252 -->
 
 </div>
 
+<!-- npu="910b,A3" id246 -->
 ### torch.jit.wait
 
 <div style="margin-left: 2em">
@@ -136,6 +137,7 @@
 **Native Documentation**: [torch.jit.wait](https://pytorch.org/docs/2.10/generated/torch.jit.wait.html)
 
 **Support Status**:
+<!-- end id246 -->
 
 <!-- npu="910b" id16 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -143,11 +145,10 @@
 <!-- npu="A3" id17 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id17 -->
-<!-- npu="950" id18 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id18 -->
 
+<!-- npu="910b,A3" id247 -->
 </div>
+<!-- end id247 -->
 
 ### <code><i>class</i></code> torch.jit.ScriptModule
 
@@ -169,6 +170,8 @@
 
 **Constraints & Notes**: `input` only supports fp32
 
+<a class="method_anchor" id="torch_jit_ScriptModule_add_module"></a>
+
 > <font size="3">add_module()</font>
 
 <div style="margin-left: 2em">
@@ -188,6 +191,8 @@
 <!-- end id24 -->
 
 </div>
+
+<a class="method_anchor" id="torch_jit_ScriptModule_apply"></a>
 
 > <font size="3">apply()</font>
 
@@ -211,6 +216,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_jit_ScriptModule_bfloat16"></a>
+
 > <font size="3">bfloat16()</font>
 
 <div style="margin-left: 2em">
@@ -230,6 +237,8 @@
 <!-- end id30 -->
 
 </div>
+
+<a class="method_anchor" id="torch_jit_ScriptModule_buffers"></a>
 
 > <font size="3">buffers()</font>
 
@@ -253,6 +262,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_jit_ScriptModule_children"></a>
+
 > <font size="3">children()</font>
 
 <div style="margin-left: 2em">
@@ -272,6 +283,8 @@
 <!-- end id36 -->
 
 </div>
+
+<a class="method_anchor" id="torch_jit_ScriptModule_code"></a>
 
 > <font size="3">code()</font>
 
@@ -293,6 +306,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_jit_ScriptModule_code_with_constants"></a>
+
 > <font size="3">code_with_constants()</font>
 
 <div style="margin-left: 2em">
@@ -313,6 +328,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_jit_ScriptModule_compile"></a>
+
 > <font size="3">compile()</font>
 
 <div style="margin-left: 2em">
@@ -332,6 +349,8 @@
 <!-- end id45 -->
 
 </div>
+
+<a class="method_anchor" id="torch_jit_ScriptModule_cpu"></a>
 
 > <font size="3">cpu()</font>
 
@@ -355,6 +374,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_jit_ScriptModule_cuda"></a>
+
 > <font size="3">cuda()</font>
 
 <div style="margin-left: 2em">
@@ -376,6 +397,8 @@
 **Constraints & Notes**: `input` only supports fp32
 
 </div>
+
+<a class="method_anchor" id="torch_jit_ScriptModule_double"></a>
 
 > <font size="3">double()</font>
 
@@ -399,6 +422,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_jit_ScriptModule_eval"></a>
+
 > <font size="3">eval()</font>
 
 <div style="margin-left: 2em">
@@ -420,6 +445,8 @@
 **Constraints & Notes**: `input` only supports fp32
 
 </div>
+
+<a class="method_anchor" id="torch_jit_ScriptModule_extra_repr"></a>
 
 > <font size="3">extra_repr()</font>
 
@@ -443,6 +470,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_jit_ScriptModule_float"></a>
+
 > <font size="3">float()</font>
 
 <div style="margin-left: 2em">
@@ -458,12 +487,14 @@
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id62 -->
 <!-- npu="950" id63 -->
-- <term>Ascend 950DT products</term>: Not Supported
+- <term>Ascend 950DT products</term>: Supported
 <!-- end id63 -->
 
 **Constraints & Notes**: `input` only supports fp32
 
 </div>
+
+<a class="method_anchor" id="torch_jit_ScriptModule_get_buffer"></a>
 
 > <font size="3">get_buffer()</font>
 
@@ -487,6 +518,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_jit_ScriptModule_get_extra_state"></a>
+
 > <font size="3">get_extra_state()</font>
 
 <div style="margin-left: 2em">
@@ -496,16 +529,20 @@
 **Support Status**:
 
 <!-- npu="910b" id67 -->
-- <term>Atlas A2 training products</term>: Not Supported
+- <term>Atlas A2 training products</term>: Supported
 <!-- end id67 -->
 <!-- npu="A3" id68 -->
-- <term>Atlas A3 training products</term>: Not Supported
+- <term>Atlas A3 training products</term>: Supported
 <!-- end id68 -->
 <!-- npu="950" id69 -->
-- <term>Ascend 950DT products</term>: Not Supported
+- <term>Ascend 950DT products</term>: Supported
 <!-- end id69 -->
 
+**Constraints & Notes**: The default method raises an exception. The tested custom method can be called directly after being exported with `@torch.jit.export`. After `torch.jit.save()` / `torch.jit.load()`, directly calling the tested example triggers the PyTorch default exception. This behavior is consistent on CPU and NPU.
+
 </div>
+
+<a class="method_anchor" id="torch_jit_ScriptModule_get_parameter"></a>
 
 > <font size="3">get_parameter()</font>
 
@@ -525,9 +562,11 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id72 -->
 
-**Constraints & Notes**: `input` only supports fp32
+**Constraints & Notes**: The `RecursiveScriptModule` obtained by `torch.jit.script()` does not support calling this method. The `RecursiveScriptModule` obtained after `torch.jit.save()` / `torch.jit.load()` of the tested example does not support calling it either. This behavior is consistent on CPU and NPU.
 
 </div>
+
+<a class="method_anchor" id="torch_jit_ScriptModule_get_submodule"></a>
 
 > <font size="3">get_submodule()</font>
 
@@ -547,11 +586,13 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id75 -->
 
-**Constraints & Notes**: `input` only supports fp32
+**Constraints & Notes**: The `RecursiveScriptModule` obtained by `torch.jit.script()` does not support calling this method. The `RecursiveScriptModule` obtained after `torch.jit.save()` / `torch.jit.load()` of the tested example does not support calling it either. This behavior is consistent on CPU and NPU.
 
 </div>
 
-> <font size="3">graph()</font>
+<a class="method_anchor" id="torch_jit_ScriptModule_graph"></a>
+
+> <font size="3">graph</font>
 
 <div style="margin-left: 2em">
 
@@ -571,6 +612,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_jit_ScriptModule_half"></a>
+
 > <font size="3">half()</font>
 
 <div style="margin-left: 2em">
@@ -586,14 +629,16 @@
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id80 -->
 <!-- npu="950" id81 -->
-- <term>Ascend 950DT products</term>: Not Supported
+- <term>Ascend 950DT products</term>: Supported
 <!-- end id81 -->
 
 **Constraints & Notes**: `input` only supports fp32
 
 </div>
 
-> <font size="3">inlined_graph()</font>
+<a class="method_anchor" id="torch_jit_ScriptModule_inlined_graph"></a>
+
+> <font size="3">inlined_graph</font>
 
 <div style="margin-left: 2em">
 
@@ -613,6 +658,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_jit_ScriptModule_ipu"></a>
+
 > <font size="3">ipu()</font>
 
 <div style="margin-left: 2em">
@@ -631,9 +678,11 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id87 -->
 
-**Constraints & Notes**: `input` only supports fp32
+**Constraints & Notes**: This method migrates module parameters and buffers to the IPU. It is an IPU-specific device migration API and does not indicate support for Ascend NPU migration. This PyTorch API is still defined in this version.
 
 </div>
+
+<a class="method_anchor" id="torch_jit_ScriptModule_load_state_dict"></a>
 
 > <font size="3">load_state_dict()</font>
 
@@ -653,9 +702,9 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id90 -->
 
-**Constraints & Notes**: `input` only supports fp32
-
 </div>
+
+<a class="method_anchor" id="torch_jit_ScriptModule_modules"></a>
 
 > <font size="3">modules()</font>
 
@@ -675,9 +724,33 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id93 -->
 
-**Constraints & Notes**: `input` only supports fp32
+</div>
+
+<a class="method_anchor" id="torch_jit_ScriptModule_mtia"></a>
+
+> <font size="3">mtia()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.jit.ScriptModule.mtia](https://pytorch.org/docs/2.10/generated/torch.jit.ScriptModule.html#torch.jit.ScriptModule.mtia)
+
+**Support Status**:
+
+<!-- npu="910b" id244 -->
+- <term>Atlas A2 training products</term>: Not Supported
+<!-- end id244 -->
+<!-- npu="A3" id245 -->
+- <term>Atlas A3 training products</term>: Not Supported
+<!-- end id245 -->
+<!-- npu="950" id253 -->
+- <term>Ascend 950DT products</term>: Not Supported
+<!-- end id253 -->
+
+**Constraints & Notes**: This API is used to migrate module parameters and buffers to the MTIA. It is an MTIA-specific device migration API and does not indicate support for Ascend NPU device migration.
 
 </div>
+
+<a class="method_anchor" id="torch_jit_ScriptModule_named_buffers"></a>
 
 > <font size="3">named_buffers()</font>
 
@@ -701,6 +774,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_jit_ScriptModule_named_children"></a>
+
 > <font size="3">named_children()</font>
 
 <div style="margin-left: 2em">
@@ -722,6 +797,8 @@
 **Constraints & Notes**: `input` only supports fp32
 
 </div>
+
+<a class="method_anchor" id="torch_jit_ScriptModule_named_modules"></a>
 
 > <font size="3">named_modules()</font>
 
@@ -745,6 +822,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_jit_ScriptModule_named_parameters"></a>
+
 > <font size="3">named_parameters()</font>
 
 <div style="margin-left: 2em">
@@ -766,6 +845,8 @@
 **Constraints & Notes**: `input` only supports fp32
 
 </div>
+
+<a class="method_anchor" id="torch_jit_ScriptModule_parameters"></a>
 
 > <font size="3">parameters()</font>
 
@@ -789,6 +870,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_jit_ScriptModule_register_backward_hook"></a>
+
 > <font size="3">register_backward_hook()</font>
 
 <div style="margin-left: 2em">
@@ -811,25 +894,7 @@
 
 </div>
 
-> <font size="3">register_buffer()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.jit.ScriptModule.register_buffer](https://pytorch.org/docs/2.10/generated/torch.jit.ScriptModule.html#torch.jit.ScriptModule.register_buffer)
-
-**Support Status**:
-
-<!-- npu="910b" id112 -->
-- <term>Atlas A2 training products</term>: Not Supported
-<!-- end id112 -->
-<!-- npu="A3" id113 -->
-- <term>Atlas A3 training products</term>: Not Supported
-<!-- end id113 -->
-<!-- npu="950" id114 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id114 -->
-
-</div>
+<a class="method_anchor" id="torch_jit_ScriptModule_register_forward_hook"></a>
 
 > <font size="3">register_forward_hook()</font>
 
@@ -853,6 +918,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_jit_ScriptModule_register_forward_pre_hook"></a>
+
 > <font size="3">register_forward_pre_hook()</font>
 
 <div style="margin-left: 2em">
@@ -874,6 +941,8 @@
 **Constraints & Notes**: `input` only supports fp32
 
 </div>
+
+<a class="method_anchor" id="torch_jit_ScriptModule_register_full_backward_hook"></a>
 
 > <font size="3">register_full_backward_hook()</font>
 
@@ -897,6 +966,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_jit_ScriptModule_register_full_backward_pre_hook"></a>
+
 > <font size="3">register_full_backward_pre_hook()</font>
 
 <div style="margin-left: 2em">
@@ -919,27 +990,7 @@
 
 </div>
 
-> <font size="3">register_load_state_dict_pre_hook()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.jit.ScriptModule.register_load_state_dict_pre_hook](https://pytorch.org/docs/2.10/generated/torch.jit.ScriptModule.html#torch.jit.ScriptModule.register_load_state_dict_pre_hook)
-
-**Support Status**:
-
-<!-- npu="910b" id127 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id127 -->
-<!-- npu="A3" id128 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id128 -->
-<!-- npu="950" id129 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id129 -->
-
-**Constraints & Notes**: `input` only supports fp32
-
-</div>
+<a class="method_anchor" id="torch_jit_ScriptModule_register_load_state_dict_post_hook"></a>
 
 > <font size="3">register_load_state_dict_post_hook()</font>
 
@@ -963,67 +1014,31 @@
 
 </div>
 
-> <font size="3">register_module()</font>
+<a class="method_anchor" id="torch_jit_ScriptModule_register_load_state_dict_pre_hook"></a>
+
+> <font size="3">register_load_state_dict_pre_hook()</font>
 
 <div style="margin-left: 2em">
 
-**Native Documentation**: [torch.jit.ScriptModule.register_module](https://pytorch.org/docs/2.10/generated/torch.jit.ScriptModule.html#torch.jit.ScriptModule.register_module)
+**Native Documentation**: [torch.jit.ScriptModule.register_load_state_dict_pre_hook](https://pytorch.org/docs/2.10/generated/torch.jit.ScriptModule.html#torch.jit.ScriptModule.register_load_state_dict_pre_hook)
 
 **Support Status**:
 
-<!-- npu="910b" id133 -->
-- <term>Atlas A2 training products</term>: Not Supported
-<!-- end id133 -->
-<!-- npu="A3" id134 -->
-- <term>Atlas A3 training products</term>: Not Supported
-<!-- end id134 -->
-<!-- npu="950" id135 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id135 -->
-
-</div>
-
-> <font size="3">register_parameter()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.jit.ScriptModule.register_parameter](https://pytorch.org/docs/2.10/generated/torch.jit.ScriptModule.html#torch.jit.ScriptModule.register_parameter)
-
-**Support Status**:
-
-<!-- npu="910b" id136 -->
-- <term>Atlas A2 training products</term>: Not Supported
-<!-- end id136 -->
-<!-- npu="A3" id137 -->
-- <term>Atlas A3 training products</term>: Not Supported
-<!-- end id137 -->
-<!-- npu="950" id138 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id138 -->
-
-</div>
-
-> <font size="3">register_state_dict_pre_hook()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.jit.ScriptModule.register_state_dict_pre_hook](https://pytorch.org/docs/2.10/generated/torch.jit.ScriptModule.html#torch.jit.ScriptModule.register_state_dict_pre_hook)
-
-**Support Status**:
-
-<!-- npu="910b" id139 -->
+<!-- npu="910b" id127 -->
 - <term>Atlas A2 training products</term>: Supported
-<!-- end id139 -->
-<!-- npu="A3" id140 -->
+<!-- end id127 -->
+<!-- npu="A3" id128 -->
 - <term>Atlas A3 training products</term>: Supported
-<!-- end id140 -->
-<!-- npu="950" id141 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id141 -->
+<!-- end id128 -->
+<!-- npu="950" id129 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id129 -->
 
 **Constraints & Notes**: `input` only supports fp32
 
 </div>
+
+<a class="method_anchor" id="torch_jit_ScriptModule_register_state_dict_post_hook"></a>
 
 > <font size="3">register_state_dict_post_hook()</font>
 
@@ -1047,6 +1062,32 @@
 
 </div>
 
+<a class="method_anchor" id="torch_jit_ScriptModule_register_state_dict_pre_hook"></a>
+
+> <font size="3">register_state_dict_pre_hook()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.jit.ScriptModule.register_state_dict_pre_hook](https://pytorch.org/docs/2.10/generated/torch.jit.ScriptModule.html#torch.jit.ScriptModule.register_state_dict_pre_hook)
+
+**Support Status**:
+
+<!-- npu="910b" id139 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id139 -->
+<!-- npu="A3" id140 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id140 -->
+<!-- npu="950" id141 -->
+- <term>Ascend 950DT products</term>: Not Supported
+<!-- end id141 -->
+
+**Constraints & Notes**: `input` only supports fp32
+
+</div>
+
+<a class="method_anchor" id="torch_jit_ScriptModule_requires_grad_"></a>
+
 > <font size="3">requires_grad_()</font>
 
 <div style="margin-left: 2em">
@@ -1068,6 +1109,8 @@
 **Constraints & Notes**: `input` only supports fp32
 
 </div>
+
+<a class="method_anchor" id="torch_jit_ScriptModule_save"></a>
 
 > <font size="3">save()</font>
 
@@ -1091,73 +1134,13 @@
 
 </div>
 
-> <font size="3">set_extra_state()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.jit.ScriptModule.set_extra_state](https://pytorch.org/docs/2.10/generated/torch.jit.ScriptModule.html#torch.jit.ScriptModule.set_extra_state)
-
-**Support Status**:
-
-<!-- npu="910b" id151 -->
-- <term>Atlas A2 training products</term>: Not Supported
-<!-- end id151 -->
-<!-- npu="A3" id152 -->
-- <term>Atlas A3 training products</term>: Not Supported
-<!-- end id152 -->
-<!-- npu="950" id153 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id153 -->
-
-</div>
-
-> <font size="3">set_submodule()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.jit.ScriptModule.set_submodule](https://pytorch.org/docs/2.10/generated/torch.jit.ScriptModule.html#torch.jit.ScriptModule.set_submodule)
-
-**Support Status**:
-
-<!-- npu="910b" id154 -->
-- <term>Atlas A2 training products</term>: Not Supported
-<!-- end id154 -->
-<!-- npu="A3" id155 -->
-- <term>Atlas A3 training products</term>: Not Supported
-<!-- end id155 -->
-<!-- npu="950" id156 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id156 -->
-
-</div>
-
-> <font size="3">share_memory()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.jit.ScriptModule.share_memory](https://pytorch.org/docs/2.10/generated/torch.jit.ScriptModule.html#torch.jit.ScriptModule.share_memory)
-
-**Support Status**:
-
-<!-- npu="910b" id157 -->
-- <term>Atlas A2 training products</term>: Not Supported
-<!-- end id157 -->
-<!-- npu="A3" id158 -->
-- <term>Atlas A3 training products</term>: Not Supported
-<!-- end id158 -->
-<!-- npu="950" id159 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id159 -->
-
-</div>
+<a class="method_anchor" id="torch_jit_ScriptModule_state_dict"></a>
 
 > <font size="3">state_dict()</font>
 
 <div style="margin-left: 2em">
 
 **Native Documentation**: [torch.jit.ScriptModule.state_dict](https://pytorch.org/docs/2.10/generated/torch.jit.ScriptModule.html#torch.jit.ScriptModule.state_dict)
-
-**Version Notes**: Passing `destination`, `prefix`, and `keep_vars` as positional arguments has been deprecated. Use keyword arguments instead.
 
 **Support Status**:
 
@@ -1174,6 +1157,8 @@
 **Constraints & Notes**: `input` only supports fp32
 
 </div>
+
+<a class="method_anchor" id="torch_jit_ScriptModule_to"></a>
 
 > <font size="3">to()</font>
 
@@ -1197,6 +1182,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_jit_ScriptModule_to_empty"></a>
+
 > <font size="3">to_empty()</font>
 
 <div style="margin-left: 2em">
@@ -1218,6 +1205,8 @@
 **Constraints & Notes**: `input` only supports fp32
 
 </div>
+
+<a class="method_anchor" id="torch_jit_ScriptModule_train"></a>
 
 > <font size="3">train()</font>
 
@@ -1241,6 +1230,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_jit_ScriptModule_type"></a>
+
 > <font size="3">type()</font>
 
 <div style="margin-left: 2em">
@@ -1263,6 +1254,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_jit_ScriptModule_xpu"></a>
+
 > <font size="3">xpu()</font>
 
 <div style="margin-left: 2em">
@@ -1284,6 +1277,8 @@
 **Constraints & Notes**: `input` only supports fp32
 
 </div>
+
+<a class="method_anchor" id="torch_jit_ScriptModule_zero_grad"></a>
 
 > <font size="3">zero_grad()</font>
 
@@ -1329,6 +1324,8 @@
 
 **Constraints & Notes**: `input` only supports fp32
 
+<a class="method_anchor" id="torch_jit_ScriptFunction_get_debug_state"></a>
+
 > <font size="3">get_debug_state()</font>
 
 <div style="margin-left: 2em">
@@ -1351,6 +1348,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_jit_ScriptFunction_save"></a>
+
 > <font size="3">save()</font>
 
 <div style="margin-left: 2em">
@@ -1372,6 +1371,8 @@
 **Constraints & Notes**: `input` only supports fp32
 
 </div>
+
+<a class="method_anchor" id="torch_jit_ScriptFunction_save_to_buffer"></a>
 
 > <font size="3">save_to_buffer()</font>
 
@@ -1475,6 +1476,7 @@
 
 </div>
 
+<!-- npu="910b,A3" id248 -->
 ### torch.jit.set_fusion_strategy
 
 <div style="margin-left: 2em">
@@ -1482,6 +1484,7 @@
 **Native Documentation**: [torch.jit.set_fusion_strategy](https://pytorch.org/docs/2.10/generated/torch.jit.set_fusion_strategy.html)
 
 **Support Status**:
+<!-- end id248 -->
 
 <!-- npu="910b" id205 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -1489,12 +1492,12 @@
 <!-- npu="A3" id206 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id206 -->
-<!-- npu="950" id207 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id207 -->
 
+<!-- npu="910b,A3" id249 -->
 </div>
+<!-- end id249 -->
 
+<!-- npu="910b,A3" id250 -->
 ### torch.jit.strict_fusion
 
 <div style="margin-left: 2em">
@@ -1502,6 +1505,7 @@
 **Native Documentation**: [torch.jit.strict_fusion](https://pytorch.org/docs/2.10/generated/torch.jit.strict_fusion.html)
 
 **Support Status**:
+<!-- end id250 -->
 
 <!-- npu="910b" id208 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -1509,11 +1513,10 @@
 <!-- npu="A3" id209 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id209 -->
-<!-- npu="950" id210 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id210 -->
 
+<!-- npu="910b,A3" id251 -->
 </div>
+<!-- end id251 -->
 
 ### torch.jit.save
 
@@ -1635,6 +1638,8 @@
 
 **Constraints & Notes**: `input` only supports fp32
 
+<a class="method_anchor" id="torch_jit_Attribute_count"></a>
+
 > <font size="3">count()</font>
 
 <div style="margin-left: 2em">
@@ -1656,6 +1661,8 @@
 **Constraints & Notes**: `input` only supports fp32
 
 </div>
+
+<a class="method_anchor" id="torch_jit_Attribute_index"></a>
 
 > <font size="3">index()</font>
 
@@ -1679,6 +1686,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_jit_Attribute_type"></a>
+
 > <font size="3">type()</font>
 
 <div style="margin-left: 2em">
@@ -1698,6 +1707,8 @@
 <!-- end id237 -->
 
 </div>
+
+<a class="method_anchor" id="torch_jit_Attribute_value"></a>
 
 > <font size="3">value()</font>
 

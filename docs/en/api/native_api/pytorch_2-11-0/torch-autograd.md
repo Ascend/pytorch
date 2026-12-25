@@ -3,8 +3,8 @@
 > [!NOTE]
 >
 > - If an API has "Constraints & Notes", it means that the support level of the API on the Ascend NPU differs from the native version. Refer to the specific notes to ensure compatibility with the Ascend NPU platform.
-> - Some APIs exist in the [PyTorch Community Documentation](https://pytorch.org/docs/2.11/) but are not included in this support list. These APIs have not been verified yet. Use them with caution. We will continue the verification work and update the document upon completion.
-> - Product support scope: This document only provides verified product information. Unverified products are temporarily excluded.
+> - This support list is scoped to the [PyTorch native documentation](https://pytorch.org/docs/2.11/). APIs not listed in the native documentation are outside the scope of this list; APIs that exist in the native documentation but are not included in this list have not been verified yet. Use them with caution. We will update the document upon completion of verification.
+> - Product support scope: This document only lists verified products.
 > - The modules listed in this directory are consistent with the native documentation. For module-related notes, refer to the native documentation [LINK](https://pytorch.org/docs/2.11/autograd.html).
 
 <div style="border:1px solid #d1d5da;margin:10px 0;padding:16px 20px;background-color:#f3f4f5;border-radius:.25rem">
@@ -47,7 +47,7 @@
 
 **Constraints & Notes**:
 
-- `tensors` only supports bf16, fp16, fp32, fp64
+- `tensors` only supports bf16, fp16, fp32, fp64.
 - Does not support sparse tensors.
 
 </div>
@@ -112,7 +112,7 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id12 -->
 
-**Constraints & Notes**: `tensor` only supports fp32
+**Constraints & Notes**: `tensor` only supports fp32.
 
 </div>
 
@@ -134,7 +134,7 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id15 -->
 
-**Constraints & Notes**: `tensor` only supports fp32
+**Constraints & Notes**: `tensor` only supports fp32.
 
 </div>
 
@@ -153,309 +153,96 @@
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id215 -->
 <!-- npu="950" id216 -->
-- <term>Ascend 950DT</term>: Supported
+- <term>Ascend 950DT products</term>: Supported
 <!-- end id216 -->
 
 </div>
 
+### torch.autograd.forward_ad.exit_dual_level
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.autograd.forward_ad.exit_dual_level](https://docs.pytorch.org/docs/2.11/generated/torch.autograd.forward_ad.exit_dual_level.html)
+
+**Support Status**:
+
+<!-- npu="910b" id325 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id325 -->
+<!-- npu="A3" id326 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id326 -->
+<!-- npu="950" id327 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id327 -->
+
+</div>
+
+### <code><i>class</i></code> torch.autograd.forward_ad.UnpackedDualTensor
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.autograd.forward_ad.UnpackedDualTensor](https://pytorch.org/docs/2.11/generated/torch.autograd.forward_ad.UnpackedDualTensor.html)
+
+**Support Status**:
+
+<!-- npu="910b" id272 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id272 -->
+<!-- npu="A3" id273 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id273 -->
+<!-- npu="950" id274 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id274 -->
+
+<a class="method_anchor" id="torch_autograd_forward_ad_UnpackedDualTensor_primal"></a>
+
+> <font size="3">primal</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.autograd.forward_ad.UnpackedDualTensor.primal](https://pytorch.org/docs/2.11/generated/torch.autograd.forward_ad.UnpackedDualTensor.html#torch.autograd.forward_ad.UnpackedDualTensor.primal)
+
+**Support Status**:
+
+<!-- npu="910b" id244 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id244 -->
+<!-- npu="A3" id245 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id245 -->
+<!-- npu="950" id246 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id246 -->
+
+</div>
+
+<a class="method_anchor" id="torch_autograd_forward_ad_UnpackedDualTensor_count"></a>
+
+> <font size="3">count()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.autograd.forward_ad.UnpackedDualTensor.count](https://pytorch.org/docs/2.11/generated/torch.autograd.forward_ad.UnpackedDualTensor.html#torch.autograd.forward_ad.UnpackedDualTensor.count)
+
+**Support Status**:
+
+<!-- npu="910b" id278 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id278 -->
+<!-- npu="A3" id279 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id279 -->
+<!-- npu="950" id280 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id280 -->
+
+</div>
+
+</div>
+
 ## Functional higher level API
-
-### <code><i>class</i></code> torch.autograd.function.FunctionCtx
-
-<div style="margin-left: 2em">
-
-> <font size="3">mark_dirty()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.autograd.function.FunctionCtx.mark_dirty](https://pytorch.org/docs/2.11/generated/torch.autograd.function.FunctionCtx.mark_dirty.html)
-
-**Support Status**:
-
-<!-- npu="910b" id16 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id16 -->
-<!-- npu="A3" id17 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id17 -->
-<!-- npu="950" id18 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id18 -->
-
-</div>
-
-> <font size="3">mark_non_differentiable()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.autograd.function.FunctionCtx.mark_non_differentiable](https://pytorch.org/docs/2.11/generated/torch.autograd.function.FunctionCtx.mark_non_differentiable.html)
-
-**Support Status**:
-
-<!-- npu="910b" id19 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id19 -->
-<!-- npu="A3" id20 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id20 -->
-<!-- npu="950" id21 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id21 -->
-
-</div>
-
-> <font size="3">save_for_backward()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.autograd.function.FunctionCtx.save_for_backward](https://pytorch.org/docs/2.11/generated/torch.autograd.function.FunctionCtx.save_for_backward.html)
-
-**Support Status**:
-
-<!-- npu="910b" id22 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id22 -->
-<!-- npu="A3" id23 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id23 -->
-<!-- npu="950" id24 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id24 -->
-
-</div>
-
-> <font size="3">set_materialize_grads()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.autograd.function.FunctionCtx.set_materialize_grads](https://pytorch.org/docs/2.11/generated/torch.autograd.function.FunctionCtx.set_materialize_grads.html)
-
-**Support Status**:
-
-<!-- npu="910b" id25 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id25 -->
-<!-- npu="A3" id26 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id26 -->
-<!-- npu="950" id27 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id27 -->
-
-</div>
-
-</div>
-
-### <code><i>class</i></code> torch.autograd.function.BackwardCFunction
-
-<div style="margin-left: 2em">
-
-> <font size="3">apply()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.autograd.function.BackwardCFunction.apply](https://docs.pytorch.org/docs/2.11/generated/torch.autograd.function.BackwardCFunction.html#torch.autograd.function.BackwardCFunction.apply)
-
-**Support Status**:
-
-<!-- npu="910b" id196 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id196 -->
-<!-- npu="A3" id197 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id197 -->
-<!-- npu="950" id198 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id198 -->
-</div>
-
-</div>
-
-### <code><i>class</i></code> torch.autograd.graph.Node
-
-<div style="margin-left: 2em">
-
-> <font size="3">name()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.autograd.graph.Node.name](https://pytorch.org/docs/2.11/generated/torch.autograd.graph.Node.name.html)
-
-**Support Status**:
-
-<!-- npu="910b" id28 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id28 -->
-<!-- npu="A3" id29 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id29 -->
-<!-- npu="950" id30 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id30 -->
-
-</div>
-
-> <font size="3">metadata()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.autograd.graph.Node.metadata](https://pytorch.org/docs/2.11/generated/torch.autograd.graph.Node.metadata.html)
-
-**Support Status**:
-
-<!-- npu="910b" id31 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id31 -->
-<!-- npu="A3" id32 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id32 -->
-<!-- npu="950" id33 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id33 -->
-
-</div>
-
-> <font size="3">next_functions()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.autograd.graph.Node.next_functions](https://pytorch.org/docs/2.11/generated/torch.autograd.graph.Node.next_functions.html)
-
-**Support Status**:
-
-<!-- npu="910b" id34 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id34 -->
-<!-- npu="A3" id35 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id35 -->
-<!-- npu="950" id36 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id36 -->
-
-</div>
-
-> <font size="3">register_hook()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.autograd.graph.Node.register_hook](https://pytorch.org/docs/2.11/generated/torch.autograd.graph.Node.register_hook.html)
-
-**Support Status**:
-
-<!-- npu="910b" id37 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id37 -->
-<!-- npu="A3" id38 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id38 -->
-<!-- npu="950" id39 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id39 -->
-
-</div>
-
-> <font size="3">register_prehook()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.autograd.graph.Node.register_prehook](https://pytorch.org/docs/2.11/generated/torch.autograd.graph.Node.register_prehook.html)
-
-**Support Status**:
-
-<!-- npu="910b" id40 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id40 -->
-<!-- npu="A3" id41 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id41 -->
-<!-- npu="950" id42 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id42 -->
-
-</div>
-
-</div>
-
-### profile.export_chrome_trace
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [profile.export_chrome_trace](https://pytorch.org/docs/2.11/generated/torch.autograd.profiler.profile.export_chrome_trace.html)
-
-**Support Status**:
-
-<!-- npu="910b" id43 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id43 -->
-<!-- npu="A3" id44 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id44 -->
-<!-- npu="950" id45 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id45 -->
-
-</div>
-
-### profile.key_averages
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [profile.key_averages](https://pytorch.org/docs/2.11/generated/torch.autograd.profiler.profile.key_averages.html)
-
-**Support Status**:
-
-<!-- npu="910b" id46 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id46 -->
-<!-- npu="A3" id47 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id47 -->
-<!-- npu="950" id48 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id48 -->
-
-</div>
-
-### profile.self_cpu_time_total
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [profile.self_cpu_time_total](https://pytorch.org/docs/2.11/generated/torch.autograd.profiler.profile.self_cpu_time_total.html)
-
-**Support Status**:
-
-<!-- npu="910b" id49 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id49 -->
-<!-- npu="A3" id50 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id50 -->
-<!-- npu="950" id51 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id51 -->
-
-</div>
-
-### profile.total_average
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [profile.total_average](https://pytorch.org/docs/2.11/generated/torch.autograd.profiler.profile.total_average.html)
-
-**Support Status**:
-
-<!-- npu="910b" id52 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id52 -->
-<!-- npu="A3" id53 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id53 -->
-<!-- npu="950" id54 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id54 -->
-
-</div>
 
 ### torch.autograd.functional.jacobian
 
@@ -475,7 +262,7 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id57 -->
 
-**Constraints & Notes**: `inputs` only supports fp32
+**Constraints & Notes**: `inputs` only supports fp32.
 
 </div>
 
@@ -497,7 +284,7 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id60 -->
 
-**Constraints & Notes**: `inputs` only supports fp32
+**Constraints & Notes**: `inputs` only supports fp32.
 
 </div>
 
@@ -519,7 +306,7 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id63 -->
 
-**Constraints & Notes**: `inputs` only supports fp32
+**Constraints & Notes**: `inputs` only supports fp32.
 
 </div>
 
@@ -538,10 +325,10 @@
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id65 -->
 <!-- npu="950" id66 -->
-- <term>Ascend 950DT products</term>: Not Supported
+- <term>Ascend 950DT products</term>: Supported
 <!-- end id66 -->
 
-**Constraints & Notes**: `inputs` only supports fp32
+**Constraints & Notes**: `inputs` only supports fp32.
 
 </div>
 
@@ -559,11 +346,11 @@
 <!-- npu="A3" id68 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id68 -->
-<!-- npu="950" id69 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id69 -->
+<!-- npu="950" id334 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id334 -->
 
-**Constraints & Notes**: `inputs` only supports fp32
+**Constraints & Notes**: `inputs` only supports fp32.
 
 </div>
 
@@ -585,7 +372,56 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id72 -->
 
-**Constraints & Notes**: `inputs` only supports fp32
+**Constraints & Notes**: `inputs` only supports fp32.
+
+</div>
+
+### <code><i>class</i></code> torch.autograd.function.BackwardCFunction
+
+<div style="margin-left: 2em">
+
+<a class="method_anchor" id="torch_autograd_function_BackwardCFunction_apply"></a>
+
+> <font size="3">apply()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.autograd.function.BackwardCFunction.apply](https://docs.pytorch.org/docs/2.11/generated/torch.autograd.function.BackwardCFunction.html#torch.autograd.function.BackwardCFunction.apply)
+
+**Support Status**:
+
+<!-- npu="910b" id196 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id196 -->
+<!-- npu="A3" id197 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id197 -->
+<!-- npu="950" id198 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id198 -->
+</div>
+
+<a class="method_anchor" id="torch_autograd_function_BackwardCFunction_save_for_backward"></a>
+
+> <font size="3">save_for_backward()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.autograd.function.BackwardCFunction.save_for_backward](https://docs.pytorch.org/docs/2.11/generated/torch.autograd.function.BackwardCFunction.html#torch.autograd.function.BackwardCFunction.save_for_backward)
+
+**Support Status**:
+
+<!-- npu="910b" id335 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id335 -->
+<!-- npu="A3" id336 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id336 -->
+<!-- npu="950" id337 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id337 -->
+
+</div>
 
 </div>
 
@@ -609,6 +445,8 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id75 -->
 
+<a class="method_anchor" id="torch_autograd_Function_forward"></a>
+
 > <font size="3">forward()</font>
 
 <div style="margin-left: 2em">
@@ -628,6 +466,8 @@
 <!-- end id78 -->
 
 </div>
+
+<a class="method_anchor" id="torch_autograd_Function_backward"></a>
 
 > <font size="3">backward()</font>
 
@@ -649,6 +489,9 @@
 
 </div>
 
+<!-- npu="910b,A3" id254 -->
+<a class="method_anchor" id="torch_autograd_Function_jvp"></a>
+
 > <font size="3">jvp()</font>
 
 <div style="margin-left: 2em">
@@ -656,6 +499,7 @@
 **Native Documentation**: [torch.autograd.Function.jvp](https://pytorch.org/docs/2.11/generated/torch.autograd.Function.jvp.html)
 
 **Support Status**:
+<!-- end id254 -->
 
 <!-- npu="910b" id82 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -663,11 +507,12 @@
 <!-- npu="A3" id83 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id83 -->
-<!-- npu="950" id84 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id84 -->
 
+<!-- npu="910b,A3" id255 -->
 </div>
+<!-- end id255 -->
+
+<a class="method_anchor" id="torch_autograd_Function_vmap"></a>
 
 > <font size="3">vmap()</font>
 
@@ -691,11 +536,55 @@
 
 </div>
 
+### <code><i>class</i></code> torch.autograd.function.InplaceFunction
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.autograd.function.InplaceFunction](https://docs.pytorch.org/docs/2.11/generated/torch.autograd.function.InplaceFunction.html)
+
+**Support Status**:
+
+<!-- npu="910b" id328 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id328 -->
+<!-- npu="A3" id329 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id329 -->
+<!-- npu="950" id330 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id330 -->
+
+<a class="method_anchor" id="torch_autograd_function_InplaceFunction_backward"></a>
+
+> <font size="3">backward()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.autograd.function.InplaceFunction.backward](https://docs.pytorch.org/docs/2.11/generated/torch.autograd.function.InplaceFunction.html#torch.autograd.function.InplaceFunction.backward)
+
+**Support Status**:
+
+<!-- npu="910b" id331 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id331 -->
+<!-- npu="A3" id332 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id332 -->
+<!-- npu="950" id333 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id333 -->
+
+</div>
+
+</div>
+
 ## Context method mixins
 
 ### <code><i>class</i></code> torch.autograd.function.FunctionCtx
 
 <div style="margin-left: 2em">
+
+<a class="method_anchor" id="torch_autograd_function_FunctionCtx_mark_dirty"></a>
 
 > <font size="3">mark_dirty()</font>
 
@@ -717,6 +606,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_autograd_function_FunctionCtx_mark_non_differentiable"></a>
+
 > <font size="3">mark_non_differentiable()</font>
 
 <div style="margin-left: 2em">
@@ -737,6 +628,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_autograd_function_FunctionCtx_save_for_backward"></a>
+
 > <font size="3">save_for_backward()</font>
 
 <div style="margin-left: 2em">
@@ -756,6 +649,8 @@
 <!-- end id96 -->
 
 </div>
+
+<a class="method_anchor" id="torch_autograd_function_FunctionCtx_set_materialize_grads"></a>
 
 > <font size="3">set_materialize_grads()</font>
 
@@ -787,59 +682,69 @@
 
 **Support Status**:
 
-<!-- npu="910b" id214 -->
+<!-- npu="910b" id226 -->
 - <term>Atlas A2 training products</term>: Supported
-<!-- end id214 -->
-<!-- npu="A3" id215 -->
+<!-- end id226 -->
+<!-- npu="A3" id227 -->
 - <term>Atlas A3 training products</term>: Supported
-<!-- end id215 -->
-<!-- npu="950" id216 -->
+<!-- end id227 -->
+<!-- npu="950" id228 -->
 - <term>Ascend 950DT products</term>: Supported
-<!-- end id216 -->
+<!-- end id228 -->
+
+</div>
+
+### <code><i>class</i></code> torch.autograd.function.InplaceFunction
+
+<div style="margin-left: 2em">
+
+<a class="method_anchor" id="torch_autograd_function_InplaceFunction_save_for_forward"></a>
+
+> <font size="3">save_for_forward()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.autograd.function.InplaceFunction.save_for_forward](https://pytorch.org/docs/2.11/generated/torch.autograd.function.InplaceFunction.html#torch.autograd.function.InplaceFunction.save_for_forward)
+
+**Support Status**:
+
+<!-- npu="910b" id247 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id247 -->
+<!-- npu="A3" id248 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id248 -->
+<!-- npu="950" id249 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id249 -->
+
+</div>
+
+<a class="method_anchor" id="torch_autograd_function_InplaceFunction_mark_dirty"></a>
+
+> <font size="3">mark_dirty()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.autograd.function.InplaceFunction.mark_dirty](https://pytorch.org/docs/2.11/generated/torch.autograd.function.InplaceFunction.html#torch.autograd.function.InplaceFunction.mark_dirty)
+
+**Support Status**:
+
+<!-- npu="910b" id275 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id275 -->
+<!-- npu="A3" id276 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id276 -->
+<!-- npu="950" id277 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id277 -->
+
+</div>
 
 </div>
 
 ## Numerical gradient checking
-
-### torch.autograd.gradcheck.gradcheck
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.autograd.gradcheck.gradcheck](https://pytorch.org/docs/2.11/generated/torch.autograd.gradcheck.gradcheck.html)
-
-**Support Status**:
-
-<!-- npu="910b" id100 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id100 -->
-<!-- npu="A3" id101 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id101 -->
-<!-- npu="950" id102 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id102 -->
-
-</div>
-
-### torch.autograd.gradcheck.gradgradcheck
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.autograd.gradcheck.gradgradcheck](https://pytorch.org/docs/2.11/generated/torch.autograd.gradcheck.gradgradcheck.html)
-
-**Support Status**:
-
-<!-- npu="910b" id103 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id103 -->
-<!-- npu="A3" id104 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id104 -->
-<!-- npu="950" id105 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id105 -->
-
-</div>
 
 ### <code><i>class</i></code> torch.autograd.function.NestedIOFunction
 
@@ -858,6 +763,8 @@
 <!-- npu="950" id108 -->
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id108 -->
+
+<a class="method_anchor" id="torch_autograd_function_NestedIOFunction_forward"></a>
 
 > <font size="3">forward()</font>
 
@@ -879,6 +786,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_autograd_function_NestedIOFunction_forward_extended"></a>
+
 > <font size="3">forward_extended()</font>
 
 <div style="margin-left: 2em">
@@ -898,6 +807,32 @@
 <!-- end id114 -->
 
 </div>
+
+<a class="method_anchor" id="torch_autograd_function_NestedIOFunction_mark_dirty"></a>
+
+> <font size="3">mark_dirty()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.autograd.function.NestedIOFunction.mark\_dirty](https://docs.pytorch.org/docs/2.11/generated/torch.autograd.function.NestedIOFunction.html#torch.autograd.function.NestedIOFunction.mark_dirty)
+
+**Support Status**:
+
+<!-- npu="910b" id269 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id269 -->
+<!-- npu="A3" id270 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id270 -->
+<!-- npu="950" id271 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id271 -->
+
+**Constraints & Notes**: `NestedIOFunction` is a legacy class retained by PyTorch for backward compatibility. For new scenarios, use `torch.autograd.Function` instead, and use `ctx.mark_dirty()` to mark the input `Tensor`s modified in place during the forward pass.
+
+</div>
+
+<a class="method_anchor" id="torch_autograd_function_NestedIOFunction_save_for_backward"></a>
 
 > <font size="3">save_for_backward()</font>
 
@@ -919,6 +854,30 @@
 
 </div>
 
+<a class="method_anchor" id="torch_autograd_function_NestedIOFunction_save_for_forward"></a>
+
+> <font size="3">save_for_forward()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.autograd.function.NestedIOFunction.save_for_forward](https://pytorch.org/docs/2.11/generated/torch.autograd.function.NestedIOFunction.html#torch.autograd.function.NestedIOFunction.save_for_forward)
+
+**Support Status**:
+
+<!-- npu="910b" id338 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id338 -->
+<!-- npu="A3" id339 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id339 -->
+<!-- npu="950" id340 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id340 -->
+
+</div>
+
+<a class="method_anchor" id="torch_autograd_function_NestedIOFunction_vmap"></a>
+
 > <font size="3">vmap()</font>
 
 <div style="margin-left: 2em">
@@ -939,49 +898,72 @@
 
 </div>
 
+<a class="method_anchor" id="torch_autograd_function_NestedIOFunction_set_materialize_grads"></a>
+
+> <font size="3">set_materialize_grads()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [NestedIOFunction.set_materialize_grads](https://pytorch.org/docs/2.11/generated/torch.autograd.function.NestedIOFunction.html#torch.autograd.function.NestedIOFunction.set_materialize_grads)
+
+**Support Status**:
+
+<!-- npu="910b" id341 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id341 -->
+<!-- npu="A3" id342 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id342 -->
+<!-- npu="950" id343 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id343 -->
+
 </div>
+
+</div>
+
+### torch.autograd.gradcheck.gradcheck
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.autograd.gradcheck.gradcheck](https://pytorch.org/docs/2.11/generated/torch.autograd.gradcheck.gradcheck.html)
+
+**Support Status**:
+
+<!-- npu="910b" id100 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id100 -->
+<!-- npu="A3" id101 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id101 -->
+<!-- npu="950" id102 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id102 -->
+
+</div>
+
+<!-- npu="910b,A3" id256 -->
+### torch.autograd.gradcheck.gradgradcheck
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.autograd.gradcheck.gradgradcheck](https://pytorch.org/docs/2.11/generated/torch.autograd.gradcheck.gradgradcheck.html)
+
+**Support Status**:
+<!-- end id256 -->
+
+<!-- npu="910b" id103 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id103 -->
+<!-- npu="A3" id104 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id104 -->
+
+<!-- npu="910b,A3" id257 -->
+</div>
+<!-- end id257 -->
 
 ## Profiler
-
-### <code><i>class</i></code> torch.autograd.profiler.EnforceUnique
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.autograd.profiler.EnforceUnique](https://pytorch.org/docs/2.11/generated/torch.autograd.profiler.EnforceUnique.html)
-
-**Support Status**:
-
-<!-- npu="910b" id217 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id217 -->
-<!-- npu="A3" id218 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id218 -->
-<!-- npu="950" id219 -->
-- <term>Ascend 950DT</term>: Supported
-<!-- end id219 -->
-
-</div>
-
-### torch.autograd.profiler_util.MemRecordsAcc.in_interval
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.autograd.profiler_util.MemRecordsAcc.in_interval](https://pytorch.org/docs/2.11/generated/torch.autograd.profiler_util.MemRecordsAcc.html)
-
-**Support Status**:
-
-<!-- npu="910b" id220 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id220 -->
-<!-- npu="A3" id221 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id221 -->
-<!-- npu="950" id222 -->
-- <term>Ascend 950DT</term>: Supported
-<!-- end id222 -->
-
-</div>
 
 ### torch.autograd.profiler.profile
 
@@ -1001,11 +983,24 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id120 -->
 
-**Constraints & Notes**: When collecting profiling data on the NPU, set "`use_device`" to "npu", for example:
+**Constraints & Notes**:
+
+- To collect NPU device durations, set `use_device="npu"` and set `use_kineto=False`. `use_kineto=True` does not collect NPU device events.
+- `profile_memory=True` does not record NPU device memory allocations.
+
+For example:
 
 ```python
-with torch.autograd.profiler.profile(use_device="npu") as prof:
-    ...
+import torch
+import torch_npu
+
+x = torch.ones(64, 64, device="npu")
+# Disable Kineto and use the autograd profiler to collect NPU operator durations.
+with torch.autograd.profiler.profile(use_device="npu", use_kineto=False) as prof:
+    y = x * x
+    torch.npu.synchronize()
+
+print(prof.key_averages().table())
 ```
 
 </div>
@@ -1090,66 +1085,6 @@ with torch.autograd.profiler.profile(use_device="npu") as prof:
 
 </div>
 
-### torch.autograd.profiler.emit_nvtx
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.autograd.profiler.emit_nvtx](https://pytorch.org/docs/2.11/autograd.html#torch.autograd.profiler.emit_nvtx)
-
-**Support Status**:
-
-<!-- npu="910b" id133 -->
-- <term>Atlas A2 training products</term>: Not Supported
-<!-- end id133 -->
-<!-- npu="A3" id134 -->
-- <term>Atlas A3 training products</term>: Not Supported
-<!-- end id134 -->
-<!-- npu="950" id135 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id135 -->
-
-</div>
-
-### torch.autograd.profiler.emit_itt
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.autograd.profiler.emit_itt](https://pytorch.org/docs/2.11/autograd.html#torch.autograd.profiler.emit_itt)
-
-**Support Status**:
-
-<!-- npu="910b" id136 -->
-- <term>Atlas A2 training products</term>: Not Supported
-<!-- end id136 -->
-<!-- npu="A3" id137 -->
-- <term>Atlas A3 training products</term>: Not Supported
-<!-- end id137 -->
-<!-- npu="950" id138 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id138 -->
-
-</div>
-
-### torch.autograd.profiler.load_nvprof
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.autograd.profiler.load_nvprof](https://pytorch.org/docs/2.11/generated/torch.autograd.profiler.load_nvprof.html)
-
-**Support Status**:
-
-<!-- npu="910b" id139 -->
-- <term>Atlas A2 training products</term>: Not Supported
-<!-- end id139 -->
-<!-- npu="A3" id140 -->
-- <term>Atlas A3 training products</term>: Not Supported
-<!-- end id140 -->
-<!-- npu="950" id141 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id141 -->
-
-</div>
-
 ### torch.autograd.profiler.parse_nvprof_trace
 
 <div style="margin-left: 2em">
@@ -1167,6 +1102,26 @@ with torch.autograd.profiler.profile(use_device="npu") as prof:
 <!-- npu="950" id144 -->
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id144 -->
+
+</div>
+
+### <code><i>class</i></code> torch.autograd.profiler.EnforceUnique
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.autograd.profiler.EnforceUnique](https://pytorch.org/docs/2.11/generated/torch.autograd.profiler.EnforceUnique.html)
+
+**Support Status**:
+
+<!-- npu="910b" id229 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id229 -->
+<!-- npu="A3" id230 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id230 -->
+<!-- npu="950" id231 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id231 -->
 
 </div>
 
@@ -1188,6 +1143,8 @@ with torch.autograd.profiler.profile(use_device="npu") as prof:
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id147 -->
 
+<a class="method_anchor" id="torch_autograd_profiler_KinetoStepTracker_increment_step"></a>
+
 > <font size="3">increment_step()</font>
 
 <div style="margin-left: 2em">
@@ -1207,6 +1164,8 @@ with torch.autograd.profiler.profile(use_device="npu") as prof:
 <!-- end id150 -->
 
 </div>
+
+<a class="method_anchor" id="torch_autograd_profiler_KinetoStepTracker_current_step"></a>
 
 > <font size="3">current_step()</font>
 
@@ -1230,6 +1189,48 @@ with torch.autograd.profiler.profile(use_device="npu") as prof:
 
 </div>
 
+### <code><i>class</i></code> torch.autograd.profiler_util.Interval
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.autograd.profiler_util.Interval](https://pytorch.org/docs/2.11/generated/torch.autograd.profiler_util.Interval.html#torch.autograd.profiler_util.Interval)
+
+**Support Status**:
+
+<!-- npu="910b" id241 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id241 -->
+<!-- npu="A3" id242 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id242 -->
+<!-- npu="950" id243 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id243 -->
+
+<a class="method_anchor" id="torch_autograd_profiler_util_Interval_elapsed_us"></a>
+
+> <font size="3">elapsed_us()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.autograd.profiler_util.Interval.elapsed_us](https://pytorch.org/docs/2.11/generated/torch.autograd.profiler_util.Interval.html#torch.autograd.profiler_util.Interval.elapsed_us)
+
+**Support Status**:
+
+<!-- npu="910b" id235 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id235 -->
+<!-- npu="A3" id236 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id236 -->
+<!-- npu="950" id237 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id237 -->
+
+</div>
+
+</div>
+
 ### <code><i>class</i></code> torch.autograd.profiler_util.Kernel
 
 <div style="margin-left: 2em">
@@ -1238,15 +1239,39 @@ with torch.autograd.profiler.profile(use_device="npu") as prof:
 
 **Support Status**:
 
-<!-- npu="910b" id196 -->
+<!-- npu="910b" id232 -->
 - <term>Atlas A2 training products</term>: Supported
-<!-- end id196 -->
-<!-- npu="A3" id197 -->
+<!-- end id232 -->
+<!-- npu="A3" id233 -->
 - <term>Atlas A3 training products</term>: Supported
-<!-- end id197 -->
-<!-- npu="950" id198 -->
+<!-- end id233 -->
+<!-- npu="950" id234 -->
 - <term>Ascend 950DT products</term>: Supported
-<!-- end id198 -->
+<!-- end id234 -->
+
+<a class="method_anchor" id="torch_autograd_profiler_util_Kernel_count"></a>
+
+> <font size="3">count</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.autograd.profiler_util.Kernel.count](https://pytorch.org/docs/2.11/generated/torch.autograd.profiler_util.Kernel.html#torch.autograd.profiler_util.Kernel.count)
+
+**Support Status**:
+
+<!-- npu="910b" id344 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id344 -->
+<!-- npu="A3" id345 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id345 -->
+<!-- npu="950" id346 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id346 -->
+
+</div>
+
+<a class="method_anchor" id="torch_autograd_profiler_util_Kernel_name"></a>
 
 > <font size="3">name</font>
 
@@ -1267,6 +1292,8 @@ with torch.autograd.profiler.profile(use_device="npu") as prof:
 <!-- end id201 -->
 
 </div>
+
+<a class="method_anchor" id="torch_autograd_profiler_util_Kernel_duration"></a>
 
 > <font size="3">duration</font>
 
@@ -1290,6 +1317,48 @@ with torch.autograd.profiler.profile(use_device="npu") as prof:
 
 </div>
 
+### <code><i>class</i></code> torch.autograd.profiler_util.MemRecordsAcc
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.autograd.profiler_util.MemRecordsAcc](https://pytorch.org/docs/2.11/generated/torch.autograd.profiler_util.MemRecordsAcc.html#torch.autograd.profiler_util.MemRecordsAcc)
+
+**Support Status**:
+
+<!-- npu="910b" id347 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id347 -->
+<!-- npu="A3" id348 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id348 -->
+<!-- npu="950" id349 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id349 -->
+
+<a class="method_anchor" id="torch_autograd_profiler_util_MemRecordsAcc_in_interval"></a>
+
+> <font size="3">in_interval()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.autograd.profiler_util.MemRecordsAcc.in_interval](https://pytorch.org/docs/2.11/generated/torch.autograd.profiler_util.MemRecordsAcc.html#torch.autograd.profiler_util.MemRecordsAcc.in_interval)
+
+**Support Status**:
+
+<!-- npu="910b" id350 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id350 -->
+<!-- npu="A3" id351 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id351 -->
+<!-- npu="950" id352 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id352 -->
+
+</div>
+
+</div>
+
 ### <code><i>class</i></code> torch.autograd.profiler_util.StringTable
 
 <div style="margin-left: 2em">
@@ -1298,15 +1367,39 @@ with torch.autograd.profiler.profile(use_device="npu") as prof:
 
 **Support Status**:
 
-<!-- npu="910b" id223 -->
+<!-- npu="910b" id238 -->
 - <term>Atlas A2 training products</term>: Supported
-<!-- end id223 -->
-<!-- npu="A3" id224 -->
+<!-- end id238 -->
+<!-- npu="A3" id239 -->
 - <term>Atlas A3 training products</term>: Supported
-<!-- end id224 -->
-<!-- npu="950" id225 -->
+<!-- end id239 -->
+<!-- npu="950" id240 -->
 - <term>Ascend 950DT products</term>: Supported
-<!-- end id225 -->
+<!-- end id240 -->
+
+<a class="method_anchor" id="torch_autograd_profiler_util_StringTable_clear"></a>
+
+> <font size="3">clear()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.autograd.profiler_util.StringTable.clear](https://pytorch.org/docs/2.11/generated/torch.autograd.profiler_util.StringTable.html#torch.autograd.profiler_util.StringTable.clear)
+
+**Support Status**:
+
+<!-- npu="910b" id266 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id266 -->
+<!-- npu="A3" id267 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id267 -->
+<!-- npu="950" id268 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id268 -->
+
+</div>
+
+<a class="method_anchor" id="torch_autograd_profiler_util_StringTable_values"></a>
 
 > <font size="3">values()</font>
 
@@ -1328,6 +1421,8 @@ with torch.autograd.profiler.profile(use_device="npu") as prof:
 
 </div>
 
+<a class="method_anchor" id="torch_autograd_profiler_util_StringTable_fromkeys"></a>
+
 > <font size="3">fromkeys()</font>
 
 <div style="margin-left: 2em">
@@ -1347,6 +1442,8 @@ with torch.autograd.profiler.profile(use_device="npu") as prof:
 <!-- end id204 -->
 
 </div>
+
+<a class="method_anchor" id="torch_autograd_profiler_util_StringTable_get"></a>
 
 > <font size="3">get()</font>
 
@@ -1368,6 +1465,8 @@ with torch.autograd.profiler.profile(use_device="npu") as prof:
 
 </div>
 
+<a class="method_anchor" id="torch_autograd_profiler_util_StringTable_keys"></a>
+
 > <font size="3">keys()</font>
 
 <div style="margin-left: 2em">
@@ -1388,6 +1487,8 @@ with torch.autograd.profiler.profile(use_device="npu") as prof:
 
 </div>
 
+<a class="method_anchor" id="torch_autograd_profiler_util_StringTable_update"></a>
+
 > <font size="3">update()</font>
 
 <div style="margin-left: 2em">
@@ -1406,45 +1507,49 @@ with torch.autograd.profiler.profile(use_device="npu") as prof:
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id213 -->
 
-</div>
+<a class="method_anchor" id="torch_autograd_profiler_util_StringTable_items"></a>
 
-</div>
-
-### <code><i>class</i></code> torch.autograd.profiler_util.Interval
+> <font size="3">items()</font>
 
 <div style="margin-left: 2em">
 
-**Native Documentation**: [torch.autograd.profiler_util.Interval](https://pytorch.org/docs/2.11/generated/torch.autograd.profiler_util.Interval.html#torch.autograd.profiler_util.Interval)
+**Native Documentation**: [torch.autograd.profiler_util.StringTable.items](https://pytorch.org/docs/2.11/generated/torch.autograd.profiler_util.StringTable.html#torch.autograd.profiler_util.StringTable.items)
 
 **Support Status**:
 
-<!-- npu="910b" id199 -->
+<!-- npu="910b" id250 -->
 - <term>Atlas A2 training products</term>: Supported
-<!-- end id199 -->
-<!-- npu="A3" id200 -->
+<!-- end id250 -->
+<!-- npu="A3" id251 -->
 - <term>Atlas A3 training products</term>: Supported
-<!-- end id200 -->
-<!-- npu="950" id201 -->
+<!-- end id251 -->
+<!-- npu="950" id252 -->
 - <term>Ascend 950DT products</term>: Supported
-<!-- end id201 -->
+<!-- end id252 -->
 
-> <font size="3">elapsed_us()</font>
+</div>
+
+<a class="method_anchor" id="torch_autograd_profiler_util_StringTable_copy"></a>
+
+> <font size="3">copy()</font>
 
 <div style="margin-left: 2em">
 
-**Native Documentation**: [torch.autograd.profiler_util.Interval.elapsed_us](https://pytorch.org/docs/2.11/generated/torch.autograd.profiler_util.Interval.html#torch.autograd.profiler_util.Interval.elapsed_us)
+**Native Documentation**: [torch.autograd.profiler_util.StringTable.copy](https://pytorch.org/docs/2.11/generated/torch.autograd.profiler_util.StringTable.html#torch.autograd.profiler_util.StringTable.copy)
 
 **Support Status**:
 
-<!-- npu="910b" id202 -->
+<!-- npu="910b" id253 -->
 - <term>Atlas A2 training products</term>: Supported
-<!-- end id202 -->
-<!-- npu="A3" id203 -->
+<!-- end id253 -->
+<!-- npu="A3" id353 -->
 - <term>Atlas A3 training products</term>: Supported
-<!-- end id203 -->
-<!-- npu="950" id204 -->
+<!-- end id353 -->
+<!-- npu="950" id354 -->
 - <term>Ascend 950DT products</term>: Supported
-<!-- end id204 -->
+<!-- end id354 -->
+
+</div>
 
 </div>
 
@@ -1492,6 +1597,7 @@ with torch.autograd.profiler.profile(use_device="npu") as prof:
 
 </div>
 
+<!-- npu="910b,A3" id258 -->
 ### torch.autograd.grad_mode.set_multithreading_enabled
 
 <div style="margin-left: 2em">
@@ -1499,6 +1605,7 @@ with torch.autograd.profiler.profile(use_device="npu") as prof:
 **Native Documentation**: [torch.autograd.grad_mode.set_multithreading_enabled](https://pytorch.org/docs/2.11/generated/torch.autograd.grad_mode.set_multithreading_enabled.html)
 
 **Support Status**:
+<!-- end id258 -->
 
 <!-- npu="910b" id163 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -1506,17 +1613,18 @@ with torch.autograd.profiler.profile(use_device="npu") as prof:
 <!-- npu="A3" id164 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id164 -->
-<!-- npu="950" id165 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id165 -->
 
+<!-- npu="910b,A3" id259 -->
 </div>
+<!-- end id259 -->
 
 ## Autograd graph
 
 ### <code><i>class</i></code> torch.autograd.graph.Node
 
 <div style="margin-left: 2em">
+
+<a class="method_anchor" id="torch_autograd_graph_Node_name"></a>
 
 > <font size="3">name()</font>
 
@@ -1533,10 +1641,13 @@ with torch.autograd.profiler.profile(use_device="npu") as prof:
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id167 -->
 <!-- npu="950" id168 -->
-- <term>Ascend 950DT products</term>: Not Supported
+- <term>Ascend 950DT products</term>: Supported
 <!-- end id168 -->
 
 </div>
+
+<!-- npu="910b,A3" id262 -->
+<a class="method_anchor" id="torch_autograd_graph_Node_metadata"></a>
 
 > <font size="3">metadata()</font>
 
@@ -1545,6 +1656,7 @@ with torch.autograd.profiler.profile(use_device="npu") as prof:
 **Native Documentation**: [Node.metadata](https://pytorch.org/docs/2.11/generated/torch.autograd.graph.Node.metadata.html)
 
 **Support Status**:
+<!-- end id262 -->
 
 <!-- npu="910b" id169 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -1552,11 +1664,13 @@ with torch.autograd.profiler.profile(use_device="npu") as prof:
 <!-- npu="A3" id170 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id170 -->
-<!-- npu="950" id171 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id171 -->
 
+<!-- npu="910b,A3" id263 -->
 </div>
+<!-- end id263 -->
+
+<!-- npu="910b,A3" id264 -->
+<a class="method_anchor" id="torch_autograd_graph_Node_next_functions"></a>
 
 > <font size="3">next_functions()</font>
 
@@ -1565,6 +1679,7 @@ with torch.autograd.profiler.profile(use_device="npu") as prof:
 **Native Documentation**: [Node.next_functions](https://pytorch.org/docs/2.11/generated/torch.autograd.graph.Node.next_functions.html)
 
 **Support Status**:
+<!-- end id264 -->
 
 <!-- npu="910b" id172 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -1572,11 +1687,12 @@ with torch.autograd.profiler.profile(use_device="npu") as prof:
 <!-- npu="A3" id173 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id173 -->
-<!-- npu="950" id174 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id174 -->
 
+<!-- npu="910b,A3" id265 -->
 </div>
+<!-- end id265 -->
+
+<a class="method_anchor" id="torch_autograd_graph_Node_register_hook"></a>
 
 > <font size="3">register_hook()</font>
 
@@ -1598,6 +1714,8 @@ with torch.autograd.profiler.profile(use_device="npu") as prof:
 
 </div>
 
+<a class="method_anchor" id="torch_autograd_graph_Node_register_prehook"></a>
+
 > <font size="3">register_prehook()</font>
 
 <div style="margin-left: 2em">
@@ -1617,6 +1735,26 @@ with torch.autograd.profiler.profile(use_device="npu") as prof:
 <!-- end id180 -->
 
 </div>
+
+</div>
+
+### torch.autograd.graph.increment\_version
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.autograd.graph.increment\_version](https://docs.pytorch.org/docs/2.11/generated/torch.autograd.graph.increment_version.html#torch.autograd.graph.increment_version)
+
+**Support Status**:
+
+<!-- npu="910b" id355 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id355 -->
+<!-- npu="A3" id356 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id356 -->
+<!-- npu="950" id357 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id357 -->
 
 </div>
 
@@ -1717,5 +1855,25 @@ with torch.autograd.profiler.profile(use_device="npu") as prof:
 <!-- npu="950" id195 -->
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id195 -->
+
+</div>
+
+### <code><i>class</i></code> torch.autograd.graph.GradientEdge
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.autograd.graph.GradientEdge](https://docs.pytorch.org/docs/2.11/autograd.html#torch.autograd.graph.GradientEdge)
+
+**Support Status**:
+
+<!-- npu="910b" id358 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id358 -->
+<!-- npu="A3" id359 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id359 -->
+<!-- npu="950" id360 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id360 -->
 
 </div>

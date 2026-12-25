@@ -2,10 +2,10 @@
 
 > [!NOTE]
 >
-> - If an API has "Constraints & Notes", it means that the support level of the API on the Ascend NPU differs from the native version. Refer to the specific notes to ensure compatibility with the Ascend NPU platform.
-> - Some APIs exist in the [PyTorch Community Documentation](https://pytorch.org/docs/2.14/) but are not included in this support list. These APIs have not been verified yet. Use them with caution. We will continue the verification work and update the document upon completion.
-> - Product support scope: This document only provides verified product information. Unverified products are temporarily excluded.
-> - The modules listed in this directory are consistent with the native documentation. For module-related notes, refer to the native documentation [LINK](https://pytorch.org/docs/2.14/tensors.html).
+> - If an API is marked with "Constraints & Notes", it means the support level of the API on the Ascend NPU differs from the native version. Refer to the specific notes to ensure compatibility with the Ascend NPU platform.
+> - This support list is scoped to the [PyTorch Native Documentation](https://pytorch.org/docs/2.14/). APIs not listed in the native documentation are outside the scope of this list; APIs that exist in the native documentation but are not included in this list have not been verified yet. Use them with caution. We will update the document upon completion of verification.
+> - Product support scope: This document only lists verified products.
+> - The modules listed in this directory are consistent with the native documentation. For module-related notes, refer to the native documentation [torch.Tensor](https://pytorch.org/docs/2.14/tensors.html).
 
 <div style="border:1px solid #d1d5da;margin:10px 0;padding:16px 20px;background-color:#f3f4f5;border-radius:.25rem">
 <div style="margin: 8px 0"><font size="5"><b>Contents</b></font></div>
@@ -22,17 +22,17 @@
 
 ## Tensor class reference
 
-<!-- npu="950" id1413 -->
-- On <term>Ascend 950DT products</term>, when `Tensor.__matmul__` uses the default high-performance implementation, the computation results of `fp32` or `complex64` inputs may differ in precision from the GPU implementation, <term>Atlas A2 training products</term>, and <term>Atlas A3 training products</term>. You can set `cube_math_type` to `4` to switch to high-precision mode to align the precision, but performance will degrade.
-<!-- end id1413 -->
-
+<!-- npu="910b,A3,950" id1413 -->
 ### <code><i>class</i></code> torch.Tensor
+<!-- end id1413 -->
 
 <div style="margin-left: 2em">
 
+<!-- npu="910b,A3" id1414 -->
 **Native Documentation**: [torch.Tensor](https://pytorch.org/docs/2.14/tensors.html)
 
 **Support Status**:
+<!-- end id1414 -->
 
 <!-- npu="910b" id1 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -40,9 +40,8 @@
 <!-- npu="A3" id2 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id2 -->
-<!-- npu="950" id3 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id3 -->
+
+<a class="method_anchor" id="torch_Tensor_T"></a>
 
 > <font size="3">T</font>
 
@@ -58,13 +57,15 @@
 <!-- npu="A3" id5 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id5 -->
-<!-- npu="950" id6 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id6 -->
+<!-- npu="950" id1633 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1633 -->
 
 **Constraints & Notes**: `self` only supports bf16, fp16, fp32, fp64, uint8, int8, int16, int32, int64, bool, complex64, complex128
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_H"></a>
 
 > <font size="3">H</font>
 
@@ -86,6 +87,382 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_bitwise_left_shift_"></a>
+
+> <font size="3">bitwise_left_shift_()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.Tensor.bitwise\_left\_shift\_](https://docs.pytorch.org/docs/2.14/generated/torch.Tensor.bitwise_left_shift_.html#torch.Tensor.bitwise_left_shift_)
+
+**Support Status**:
+
+<!-- npu="910b" id1525 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1525 -->
+<!-- npu="A3" id1526 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1526 -->
+<!-- npu="950" id1527 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1527 -->
+
+</div>
+
+<a class="method_anchor" id="torch_Tensor_bitwise_right_shift"></a>
+
+> <font size="3">bitwise_right_shift()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.Tensor.bitwise\_right\_shift](https://docs.pytorch.org/docs/2.14/generated/torch.Tensor.bitwise_right_shift.html#torch.Tensor.bitwise_right_shift)
+
+**Support Status**:
+
+<!-- npu="910b" id1528 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1528 -->
+<!-- npu="A3" id1529 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1529 -->
+<!-- npu="950" id1530 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1530 -->
+
+</div>
+
+<a class="method_anchor" id="torch_Tensor_bitwise_right_shift_"></a>
+
+> <font size="3">bitwise_right_shift_()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.Tensor.bitwise\_right\_shift\_](https://docs.pytorch.org/docs/2.14/generated/torch.Tensor.bitwise_right_shift_.html#torch.Tensor.bitwise_right_shift_)
+
+**Support Status**:
+
+<!-- npu="910b" id1531 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1531 -->
+<!-- npu="A3" id1532 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1532 -->
+<!-- npu="950" id1533 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1533 -->
+
+</div>
+
+<a class="method_anchor" id="torch_Tensor_cholesky_solve"></a>
+
+> <font size="3">cholesky_solve()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.Tensor.cholesky\_solve](https://docs.pytorch.org/docs/2.14/generated/torch.Tensor.cholesky_solve.html#torch.Tensor.cholesky_solve)
+
+**Support Status**:
+
+<!-- npu="910b" id1534 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1534 -->
+<!-- npu="A3" id1535 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1535 -->
+<!-- npu="950" id1536 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1536 -->
+
+</div>
+
+<a class="method_anchor" id="torch_Tensor_conj_physical"></a>
+
+> <font size="3">conj_physical()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.Tensor.conj\_physical](https://docs.pytorch.org/docs/2.14/generated/torch.Tensor.conj_physical.html#torch.Tensor.conj_physical)
+
+**Support Status**:
+
+<!-- npu="910b" id1537 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1537 -->
+<!-- npu="A3" id1538 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1538 -->
+<!-- npu="950" id1539 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1539 -->
+
+</div>
+
+<a class="method_anchor" id="torch_Tensor_conj_physical_"></a>
+
+> <font size="3">conj_physical_()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.Tensor.conj\_physical\_](https://docs.pytorch.org/docs/2.14/generated/torch.Tensor.conj_physical_.html#torch.Tensor.conj_physical_)
+
+**Support Status**:
+
+<!-- npu="910b" id1540 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1540 -->
+<!-- npu="A3" id1541 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1541 -->
+<!-- npu="950" id1542 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1542 -->
+
+</div>
+
+<a class="method_anchor" id="torch_Tensor_det"></a>
+
+> <font size="3">det()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.Tensor.det](https://docs.pytorch.org/docs/2.14/generated/torch.Tensor.det.html#torch.Tensor.det)
+
+**Support Status**:
+
+<!-- npu="910b" id1543 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1543 -->
+<!-- npu="A3" id1544 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1544 -->
+<!-- npu="950" id1545 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1545 -->
+
+</div>
+
+<a class="method_anchor" id="torch_Tensor_digamma"></a>
+
+> <font size="3">digamma()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.Tensor.digamma](https://docs.pytorch.org/docs/2.14/generated/torch.Tensor.digamma.html#torch.Tensor.digamma)
+
+**Support Status**:
+
+<!-- npu="910b" id1546 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1546 -->
+<!-- npu="A3" id1547 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1547 -->
+<!-- npu="950" id1548 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1548 -->
+
+</div>
+
+<a class="method_anchor" id="torch_Tensor_frexp"></a>
+
+> <font size="3">frexp()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.Tensor.frexp](https://docs.pytorch.org/docs/2.14/generated/torch.Tensor.frexp.html#torch.Tensor.frexp)
+
+**Support Status**:
+
+<!-- npu="910b" id1549 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1549 -->
+<!-- npu="A3" id1550 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1550 -->
+<!-- npu="950" id1551 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1551 -->
+
+</div>
+
+<a class="method_anchor" id="torch_Tensor_gcd"></a>
+
+> <font size="3">gcd()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.Tensor.gcd](https://docs.pytorch.org/docs/2.14/generated/torch.Tensor.gcd.html#torch.Tensor.gcd)
+
+**Support Status**:
+
+<!-- npu="910b" id1552 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1552 -->
+<!-- npu="A3" id1553 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1553 -->
+<!-- npu="950" id1554 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1554 -->
+
+</div>
+
+<a class="method_anchor" id="torch_Tensor_gcd_"></a>
+
+> <font size="3">gcd_()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.Tensor.gcd\_](https://docs.pytorch.org/docs/2.14/generated/torch.Tensor.gcd_.html#torch.Tensor.gcd_)
+
+**Support Status**:
+
+<!-- npu="910b" id1555 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1555 -->
+<!-- npu="A3" id1556 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1556 -->
+<!-- npu="950" id1557 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1557 -->
+
+</div>
+
+<a class="method_anchor" id="torch_Tensor_geqrf"></a>
+
+> <font size="3">geqrf()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.Tensor.geqrf](https://docs.pytorch.org/docs/2.14/generated/torch.Tensor.geqrf.html#torch.Tensor.geqrf)
+
+**Support Status**:
+
+<!-- npu="910b" id1558 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1558 -->
+<!-- npu="A3" id1559 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1559 -->
+<!-- npu="950" id1560 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1560 -->
+
+</div>
+
+<a class="method_anchor" id="torch_Tensor_histogram"></a>
+
+> <font size="3">histogram()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.Tensor.histogram](https://docs.pytorch.org/docs/2.14/generated/torch.Tensor.histogram.html#torch.Tensor.histogram)
+
+**Support Status**:
+
+<!-- npu="910b" id1561 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1561 -->
+<!-- npu="A3" id1562 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1562 -->
+<!-- npu="950" id1563 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1563 -->
+
+</div>
+
+<a class="method_anchor" id="torch_Tensor_hypot"></a>
+
+> <font size="3">hypot()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.Tensor.hypot](https://docs.pytorch.org/docs/2.14/generated/torch.Tensor.hypot.html#torch.Tensor.hypot)
+
+**Support Status**:
+
+<!-- npu="910b" id1564 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1564 -->
+<!-- npu="A3" id1565 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1565 -->
+<!-- npu="950" id1566 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1566 -->
+
+</div>
+
+<a class="method_anchor" id="torch_Tensor_lcm_"></a>
+
+> <font size="3">lcm_()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.Tensor.lcm\_](https://docs.pytorch.org/docs/2.14/generated/torch.Tensor.lcm_.html#torch.Tensor.lcm_)
+
+**Support Status**:
+
+<!-- npu="910b" id1567 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1567 -->
+<!-- npu="A3" id1568 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1568 -->
+<!-- npu="950" id1569 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1569 -->
+
+</div>
+
+<a class="method_anchor" id="torch_Tensor_log_normal_"></a>
+
+> <font size="3">log_normal_()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.Tensor.log\_normal\_](https://docs.pytorch.org/docs/2.14/generated/torch.Tensor.log_normal_.html#torch.Tensor.log_normal_)
+
+**Support Status**:
+
+<!-- npu="910b" id1570 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1570 -->
+<!-- npu="A3" id1571 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1571 -->
+<!-- npu="950" id1572 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1572 -->
+
+</div>
+
+<a class="method_anchor" id="torch_Tensor_logdet"></a>
+
+> <font size="3">logdet()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.Tensor.logdet](https://docs.pytorch.org/docs/2.14/generated/torch.Tensor.logdet.html#torch.Tensor.logdet)
+
+**Support Status**:
+
+<!-- npu="910b" id1573 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1573 -->
+<!-- npu="A3" id1574 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1574 -->
+<!-- npu="950" id1575 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1575 -->
+
+</div>
+
+<a class="method_anchor" id="torch_Tensor_mT"></a>
+
 > <font size="3">mT</font>
 
 <div style="margin-left: 2em">
@@ -105,6 +482,8 @@
 <!-- end id12 -->
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_mH"></a>
 
 > <font size="3">mH</font>
 
@@ -126,6 +505,96 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_matrix_exp"></a>
+
+> <font size="3">matrix_exp()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.Tensor.matrix\_exp](https://docs.pytorch.org/docs/2.14/generated/torch.Tensor.matrix_exp.html#torch.Tensor.matrix_exp)
+
+**Support Status**:
+
+<!-- npu="910b" id1576 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1576 -->
+<!-- npu="A3" id1577 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1577 -->
+<!-- npu="950" id1578 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1578 -->
+
+</div>
+
+<a class="method_anchor" id="torch_Tensor_module_load"></a>
+
+> <font size="3">module_load()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.Tensor.module\_load](https://docs.pytorch.org/docs/2.14/generated/torch.Tensor.module_load.html#torch.Tensor.module_load)
+
+**Support Status**:
+
+<!-- npu="910b" id1579 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1579 -->
+<!-- npu="A3" id1580 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1580 -->
+<!-- npu="950" id1581 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1581 -->
+
+</div>
+
+<a class="method_anchor" id="torch_Tensor_mvlgamma"></a>
+
+> <font size="3">mvlgamma()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.Tensor.mvlgamma](https://docs.pytorch.org/docs/2.14/generated/torch.Tensor.mvlgamma.html#torch.Tensor.mvlgamma)
+
+**Support Status**:
+
+<!-- npu="910b" id1582 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1582 -->
+<!-- npu="A3" id1583 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1583 -->
+<!-- npu="950" id1584 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1584 -->
+
+</div>
+
+<a class="method_anchor" id="torch_Tensor_nanmedian"></a>
+
+> <font size="3">nanmedian()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.Tensor.nanmedian](https://docs.pytorch.org/docs/2.14/generated/torch.Tensor.nanmedian.html#torch.Tensor.nanmedian)
+
+**Support Status**:
+
+<!-- npu="910b" id1585 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1585 -->
+<!-- npu="A3" id1586 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1586 -->
+<!-- npu="950" id1587 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1587 -->
+
+</div>
+
+<a class="method_anchor" id="torch_Tensor_new_tensor"></a>
+
 > <font size="3">new_tensor()</font>
 
 <div style="margin-left: 2em">
@@ -145,6 +614,8 @@
 <!-- end id18 -->
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_new_full"></a>
 
 > <font size="3">new_full()</font>
 
@@ -168,6 +639,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_new_empty"></a>
+
 > <font size="3">new_empty()</font>
 
 <div style="margin-left: 2em">
@@ -189,6 +662,8 @@
 **Constraints & Notes**: `self` only supports fp32
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_new_ones"></a>
 
 > <font size="3">new_ones()</font>
 
@@ -212,6 +687,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_new_zeros"></a>
+
 > <font size="3">new_zeros()</font>
 
 <div style="margin-left: 2em">
@@ -234,6 +711,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_is_cuda"></a>
+
 > <font size="3">is_cuda()</font>
 
 <div style="margin-left: 2em">
@@ -254,6 +733,9 @@
 
 </div>
 
+<!-- npu="910b,A3" id1417 -->
+<a class="method_anchor" id="torch_Tensor_is_quantized"></a>
+
 > <font size="3">is_quantized()</font>
 
 <div style="margin-left: 2em">
@@ -261,6 +743,7 @@
 **Native Documentation**: [Tensor.is_quantized](https://pytorch.org/docs/2.14/generated/torch.Tensor.is_quantized.html)
 
 **Support Status**:
+<!-- end id1417 -->
 
 <!-- npu="910b" id34 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -268,11 +751,12 @@
 <!-- npu="A3" id35 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id35 -->
-<!-- npu="950" id36 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id36 -->
 
+<!-- npu="910b,A3" id1418 -->
 </div>
+<!-- end id1418 -->
+
+<a class="method_anchor" id="torch_Tensor_is_meta"></a>
 
 > <font size="3">is_meta()</font>
 
@@ -294,6 +778,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_device"></a>
+
 > <font size="3">device()</font>
 
 <div style="margin-left: 2em">
@@ -313,6 +799,8 @@
 <!-- end id42 -->
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_grad"></a>
 
 > <font size="3">grad()</font>
 
@@ -336,7 +824,9 @@
 
 </div>
 
-> <font size="3">ndim()</font>
+<a class="method_anchor" id="torch_Tensor_ndim"></a>
+
+> <font size="3">ndim</font>
 
 <div style="margin-left: 2em">
 
@@ -358,6 +848,184 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_nextafter"></a>
+
+> <font size="3">nextafter()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.Tensor.nextafter](https://docs.pytorch.org/docs/2.14/generated/torch.Tensor.nextafter.html#torch.Tensor.nextafter)
+
+**Support Status**:
+
+<!-- npu="910b" id1588 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1588 -->
+<!-- npu="A3" id1589 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1589 -->
+<!-- npu="950" id1590 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1590 -->
+
+</div>
+
+<a class="method_anchor" id="torch_Tensor_orgqr"></a>
+
+> <font size="3">orgqr()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.Tensor.orgqr](https://docs.pytorch.org/docs/2.14/generated/torch.Tensor.orgqr.html#torch.Tensor.orgqr)
+
+**Support Status**:
+
+<!-- npu="910b" id1591 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1591 -->
+<!-- npu="A3" id1592 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1592 -->
+<!-- npu="950" id1593 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1593 -->
+
+</div>
+
+<a class="method_anchor" id="torch_Tensor_ormqr"></a>
+
+> <font size="3">ormqr()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.Tensor.ormqr](https://docs.pytorch.org/docs/2.14/generated/torch.Tensor.ormqr.html#torch.Tensor.ormqr)
+
+**Support Status**:
+
+<!-- npu="910b" id1594 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1594 -->
+<!-- npu="A3" id1595 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1595 -->
+<!-- npu="950" id1596 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1596 -->
+
+</div>
+
+<a class="method_anchor" id="torch_Tensor_q_per_channel_axis"></a>
+
+> <font size="3">q_per_channel_axis()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.Tensor.q\_per\_channel\_axis](https://docs.pytorch.org/docs/2.14/generated/torch.Tensor.q_per_channel_axis.html#torch.Tensor.q_per_channel_axis)
+
+**Support Status**:
+
+<!-- npu="910b" id1597 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1597 -->
+<!-- npu="A3" id1598 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1598 -->
+<!-- npu="950" id1599 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1599 -->
+
+</div>
+
+<a class="method_anchor" id="torch_Tensor_q_per_channel_scales"></a>
+
+> <font size="3">q_per_channel_scales()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.Tensor.q\_per\_channel\_scales](https://docs.pytorch.org/docs/2.14/generated/torch.Tensor.q_per_channel_scales.html#torch.Tensor.q_per_channel_scales)
+
+**Support Status**:
+
+<!-- npu="910b" id1600 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1600 -->
+<!-- npu="A3" id1601 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1601 -->
+<!-- npu="950" id1602 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1602 -->
+
+</div>
+
+<a class="method_anchor" id="torch_Tensor_q_per_channel_zero_points"></a>
+
+> <font size="3">q_per_channel_zero_points()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.Tensor.q\_per\_channel\_zero\_points](https://docs.pytorch.org/docs/2.14/generated/torch.Tensor.q_per_channel_zero_points.html#torch.Tensor.q_per_channel_zero_points)
+
+**Support Status**:
+
+<!-- npu="910b" id1603 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1603 -->
+<!-- npu="A3" id1604 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1604 -->
+<!-- npu="950" id1605 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1605 -->
+
+</div>
+
+<a class="method_anchor" id="torch_Tensor_q_scale"></a>
+
+> <font size="3">q_scale()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.Tensor.q\_scale](https://docs.pytorch.org/docs/2.14/generated/torch.Tensor.q_scale.html#torch.Tensor.q_scale)
+
+**Support Status**:
+
+<!-- npu="910b" id1606 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1606 -->
+<!-- npu="A3" id1607 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1607 -->
+<!-- npu="950" id1608 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1608 -->
+
+</div>
+
+<a class="method_anchor" id="torch_Tensor_q_zero_point"></a>
+
+> <font size="3">q_zero_point()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.Tensor.q\_zero\_point](https://docs.pytorch.org/docs/2.14/generated/torch.Tensor.q_zero_point.html#torch.Tensor.q_zero_point)
+
+**Support Status**:
+
+<!-- npu="910b" id1609 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1609 -->
+<!-- npu="A3" id1610 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1610 -->
+<!-- npu="950" id1611 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1611 -->
+
+</div>
+
+<a class="method_anchor" id="torch_Tensor_real"></a>
+
 > <font size="3">real()</font>
 
 <div style="margin-left: 2em">
@@ -377,6 +1045,8 @@
 <!-- end id51 -->
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_imag"></a>
 
 > <font size="3">imag()</font>
 
@@ -398,6 +1068,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_nbytes"></a>
+
 > <font size="3">nbytes()</font>
 
 <div style="margin-left: 2em">
@@ -418,6 +1090,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_itemsize"></a>
+
 > <font size="3">itemsize()</font>
 
 <div style="margin-left: 2em">
@@ -437,6 +1111,8 @@
 <!-- end id60 -->
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_abs"></a>
 
 > <font size="3">abs()</font>
 
@@ -460,6 +1136,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_abs_"></a>
+
 > <font size="3">abs_()</font>
 
 <div style="margin-left: 2em">
@@ -481,6 +1159,8 @@
 **Constraints & Notes**: `self` only supports bf16, fp16, fp32, uint8, int8, int16, int32, int64
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_absolute"></a>
 
 > <font size="3">absolute()</font>
 
@@ -504,6 +1184,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_absolute_"></a>
+
 > <font size="3">absolute_()</font>
 
 <div style="margin-left: 2em">
@@ -525,6 +1207,8 @@
 **Constraints & Notes**: `self` only supports fp16, fp32, uint8, int8, int16, int32, int64
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_acos"></a>
 
 > <font size="3">acos()</font>
 
@@ -550,6 +1234,8 @@
 - May fall back to CPU execution
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_acos_"></a>
 
 > <font size="3">acos_()</font>
 
@@ -579,6 +1265,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_arccos"></a>
+
 > <font size="3">arccos()</font>
 
 <div style="margin-left: 2em">
@@ -600,6 +1288,8 @@
 **Constraints & Notes**: `self` only supports fp16, fp32, uint8, int8, int16, int32, int64, bool
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_arccos_"></a>
 
 > <font size="3">arccos_()</font>
 
@@ -629,6 +1319,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_add"></a>
+
 > <font size="3">add()</font>
 
 <div style="margin-left: 2em">
@@ -650,6 +1342,8 @@
 **Constraints & Notes**: `self` only supports bf16, fp16, fp32, uint8, int8, int16, int32, int64, bool
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_add_"></a>
 
 > <font size="3">add_()</font>
 
@@ -673,6 +1367,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_addbmm"></a>
+
 > <font size="3">addbmm()</font>
 
 <div style="margin-left: 2em">
@@ -695,6 +1391,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_addbmm_"></a>
+
 > <font size="3">addbmm_()</font>
 
 <div style="margin-left: 2em">
@@ -710,12 +1408,16 @@
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id97 -->
 <!-- npu="950" id98 -->
-- <term>Ascend 950DT products</term>: Supported
+- <term>Ascend 950DT products</term>: Not Supported
 <!-- end id98 -->
 
+<!-- npu="910b,A3" id1637 -->
 **Constraints & Notes**: `self` only supports fp16, fp32
+<!-- end id1637 -->
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_addcdiv"></a>
 
 > <font size="3">addcdiv()</font>
 
@@ -742,6 +1444,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_addcdiv_"></a>
+
 > <font size="3">addcdiv_()</font>
 
 <div style="margin-left: 2em">
@@ -765,12 +1469,11 @@
 <!-- npu="A3,910b" id105 -->
 - <term>Atlas A2 training products</term> and <term>Atlas A3 training products</term>: `self` only supports bf16, fp16, fp32, fp64
 <!-- end id105 -->
-<!-- npu="910" id106 -->
-- <term>Atlas training products</term>: `self` only supports fp16, fp32, fp64
-<!-- end id106 -->
 - The int64 type does not support simultaneous broadcasting of three `tensor`s
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_addcmul"></a>
 
 > <font size="3">addcmul()</font>
 
@@ -797,6 +1500,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_addcmul_"></a>
+
 > <font size="3">addcmul_()</font>
 
 <div style="margin-left: 2em">
@@ -820,12 +1525,11 @@
 <!-- npu="A3,910b" id113 -->
 - <term>Atlas A2 training products</term> and <term>Atlas A3 training products</term>: `self` only supports bf16, fp16, fp32, fp64, uint8, int8, int32, int64
 <!-- end id113 -->
-<!-- npu="910" id114 -->
-- <term>Atlas training products</term>: `self` only supports fp16, fp32, fp64, uint8, int8, int32, int64
-<!-- end id114 -->
 - The int64 type does not support simultaneous broadcasting of three `tensor`s
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_addmm"></a>
 
 > <font size="3">addmm()</font>
 
@@ -850,10 +1554,12 @@
 - `self` only supports fp16, fp32
 
 <!-- npu="950" id1386 -->
-- On <term>Ascend 950DT products</term>, when using the default high-performance implementation, the computation results of `fp32` inputs may differ in precision from the GPU implementation, <term>Atlas A2 training products</term>, and <term>Atlas A3 training products</term>. You can set `cube_math_type` to `4` to switch to high-precision mode to align the precision, but performance will degrade.
+- On <term>Ascend 950DT products</term>, for left and right matrix `2d/fp32/nd` inputs, by default (when `cube_math_type` and `allow_hf32` are not set) or when `cube_math_type` is set to `USE_FP32_ADD`, the high-precision `fp32 vector` is enabled. In this mode, precision is improved, but performance may degrade. If `cube_math_type` is set to `KEEP_DTYPE`, the high-performance `fp32 cube` is enabled. In this mode, the computation results of `fp32` inputs may differ in precision from the GPU implementation and <term>Atlas A2 training products</term>/<term>Atlas A3 training products</term>.
 <!-- end id1386 -->
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_addmm_"></a>
 
 > <font size="3">addmm_()</font>
 
@@ -873,29 +1579,17 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id120 -->
 
-**Constraints & Notes**: `self` only supports fp16, fp32
+**Constraints & Notes**:
+
+- `self` only supports fp16, fp32.
+
+<!-- npu="950" id1631 -->
+- On <term>Ascend 950DT products</term>, for left and right matrix `2d/fp32/nd` inputs, by default (when `cube_math_type` and `allow_hf32` are not set) or when `cube_math_type` is set to `USE_FP32_ADD`, the high-precision `fp32 vector` is enabled. In this mode, precision is improved, but performance may degrade. If `cube_math_type` is set to `KEEP_DTYPE`, the high-performance `fp32 cube` is enabled. In this mode, the computation results of `fp32` inputs may differ in precision from the GPU implementation and <term>Atlas A2 training products</term>/<term>Atlas A3 training products</term>.
+<!-- end id1631 -->
 
 </div>
 
-> <font size="3">sspaddmm()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [Tensor.sspaddmm](https://pytorch.org/docs/2.14/generated/torch.Tensor.sspaddmm.html)
-
-**Support Status**:
-
-<!-- npu="910b" id121 -->
-- <term>Atlas A2 training products</term>: Not Supported
-<!-- end id121 -->
-<!-- npu="A3" id122 -->
-- <term>Atlas A3 training products</term>: Not Supported
-<!-- end id122 -->
-<!-- npu="950" id123 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id123 -->
-
-</div>
+<a class="method_anchor" id="torch_Tensor_addmv"></a>
 
 > <font size="3">addmv()</font>
 
@@ -919,6 +1613,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_addmv_"></a>
+
 > <font size="3">addmv_()</font>
 
 <div style="margin-left: 2em">
@@ -940,6 +1636,8 @@
 **Constraints & Notes**: `self` only supports fp16, fp32, uint8, int8, int16, int32, int64
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_addr"></a>
 
 > <font size="3">addr()</font>
 
@@ -963,6 +1661,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_addr_"></a>
+
 > <font size="3">addr_()</font>
 
 <div style="margin-left: 2em">
@@ -985,6 +1685,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_adjoint"></a>
+
 > <font size="3">adjoint()</font>
 
 <div style="margin-left: 2em">
@@ -1004,6 +1706,8 @@
 <!-- end id138 -->
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_allclose"></a>
 
 > <font size="3">allclose()</font>
 
@@ -1027,6 +1731,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_amax"></a>
+
 > <font size="3">amax()</font>
 
 <div style="margin-left: 2em">
@@ -1048,6 +1754,8 @@
 **Constraints & Notes**: `self` only supports fp16, fp32, uint8, int8, int16, int32, int64, bool
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_amin"></a>
 
 > <font size="3">amin()</font>
 
@@ -1071,6 +1779,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_aminmax"></a>
+
 > <font size="3">aminmax()</font>
 
 <div style="margin-left: 2em">
@@ -1092,6 +1802,8 @@
 **Constraints & Notes**: `self` only supports fp16, fp32, uint8, int8, int16, int32, int64, bool
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_angle"></a>
 
 > <font size="3">angle()</font>
 
@@ -1115,6 +1827,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_apply_"></a>
+
 > <font size="3">apply_()</font>
 
 <div style="margin-left: 2em">
@@ -1124,18 +1838,20 @@
 **Support Status**:
 
 <!-- npu="910b" id154 -->
-- <term>Atlas A2 training products</term>: Supported
+- <term>Atlas A2 training products</term>: Not Supported
 <!-- end id154 -->
 <!-- npu="A3" id155 -->
-- <term>Atlas A3 training products</term>: Supported
+- <term>Atlas A3 training products</term>: Not Supported
 <!-- end id155 -->
 <!-- npu="950" id156 -->
-- <term>Ascend 950DT products</term>: Supported
+- <term>Ascend 950DT products</term>: Not Supported
 <!-- end id156 -->
 
-**Constraints & Notes**: CPU-only
+**Constraints & Notes**: Only CPU tensors are supported. An error is reported when called with an NPU tensor.
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_argmax"></a>
 
 > <font size="3">argmax()</font>
 
@@ -1159,6 +1875,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_argmin"></a>
+
 > <font size="3">argmin()</font>
 
 <div style="margin-left: 2em">
@@ -1180,6 +1898,8 @@
 **Constraints & Notes**: `self` only supports fp16, fp32, uint8, int8, int16, int32, int64
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_argsort"></a>
 
 > <font size="3">argsort()</font>
 
@@ -1209,6 +1929,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_argwhere"></a>
+
 > <font size="3">argwhere()</font>
 
 <div style="margin-left: 2em">
@@ -1230,6 +1952,8 @@
 **Constraints & Notes**: `self` only supports bf16, fp16, fp32, uint8, int8, int16, int32, int64, bool
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_asin"></a>
 
 > <font size="3">asin()</font>
 
@@ -1253,6 +1977,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_asin_"></a>
+
 > <font size="3">asin_()</font>
 
 <div style="margin-left: 2em">
@@ -1274,6 +2000,8 @@
 **Constraints & Notes**: `self` only supports fp16, fp32
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_arcsin"></a>
 
 > <font size="3">arcsin()</font>
 
@@ -1297,6 +2025,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_arcsin_"></a>
+
 > <font size="3">arcsin_()</font>
 
 <div style="margin-left: 2em">
@@ -1318,6 +2048,8 @@
 **Constraints & Notes**: `self` only supports fp16, fp32
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_as_strided"></a>
 
 > <font size="3">as_strided()</font>
 
@@ -1341,6 +2073,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_atan"></a>
+
 > <font size="3">atan()</font>
 
 <div style="margin-left: 2em">
@@ -1362,6 +2096,8 @@
 **Constraints & Notes**: `self` only supports fp16, fp32, uint8, int8, int16, int32, int64, bool
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_atan_"></a>
 
 > <font size="3">atan_()</font>
 
@@ -1385,6 +2121,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_arctan"></a>
+
 > <font size="3">arctan()</font>
 
 <div style="margin-left: 2em">
@@ -1406,6 +2144,8 @@
 **Constraints & Notes**: `self` only supports fp16, fp32, uint8, int8, int16, int32, int64, bool
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_arctan_"></a>
 
 > <font size="3">arctan_()</font>
 
@@ -1429,6 +2169,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_atan2"></a>
+
 > <font size="3">atan2()</font>
 
 <div style="margin-left: 2em">
@@ -1450,6 +2192,8 @@
 **Constraints & Notes**: `self` only supports fp16, fp32, uint8, int8, int16, int32, int64, bool
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_atan2_"></a>
 
 > <font size="3">atan2_()</font>
 
@@ -1476,6 +2220,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_arctan2"></a>
+
 > <font size="3">arctan2()</font>
 
 <div style="margin-left: 2em">
@@ -1497,6 +2243,8 @@
 **Constraints & Notes**: `self` only supports fp16, fp32, uint8, int8, int16, int32, int64, bool
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_arctan2_"></a>
 
 > <font size="3">arctan2_()</font>
 
@@ -1520,6 +2268,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_all"></a>
+
 > <font size="3">all()</font>
 
 <div style="margin-left: 2em">
@@ -1541,6 +2291,8 @@
 **Constraints & Notes**: `self` only supports bf16, fp16, fp32, uint8, int8, int16, int32, int64, bool
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_any"></a>
 
 > <font size="3">any()</font>
 
@@ -1564,6 +2316,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_backward"></a>
+
 > <font size="3">backward()</font>
 
 <div style="margin-left: 2em">
@@ -1585,6 +2339,8 @@
 **Constraints & Notes**: `self` only supports fp32
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_baddbmm"></a>
 
 > <font size="3">baddbmm()</font>
 
@@ -1608,6 +2364,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_baddbmm_"></a>
+
 > <font size="3">baddbmm_()</font>
 
 <div style="margin-left: 2em">
@@ -1629,6 +2387,8 @@
 **Constraints & Notes**: `self` only supports fp16, fp32
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_bernoulli"></a>
 
 > <font size="3">bernoulli()</font>
 
@@ -1655,6 +2415,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_bernoulli_"></a>
+
 > <font size="3">bernoulli_()</font>
 
 <div style="margin-left: 2em">
@@ -1678,10 +2440,12 @@
 - May fall back to CPU execution
 
 <!-- npu="950" id1388 -->
-- On <term>Ascend 950DT products</term>, the random number generation behavior is consistent with the GPU implementation, but the generated results differ from those of <term>Atlas A2 training products</term> and <term>Atlas A3 training products</term>.
+- On <term>Ascend 950DT products</term>, the random number generation behavior is consistent with the GPU implementation, but the generated results differ from those of <term>Atlas A2 training products</term>/<term>Atlas A3 training products</term>
 <!-- end id1388 -->
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_bfloat16"></a>
 
 > <font size="3">bfloat16()</font>
 
@@ -1705,6 +2469,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_bincount"></a>
+
 > <font size="3">bincount()</font>
 
 <div style="margin-left: 2em">
@@ -1726,9 +2492,11 @@
 **Constraints & Notes**:
 
 - `self` only supports uint8, int8, int16, int32, int64
-- The dimension of `weights` must be the same as that of `input`
+- The `weights` dimensions must be consistent with the `input` dimensions
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_bitwise_not"></a>
 
 > <font size="3">bitwise_not()</font>
 
@@ -1752,6 +2520,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_bitwise_not_"></a>
+
 > <font size="3">bitwise_not_()</font>
 
 <div style="margin-left: 2em">
@@ -1773,6 +2543,8 @@
 **Constraints & Notes**: `self` only supports uint8, int8, int16, int32, int64, bool
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_bitwise_and"></a>
 
 > <font size="3">bitwise_and()</font>
 
@@ -1796,6 +2568,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_bitwise_and_"></a>
+
 > <font size="3">bitwise_and_()</font>
 
 <div style="margin-left: 2em">
@@ -1817,6 +2591,8 @@
 **Constraints & Notes**: `self` only supports uint8, int8, int16, int32, int64, bool
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_bitwise_or"></a>
 
 > <font size="3">bitwise_or()</font>
 
@@ -1840,6 +2616,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_bitwise_or_"></a>
+
 > <font size="3">bitwise_or_()</font>
 
 <div style="margin-left: 2em">
@@ -1861,6 +2639,8 @@
 **Constraints & Notes**: `self` only supports uint8, int8, int16, int32, int64, bool
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_bitwise_xor"></a>
 
 > <font size="3">bitwise_xor()</font>
 
@@ -1884,6 +2664,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_bitwise_xor_"></a>
+
 > <font size="3">bitwise_xor_()</font>
 
 <div style="margin-left: 2em">
@@ -1905,6 +2687,30 @@
 **Constraints & Notes**: `self` only supports uint8, int8, int16, int32, int64, bool
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_bitwise_left_shift"></a>
+
+> <font size="3">bitwise_left_shift()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [Tensor.bitwise_left_shift](https://docs.pytorch.org/docs/2.14/generated/torch.Tensor.bitwise_left_shift.html#torch.Tensor.bitwise_left_shift)
+
+**Support Status**:
+
+<!-- npu="910b" id1435 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1435 -->
+<!-- npu="A3" id1436 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1436 -->
+<!-- npu="950" id1437 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1437 -->
+
+</div>
+
+<a class="method_anchor" id="torch_Tensor_bmm"></a>
 
 > <font size="3">bmm()</font>
 
@@ -1929,10 +2735,12 @@
 - `self` only supports fp16, fp32
 
 <!-- npu="950" id1389 -->
-- On <term>Ascend 950DT products</term>, when using the default high-performance implementation, the computation results of `fp32` inputs may differ in precision from the GPU implementation, <term>Atlas A2 training products</term>, and <term>Atlas A3 training products</term>. You can set `cube_math_type` to `4` to switch to high-precision mode to align the precision, but performance will degrade.
+- On <term>Ascend 950DT products</term>, when using the default high-performance implementation, the computation results of `fp32` inputs may differ in precision from the GPU implementation and <term>Atlas A2 training products</term>/<term>Atlas A3 training products</term>. You can set `cube_math_type` to `4` to switch to high-precision mode to align the precision, but performance will degrade.
 <!-- end id1389 -->
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_bool"></a>
 
 > <font size="3">bool()</font>
 
@@ -1956,6 +2764,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_byte"></a>
+
 > <font size="3">byte()</font>
 
 <div style="margin-left: 2em">
@@ -1977,6 +2787,8 @@
 **Constraints & Notes**: `self` only supports bf16, fp16, fp32, uint8, int8, int16, int32, int64, bool
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_broadcast_to"></a>
 
 > <font size="3">broadcast_to()</font>
 
@@ -2000,6 +2812,30 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_cauchy_"></a>
+
+> <font size="3">cauchy_()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [Tensor.cauchy_](https://docs.pytorch.org/docs/2.14/generated/torch.Tensor.cauchy_.html#torch.Tensor.cauchy_)
+
+**Support Status**:
+
+<!-- npu="910b" id1438 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1438 -->
+<!-- npu="A3" id1439 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1439 -->
+<!-- npu="950" id1440 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1440 -->
+
+</div>
+
+<a class="method_anchor" id="torch_Tensor_ceil"></a>
+
 > <font size="3">ceil()</font>
 
 <div style="margin-left: 2em">
@@ -2021,6 +2857,8 @@
 **Constraints & Notes**: `self` only supports fp16, fp32
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_ceil_"></a>
 
 > <font size="3">ceil_()</font>
 
@@ -2044,6 +2882,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_char"></a>
+
 > <font size="3">char()</font>
 
 <div style="margin-left: 2em">
@@ -2065,6 +2905,30 @@
 **Constraints & Notes**: `self` only supports fp16, fp32, uint8, int8, int16, int32, int64, bool, complex64, complex128
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_cholesky_inverse"></a>
+
+> <font size="3">cholesky_inverse()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [Tensor.cholesky_inverse](https://docs.pytorch.org/docs/2.14/generated/torch.Tensor.cholesky_inverse.html#torch.Tensor.cholesky_inverse)
+
+**Support Status**:
+
+<!-- npu="910b" id1441 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1441 -->
+<!-- npu="A3" id1442 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1442 -->
+<!-- npu="950" id1443 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1443 -->
+
+</div>
+
+<a class="method_anchor" id="torch_Tensor_chunk"></a>
 
 > <font size="3">chunk()</font>
 
@@ -2088,6 +2952,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_clamp"></a>
+
 > <font size="3">clamp()</font>
 
 <div style="margin-left: 2em">
@@ -2109,6 +2975,8 @@
 **Constraints & Notes**: `self` only supports bf16, fp16, fp32, uint8, int8, int16, int32, int64
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_clamp_"></a>
 
 > <font size="3">clamp_()</font>
 
@@ -2132,6 +3000,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_clip"></a>
+
 > <font size="3">clip()</font>
 
 <div style="margin-left: 2em">
@@ -2153,6 +3023,8 @@
 **Constraints & Notes**: `self` only supports bf16, fp16, fp32, fp64, uint8, int8, int16, int32, int64
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_clip_"></a>
 
 > <font size="3">clip_()</font>
 
@@ -2176,6 +3048,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_clone"></a>
+
 > <font size="3">clone()</font>
 
 <div style="margin-left: 2em">
@@ -2197,6 +3071,8 @@
 **Constraints & Notes**: `self` only supports bf16, fp16, fp32, fp64, uint8, int8, int16, int32, int64, bool, complex64, complex128
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_contiguous"></a>
 
 > <font size="3">contiguous()</font>
 
@@ -2220,6 +3096,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_copy_"></a>
+
 > <font size="3">copy_()</font>
 
 <div style="margin-left: 2em">
@@ -2241,9 +3119,11 @@
 **Constraints & Notes**:
 
 - `self` only supports bf16, fp16, fp32, fp64, uint8, int8, int16, int32, int64, bool, complex64, complex128
-- int16 does not support inputs with 5 or more dimensions
+- int16 does not support more than 5 dimensions
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_conj"></a>
 
 > <font size="3">conj()</font>
 
@@ -2267,6 +3147,30 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_renorm_"></a>
+
+> <font size="3">renorm_()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.Tensor.renorm\_](https://docs.pytorch.org/docs/2.14/generated/torch.Tensor.renorm_.html#torch.Tensor.renorm_)
+
+**Support Status**:
+
+<!-- npu="910b" id1612 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1612 -->
+<!-- npu="A3" id1613 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1613 -->
+<!-- npu="950" id1614 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1614 -->
+
+</div>
+
+<a class="method_anchor" id="torch_Tensor_resolve_conj"></a>
+
 > <font size="3">resolve_conj()</font>
 
 <div style="margin-left: 2em">
@@ -2288,6 +3192,8 @@
 **Constraints & Notes**: `self` only supports fp16, fp32, uint8, int8, int16, int32, int64, bool, complex64, complex128
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_resolve_neg"></a>
 
 > <font size="3">resolve_neg()</font>
 
@@ -2311,6 +3217,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_copysign"></a>
+
 > <font size="3">copysign()</font>
 
 <div style="margin-left: 2em">
@@ -2331,10 +3239,34 @@
 
 **Constraints & Notes**:
 
-- `self` only supports bf16, fp16, fp32, uint8, int8, int16, int32, int64, bool
-- May fall back to CPU execution
+- The NPU supports computation in bf16, fp16, or fp32. When both inputs are of integer or bool type, the default floating-point type is used for computation.
+- When the computation type is fp64, the operator is computed on the CPU, and the results are copied back to the NPU. Data copies between devices incur additional overhead.
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_copysign_"></a>
+
+> <font size="3">copysign_()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [Tensor.copysign_](https://docs.pytorch.org/docs/2.14/generated/torch.Tensor.copysign_.html#torch.Tensor.copysign_)
+
+**Support Status**:
+
+<!-- npu="910b" id1444 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1444 -->
+<!-- npu="A3" id1445 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1445 -->
+<!-- npu="950" id1446 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1446 -->
+
+</div>
+
+<a class="method_anchor" id="torch_Tensor_cos"></a>
 
 > <font size="3">cos()</font>
 
@@ -2358,6 +3290,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_cos_"></a>
+
 > <font size="3">cos_()</font>
 
 <div style="margin-left: 2em">
@@ -2379,6 +3313,8 @@
 **Constraints & Notes**: `self` only supports bf16, fp16, fp32, complex64, complex128
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_cosh"></a>
 
 > <font size="3">cosh()</font>
 
@@ -2402,6 +3338,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_cosh_"></a>
+
 > <font size="3">cosh_()</font>
 
 <div style="margin-left: 2em">
@@ -2423,6 +3361,30 @@
 **Constraints & Notes**: `self` only supports bf16, fp16, fp32, fp64, complex64, complex128
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_corrcoef"></a>
+
+> <font size="3">corrcoef()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [Tensor.corrcoef](https://docs.pytorch.org/docs/2.14/generated/torch.Tensor.corrcoef.html#torch.Tensor.corrcoef)
+
+**Support Status**:
+
+<!-- npu="910b" id1447 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1447 -->
+<!-- npu="A3" id1448 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1448 -->
+<!-- npu="950" id1449 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1449 -->
+
+</div>
+
+<a class="method_anchor" id="torch_Tensor_count_nonzero"></a>
 
 > <font size="3">count_nonzero()</font>
 
@@ -2446,6 +3408,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_cov"></a>
+
 > <font size="3">cov()</font>
 
 <div style="margin-left: 2em">
@@ -2467,6 +3431,8 @@
 **Constraints & Notes**: `self` only supports fp16, fp32, int16, int32, int64
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_acosh"></a>
 
 > <font size="3">acosh()</font>
 
@@ -2493,6 +3459,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_acosh_"></a>
+
 > <font size="3">acosh_()</font>
 
 <div style="margin-left: 2em">
@@ -2514,6 +3482,8 @@
 **Constraints & Notes**: `self` only supports bf16, fp16, fp32, fp64, complex64, complex128
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_arccosh"></a>
 
 > <font size="3">arccosh()</font>
 
@@ -2537,6 +3507,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_arccosh_"></a>
+
 > <font size="3">arccosh_()</font>
 
 <div style="margin-left: 2em">
@@ -2559,6 +3531,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_cpu"></a>
+
 > <font size="3">cpu()</font>
 
 <div style="margin-left: 2em">
@@ -2578,6 +3552,8 @@
 <!-- end id349 -->
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_cross"></a>
 
 > <font size="3">cross()</font>
 
@@ -2604,6 +3580,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_cuda"></a>
+
 > <font size="3">cuda()</font>
 
 <div style="margin-left: 2em">
@@ -2625,6 +3603,30 @@
 **Constraints & Notes**: The corresponding NPU API is `Tensor.npu`, and its `memory_format` parameter only supports torch.contiguous_format
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_logcumsumexp"></a>
+
+> <font size="3">logcumsumexp()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [Tensor.logcumsumexp](https://docs.pytorch.org/docs/2.14/generated/torch.Tensor.logcumsumexp.html#torch.Tensor.logcumsumexp)
+
+**Support Status**:
+
+<!-- npu="910b" id1495 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1495 -->
+<!-- npu="A3" id1496 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1496 -->
+<!-- npu="950" id1497 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1497 -->
+
+</div>
+
+<a class="method_anchor" id="torch_Tensor_cummax"></a>
 
 > <font size="3">cummax()</font>
 
@@ -2651,6 +3653,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_cummin"></a>
+
 > <font size="3">cummin()</font>
 
 <div style="margin-left: 2em">
@@ -2672,6 +3676,52 @@
 **Constraints & Notes**: `self` only supports fp16, fp32, uint8, int8, int16, int32, int64, bool
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_cumprod"></a>
+
+> <font size="3">cumprod()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [Tensor.cumprod](https://docs.pytorch.org/docs/2.14/generated/torch.Tensor.cumprod.html#torch.Tensor.cumprod)
+
+**Support Status**:
+
+<!-- npu="910b" id1450 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1450 -->
+<!-- npu="A3" id1451 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1451 -->
+<!-- npu="950" id1452 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1452 -->
+
+</div>
+
+<a class="method_anchor" id="torch_Tensor_cumprod_"></a>
+
+> <font size="3">cumprod_()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [Tensor.cumprod_](https://docs.pytorch.org/docs/2.14/generated/torch.Tensor.cumprod_.html#torch.Tensor.cumprod_)
+
+**Support Status**:
+
+<!-- npu="910b" id1453 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1453 -->
+<!-- npu="A3" id1454 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1454 -->
+<!-- npu="950" id1455 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1455 -->
+
+</div>
+
+<a class="method_anchor" id="torch_Tensor_cumsum"></a>
 
 > <font size="3">cumsum()</font>
 
@@ -2698,6 +3748,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_cumsum_"></a>
+
 > <font size="3">cumsum_()</font>
 
 <div style="margin-left: 2em">
@@ -2720,25 +3772,7 @@
 
 </div>
 
-> <font size="3">chalf()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [Tensor.chalf](https://pytorch.org/docs/2.14/generated/torch.Tensor.chalf.html)
-
-**Support Status**:
-
-<!-- npu="910b" id368 -->
-- <term>Atlas A2 training products</term>: Not Supported
-<!-- end id368 -->
-<!-- npu="A3" id369 -->
-- <term>Atlas A3 training products</term>: Not Supported
-<!-- end id369 -->
-<!-- npu="950" id370 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id370 -->
-
-</div>
+<a class="method_anchor" id="torch_Tensor_cfloat"></a>
 
 > <font size="3">cfloat()</font>
 
@@ -2760,6 +3794,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_cdouble"></a>
+
 > <font size="3">cdouble()</font>
 
 <div style="margin-left: 2em">
@@ -2779,6 +3815,8 @@
 <!-- end id376 -->
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_data_ptr"></a>
 
 > <font size="3">data_ptr()</font>
 
@@ -2802,6 +3840,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_deg2rad"></a>
+
 > <font size="3">deg2rad()</font>
 
 <div style="margin-left: 2em">
@@ -2823,6 +3863,8 @@
 **Constraints & Notes**: `self` only supports fp16, fp32, uint8, int8, int16, int32, int64, bool
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_dequantize"></a>
 
 > <font size="3">dequantize()</font>
 
@@ -2846,6 +3888,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_dense_dim"></a>
+
 > <font size="3">dense_dim()</font>
 
 <div style="margin-left: 2em">
@@ -2865,6 +3909,8 @@
 <!-- end id388 -->
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_detach"></a>
 
 > <font size="3">detach()</font>
 
@@ -2888,6 +3934,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_detach_"></a>
+
 > <font size="3">detach_()</font>
 
 <div style="margin-left: 2em">
@@ -2909,6 +3957,8 @@
 **Constraints & Notes**: `self` only supports fp32
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_diag"></a>
 
 > <font size="3">diag()</font>
 
@@ -2932,6 +3982,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_diag_embed"></a>
+
 > <font size="3">diag_embed()</font>
 
 <div style="margin-left: 2em">
@@ -2953,6 +4005,8 @@
 **Constraints & Notes**: `self` only supports fp16, fp32, uint8, int8, int16, int32, int64, bool
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_diagflat"></a>
 
 > <font size="3">diagflat()</font>
 
@@ -2976,6 +4030,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_diagonal"></a>
+
 > <font size="3">diagonal()</font>
 
 <div style="margin-left: 2em">
@@ -2997,6 +4053,8 @@
 **Constraints & Notes**: `self` only supports bf16, fp16, fp32, fp64, uint8, int8, int16, int32, int64, bool, complex64, complex128
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_diagonal_scatter"></a>
 
 > <font size="3">diagonal_scatter()</font>
 
@@ -3020,6 +4078,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_fill_diagonal_"></a>
+
 > <font size="3">fill_diagonal_()</font>
 
 <div style="margin-left: 2em">
@@ -3041,6 +4101,52 @@
 **Constraints & Notes**: `self` only supports fp16, fp32, fp64, uint8, int8, int16, int32, int64, bool
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_fmax"></a>
+
+> <font size="3">fmax()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [Tensor.fmax](https://docs.pytorch.org/docs/2.14/generated/torch.Tensor.fmax.html#torch.Tensor.fmax)
+
+**Support Status**:
+
+<!-- npu="910b" id1459 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1459 -->
+<!-- npu="A3" id1460 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1460 -->
+<!-- npu="950" id1461 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1461 -->
+
+</div>
+
+<a class="method_anchor" id="torch_Tensor_fmin"></a>
+
+> <font size="3">fmin()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [Tensor.fmin](https://docs.pytorch.org/docs/2.14/generated/torch.Tensor.fmin.html#torch.Tensor.fmin)
+
+**Support Status**:
+
+<!-- npu="910b" id1462 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1462 -->
+<!-- npu="A3" id1463 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1463 -->
+<!-- npu="950" id1464 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1464 -->
+
+</div>
+
+<a class="method_anchor" id="torch_Tensor_diff"></a>
 
 > <font size="3">diff()</font>
 
@@ -3064,6 +4170,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_dim"></a>
+
 > <font size="3">dim()</font>
 
 <div style="margin-left: 2em">
@@ -3086,6 +4194,30 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_digamma_"></a>
+
+> <font size="3">digamma_()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [Tensor.digamma_](https://docs.pytorch.org/docs/2.14/generated/torch.Tensor.digamma_.html#torch.Tensor.digamma_)
+
+**Support Status**:
+
+<!-- npu="910b" id1456 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1456 -->
+<!-- npu="A3" id1457 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1457 -->
+<!-- npu="950" id1458 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1458 -->
+
+</div>
+
+<a class="method_anchor" id="torch_Tensor_dim_order"></a>
+
 > <font size="3">dim_order()</font>
 
 <div style="margin-left: 2em">
@@ -3106,6 +4238,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_dist"></a>
+
 > <font size="3">dist()</font>
 
 <div style="margin-left: 2em">
@@ -3125,14 +4259,12 @@
 <!-- end id424 -->
 
 <!-- npu="950" id1384 -->
-**Constraints & Notes**: <term>Ascend 950DT products</term>: do not support fp64, complex64, complex128
+**Constraints & Notes**: On <term>Ascend 950DT products</term>, the `bool`, `uint8`, `int`, `fp64`, `complex64`, and `complex128` data types are not supported.
 <!-- end id1384 -->
 
-<!-- npu="950" id1390 -->
-- On <term>Ascend 950DT products</term>, the `uint8`, `int`, and `bool` data types are not supported.
-<!-- end id1390 -->
-
 </div>
+
+<a class="method_anchor" id="torch_Tensor_div"></a>
 
 > <font size="3">div()</font>
 
@@ -3156,6 +4288,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_div_"></a>
+
 > <font size="3">div_()</font>
 
 <div style="margin-left: 2em">
@@ -3177,6 +4311,8 @@
 **Constraints & Notes**: `self` only supports bf16, fp16, fp32, fp64
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_divide"></a>
 
 > <font size="3">divide()</font>
 
@@ -3200,6 +4336,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_divide_"></a>
+
 > <font size="3">divide_()</font>
 
 <div style="margin-left: 2em">
@@ -3221,6 +4359,8 @@
 **Constraints & Notes**: `self` only supports fp16, fp32
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_dot"></a>
 
 > <font size="3">dot()</font>
 
@@ -3244,6 +4384,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_double"></a>
+
 > <font size="3">double()</font>
 
 <div style="margin-left: 2em">
@@ -3265,10 +4407,12 @@
 **Constraints & Notes**:
 
 - `self` only supports bf16, fp16, fp32, uint8, int8, int16, int32, int64, bool, complex64, complex128
-- Some interfaces on the NPU currently do not support the double type. For compatibility, fp32 is returned by default. After support is completed, fp64 will be returned properly.
+- Some APIs on the current NPU do not yet support the fp64 type. For compatibility, fp32 is returned by default, and fp64 will be returned normally once support is complete.
 - May fall back to CPU execution
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_dsplit"></a>
 
 > <font size="3">dsplit()</font>
 
@@ -3288,9 +4432,9 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id445 -->
 
-**Constraints & Notes**: `self` only supports fp32
-
 </div>
+
+<a class="method_anchor" id="torch_Tensor_element_size"></a>
 
 > <font size="3">element_size()</font>
 
@@ -3314,6 +4458,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_eq"></a>
+
 > <font size="3">eq()</font>
 
 <div style="margin-left: 2em">
@@ -3335,6 +4481,8 @@
 **Constraints & Notes**: `self` only supports bf16, fp16, fp32, uint8, int8, int16, int32, int64, bool, complex64, complex128
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_eq_"></a>
 
 > <font size="3">eq_()</font>
 
@@ -3358,6 +4506,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_equal"></a>
+
 > <font size="3">equal()</font>
 
 <div style="margin-left: 2em">
@@ -3379,6 +4529,8 @@
 **Constraints & Notes**: `self` only supports bf16, fp16, fp32, fp64, uint8, int8, int16, int32, int64, bool
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_erf"></a>
 
 > <font size="3">erf()</font>
 
@@ -3402,6 +4554,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_erf_"></a>
+
 > <font size="3">erf_()</font>
 
 <div style="margin-left: 2em">
@@ -3423,6 +4577,8 @@
 **Constraints & Notes**: `self` only supports fp16, fp32
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_erfc"></a>
 
 > <font size="3">erfc()</font>
 
@@ -3446,6 +4602,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_erfc_"></a>
+
 > <font size="3">erfc_()</font>
 
 <div style="margin-left: 2em">
@@ -3467,6 +4625,8 @@
 **Constraints & Notes**: `self` only supports fp16, fp32
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_erfinv"></a>
 
 > <font size="3">erfinv()</font>
 
@@ -3490,6 +4650,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_erfinv_"></a>
+
 > <font size="3">erfinv_()</font>
 
 <div style="margin-left: 2em">
@@ -3511,6 +4673,8 @@
 **Constraints & Notes**: `self` only supports bf16, fp16, fp32
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_exp"></a>
 
 > <font size="3">exp()</font>
 
@@ -3534,6 +4698,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_exp_"></a>
+
 > <font size="3">exp_()</font>
 
 <div style="margin-left: 2em">
@@ -3555,6 +4721,8 @@
 **Constraints & Notes**: `self` only supports bf16, fp16, fp32, complex64, complex128
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_expm1"></a>
 
 > <font size="3">expm1()</font>
 
@@ -3578,6 +4746,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_expm1_"></a>
+
 > <font size="3">expm1_()</font>
 
 <div style="margin-left: 2em">
@@ -3599,6 +4769,8 @@
 **Constraints & Notes**: `self` only supports fp16, fp32
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_expand"></a>
 
 > <font size="3">expand()</font>
 
@@ -3622,6 +4794,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_expand_as"></a>
+
 > <font size="3">expand_as()</font>
 
 <div style="margin-left: 2em">
@@ -3643,6 +4817,8 @@
 **Constraints & Notes**: `self` only supports bf16, fp16, fp32, fp64, uint8, int8, int16, int32, int64, bool, complex64, complex128
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_exponential_"></a>
 
 > <font size="3">exponential_()</font>
 
@@ -3667,10 +4843,12 @@
 - `self` only supports bf16, fp16, fp32, fp64
 
 <!-- npu="950" id1391 -->
-- On <term>Ascend 950DT products</term>, the random number generation behavior is consistent with the GPU implementation, but the generated results differ from those of <term>Atlas A2 training products</term> and <term>Atlas A3 training products</term>.
+- On <term>Ascend 950DT products</term>, the random number generation behavior is consistent with the GPU implementation, but the generated results differ from those of <term>Atlas A2 training products</term>/<term>Atlas A3 training products</term>.
 <!-- end id1391 -->
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_fix"></a>
 
 > <font size="3">fix()</font>
 
@@ -3694,6 +4872,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_fix_"></a>
+
 > <font size="3">fix_()</font>
 
 <div style="margin-left: 2em">
@@ -3715,6 +4895,8 @@
 **Constraints & Notes**: `self` only supports fp16, fp32
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_fill_"></a>
 
 > <font size="3">fill_()</font>
 
@@ -3738,6 +4920,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_flatten"></a>
+
 > <font size="3">flatten()</font>
 
 <div style="margin-left: 2em">
@@ -3759,6 +4943,8 @@
 **Constraints & Notes**: `self` only supports bf16, fp16, fp32, fp64, uint8, int8, int16, int32, int64, bool, complex64, complex128
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_flip"></a>
 
 > <font size="3">flip()</font>
 
@@ -3782,6 +4968,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_fliplr"></a>
+
 > <font size="3">fliplr()</font>
 
 <div style="margin-left: 2em">
@@ -3803,6 +4991,8 @@
 **Constraints & Notes**: `self` only supports fp16, fp32, uint8, int8, int16, int32, int64, bool, complex64, complex128
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_flipud"></a>
 
 > <font size="3">flipud()</font>
 
@@ -3826,6 +5016,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_float"></a>
+
 > <font size="3">float()</font>
 
 <div style="margin-left: 2em">
@@ -3847,6 +5039,8 @@
 **Constraints & Notes**: `self` only supports bf16, fp16, fp32, fp64, uint8, int8, int16, int32, int64, bool, complex64, complex128
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_float_power"></a>
 
 > <font size="3">float_power()</font>
 
@@ -3870,6 +5064,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_float_power_"></a>
+
 > <font size="3">float_power_()</font>
 
 <div style="margin-left: 2em">
@@ -3888,9 +5084,11 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id526 -->
 
-**Constraints & Notes**: `self` only supports double
+**Constraints & Notes**: `self` only supports fp64.
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_floor"></a>
 
 > <font size="3">floor()</font>
 
@@ -3914,6 +5112,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_floor_"></a>
+
 > <font size="3">floor_()</font>
 
 <div style="margin-left: 2em">
@@ -3935,6 +5135,8 @@
 **Constraints & Notes**: `self` only supports bf16, fp16, fp32, fp64, uint8, int8, int16, int32, int64
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_floor_divide"></a>
 
 > <font size="3">floor_divide()</font>
 
@@ -3958,6 +5160,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_floor_divide_"></a>
+
 > <font size="3">floor_divide_()</font>
 
 <div style="margin-left: 2em">
@@ -3979,6 +5183,8 @@
 **Constraints & Notes**: `self` only supports fp16, fp32, uint8, int8, int16, int32, int64
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_fmod"></a>
 
 > <font size="3">fmod()</font>
 
@@ -4002,6 +5208,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_fmod_"></a>
+
 > <font size="3">fmod_()</font>
 
 <div style="margin-left: 2em">
@@ -4023,6 +5231,8 @@
 **Constraints & Notes**: `self` only supports fp16, fp32, uint8, int8, int32, int64
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_frac"></a>
 
 > <font size="3">frac()</font>
 
@@ -4046,6 +5256,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_frac_"></a>
+
 > <font size="3">frac_()</font>
 
 <div style="margin-left: 2em">
@@ -4068,6 +5280,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_gather"></a>
+
 > <font size="3">gather()</font>
 
 <div style="margin-left: 2em">
@@ -4089,13 +5303,15 @@
 **Constraints & Notes**:
 
 - `self` only supports fp16, fp32, int64
-- The dimension of `index` must be the same as that of `input`
+- The `index` dimensions must be consistent with the `input` dimensions
 
 <!-- npu="950,A3,910b" id554 -->
-- For <term>Ascend 950DT products</term>, due to hardware differences, when indexes are duplicated, precision may differ from that of <term>Atlas A2 training products</term>/<term>Atlas A3 training products</term>
+- On <term>Ascend 950DT products</term>, when the input contains duplicate indices, the computation results may differ in precision from the GPU implementation and <term>Atlas A2 training products</term>/<term>Atlas A3 training products</term>.
 <!-- end id554 -->
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_ge"></a>
 
 > <font size="3">ge()</font>
 
@@ -4119,6 +5335,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_ge_"></a>
+
 > <font size="3">ge_()</font>
 
 <div style="margin-left: 2em">
@@ -4140,6 +5358,8 @@
 **Constraints & Notes**: `self` only supports fp16, fp32, uint8, int8, int16, int32, int64, bool
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_greater_equal"></a>
 
 > <font size="3">greater_equal()</font>
 
@@ -4163,6 +5383,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_greater_equal_"></a>
+
 > <font size="3">greater_equal_()</font>
 
 <div style="margin-left: 2em">
@@ -4185,6 +5407,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_geometric_"></a>
+
 > <font size="3">geometric_()</font>
 
 <div style="margin-left: 2em">
@@ -4204,6 +5428,8 @@
 <!-- end id569 -->
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_ger"></a>
 
 > <font size="3">ger()</font>
 
@@ -4225,6 +5451,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_get_device"></a>
+
 > <font size="3">get_device()</font>
 
 <div style="margin-left: 2em">
@@ -4244,6 +5472,8 @@
 <!-- end id575 -->
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_gt"></a>
 
 > <font size="3">gt()</font>
 
@@ -4267,6 +5497,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_gt_"></a>
+
 > <font size="3">gt_()</font>
 
 <div style="margin-left: 2em">
@@ -4288,6 +5520,8 @@
 **Constraints & Notes**: `self` only supports bf16, fp16, fp32, uint8, int8, int16, int32, int64, bool
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_greater"></a>
 
 > <font size="3">greater()</font>
 
@@ -4311,6 +5545,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_greater_"></a>
+
 > <font size="3">greater_()</font>
 
 <div style="margin-left: 2em">
@@ -4332,6 +5568,8 @@
 **Constraints & Notes**: `self` only supports fp16, fp32, uint8, int8, int16, int32, int64, bool
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_half"></a>
 
 > <font size="3">half()</font>
 
@@ -4355,6 +5593,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_hardshrink"></a>
+
 > <font size="3">hardshrink()</font>
 
 <div style="margin-left: 2em">
@@ -4376,6 +5616,8 @@
 **Constraints & Notes**: `self` only supports fp16, fp32
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_heaviside"></a>
 
 > <font size="3">heaviside()</font>
 
@@ -4399,6 +5641,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_histc"></a>
+
 > <font size="3">histc()</font>
 
 <div style="margin-left: 2em">
@@ -4420,6 +5664,8 @@
 **Constraints & Notes**: `self` only supports fp16, fp32
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_hsplit"></a>
 
 > <font size="3">hsplit()</font>
 
@@ -4443,6 +5689,162 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_hypot_"></a>
+
+> <font size="3">hypot_()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [Tensor.hypot_](https://docs.pytorch.org/docs/2.14/generated/torch.Tensor.hypot_.html#torch.Tensor.hypot_)
+
+**Support Status**:
+
+<!-- npu="910b" id1465 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1465 -->
+<!-- npu="A3" id1466 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1466 -->
+<!-- npu="950" id1467 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1467 -->
+
+</div>
+
+<a class="method_anchor" id="torch_Tensor_i0"></a>
+
+> <font size="3">i0()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [Tensor.i0](https://docs.pytorch.org/docs/2.14/generated/torch.Tensor.i0.html#torch.Tensor.i0)
+
+**Support Status**:
+
+<!-- npu="910b" id1468 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1468 -->
+<!-- npu="A3" id1469 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1469 -->
+<!-- npu="950" id1470 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1470 -->
+
+</div>
+
+<a class="method_anchor" id="torch_Tensor_i0_"></a>
+
+> <font size="3">i0_()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [Tensor.i0_](https://docs.pytorch.org/docs/2.14/generated/torch.Tensor.i0_.html#torch.Tensor.i0_)
+
+**Support Status**:
+
+<!-- npu="910b" id1471 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1471 -->
+<!-- npu="A3" id1472 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1472 -->
+<!-- npu="950" id1473 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1473 -->
+
+</div>
+
+<a class="method_anchor" id="torch_Tensor_igamma"></a>
+
+> <font size="3">igamma()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [Tensor.igamma](https://docs.pytorch.org/docs/2.14/generated/torch.Tensor.igamma.html#torch.Tensor.igamma)
+
+**Support Status**:
+
+<!-- npu="910b" id1474 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1474 -->
+<!-- npu="A3" id1475 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1475 -->
+<!-- npu="950" id1476 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1476 -->
+
+</div>
+
+<a class="method_anchor" id="torch_Tensor_igamma_"></a>
+
+> <font size="3">igamma_()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [Tensor.igamma_](https://docs.pytorch.org/docs/2.14/generated/torch.Tensor.igamma_.html#torch.Tensor.igamma_)
+
+**Support Status**:
+
+<!-- npu="910b" id1477 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1477 -->
+<!-- npu="A3" id1478 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1478 -->
+<!-- npu="950" id1479 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1479 -->
+
+</div>
+
+<a class="method_anchor" id="torch_Tensor_igammac"></a>
+
+> <font size="3">igammac()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [Tensor.igammac](https://docs.pytorch.org/docs/2.14/generated/torch.Tensor.igammac.html#torch.Tensor.igammac)
+
+**Support Status**:
+
+<!-- npu="910b" id1480 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1480 -->
+<!-- npu="A3" id1481 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1481 -->
+<!-- npu="950" id1482 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1482 -->
+
+</div>
+
+<a class="method_anchor" id="torch_Tensor_igammac_"></a>
+
+> <font size="3">igammac_()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [Tensor.igammac_](https://docs.pytorch.org/docs/2.14/generated/torch.Tensor.igammac_.html#torch.Tensor.igammac_)
+
+**Support Status**:
+
+<!-- npu="910b" id1483 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1483 -->
+<!-- npu="A3" id1484 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1484 -->
+<!-- npu="950" id1485 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1485 -->
+
+</div>
+
+<a class="method_anchor" id="torch_Tensor_index_add_"></a>
+
 > <font size="3">index_add_()</font>
 
 <div style="margin-left: 2em">
@@ -4464,6 +5866,8 @@
 **Constraints & Notes**: `self` only supports fp16, fp32, int64, bool
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_index_add"></a>
 
 > <font size="3">index_add()</font>
 
@@ -4487,6 +5891,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_index_copy_"></a>
+
 > <font size="3">index_copy_()</font>
 
 <div style="margin-left: 2em">
@@ -4508,6 +5914,8 @@
 **Constraints & Notes**: `self` only supports fp16, fp32, int16, int32, bool
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_index_copy"></a>
 
 > <font size="3">index_copy()</font>
 
@@ -4531,6 +5939,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_index_fill_"></a>
+
 > <font size="3">index_fill_()</font>
 
 <div style="margin-left: 2em">
@@ -4553,6 +5963,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_index_fill"></a>
+
 > <font size="3">index_fill()</font>
 
 <div style="margin-left: 2em">
@@ -4574,6 +5986,8 @@
 **Constraints & Notes**: `self` only supports fp16, fp32, int32, bool
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_index_put_"></a>
 
 > <font size="3">index_put_()</font>
 
@@ -4598,10 +6012,12 @@
 - `self` only supports int64
 
 <!-- npu="950,A3,910b" id624 -->
-- For <term>Ascend 950DT products</term>, due to hardware differences, when indexes are duplicated, precision may differ from that of <term>Atlas A2 training products</term>/<term>Atlas A3 training products</term>
+- On <term>Ascend 950DT products</term>, when the input contains duplicate indices, the computation results may differ in precision from the GPU implementation and <term>Atlas A2 training products</term>/<term>Atlas A3 training products</term>.
 <!-- end id624 -->
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_index_put"></a>
 
 > <font size="3">index_put()</font>
 
@@ -4626,10 +6042,12 @@
 - `self` only supports int64
 
 <!-- npu="950,A3,910b" id628 -->
-- For <term>Ascend 950DT products</term>, due to hardware differences, when indexes are duplicated, precision may differ from that of <term>Atlas A2 training products</term>/<term>Atlas A3 training products</term>
+- On <term>Ascend 950DT products</term>, when the input contains duplicate indices, the computation results may differ in precision from the GPU implementation and <term>Atlas A2 training products</term>/<term>Atlas A3 training products</term>.
 <!-- end id628 -->
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_index_reduce_"></a>
 
 > <font size="3">index_reduce_()</font>
 
@@ -4653,6 +6071,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_index_reduce"></a>
+
 > <font size="3">index_reduce()</font>
 
 <div style="margin-left: 2em">
@@ -4674,6 +6094,8 @@
 **Constraints & Notes**: May fall back to CPU execution
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_index_select"></a>
 
 > <font size="3">index_select()</font>
 
@@ -4697,6 +6119,9 @@
 
 </div>
 
+<!-- npu="910b,A3" id1419 -->
+<a class="method_anchor" id="torch_Tensor_indices"></a>
+
 > <font size="3">indices()</font>
 
 <div style="margin-left: 2em">
@@ -4704,6 +6129,7 @@
 **Native Documentation**: [Tensor.indices](https://pytorch.org/docs/2.14/generated/torch.Tensor.indices.html)
 
 **Support Status**:
+<!-- end id1419 -->
 
 <!-- npu="910b" id638 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -4711,11 +6137,12 @@
 <!-- npu="A3" id639 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id639 -->
-<!-- npu="950" id640 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id640 -->
 
+<!-- npu="910b,A3" id1420 -->
 </div>
+<!-- end id1420 -->
+
+<a class="method_anchor" id="torch_Tensor_inner"></a>
 
 > <font size="3">inner()</font>
 
@@ -4739,6 +6166,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_int"></a>
+
 > <font size="3">int()</font>
 
 <div style="margin-left: 2em">
@@ -4761,6 +6190,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_int_repr"></a>
+
 > <font size="3">int_repr()</font>
 
 <div style="margin-left: 2em">
@@ -4780,6 +6211,30 @@
 <!-- end id649 -->
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_inverse"></a>
+
+> <font size="3">inverse()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [Tensor.inverse](https://docs.pytorch.org/docs/2.14/generated/torch.Tensor.inverse.html#torch.Tensor.inverse)
+
+**Support Status**:
+
+<!-- npu="910b" id1429 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1429 -->
+<!-- npu="A3" id1430 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1430 -->
+<!-- npu="950" id1431 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1431 -->
+
+</div>
+
+<a class="method_anchor" id="torch_Tensor_isclose"></a>
 
 > <font size="3">isclose()</font>
 
@@ -4803,6 +6258,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_isfinite"></a>
+
 > <font size="3">isfinite()</font>
 
 <div style="margin-left: 2em">
@@ -4824,6 +6281,8 @@
 **Constraints & Notes**: `self` only supports bf16, fp16, fp32, uint8, int8, int16, int32, int64, bool
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_isinf"></a>
 
 > <font size="3">isinf()</font>
 
@@ -4847,6 +6306,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_isposinf"></a>
+
 > <font size="3">isposinf()</font>
 
 <div style="margin-left: 2em">
@@ -4868,6 +6329,8 @@
 **Constraints & Notes**: `self` only supports fp16, fp32, uint8, int8, int16, int32, int64, bool
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_isneginf"></a>
 
 > <font size="3">isneginf()</font>
 
@@ -4891,6 +6354,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_isnan"></a>
+
 > <font size="3">isnan()</font>
 
 <div style="margin-left: 2em">
@@ -4912,6 +6377,8 @@
 **Constraints & Notes**: `self` only supports bf16, fp16, fp32, fp64, uint8, int8, int16, int32, int64, bool, complex64, complex128
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_is_contiguous"></a>
 
 > <font size="3">is_contiguous()</font>
 
@@ -4935,6 +6402,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_is_complex"></a>
+
 > <font size="3">is_complex()</font>
 
 <div style="margin-left: 2em">
@@ -4956,6 +6425,8 @@
 **Constraints & Notes**: `self` only supports bf16, fp16, fp32, fp64, uint8, int8, int16, int32, int64, bool, complex64, complex128
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_is_conj"></a>
 
 > <font size="3">is_conj()</font>
 
@@ -4979,6 +6450,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_is_floating_point"></a>
+
 > <font size="3">is_floating_point()</font>
 
 <div style="margin-left: 2em">
@@ -5000,6 +6473,8 @@
 **Constraints & Notes**: `self` only supports fp32
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_is_inference"></a>
 
 > <font size="3">is_inference()</font>
 
@@ -5023,6 +6498,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_is_leaf"></a>
+
 > <font size="3">is_leaf()</font>
 
 <div style="margin-left: 2em">
@@ -5042,6 +6519,8 @@
 <!-- end id685 -->
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_is_pinned"></a>
 
 > <font size="3">is_pinned()</font>
 
@@ -5065,6 +6544,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_is_set_to"></a>
+
 > <font size="3">is_set_to()</font>
 
 <div style="margin-left: 2em">
@@ -5087,6 +6568,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_is_shared"></a>
+
 > <font size="3">is_shared()</font>
 
 <div style="margin-left: 2em">
@@ -5106,6 +6589,8 @@
 <!-- end id694 -->
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_is_signed"></a>
 
 > <font size="3">is_signed()</font>
 
@@ -5129,6 +6614,9 @@
 
 </div>
 
+<!-- npu="910b,A3" id1421 -->
+<a class="method_anchor" id="torch_Tensor_is_sparse"></a>
+
 > <font size="3">is_sparse()</font>
 
 <div style="margin-left: 2em">
@@ -5136,6 +6624,7 @@
 **Native Documentation**: [Tensor.is_sparse](https://pytorch.org/docs/2.14/generated/torch.Tensor.is_sparse.html)
 
 **Support Status**:
+<!-- end id1421 -->
 
 <!-- npu="910b" id698 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -5143,13 +6632,14 @@
 <!-- npu="A3" id699 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id699 -->
-<!-- npu="950" id700 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id700 -->
 
+<!-- npu="910b,A3" id1422 -->
 **Constraints & Notes**: `self` only supports fp32
 
 </div>
+<!-- end id1422 -->
+
+<a class="method_anchor" id="torch_Tensor_isreal"></a>
 
 > <font size="3">isreal()</font>
 
@@ -5173,6 +6663,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_item"></a>
+
 > <font size="3">item()</font>
 
 <div style="margin-left: 2em">
@@ -5194,6 +6686,8 @@
 **Constraints & Notes**: `self` only supports fp32
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_kthvalue"></a>
 
 > <font size="3">kthvalue()</font>
 
@@ -5217,6 +6711,30 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_lcm"></a>
+
+> <font size="3">lcm()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [Tensor.lcm](https://docs.pytorch.org/docs/2.14/generated/torch.Tensor.lcm.html#torch.Tensor.lcm)
+
+**Support Status**:
+
+<!-- npu="910b" id1486 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1486 -->
+<!-- npu="A3" id1487 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1487 -->
+<!-- npu="950" id1488 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1488 -->
+
+</div>
+
+<a class="method_anchor" id="torch_Tensor_ldexp"></a>
+
 > <font size="3">ldexp()</font>
 
 <div style="margin-left: 2em">
@@ -5238,6 +6756,8 @@
 **Constraints & Notes**: `self` only supports fp16, fp32, uint8, int8, int16, int32, int64, bool, complex64, complex128
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_ldexp_"></a>
 
 > <font size="3">ldexp_()</font>
 
@@ -5261,6 +6781,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_le"></a>
+
 > <font size="3">le()</font>
 
 <div style="margin-left: 2em">
@@ -5282,6 +6804,8 @@
 **Constraints & Notes**: `self` only supports bf16, fp16, fp32, uint8, int8, int16, int32, int64, bool
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_le_"></a>
 
 > <font size="3">le_()</font>
 
@@ -5305,6 +6829,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_less_equal"></a>
+
 > <font size="3">less_equal()</font>
 
 <div style="margin-left: 2em">
@@ -5326,6 +6852,8 @@
 **Constraints & Notes**: `self` only supports fp16, fp32, fp64, uint8, int8, int16, int32, int64, bool
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_less_equal_"></a>
 
 > <font size="3">less_equal_()</font>
 
@@ -5349,6 +6877,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_lerp"></a>
+
 > <font size="3">lerp()</font>
 
 <div style="margin-left: 2em">
@@ -5370,6 +6900,8 @@
 **Constraints & Notes**: `self` only supports fp16, fp32
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_lerp_"></a>
 
 > <font size="3">lerp_()</font>
 
@@ -5393,6 +6925,52 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_lgamma"></a>
+
+> <font size="3">lgamma()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [Tensor.lgamma](https://docs.pytorch.org/docs/2.14/generated/torch.Tensor.lgamma.html#torch.Tensor.lgamma)
+
+**Support Status**:
+
+<!-- npu="910b" id1489 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1489 -->
+<!-- npu="A3" id1490 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1490 -->
+<!-- npu="950" id1491 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1491 -->
+
+</div>
+
+<a class="method_anchor" id="torch_Tensor_lgamma_"></a>
+
+> <font size="3">lgamma_()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [Tensor.lgamma_](https://docs.pytorch.org/docs/2.14/generated/torch.Tensor.lgamma_.html#torch.Tensor.lgamma_)
+
+**Support Status**:
+
+<!-- npu="910b" id1492 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1492 -->
+<!-- npu="A3" id1493 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1493 -->
+<!-- npu="950" id1494 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1494 -->
+
+</div>
+
+<a class="method_anchor" id="torch_Tensor_log"></a>
+
 > <font size="3">log()</font>
 
 <div style="margin-left: 2em">
@@ -5414,6 +6992,8 @@
 **Constraints & Notes**: `self` only supports bf16, fp16, fp32, int64, bool, complex64, complex128
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_log_"></a>
 
 > <font size="3">log_()</font>
 
@@ -5437,6 +7017,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_log10"></a>
+
 > <font size="3">log10()</font>
 
 <div style="margin-left: 2em">
@@ -5458,6 +7040,8 @@
 **Constraints & Notes**: `self` only supports bf16, fp16, fp32, fp64, uint8, int8, int16, int32, int64, bool, complex64, complex128
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_log10_"></a>
 
 > <font size="3">log10_()</font>
 
@@ -5481,6 +7065,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_log1p"></a>
+
 > <font size="3">log1p()</font>
 
 <div style="margin-left: 2em">
@@ -5502,6 +7088,8 @@
 **Constraints & Notes**: `self` only supports fp16, fp32, uint8, int8, int16, int32, int64, bool
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_log1p_"></a>
 
 > <font size="3">log1p_()</font>
 
@@ -5525,6 +7113,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_log2"></a>
+
 > <font size="3">log2()</font>
 
 <div style="margin-left: 2em">
@@ -5546,6 +7136,8 @@
 **Constraints & Notes**: `self` only supports bf16, fp16, fp32, fp64, uint8, int8, int16, int32, int64, bool, complex64, complex128
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_log2_"></a>
 
 > <font size="3">log2_()</font>
 
@@ -5569,6 +7161,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_logaddexp"></a>
+
 > <font size="3">logaddexp()</font>
 
 <div style="margin-left: 2em">
@@ -5590,6 +7184,8 @@
 **Constraints & Notes**: `self` only supports fp16, fp32, int16, int32, int64, bool
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_logaddexp2"></a>
 
 > <font size="3">logaddexp2()</font>
 
@@ -5613,6 +7209,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_logsumexp"></a>
+
 > <font size="3">logsumexp()</font>
 
 <div style="margin-left: 2em">
@@ -5634,6 +7232,8 @@
 **Constraints & Notes**: `self` only supports fp16, fp32, uint8, int8, int16, int32, int64, bool
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_logical_and"></a>
 
 > <font size="3">logical_and()</font>
 
@@ -5657,6 +7257,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_logical_and_"></a>
+
 > <font size="3">logical_and_()</font>
 
 <div style="margin-left: 2em">
@@ -5678,6 +7280,8 @@
 **Constraints & Notes**: `self` only supports bf16, fp16, fp32, uint8, int8, int16, int32, int64, bool, complex64, complex128
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_logical_not"></a>
 
 > <font size="3">logical_not()</font>
 
@@ -5701,6 +7305,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_logical_not_"></a>
+
 > <font size="3">logical_not_()</font>
 
 <div style="margin-left: 2em">
@@ -5722,6 +7328,8 @@
 **Constraints & Notes**: `self` only supports fp16, fp32, uint8, int8, int16, int32, int64, bool
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_logical_or"></a>
 
 > <font size="3">logical_or()</font>
 
@@ -5745,6 +7353,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_logical_or_"></a>
+
 > <font size="3">logical_or_()</font>
 
 <div style="margin-left: 2em">
@@ -5766,6 +7376,8 @@
 **Constraints & Notes**: `self` only supports fp16, fp32, uint8, int8, int16, int32, int64, bool, complex64, complex128
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_logical_xor"></a>
 
 > <font size="3">logical_xor()</font>
 
@@ -5792,6 +7404,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_logical_xor_"></a>
+
 > <font size="3">logical_xor_()</font>
 
 <div style="margin-left: 2em">
@@ -5813,6 +7427,8 @@
 **Constraints & Notes**: `self` only supports fp16, fp32, uint8, int8, int16, int32, int64, bool, complex64, complex128
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_logit"></a>
 
 > <font size="3">logit()</font>
 
@@ -5839,6 +7455,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_logit_"></a>
+
 > <font size="3">logit_()</font>
 
 <div style="margin-left: 2em">
@@ -5864,6 +7482,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_long"></a>
+
 > <font size="3">long()</font>
 
 <div style="margin-left: 2em">
@@ -5885,6 +7505,8 @@
 **Constraints & Notes**: `self` only supports bf16, fp16, fp32, uint8, int8, int16, int32, int64, bool, complex64, complex128
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_lt"></a>
 
 > <font size="3">lt()</font>
 
@@ -5908,6 +7530,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_lt_"></a>
+
 > <font size="3">lt_()</font>
 
 <div style="margin-left: 2em">
@@ -5929,6 +7553,8 @@
 **Constraints & Notes**: `self` only supports fp16, fp32, uint8, int8, int16, int32, int64, bool
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_less"></a>
 
 > <font size="3">less()</font>
 
@@ -5952,6 +7578,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_less_"></a>
+
 > <font size="3">less_()</font>
 
 <div style="margin-left: 2em">
@@ -5974,6 +7602,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_as_subclass"></a>
+
 > <font size="3">as_subclass()</font>
 
 <div style="margin-left: 2em">
@@ -5994,6 +7624,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_map_"></a>
+
 > <font size="3">map_()</font>
 
 <div style="margin-left: 2em">
@@ -6003,18 +7635,20 @@
 **Support Status**:
 
 <!-- npu="910b" id815 -->
-- <term>Atlas A2 training products</term>: Supported
+- <term>Atlas A2 training products</term>: Not Supported
 <!-- end id815 -->
 <!-- npu="A3" id816 -->
-- <term>Atlas A3 training products</term>: Supported
+- <term>Atlas A3 training products</term>: Not Supported
 <!-- end id816 -->
 <!-- npu="950" id817 -->
-- <term>Ascend 950DT products</term>: Supported
+- <term>Ascend 950DT products</term>: Not Supported
 <!-- end id817 -->
 
-**Constraints & Notes**: CPU-only
+**Constraints & Notes**: Both `self` and `tensor` must be CPU tensors.
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_masked_scatter_"></a>
 
 > <font size="3">masked_scatter_()</font>
 
@@ -6037,6 +7671,8 @@
 **Constraints & Notes**: `self` only supports fp32, int64, bool
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_masked_scatter"></a>
 
 > <font size="3">masked_scatter()</font>
 
@@ -6061,10 +7697,12 @@
 - `self` only supports bf16, fp16, fp32, fp64, uint8, int8, int16, int32, int64, bool
 
 <!-- npu="950" id1397 -->
-- On <term>Ascend 950DT products</term>, the number of `True` values in `mask` cannot exceed the number of elements in `source`; otherwise, an error is reported. This is consistent with the GPU implementation.
+- On <term>Ascend 950DT products</term>, the number of `True` values in `mask` cannot exceed the number of elements in `source`; otherwise, an error is reported, consistent with the GPU implementation
 <!-- end id1397 -->
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_masked_fill_"></a>
 
 > <font size="3">masked_fill_()</font>
 
@@ -6088,6 +7726,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_masked_fill"></a>
+
 > <font size="3">masked_fill()</font>
 
 <div style="margin-left: 2em">
@@ -6109,6 +7749,8 @@
 **Constraints & Notes**: `self` only supports fp16, fp32, int64, bool
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_masked_select"></a>
 
 > <font size="3">masked_select()</font>
 
@@ -6132,6 +7774,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_matmul"></a>
+
 > <font size="3">matmul()</font>
 
 <div style="margin-left: 2em">
@@ -6153,9 +7797,16 @@
 **Constraints & Notes**:
 
 - `self` only supports bf16, fp16, fp32
+
 - Named Tensor is supported
 
+<!-- npu="950" id1632 -->
+- On <term>Ascend 950DT products</term>, for left and right matrix `2d/fp32/nd` inputs, by default (when `cube_math_type` and `allow_hf32` are not set) or when `cube_math_type` is set to `USE_FP32_ADD`, the high-precision `fp32 vector` is enabled. In this mode, precision is improved, but performance may degrade. If `cube_math_type` is set to `KEEP_DTYPE`, the high-performance `fp32 cube` is enabled. In this mode, the computation results of `fp32` inputs may differ in precision from the GPU implementation and <term>Atlas A2 training products</term>/<term>Atlas A3 training products</term>.
+<!-- end id1632 -->
+
 </div>
+
+<a class="method_anchor" id="torch_Tensor_matrix_power"></a>
 
 > <font size="3">matrix_power()</font>
 
@@ -6179,6 +7830,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_max"></a>
+
 > <font size="3">max()</font>
 
 <div style="margin-left: 2em">
@@ -6200,6 +7853,8 @@
 **Constraints & Notes**: `self` only supports bf16, fp16, fp32, int64, bool
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_maximum"></a>
 
 > <font size="3">maximum()</font>
 
@@ -6223,6 +7878,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_mean"></a>
+
 > <font size="3">mean()</font>
 
 <div style="margin-left: 2em">
@@ -6245,6 +7902,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_nanmean"></a>
+
 > <font size="3">nanmean()</font>
 
 <div style="margin-left: 2em">
@@ -6266,6 +7925,8 @@
 **Constraints & Notes**: `self` only supports fp16, fp32
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_median"></a>
 
 > <font size="3">median()</font>
 
@@ -6292,6 +7953,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_min"></a>
+
 > <font size="3">min()</font>
 
 <div style="margin-left: 2em">
@@ -6314,6 +7977,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_minimum"></a>
+
 > <font size="3">minimum()</font>
 
 <div style="margin-left: 2em">
@@ -6335,6 +8000,8 @@
 **Constraints & Notes**: `self` only supports bf16, fp16, fp32, uint8, int8, int16, int32, int64, bool
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_mm"></a>
 
 > <font size="3">mm()</font>
 
@@ -6359,30 +8026,12 @@
 - `self` only supports fp16, fp32
 
 <!-- npu="950" id1398 -->
-- On <term>Ascend 950DT products</term>, when using the default high-performance implementation, the computation results of `fp32` inputs may differ in precision from the GPU implementation, <term>Atlas A2 training products</term>, and <term>Atlas A3 training products</term>. You can set `cube_math_type` to `4` to switch to high-precision mode to align the precision, but performance will degrade.
+- On <term>Ascend 950DT products</term>, for left and right matrix `2d/fp32/nd` inputs, by default (when `cube_math_type` and `allow_hf32` are not set) or when `cube_math_type` is set to `USE_FP32_ADD`, the high-precision `fp32 vector` is enabled. In this mode, precision is improved, but performance may degrade. If `cube_math_type` is set to `KEEP_DTYPE`, the high-performance `fp32 cube` is enabled. In this mode, the computation results of `fp32` inputs may differ in precision from the GPU implementation and <term>Atlas A2 training products</term>/<term>Atlas A3 training products</term>.
 <!-- end id1398 -->
 
 </div>
 
-> <font size="3">smm()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [Tensor.smm](https://pytorch.org/docs/2.14/generated/torch.Tensor.smm.html)
-
-**Support Status**:
-
-<!-- npu="910b" id863 -->
-- <term>Atlas A2 training products</term>: Not Supported
-<!-- end id863 -->
-<!-- npu="A3" id864 -->
-- <term>Atlas A3 training products</term>: Not Supported
-<!-- end id864 -->
-<!-- npu="950" id865 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id865 -->
-
-</div>
+<a class="method_anchor" id="torch_Tensor_mode"></a>
 
 > <font size="3">mode()</font>
 
@@ -6403,6 +8052,8 @@
 <!-- end id868 -->
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_movedim"></a>
 
 > <font size="3">movedim()</font>
 
@@ -6426,6 +8077,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_moveaxis"></a>
+
 > <font size="3">moveaxis()</font>
 
 <div style="margin-left: 2em">
@@ -6447,6 +8100,8 @@
 **Constraints & Notes**: `self` only supports fp16, fp32, uint8, int8, int16, int32, int64, bool, complex64, complex128
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_msort"></a>
 
 > <font size="3">msort()</font>
 
@@ -6470,6 +8125,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_mul"></a>
+
 > <font size="3">mul()</font>
 
 <div style="margin-left: 2em">
@@ -6491,6 +8148,8 @@
 **Constraints & Notes**: `self` only supports bf16, fp16, fp32, uint8, int8, int16, int32, int64, bool, complex64, complex128
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_mul_"></a>
 
 > <font size="3">mul_()</font>
 
@@ -6514,6 +8173,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_multiply"></a>
+
 > <font size="3">multiply()</font>
 
 <div style="margin-left: 2em">
@@ -6535,6 +8196,8 @@
 **Constraints & Notes**: `self` only supports bf16, fp16, fp32, uint8, int8, int16, int32, int64, bool, complex64, complex128
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_multiply_"></a>
 
 > <font size="3">multiply_()</font>
 
@@ -6558,6 +8221,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_multinomial"></a>
+
 > <font size="3">multinomial()</font>
 
 <div style="margin-left: 2em">
@@ -6579,6 +8244,52 @@
 **Constraints & Notes**: `self` only supports fp16, fp32
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_mv"></a>
+
+> <font size="3">mv()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [Tensor.mv](https://docs.pytorch.org/docs/2.14/generated/torch.Tensor.mv.html#torch.Tensor.mv)
+
+**Support Status**:
+
+<!-- npu="910b" id1498 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1498 -->
+<!-- npu="A3" id1499 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1499 -->
+<!-- npu="950" id1500 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1500 -->
+
+</div>
+
+<a class="method_anchor" id="torch_Tensor_mvlgamma_"></a>
+
+> <font size="3">mvlgamma_()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [Tensor.mvlgamma_](https://docs.pytorch.org/docs/2.14/generated/torch.Tensor.mvlgamma_.html#torch.Tensor.mvlgamma_)
+
+**Support Status**:
+
+<!-- npu="910b" id1501 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1501 -->
+<!-- npu="A3" id1502 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1502 -->
+<!-- npu="950" id1503 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1503 -->
+
+</div>
+
+<a class="method_anchor" id="torch_Tensor_nansum"></a>
 
 > <font size="3">nansum()</font>
 
@@ -6608,6 +8319,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_narrow"></a>
+
 > <font size="3">narrow()</font>
 
 <div style="margin-left: 2em">
@@ -6629,6 +8342,8 @@
 **Constraints & Notes**: `self` only supports bf16, fp16, fp32, fp64, uint8, int8, int16, int32, int64, bool, complex64, complex128
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_narrow_copy"></a>
 
 > <font size="3">narrow_copy()</font>
 
@@ -6652,6 +8367,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_ndimension"></a>
+
 > <font size="3">ndimension()</font>
 
 <div style="margin-left: 2em">
@@ -6673,6 +8390,8 @@
 **Constraints & Notes**: `self` only supports fp32
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_nan_to_num"></a>
 
 > <font size="3">nan_to_num()</font>
 
@@ -6698,6 +8417,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_nan_to_num_"></a>
+
 > <font size="3">nan_to_num_()</font>
 
 <div style="margin-left: 2em">
@@ -6717,6 +8438,8 @@
 <!-- end id911 -->
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_ne"></a>
 
 > <font size="3">ne()</font>
 
@@ -6740,6 +8463,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_ne_"></a>
+
 > <font size="3">ne_()</font>
 
 <div style="margin-left: 2em">
@@ -6762,6 +8487,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_nextafter_"></a>
+
 > <font size="3">nextafter_()</font>
 
 <div style="margin-left: 2em">
@@ -6783,6 +8510,8 @@
 **Constraints & Notes**: Falls back to CPU execution
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_not_equal"></a>
 
 > <font size="3">not_equal()</font>
 
@@ -6809,6 +8538,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_not_equal_"></a>
+
 > <font size="3">not_equal_()</font>
 
 <div style="margin-left: 2em">
@@ -6831,6 +8562,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_neg"></a>
+
 > <font size="3">neg()</font>
 
 <div style="margin-left: 2em">
@@ -6852,6 +8585,8 @@
 **Constraints & Notes**: `self` only supports fp16, fp32, int8, int32, int64, complex64, complex128
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_neg_"></a>
 
 > <font size="3">neg_()</font>
 
@@ -6878,6 +8613,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_negative"></a>
+
 > <font size="3">negative()</font>
 
 <div style="margin-left: 2em">
@@ -6899,6 +8636,8 @@
 **Constraints & Notes**: `self` only supports fp16, fp32, int8, int32, int64, complex64, complex128
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_negative_"></a>
 
 > <font size="3">negative_()</font>
 
@@ -6922,6 +8661,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_nelement"></a>
+
 > <font size="3">nelement()</font>
 
 <div style="margin-left: 2em">
@@ -6940,9 +8681,9 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id941 -->
 
-**Constraints & Notes**: `self` only supports fp32
-
 </div>
+
+<a class="method_anchor" id="torch_Tensor_nonzero"></a>
 
 > <font size="3">nonzero()</font>
 
@@ -6968,6 +8709,8 @@
 - The nan scenario is not supported
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_norm"></a>
 
 > <font size="3">norm()</font>
 
@@ -6997,6 +8740,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_normal_"></a>
+
 > <font size="3">normal_()</font>
 
 <div style="margin-left: 2em">
@@ -7021,10 +8766,12 @@
 - May fall back to CPU execution
 
 <!-- npu="950" id1401 -->
-- On <term>Ascend 950DT products</term>, the random number generation behavior is consistent with the GPU implementation, but the generated results differ from those of <term>Atlas A2 training products</term> and <term>Atlas A3 training products</term>.
+- On <term>Ascend 950DT products</term>, the random number generation behavior is consistent with the GPU implementation, but the generated results differ from those of <term>Atlas A2 training products</term>/<term>Atlas A3 training products</term>.
 <!-- end id1401 -->
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_numel"></a>
 
 > <font size="3">numel()</font>
 
@@ -7048,6 +8795,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_numpy"></a>
+
 > <font size="3">numpy()</font>
 
 <div style="margin-left: 2em">
@@ -7069,6 +8818,8 @@
 **Constraints & Notes**: `self` only supports fp32
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_outer"></a>
 
 > <font size="3">outer()</font>
 
@@ -7092,6 +8843,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_permute"></a>
+
 > <font size="3">permute()</font>
 
 <div style="margin-left: 2em">
@@ -7113,6 +8866,96 @@
 **Constraints & Notes**: `self` only supports bf16, fp16, fp32, fp64, uint8, int8, int16, int32, int64, bool, complex64, complex128
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_pin_memory"></a>
+
+> <font size="3">pin_memory()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [Tensor.pin_memory](https://docs.pytorch.org/docs/2.14/generated/torch.Tensor.pin_memory.html#torch.Tensor.pin_memory)
+
+**Support Status**:
+
+<!-- npu="910b" id1504 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1504 -->
+<!-- npu="A3" id1505 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1505 -->
+<!-- npu="950" id1506 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1506 -->
+
+</div>
+
+<a class="method_anchor" id="torch_Tensor_pinverse"></a>
+
+> <font size="3">pinverse()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [Tensor.pinverse](https://docs.pytorch.org/docs/2.14/generated/torch.Tensor.pinverse.html#torch.Tensor.pinverse)
+
+**Support Status**:
+
+<!-- npu="910b" id1507 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1507 -->
+<!-- npu="A3" id1508 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1508 -->
+<!-- npu="950" id1509 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1509 -->
+
+</div>
+
+<a class="method_anchor" id="torch_Tensor_polygamma"></a>
+
+> <font size="3">polygamma()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [Tensor.polygamma](https://docs.pytorch.org/docs/2.14/generated/torch.Tensor.polygamma.html#torch.Tensor.polygamma)
+
+**Support Status**:
+
+<!-- npu="910b" id1510 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1510 -->
+<!-- npu="A3" id1511 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1511 -->
+<!-- npu="950" id1512 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1512 -->
+
+</div>
+
+<a class="method_anchor" id="torch_Tensor_polygamma_"></a>
+
+> <font size="3">polygamma_()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [Tensor.polygamma_](https://docs.pytorch.org/docs/2.14/generated/torch.Tensor.polygamma_.html#torch.Tensor.polygamma_)
+
+**Support Status**:
+
+<!-- npu="910b" id1513 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1513 -->
+<!-- npu="A3" id1514 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1514 -->
+<!-- npu="950" id1515 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1515 -->
+
+</div>
+
+<a class="method_anchor" id="torch_Tensor_positive"></a>
 
 > <font size="3">positive()</font>
 
@@ -7136,6 +8979,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_pow"></a>
+
 > <font size="3">pow()</font>
 
 <div style="margin-left: 2em">
@@ -7157,6 +9002,8 @@
 **Constraints & Notes**: `self` only supports bf16, fp16, fp32, fp64, int16, int64
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_pow_"></a>
 
 > <font size="3">pow_()</font>
 
@@ -7180,6 +9027,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_prod"></a>
+
 > <font size="3">prod()</font>
 
 <div style="margin-left: 2em">
@@ -7201,6 +9050,8 @@
 **Constraints & Notes**: `self` only supports fp16, fp32, uint8, int8, int16, int32, int64, bool, complex64, complex128
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_put_"></a>
 
 > <font size="3">put_()</font>
 
@@ -7224,6 +9075,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_qscheme"></a>
+
 > <font size="3">qscheme()</font>
 
 <div style="margin-left: 2em">
@@ -7244,6 +9097,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_quantile"></a>
+
 > <font size="3">quantile()</font>
 
 <div style="margin-left: 2em">
@@ -7263,6 +9118,8 @@
 <!-- end id984 -->
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_rad2deg"></a>
 
 > <font size="3">rad2deg()</font>
 
@@ -7285,6 +9142,8 @@
 **Constraints & Notes**: `self` only supports fp16, fp32, uint8, int8, int16, int32, int64, bool
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_random_"></a>
 
 > <font size="3">random_()</font>
 
@@ -7309,10 +9168,12 @@
 - `self` only supports bf16, fp16, fp32, uint8, int8, int16, int32, int64, bool
 
 <!-- npu="950" id1402 -->
-- On <term>Ascend 950DT products</term>, the random number generation behavior is consistent with the GPU implementation, but the generated results differ from those of <term>Atlas A2 training products</term> and <term>Atlas A3 training products</term>.
+- On <term>Ascend 950DT products</term>, the random number generation behavior is consistent with the GPU implementation, but the generated results differ from those of <term>Atlas A2 training products</term>/<term>Atlas A3 training products</term>.
 <!-- end id1402 -->
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_ravel"></a>
 
 > <font size="3">ravel()</font>
 
@@ -7336,6 +9197,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_reciprocal"></a>
+
 > <font size="3">reciprocal()</font>
 
 <div style="margin-left: 2em">
@@ -7357,6 +9220,8 @@
 **Constraints & Notes**: `self` only supports bf16, fp16, fp32, uint8, int8, int16, int32, int64, bool, complex64, complex128
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_reciprocal_"></a>
 
 > <font size="3">reciprocal_()</font>
 
@@ -7380,6 +9245,9 @@
 
 </div>
 
+<!-- npu="910b,A3" id1423 -->
+<a class="method_anchor" id="torch_Tensor_record_stream"></a>
+
 > <font size="3">record_stream()</font>
 
 <div style="margin-left: 2em">
@@ -7387,6 +9255,7 @@
 **Native Documentation**: [Tensor.record_stream](https://pytorch.org/docs/2.14/generated/torch.Tensor.record_stream.html)
 
 **Support Status**:
+<!-- end id1423 -->
 
 <!-- npu="910b" id1000 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -7394,13 +9263,14 @@
 <!-- npu="A3" id1001 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id1001 -->
-<!-- npu="950" id1002 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id1002 -->
 
+<!-- npu="910b,A3" id1424 -->
 **Constraints & Notes**: `self` only supports fp32
 
 </div>
+<!-- end id1424 -->
+
+<a class="method_anchor" id="torch_Tensor_register_hook"></a>
 
 > <font size="3">register_hook()</font>
 
@@ -7424,6 +9294,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_register_post_accumulate_grad_hook"></a>
+
 > <font size="3">register_post_accumulate_grad_hook()</font>
 
 <div style="margin-left: 2em">
@@ -7443,6 +9315,8 @@
 <!-- end id1008 -->
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_remainder"></a>
 
 > <font size="3">remainder()</font>
 
@@ -7466,6 +9340,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_remainder_"></a>
+
 > <font size="3">remainder_()</font>
 
 <div style="margin-left: 2em">
@@ -7487,6 +9363,30 @@
 **Constraints & Notes**: `self` only supports fp16, fp32, int32, int64
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_renorm"></a>
+
+> <font size="3">renorm()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [Tensor.renorm](https://docs.pytorch.org/docs/2.14/generated/torch.Tensor.renorm.html#torch.Tensor.renorm)
+
+**Support Status**:
+
+<!-- npu="910b" id1516 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1516 -->
+<!-- npu="A3" id1517 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1517 -->
+<!-- npu="950" id1518 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1518 -->
+
+</div>
+
+<a class="method_anchor" id="torch_Tensor_repeat"></a>
 
 > <font size="3">repeat()</font>
 
@@ -7510,6 +9410,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_repeat_interleave"></a>
+
 > <font size="3">repeat_interleave()</font>
 
 <div style="margin-left: 2em">
@@ -7531,9 +9433,11 @@
 **Constraints & Notes**:
 
 - `self` only supports fp16, fp32, int16, int32, bool
-- After the input tensor is repeated to obtain the output, the number of elements in the output must be less than $2^{22}$
+- The input tensor is repeated to produce the output, and the number of elements in the output must be less than $2^{22}$
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_requires_grad"></a>
 
 > <font size="3">requires_grad()</font>
 
@@ -7555,6 +9459,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_requires_grad_"></a>
+
 > <font size="3">requires_grad_()</font>
 
 <div style="margin-left: 2em">
@@ -7574,6 +9480,8 @@
 <!-- end id1026 -->
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_reshape"></a>
 
 > <font size="3">reshape()</font>
 
@@ -7597,6 +9505,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_reshape_as"></a>
+
 > <font size="3">reshape_as()</font>
 
 <div style="margin-left: 2em">
@@ -7618,6 +9528,8 @@
 **Constraints & Notes**: `self` only supports bf16, fp16, fp32, fp64, uint8, int8, int16, int32, int64, bool, complex64, complex128
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_resize_"></a>
 
 > <font size="3">resize_()</font>
 
@@ -7644,6 +9556,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_resize_as_"></a>
+
 > <font size="3">resize_as_()</font>
 
 <div style="margin-left: 2em">
@@ -7669,6 +9583,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_retain_grad"></a>
+
 > <font size="3">retain_grad()</font>
 
 <div style="margin-left: 2em">
@@ -7690,6 +9606,8 @@
 **Constraints & Notes**: `self` only supports fp32
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_retains_grad"></a>
 
 > <font size="3">retains_grad()</font>
 
@@ -7713,6 +9631,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_roll"></a>
+
 > <font size="3">roll()</font>
 
 <div style="margin-left: 2em">
@@ -7734,6 +9654,8 @@
 **Constraints & Notes**: `self` only supports fp16, fp32, int32, int64, bool
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_rot90"></a>
 
 > <font size="3">rot90()</font>
 
@@ -7757,6 +9679,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_round"></a>
+
 > <font size="3">round()</font>
 
 <div style="margin-left: 2em">
@@ -7778,6 +9702,8 @@
 **Constraints & Notes**: `self` only supports fp16, fp32
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_round_"></a>
 
 > <font size="3">round_()</font>
 
@@ -7801,6 +9727,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_rsqrt"></a>
+
 > <font size="3">rsqrt()</font>
 
 <div style="margin-left: 2em">
@@ -7823,6 +9751,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_rsqrt_"></a>
+
 > <font size="3">rsqrt_()</font>
 
 <div style="margin-left: 2em">
@@ -7844,6 +9774,8 @@
 **Constraints & Notes**: `self` only supports fp16, fp32, complex64, complex128
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_scatter"></a>
 
 > <font size="3">scatter()</font>
 
@@ -7868,10 +9800,12 @@
 - `self` only supports fp16, fp32, int16, int32, bool
 
 <!-- npu="950,A3,910b" id1066 -->
-- For <term>Ascend 950DT products</term>, due to hardware differences, when indexes are duplicated, precision may differ from that of <term>Atlas A2 training products</term>/<term>Atlas A3 training products</term>
+- On <term>Ascend 950DT products</term>, when the input contains duplicate indices, the computation results may differ in precision from the GPU implementation and <term>Atlas A2 training products</term>/<term>Atlas A3 training products</term>.
 <!-- end id1066 -->
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_scatter_"></a>
 
 > <font size="3">scatter_()</font>
 
@@ -7897,10 +9831,12 @@
 - May fall back to CPU execution
 
 <!-- npu="950,A3,910b" id1070 -->
-- For <term>Ascend 950DT products</term>, due to hardware differences, when indexes are duplicated, precision may differ from that of <term>Atlas A2 training products</term>/<term>Atlas A3 training products</term>
+- On <term>Ascend 950DT products</term>, when the input contains duplicate indices, the computation results may differ in precision from the GPU implementation and <term>Atlas A2 training products</term>/<term>Atlas A3 training products</term>.
 <!-- end id1070 -->
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_scatter_add_"></a>
 
 > <font size="3">scatter_add_()</font>
 
@@ -7925,10 +9861,12 @@
 - `self` only supports bf16, fp16, fp32, fp64, uint8, int8, int16, int32, int64, bool
 
 <!-- npu="950,A3,910b" id1074 -->
-- For <term>Ascend 950DT products</term>, due to hardware differences, when indexes are duplicated, precision may differ from that of <term>Atlas A2 training products</term>/<term>Atlas A3 training products</term>
+- On <term>Ascend 950DT products</term>, when the input contains duplicate indices, the computation results may differ in precision from the GPU implementation and <term>Atlas A2 training products</term>/<term>Atlas A3 training products</term>.
 <!-- end id1074 -->
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_scatter_add"></a>
 
 > <font size="3">scatter_add()</font>
 
@@ -7950,13 +9888,41 @@
 
 **Constraints & Notes**:
 
-- `self` only supports fp32
+- `self` supports fp32.
+
+<!-- npu="910b" id1630 -->
+- On <term>Atlas A2 training products</term>, `self` also supports bf16.
+<!-- end id1630 -->
 
 <!-- npu="950,A3,910b" id1078 -->
-- For <term>Ascend 950DT products</term>, due to hardware differences, when indexes are duplicated, precision may differ from that of <term>Atlas A2 training products</term>/<term>Atlas A3 training products</term>
+- On <term>Ascend 950DT products</term>, when the input contains duplicate indices, the computation results may differ in precision from the GPU implementation and <term>Atlas A2 training products</term>/<term>Atlas A3 training products</term>.
 <!-- end id1078 -->
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_scatter_reduce_"></a>
+
+> <font size="3">scatter_reduce_()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [Tensor.scatter_reduce_](https://docs.pytorch.org/docs/2.14/generated/torch.Tensor.scatter_reduce_.html#torch.Tensor.scatter_reduce_)
+
+**Support Status**:
+
+<!-- npu="910b" id1519 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1519 -->
+<!-- npu="A3" id1520 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1520 -->
+<!-- npu="950" id1521 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1521 -->
+
+</div>
+
+<a class="method_anchor" id="torch_Tensor_scatter_reduce"></a>
 
 > <font size="3">scatter_reduce()</font>
 
@@ -7979,16 +9945,18 @@
 **Constraints & Notes**:
 
 <!-- npu="A3,910b" id1082 -->
-- NPU acceleration is enabled only on <term>Atlas A2 training products</term>/<term>Atlas A3 training products</term> when all the following conditions are met:
-  - `including_self` is True.
+- NPU acceleration is enabled only on <term>Atlas A2 training products</term>/<term>Atlas A3 training products</term> when all of the following conditions are met:
+  - `include_self` is True.
   - `reduce` is "sum" or "add".
   - The input data type is fp32.
 <!-- end id1082 -->
 <!-- npu="950,A3,910b" id1083 -->
-- Configurations other than the above scenarios on <term>Atlas A2 training products</term>/<term>Atlas A3 training products</term>, as well as all scenarios of <term>Ascend 950DT products</term>, fall back to CPU execution (Fallback).
+- Configurations other than the above scenarios on <term>Atlas A2 training products</term>/<term>Atlas A3 training products</term>, as well as all <term>Ascend 950DT products</term> scenarios, fall back to CPU execution (Fallback).
 <!-- end id1083 -->
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_select"></a>
 
 > <font size="3">select()</font>
 
@@ -8011,6 +9979,8 @@
 **Constraints & Notes**: `self` only supports bf16, fp16, fp32, fp64, uint8, int8, int16, int32, int64, bool, complex64, complex128
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_select_scatter"></a>
 
 > <font size="3">select_scatter()</font>
 
@@ -8037,6 +10007,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_set_"></a>
+
 > <font size="3">set_()</font>
 
 <div style="margin-left: 2em">
@@ -8059,6 +10031,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_share_memory_"></a>
+
 > <font size="3">share_memory_()</font>
 
 <div style="margin-left: 2em">
@@ -8078,6 +10052,8 @@
 <!-- end id1095 -->
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_short"></a>
 
 > <font size="3">short()</font>
 
@@ -8101,6 +10077,30 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_sigmoid"></a>
+
+> <font size="3">sigmoid()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.Tensor.sigmoid](https://docs.pytorch.org/docs/2.14/generated/torch.Tensor.sigmoid.html#torch.Tensor.sigmoid)
+
+**Support Status**:
+
+<!-- npu="910b" id1522 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1522 -->
+<!-- npu="A3" id1523 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1523 -->
+<!-- npu="950" id1524 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1524 -->
+
+</div>
+
+<a class="method_anchor" id="torch_Tensor_sigmoid_"></a>
+
 > <font size="3">sigmoid_()</font>
 
 <div style="margin-left: 2em">
@@ -8122,6 +10122,8 @@
 **Constraints & Notes**: `self` only supports bf16, fp16, fp32, fp64, complex64, complex128
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_sign"></a>
 
 > <font size="3">sign()</font>
 
@@ -8145,6 +10147,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_sign_"></a>
+
 > <font size="3">sign_()</font>
 
 <div style="margin-left: 2em">
@@ -8166,6 +10170,8 @@
 **Constraints & Notes**: `self` only supports fp16, fp32, int32, int64, bool
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_sgn"></a>
 
 > <font size="3">sgn()</font>
 
@@ -8189,6 +10195,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_sgn_"></a>
+
 > <font size="3">sgn_()</font>
 
 <div style="margin-left: 2em">
@@ -8210,6 +10218,30 @@
 **Constraints & Notes**: `self` only supports fp16, fp32, fp64, int32, int64, bool
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_signbit"></a>
+
+> <font size="3">signbit()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.Tensor.signbit](https://docs.pytorch.org/docs/2.14/generated/torch.Tensor.signbit.html#torch.Tensor.signbit)
+
+**Support Status**:
+
+<!-- npu="910b" id1615 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1615 -->
+<!-- npu="A3" id1616 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1616 -->
+<!-- npu="950" id1617 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1617 -->
+
+</div>
+
+<a class="method_anchor" id="torch_Tensor_sin"></a>
 
 > <font size="3">sin()</font>
 
@@ -8233,6 +10265,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_sin_"></a>
+
 > <font size="3">sin_()</font>
 
 <div style="margin-left: 2em">
@@ -8254,6 +10288,52 @@
 **Constraints & Notes**: `self` only supports bf16, fp16, fp32, complex64, complex128
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_sinc"></a>
+
+> <font size="3">sinc()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [Tensor.sinc](https://docs.pytorch.org/docs/2.14/generated/torch.Tensor.sinc.html#torch.Tensor.sinc)
+
+**Support Status**:
+
+<!-- npu="910b" id1432 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1432 -->
+<!-- npu="A3" id1433 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1433 -->
+<!-- npu="950" id1434 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1434 -->
+
+</div>
+
+<a class="method_anchor" id="torch_Tensor_sinc_"></a>
+
+> <font size="3">sinc_()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.Tensor.sinc\_](https://docs.pytorch.org/docs/2.14/generated/torch.Tensor.sinc_.html#torch.Tensor.sinc_)
+
+**Support Status**:
+
+<!-- npu="910b" id1618 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1618 -->
+<!-- npu="A3" id1619 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1619 -->
+<!-- npu="950" id1620 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1620 -->
+
+</div>
+
+<a class="method_anchor" id="torch_Tensor_sinh"></a>
 
 > <font size="3">sinh()</font>
 
@@ -8277,6 +10357,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_sinh_"></a>
+
 > <font size="3">sinh_()</font>
 
 <div style="margin-left: 2em">
@@ -8298,6 +10380,8 @@
 **Constraints & Notes**: `self` only supports fp16, fp32, fp64
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_asinh"></a>
 
 > <font size="3">asinh()</font>
 
@@ -8321,6 +10405,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_asinh_"></a>
+
 > <font size="3">asinh_()</font>
 
 <div style="margin-left: 2em">
@@ -8342,6 +10428,8 @@
 **Constraints & Notes**: `self` only supports fp16, fp32, complex64, complex128
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_arcsinh"></a>
 
 > <font size="3">arcsinh()</font>
 
@@ -8365,6 +10453,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_arcsinh_"></a>
+
 > <font size="3">arcsinh_()</font>
 
 <div style="margin-left: 2em">
@@ -8387,6 +10477,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_shape"></a>
+
 > <font size="3">shape()</font>
 
 <div style="margin-left: 2em">
@@ -8406,6 +10498,8 @@
 <!-- end id1140 -->
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_size"></a>
 
 > <font size="3">size()</font>
 
@@ -8429,6 +10523,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_slogdet"></a>
+
 > <font size="3">slogdet()</font>
 
 <div style="margin-left: 2em">
@@ -8450,6 +10546,8 @@
 **Constraints & Notes**: `self` only supports fp32, complex64, complex128
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_slice_scatter"></a>
 
 > <font size="3">slice_scatter()</font>
 
@@ -8473,6 +10571,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_softmax"></a>
+
 > <font size="3">softmax()</font>
 
 <div style="margin-left: 2em">
@@ -8494,6 +10594,8 @@
 **Constraints & Notes**: `self` only supports fp16, fp32, fp64
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_sort"></a>
 
 > <font size="3">sort()</font>
 
@@ -8523,6 +10625,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_split"></a>
+
 > <font size="3">split()</font>
 
 <div style="margin-left: 2em">
@@ -8545,25 +10649,7 @@
 
 </div>
 
-> <font size="3">sparse_mask()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [Tensor.sparse_mask](https://pytorch.org/docs/2.14/generated/torch.Tensor.sparse_mask.html)
-
-**Support Status**:
-
-<!-- npu="910b" id1160 -->
-- <term>Atlas A2 training products</term>: Not Supported
-<!-- end id1160 -->
-<!-- npu="A3" id1161 -->
-- <term>Atlas A3 training products</term>: Not Supported
-<!-- end id1161 -->
-<!-- npu="950" id1162 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id1162 -->
-
-</div>
+<a class="method_anchor" id="torch_Tensor_sparse_dim"></a>
 
 > <font size="3">sparse_dim()</font>
 
@@ -8584,6 +10670,8 @@
 <!-- end id1165 -->
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_sqrt"></a>
 
 > <font size="3">sqrt()</font>
 
@@ -8607,6 +10695,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_sqrt_"></a>
+
 > <font size="3">sqrt_()</font>
 
 <div style="margin-left: 2em">
@@ -8628,6 +10718,8 @@
 **Constraints & Notes**: `self` only supports bf16, fp16, fp32, fp64, complex64, complex128
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_square"></a>
 
 > <font size="3">square()</font>
 
@@ -8651,6 +10743,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_square_"></a>
+
 > <font size="3">square_()</font>
 
 <div style="margin-left: 2em">
@@ -8672,6 +10766,8 @@
 **Constraints & Notes**: `self` only supports fp16, fp32, uint8, int8, int16, int32, int64, complex64, complex128
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_squeeze"></a>
 
 > <font size="3">squeeze()</font>
 
@@ -8695,6 +10791,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_squeeze_"></a>
+
 > <font size="3">squeeze_()</font>
 
 <div style="margin-left: 2em">
@@ -8717,6 +10815,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_std"></a>
+
 > <font size="3">std()</font>
 
 <div style="margin-left: 2em">
@@ -8738,10 +10838,34 @@
 **Constraints & Notes**:
 
 - `self` only supports bf16, fp16, fp32
-- `input` does not support scalar`tensor`
+- `input` does not support scalar `tensor`
 - The value of the `correction` parameter cannot exceed the maximum value of int32
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_stft"></a>
+
+> <font size="3">stft()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.Tensor.stft](https://docs.pytorch.org/docs/2.14/generated/torch.Tensor.stft.html#torch.Tensor.stft)
+
+**Support Status**:
+
+<!-- npu="910b" id1621 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1621 -->
+<!-- npu="A3" id1622 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1622 -->
+<!-- npu="950" id1623 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1623 -->
+
+</div>
+
+<a class="method_anchor" id="torch_Tensor_storage"></a>
 
 > <font size="3">storage()</font>
 
@@ -8765,6 +10889,30 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_trace"></a>
+
+> <font size="3">trace()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.Tensor.trace](https://docs.pytorch.org/docs/2.14/generated/torch.Tensor.trace.html#torch.Tensor.trace)
+
+**Support Status**:
+
+<!-- npu="910b" id1624 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1624 -->
+<!-- npu="A3" id1625 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1625 -->
+<!-- npu="950" id1626 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1626 -->
+
+</div>
+
+<a class="method_anchor" id="torch_Tensor_untyped_storage"></a>
+
 > <font size="3">untyped_storage()</font>
 
 <div style="margin-left: 2em">
@@ -8786,6 +10934,8 @@
 **Constraints & Notes**: `self` only supports fp32
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_storage_offset"></a>
 
 > <font size="3">storage_offset()</font>
 
@@ -8809,6 +10959,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_storage_type"></a>
+
 > <font size="3">storage_type()</font>
 
 <div style="margin-left: 2em">
@@ -8831,6 +10983,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_stride"></a>
+
 > <font size="3">stride()</font>
 
 <div style="margin-left: 2em">
@@ -8849,9 +11003,13 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id1201 -->
 
-**Constraints & Notes**: `self` only supports fp32
+<!-- npu="910b,A3" id1635 -->
+**Constraints & Notes**: On <term>Atlas A2 training products</term>/<term>Atlas A3 training products</term>, this API can read the actual storage strides of a tensor. When some operators process non-contiguous inputs, the output strides may differ from native PyTorch.
+<!-- end id1635 -->
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_sub"></a>
 
 > <font size="3">sub()</font>
 
@@ -8875,6 +11033,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_sub_"></a>
+
 > <font size="3">sub_()</font>
 
 <div style="margin-left: 2em">
@@ -8896,6 +11056,8 @@
 **Constraints & Notes**: `self` only supports bf16, fp16, fp32, fp64, uint8, int8, int16, int32, int64, complex64, complex128
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_subtract_"></a>
 
 > <font size="3">subtract_()</font>
 
@@ -8919,6 +11081,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_sum"></a>
+
 > <font size="3">sum()</font>
 
 <div style="margin-left: 2em">
@@ -8940,6 +11104,8 @@
 **Constraints & Notes**: `self` only supports bf16, fp16, fp32, int32
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_sum_to_size"></a>
 
 > <font size="3">sum_to_size()</font>
 
@@ -8963,6 +11129,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_swapaxes"></a>
+
 > <font size="3">swapaxes()</font>
 
 <div style="margin-left: 2em">
@@ -8984,6 +11152,8 @@
 **Constraints & Notes**: `self` only supports bf16, fp16, fp32, fp64, uint8, int8, int16, int32, int64, bool, complex64, complex128
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_swapdims"></a>
 
 > <font size="3">swapdims()</font>
 
@@ -9007,6 +11177,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_t"></a>
+
 > <font size="3">t()</font>
 
 <div style="margin-left: 2em">
@@ -9021,13 +11193,15 @@
 <!-- npu="A3" id1224 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id1224 -->
-<!-- npu="950" id1225 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id1225 -->
+<!-- npu="950" id1634 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1634 -->
 
 **Constraints & Notes**: `self` only supports bf16, fp16, fp32, fp64, uint8, int8, int16, int32, int64, complex64, complex128
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_t_"></a>
 
 > <font size="3">t_()</font>
 
@@ -9051,6 +11225,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_tensor_split"></a>
+
 > <font size="3">tensor_split()</font>
 
 <div style="margin-left: 2em">
@@ -9069,9 +11245,11 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id1231 -->
 
-**Constraints & Notes**: CPU-only
+**Constraints & Notes**: CPU only
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_tile"></a>
 
 > <font size="3">tile()</font>
 
@@ -9101,6 +11279,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_to"></a>
+
 > <font size="3">to()</font>
 
 <div style="margin-left: 2em">
@@ -9124,15 +11304,13 @@
 - `self` only supports bf16, fp16, fp32, uint8, int8, int16, int32, int64, bool, complex64, complex128
 - Current NPU devices only support setting `memory_format` to torch.contiguous_format or torch.preserve_format
 
-<!-- npu="310p" id1238 -->
-- <term>Atlas inference products</term> do not support cross-NPU copy
-<!-- end id1238 -->
-
 <!-- npu="950" id1408 -->
-- On <term>Ascend 950DT products</term>, conversion to the `double` data type is not supported.
+- On <term>Ascend 950DT products</term>, conversion to the `double` data type is not supported
 <!-- end id1408 -->
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_to_mkldnn"></a>
 
 > <font size="3">to_mkldnn()</font>
 
@@ -9153,6 +11331,8 @@
 <!-- end id1241 -->
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_take"></a>
 
 > <font size="3">take()</font>
 
@@ -9176,6 +11356,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_take_along_dim"></a>
+
 > <font size="3">take_along_dim()</font>
 
 <div style="margin-left: 2em">
@@ -9198,6 +11380,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_tan"></a>
+
 > <font size="3">tan()</font>
 
 <div style="margin-left: 2em">
@@ -9216,9 +11400,14 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id1250 -->
 
-**Constraints & Notes**: `self` only supports bf16, fp16, fp32, fp64, uint8, int8, int16, int32, int64, bool, complex64, complex128 with a value range of [-65504,65504]
+**Constraints & Notes**:
+
+- `self` only supports bf16, fp16, fp32, fp64, uint8, int8, int16, int32, int64, bool, complex64, complex128.
+- On <term>Atlas A3 training products</term>, when the data type of `self` is fp32, bf16, fp16, int32, or int64, the input values within `[-65504, 65504]` meet the precision requirements. Outside this range, computation precision cannot be guaranteed, so computation on the CPU is recommended.
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_tan_"></a>
 
 > <font size="3">tan_()</font>
 
@@ -9241,6 +11430,8 @@
 **Constraints & Notes**: `self` only supports fp16, fp32, complex64, complex128
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_tanh"></a>
 
 > <font size="3">tanh()</font>
 
@@ -9270,6 +11461,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_tanh_"></a>
+
 > <font size="3">tanh_()</font>
 
 <div style="margin-left: 2em">
@@ -9291,6 +11484,8 @@
 **Constraints & Notes**: `self` only supports fp16, fp32
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_atanh"></a>
 
 > <font size="3">atanh()</font>
 
@@ -9314,6 +11509,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_atanh_"></a>
+
 > <font size="3">atanh_()</font>
 
 <div style="margin-left: 2em">
@@ -9335,6 +11532,8 @@
 **Constraints & Notes**: `self` only supports fp16, fp32, complex64, complex128
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_arctanh"></a>
 
 > <font size="3">arctanh()</font>
 
@@ -9358,6 +11557,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_arctanh_"></a>
+
 > <font size="3">arctanh_()</font>
 
 <div style="margin-left: 2em">
@@ -9379,6 +11580,8 @@
 **Constraints & Notes**: `self` only supports fp16, fp32, complex64, complex128
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_tolist"></a>
 
 > <font size="3">tolist()</font>
 
@@ -9402,6 +11605,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_topk"></a>
+
 > <font size="3">topk()</font>
 
 <div style="margin-left: 2em">
@@ -9423,10 +11628,12 @@
 **Constraints & Notes**:
 
 - `self` only supports bf16, fp16, fp32, fp64, uint8, int8, int16, int32, int64
-- Due to hardware differences, the npu `topk` index results are inconsistent with those of GPU/CPU. Current NPUs only support returning computation results with `sorted` set to true.
+- Due to hardware differences, the NPU `topk` index results are inconsistent with those of GPU/CPU. Current NPUs only support returning computation results with `sorted` set to True
 - Scalar `tensor` is not supported.
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_to_dense"></a>
 
 > <font size="3">to_dense()</font>
 
@@ -9448,25 +11655,7 @@
 
 </div>
 
-> <font size="3">to_sparse()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [Tensor.to_sparse](https://pytorch.org/docs/2.14/generated/torch.Tensor.to_sparse.html)
-
-**Support Status**:
-
-<!-- npu="910b" id1282 -->
-- <term>Atlas A2 training products</term>: Not Supported
-<!-- end id1282 -->
-<!-- npu="A3" id1283 -->
-- <term>Atlas A3 training products</term>: Not Supported
-<!-- end id1283 -->
-<!-- npu="950" id1284 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id1284 -->
-
-</div>
+<a class="method_anchor" id="torch_Tensor_to_sparse_csr"></a>
 
 > <font size="3">to_sparse_csr()</font>
 
@@ -9488,6 +11677,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_to_sparse_csc"></a>
+
 > <font size="3">to_sparse_csc()</font>
 
 <div style="margin-left: 2em">
@@ -9507,6 +11698,8 @@
 <!-- end id1290 -->
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_to_sparse_bsr"></a>
 
 > <font size="3">to_sparse_bsr()</font>
 
@@ -9528,6 +11721,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_to_sparse_bsc"></a>
+
 > <font size="3">to_sparse_bsc()</font>
 
 <div style="margin-left: 2em">
@@ -9547,6 +11742,8 @@
 <!-- end id1296 -->
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_transpose"></a>
 
 > <font size="3">transpose()</font>
 
@@ -9570,6 +11767,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_transpose_"></a>
+
 > <font size="3">transpose_()</font>
 
 <div style="margin-left: 2em">
@@ -9591,6 +11790,8 @@
 **Constraints & Notes**: `self` only supports bf16, fp16, fp32, fp64, uint8, int8, int16, int32, int64, bool, complex64, complex128
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_tril"></a>
 
 > <font size="3">tril()</font>
 
@@ -9614,6 +11815,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_tril_"></a>
+
 > <font size="3">tril_()</font>
 
 <div style="margin-left: 2em">
@@ -9635,6 +11838,8 @@
 **Constraints & Notes**: `self` only supports bf16, fp16, fp32, uint8, int8, int16, int32, int64, bool
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_triu"></a>
 
 > <font size="3">triu()</font>
 
@@ -9658,6 +11863,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_triu_"></a>
+
 > <font size="3">triu_()</font>
 
 <div style="margin-left: 2em">
@@ -9679,6 +11886,8 @@
 **Constraints & Notes**: `self` only supports bf16, fp16, fp32, uint8, int8, int16, int32, int64, bool
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_true_divide"></a>
 
 > <font size="3">true_divide()</font>
 
@@ -9702,6 +11911,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_true_divide_"></a>
+
 > <font size="3">true_divide_()</font>
 
 <div style="margin-left: 2em">
@@ -9723,6 +11934,8 @@
 **Constraints & Notes**: `self` only supports fp16, fp32
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_trunc"></a>
 
 > <font size="3">trunc()</font>
 
@@ -9746,6 +11959,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_trunc_"></a>
+
 > <font size="3">trunc_()</font>
 
 <div style="margin-left: 2em">
@@ -9767,6 +11982,8 @@
 **Constraints & Notes**: `self` only supports fp16, fp32
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_type"></a>
 
 > <font size="3">type()</font>
 
@@ -9790,6 +12007,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_type_as"></a>
+
 > <font size="3">type_as()</font>
 
 <div style="margin-left: 2em">
@@ -9811,6 +12030,8 @@
 **Constraints & Notes**: `self` only supports bf16, fp16, fp32, fp64, uint8, int8, int16, int32, int64, bool, complex64, complex128
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_unbind"></a>
 
 > <font size="3">unbind()</font>
 
@@ -9834,6 +12055,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_unflatten"></a>
+
 > <font size="3">unflatten()</font>
 
 <div style="margin-left: 2em">
@@ -9856,6 +12079,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_unfold"></a>
+
 > <font size="3">unfold()</font>
 
 <div style="margin-left: 2em">
@@ -9877,6 +12102,8 @@
 **Constraints & Notes**: `self` only supports fp16, fp32, uint8, int8, int16, int32, int64, bool
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_uniform_"></a>
 
 > <font size="3">uniform_()</font>
 
@@ -9902,10 +12129,12 @@
 - Following the PyTorch community convention, processing bool-type data is no longer supported. For existing bool-type data, use the following replacement methods: if all True values are required, use `Tensor.bernoulli_(p=1.0)`. If uniformly distributed bool values are required, use `Tensor.bernoulli_(p=0.5)`.
 
 <!-- npu="950" id1412 -->
-- On <term>Ascend 950DT products</term>, the random number generation behavior is consistent with the GPU implementation, but the generated results differ from those of <term>Atlas A2 training products</term> and <term>Atlas A3 training products</term>.
+- On <term>Ascend 950DT products</term>, the random number generation behavior is consistent with the GPU implementation, but the generated results differ from those of <term>Atlas A2 training products</term>/<term>Atlas A3 training products</term>.
 <!-- end id1412 -->
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_unique"></a>
 
 > <font size="3">unique()</font>
 
@@ -9932,6 +12161,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_unique_consecutive"></a>
+
 > <font size="3">unique_consecutive()</font>
 
 <div style="margin-left: 2em">
@@ -9951,6 +12182,8 @@
 <!-- end id1350 -->
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_unsqueeze"></a>
 
 > <font size="3">unsqueeze()</font>
 
@@ -9974,6 +12207,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_unsqueeze_"></a>
+
 > <font size="3">unsqueeze_()</font>
 
 <div style="margin-left: 2em">
@@ -9996,6 +12231,9 @@
 
 </div>
 
+<!-- npu="910b,A3" id1427 -->
+<a class="method_anchor" id="torch_Tensor_values"></a>
+
 > <font size="3">values()</font>
 
 <div style="margin-left: 2em">
@@ -10003,6 +12241,7 @@
 **Native Documentation**: [Tensor.values](https://pytorch.org/docs/2.14/generated/torch.Tensor.values.html)
 
 **Support Status**:
+<!-- end id1427 -->
 
 <!-- npu="910b" id1357 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -10010,13 +12249,14 @@
 <!-- npu="A3" id1358 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id1358 -->
-<!-- npu="950" id1359 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id1359 -->
 
+<!-- npu="910b,A3" id1428 -->
 **Constraints & Notes**: Depends on sparse `tensor`
 
 </div>
+<!-- end id1428 -->
+
+<a class="method_anchor" id="torch_Tensor_var"></a>
 
 > <font size="3">var()</font>
 
@@ -10043,6 +12283,30 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_vdot"></a>
+
+> <font size="3">vdot()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.Tensor.vdot](https://docs.pytorch.org/docs/2.14/generated/torch.Tensor.vdot.html#torch.Tensor.vdot)
+
+**Support Status**:
+
+<!-- npu="910b" id1627 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1627 -->
+<!-- npu="A3" id1628 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1628 -->
+<!-- npu="950" id1629 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1629 -->
+
+</div>
+
+<a class="method_anchor" id="torch_Tensor_view"></a>
+
 > <font size="3">view()</font>
 
 <div style="margin-left: 2em">
@@ -10064,6 +12328,8 @@
 **Constraints & Notes**: `self` only supports bf16, fp16, fp32, fp64, uint8, int8, int16, int32, int64, bool, complex64, complex128
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_view_as"></a>
 
 > <font size="3">view_as()</font>
 
@@ -10087,6 +12353,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_vsplit"></a>
+
 > <font size="3">vsplit()</font>
 
 <div style="margin-left: 2em">
@@ -10108,6 +12376,8 @@
 **Constraints & Notes**: `self` only supports fp16, fp32, uint8, int8, int16, int32, int64, bool, complex64, complex128
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_where"></a>
 
 > <font size="3">where()</font>
 
@@ -10131,6 +12401,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_xlogy"></a>
+
 > <font size="3">xlogy()</font>
 
 <div style="margin-left: 2em">
@@ -10153,6 +12425,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_xlogy_"></a>
+
 > <font size="3">xlogy_()</font>
 
 <div style="margin-left: 2em">
@@ -10174,6 +12448,8 @@
 **Constraints & Notes**: `self` only supports fp16, fp32
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_zero_"></a>
 
 > <font size="3">zero_()</font>
 

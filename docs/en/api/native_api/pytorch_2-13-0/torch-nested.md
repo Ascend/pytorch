@@ -40,7 +40,27 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id3 -->
 
-**Constraints & Notes**: Currently, nested tensors only support creation and do not support other operations.
+**Constraints & Notes**: Currently, `torch.nested.nested_tensor` only supports creating nested tensors; for the support status of other nested tensor operations, see the notes of each API.
+
+</div>
+
+### torch.nested.nested_tensor_from_jagged
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.nested.nested_tensor_from_jagged](https://pytorch.org/docs/2.13/nested.html#torch.nested.nested_tensor_from_jagged)
+
+**Support Status**:
+
+<!-- npu="910b" id10 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id10 -->
+<!-- npu="A3" id11 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id11 -->
+<!-- npu="950" id12 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id12 -->
 
 </div>
 
@@ -83,26 +103,6 @@
 <!-- npu="950" id9 -->
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id9 -->
-
-</div>
-
-### torch.nested.nested_tensor_from_jagged
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.nested.nested_tensor_from_jagged](https://pytorch.org/docs/2.13/nested.html#torch.nested.nested_tensor_from_jagged)
-
-**Support Status**:
-
-<!-- npu="910b" id10 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id10 -->
-<!-- npu="A3" id11 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id11 -->
-<!-- npu="950" id12 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id12 -->
 
 </div>
 

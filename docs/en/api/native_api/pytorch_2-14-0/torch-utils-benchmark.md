@@ -3,8 +3,8 @@
 > [!NOTE]
 >
 > - If an API has "Constraints & Notes", it means that the support level of the API on the Ascend NPU differs from the native version. Refer to the specific notes to ensure compatibility with the Ascend NPU platform.
-> - Some APIs exist in the [PyTorch Community Documentation](https://pytorch.org/docs/2.14/) but are not included in this support list. These APIs have not been verified yet. Use them with caution. We will continue the verification work and update the document upon completion.
-> - Product support scope: This document only provides verified product information. Unverified products are temporarily excluded.
+> - The scope of this support list is subject to the [PyTorch native documentation](https://pytorch.org/docs/2.14/). APIs not listed in the native documentation are outside the scope of this list. APIs that exist in the native documentation but are not included in this list have not been verified yet. Use them with caution. We will update the document after verification is complete.
+> - Product support scope: This document only lists verified products.
 > - The modules listed in this directory are consistent with the native documentation. For module-related notes, refer to the native documentation [LINK](https://pytorch.org/docs/2.14/benchmark_utils.html).
 
 <div style="display:none;">
@@ -31,6 +31,8 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id3 -->
 
+<a class="method_anchor" id="torch_utils_benchmark_Timer_adaptive_autorange"></a>
+
 > <font size="3">adaptive_autorange()</font>
 
 <div style="margin-left: 2em">
@@ -50,6 +52,8 @@
 <!-- end id6 -->
 
 </div>
+
+<a class="method_anchor" id="torch_utils_benchmark_Timer_blocked_autorange"></a>
 
 > <font size="3">blocked_autorange()</font>
 
@@ -71,6 +75,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_utils_benchmark_Timer_collect_callgrind"></a>
+
 > <font size="3">collect_callgrind()</font>
 
 <div style="margin-left: 2em">
@@ -90,6 +96,8 @@
 <!-- end id12 -->
 
 </div>
+
+<a class="method_anchor" id="torch_utils_benchmark_Timer_timeit"></a>
 
 > <font size="3">timeit()</font>
 
@@ -131,6 +139,50 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id18 -->
 
+<a class="method_anchor" id="torch_utils_benchmark_Measurement_merge"></a>
+
+> <font size="3">merge()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.utils.benchmark.Measurement.merge](https://docs.pytorch.org/docs/2.14/benchmark_utils.html#torch.utils.benchmark.Measurement.merge)
+
+**Support Status**:
+
+<!-- npu="910b" id55 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id55 -->
+<!-- npu="A3" id56 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id56 -->
+<!-- npu="950" id57 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id57 -->
+
+</div>
+
+<a class="method_anchor" id="torch_utils_benchmark_Measurement_significant_figures"></a>
+
+> <font size="3">significant_figures</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.utils.benchmark.Measurement.significant\_figures](https://docs.pytorch.org/docs/2.14/benchmark_utils.html#torch.utils.benchmark.Measurement.significant_figures)
+
+**Support Status**:
+
+<!-- npu="910b" id58 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id58 -->
+<!-- npu="A3" id59 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id59 -->
+<!-- npu="950" id60 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id60 -->
+
+</div>
+
 </div>
 
 ### <code><i>class</i></code> torch.utils.benchmark.CallgrindStats
@@ -150,6 +202,8 @@
 <!-- npu="950" id21 -->
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id21 -->
+
+<a class="method_anchor" id="torch_utils_benchmark_CallgrindStats_as_standardized"></a>
 
 > <font size="3">as_standardized()</font>
 
@@ -171,6 +225,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_utils_benchmark_CallgrindStats_counts"></a>
+
 > <font size="3">counts()</font>
 
 <div style="margin-left: 2em">
@@ -191,6 +247,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_utils_benchmark_CallgrindStats_delta"></a>
+
 > <font size="3">delta()</font>
 
 <div style="margin-left: 2em">
@@ -210,6 +268,8 @@
 <!-- end id30 -->
 
 </div>
+
+<a class="method_anchor" id="torch_utils_benchmark_CallgrindStats_stats"></a>
 
 > <font size="3">stats()</font>
 
@@ -251,6 +311,8 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id36 -->
 
+<a class="method_anchor" id="torch_utils_benchmark_FunctionCounts_denoise"></a>
+
 > <font size="3">denoise()</font>
 
 <div style="margin-left: 2em">
@@ -271,6 +333,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_utils_benchmark_FunctionCounts_filter"></a>
+
 > <font size="3">filter()</font>
 
 <div style="margin-left: 2em">
@@ -290,6 +354,8 @@
 <!-- end id42 -->
 
 </div>
+
+<a class="method_anchor" id="torch_utils_benchmark_FunctionCounts_transform"></a>
 
 > <font size="3">transform()</font>
 
@@ -331,6 +397,8 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id48 -->
 
+<a class="method_anchor" id="torch_utils_benchmark_Compare_colorize"></a>
+
 > <font size="3">colorize()</font>
 
 <div style="margin-left: 2em">
@@ -350,6 +418,74 @@
 <!-- end id51 -->
 
 </div>
+
+<a class="method_anchor" id="torch_utils_benchmark_Compare_extend_results"></a>
+
+> <font size="3">extend_results()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.utils.benchmark.Compare.extend_results](https://pytorch.org/docs/2.14/benchmark_utils.html#torch.utils.benchmark.Compare.extend_results)
+
+**Support Status**:
+
+<!-- npu="910b" id61 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id61 -->
+<!-- npu="A3" id62 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id62 -->
+<!-- npu="950" id63 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id63 -->
+
+</div>
+
+<a class="method_anchor" id="torch_utils_benchmark_Compare_highlight_warnings"></a>
+
+> <font size="3">highlight_warnings()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.utils.benchmark.Compare.highlight_warnings](https://pytorch.org/docs/2.14/benchmark_utils.html#torch.utils.benchmark.Compare.highlight_warnings)
+
+**Support Status**:
+
+<!-- npu="910b" id64 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id64 -->
+<!-- npu="A3" id65 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id65 -->
+<!-- npu="950" id66 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id66 -->
+
+</div>
+
+<a class="method_anchor" id="torch_utils_benchmark_Compare_print"></a>
+
+> <font size="3">print()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.utils.benchmark.Compare.print](https://pytorch.org/docs/2.14/benchmark_utils.html#torch.utils.benchmark.Compare.print)
+
+**Support Status**:
+
+<!-- npu="910b" id67 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id67 -->
+<!-- npu="A3" id68 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id68 -->
+<!-- npu="950" id69 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id69 -->
+
+</div>
+
+<a class="method_anchor" id="torch_utils_benchmark_Compare_trim_significant_figures"></a>
 
 > <font size="3">trim_significant_figures()</font>
 

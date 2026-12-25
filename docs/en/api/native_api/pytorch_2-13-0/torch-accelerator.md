@@ -3,8 +3,8 @@
 > [!NOTE]
 >
 > - If an API has "Constraints & Notes", it means that the support level of the API on the Ascend NPU differs from the native version. Refer to the specific notes to ensure compatibility with the Ascend NPU platform.
-> - Some APIs exist in the [PyTorch Community Documentation](https://pytorch.org/docs/2.13/) but are not included in this support list. These APIs have not been verified yet. Use them with caution. We will continue the verification work and update the document upon completion.
-> - Product support scope: This document only provides verified product information. Unverified products are temporarily excluded.
+> - The scope of this support list is based on the [PyTorch native documentation](https://pytorch.org/docs/2.13/). APIs not listed in the native documentation are outside the scope of this list; APIs that exist in the native documentation but are not included in this list have not been verified yet. Use them with caution. We will update the document upon completion of verification.
+> - Product support scope: This document only lists verified products.
 > - The modules listed in this directory are consistent with the native documentation. For module-related notes, refer to the native documentation [LINK](https://pytorch.org/docs/2.13/accelerator.html).
 
 <div style="border:1px solid #d1d5da;margin:10px 0;padding:16px 20px;background-color:#f3f4f5;border-radius:.25rem">
@@ -157,26 +157,6 @@
 <!-- npu="950" id21 -->
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id21 -->
-
-</div>
-
-### torch.accelerator.get_device_capability
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.accelerator.get_device_capability](https://pytorch.org/docs/2.13/generated/torch.accelerator.get_device_capability.html)
-
-**Support Status**:
-
-<!-- npu="910b" id22 -->
-- <term>Atlas A2 training products</term>: Not Supported
-<!-- end id22 -->
-<!-- npu="A3" id23 -->
-- <term>Atlas A3 training products</term>: Not Supported
-<!-- end id23 -->
-<!-- npu="950" id24 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id24 -->
 
 </div>
 

@@ -3,8 +3,8 @@
 > [!NOTE]
 >
 > - If an API has "Constraints & Notes", it means that the support level of the API on the Ascend NPU differs from the native version. Refer to the specific notes to ensure compatibility with the Ascend NPU platform.
-> - Some APIs exist in the [PyTorch Community Documentation](https://pytorch.org/docs/2.14/) but are not included in this support list. These APIs have not been verified yet. Use them with caution. We will continue the verification work and update the document upon completion.
-> - Product support scope: This document only provides verified product information. Unverified products are temporarily excluded.
+> - The scope of this support list is subject to the [PyTorch native documentation](https://pytorch.org/docs/2.14/). APIs not listed in the native documentation are outside the scope of this list. APIs that exist in the native documentation but are not included in this list have not been verified yet. Use them with caution. We will update the document after verification is complete.
+> - Product support scope: This document only lists verified products.
 > - The modules listed in this directory are consistent with the native documentation. For module-related notes, refer to the native documentation [LINK](https://pytorch.org/docs/2.14/tensorboard.html).
 
 <div style="display:none;">
@@ -31,6 +31,8 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id3 -->
 
+<a class="method_anchor" id="torch_utils_tensorboard_writer_SummaryWriter___init__"></a>
+
 > <font size="3">\_\_init\_\_()</font>
 
 <div style="margin-left: 2em">
@@ -50,6 +52,8 @@
 <!-- end id6 -->
 
 </div>
+
+<a class="method_anchor" id="torch_utils_tensorboard_writer_SummaryWriter_add_scalar"></a>
 
 > <font size="3">add_scalar()</font>
 
@@ -71,6 +75,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_utils_tensorboard_writer_SummaryWriter_add_scalars"></a>
+
 > <font size="3">add_scalars()</font>
 
 <div style="margin-left: 2em">
@@ -91,6 +97,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_utils_tensorboard_writer_SummaryWriter_add_histogram"></a>
+
 > <font size="3">add_histogram()</font>
 
 <div style="margin-left: 2em">
@@ -110,6 +118,8 @@
 <!-- end id15 -->
 
 </div>
+
+<a class="method_anchor" id="torch_utils_tensorboard_writer_SummaryWriter_add_image"></a>
 
 > <font size="3">add_image()</font>
 
@@ -133,6 +143,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_utils_tensorboard_writer_SummaryWriter_add_images"></a>
+
 > <font size="3">add_images()</font>
 
 <div style="margin-left: 2em">
@@ -155,6 +167,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_utils_tensorboard_writer_SummaryWriter_add_figure"></a>
+
 > <font size="3">add_figure()</font>
 
 <div style="margin-left: 2em">
@@ -174,6 +188,8 @@
 <!-- end id24 -->
 
 </div>
+
+<a class="method_anchor" id="torch_utils_tensorboard_writer_SummaryWriter_add_video"></a>
 
 > <font size="3">add_video()</font>
 
@@ -197,6 +213,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_utils_tensorboard_writer_SummaryWriter_add_audio"></a>
+
 > <font size="3">add_audio()</font>
 
 <div style="margin-left: 2em">
@@ -219,6 +237,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_utils_tensorboard_writer_SummaryWriter_add_text"></a>
+
 > <font size="3">add_text()</font>
 
 <div style="margin-left: 2em">
@@ -238,6 +258,8 @@
 <!-- end id33 -->
 
 </div>
+
+<a class="method_anchor" id="torch_utils_tensorboard_writer_SummaryWriter_add_graph"></a>
 
 > <font size="3">add_graph()</font>
 
@@ -261,6 +283,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_utils_tensorboard_writer_SummaryWriter_add_embedding"></a>
+
 > <font size="3">add_embedding()</font>
 
 <div style="margin-left: 2em">
@@ -282,6 +306,8 @@
 **Constraints & Notes**: `mat` only supports fp16, fp32, fp64, uint8, int8, int16, int32, int64, bool
 
 </div>
+
+<a class="method_anchor" id="torch_utils_tensorboard_writer_SummaryWriter_add_pr_curve"></a>
 
 > <font size="3">add_pr_curve()</font>
 
@@ -305,6 +331,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_utils_tensorboard_writer_SummaryWriter_add_custom_scalars"></a>
+
 > <font size="3">add_custom_scalars()</font>
 
 <div style="margin-left: 2em">
@@ -324,6 +352,8 @@
 <!-- end id45 -->
 
 </div>
+
+<a class="method_anchor" id="torch_utils_tensorboard_writer_SummaryWriter_add_mesh"></a>
 
 > <font size="3">add_mesh()</font>
 
@@ -347,6 +377,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_utils_tensorboard_writer_SummaryWriter_add_hparams"></a>
+
 > <font size="3">add_hparams()</font>
 
 <div style="margin-left: 2em">
@@ -367,6 +399,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_utils_tensorboard_writer_SummaryWriter_flush"></a>
+
 > <font size="3">flush()</font>
 
 <div style="margin-left: 2em">
@@ -386,6 +420,8 @@
 <!-- end id54 -->
 
 </div>
+
+<a class="method_anchor" id="torch_utils_tensorboard_writer_SummaryWriter_close"></a>
 
 > <font size="3">close()</font>
 

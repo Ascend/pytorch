@@ -10,9 +10,9 @@ This document describes the support status and constraints of the PyTorch 2.14.0
 
 ## Version Inheritance and Compatibility Notes
 
-This list inherits the product support status and constraints of PyTorch 2.13.0 and updates the APIs and links based on the 2.14 changes. New APIs not included in this list do not indicate that Ascend NPU validation has been completed.
+The scope of this list is based on the APIs listed in the PyTorch 2.14.0 upstream documentation. The API support status of each product is determined based on the test results of this version on the corresponding Ascend NPU products. APIs that have been listed in the upstream documentation but are not included in this list have not yet been verified on Ascend NPUs.
 
-- PyTorch 2.14 has removed the implementations of `torch.qr`, `torch.Tensor.qr`, `torch.cholesky`, and `torch.Tensor.cholesky`; calling them will report an error. This list removes the original `torch.qr` entry; use `torch.linalg.qr` or `torch.linalg.cholesky` instead. The `some` parameter of `qr` must be changed to `mode`; the upper triangular result of Cholesky can be obtained through `torch.linalg.cholesky(A).mH`.
-- `torch.profiler.profile` and `torch.autograd.profiler.profile` have removed the `use_cuda` parameter; use `activities` and `use_device` respectively to select the device. The `with_modules` parameter is deprecated; for dynamic graph module tracking, use `with_stack=True`.
+- PyTorch 2.14 has removed the implementations of `torch.qr`, `torch.Tensor.qr`, `torch.cholesky`, and `torch.Tensor.cholesky`; calling them will report an error. This list removes the original `torch.qr` entry; use `torch.linalg.qr` or `torch.linalg.cholesky` instead. For `torch.linalg.qr`, `mode="reduced"` corresponds to the original `some=True`, and `mode="complete"` corresponds to the original `some=False`. The upper triangular result of Cholesky can be obtained through `torch.linalg.cholesky(A).mH`.
+- `torch.profiler.profile` and `torch.autograd.profiler.profile` have removed the `use_cuda` parameter; use `activities` and `use_device` respectively to select the device. `with_modules` is used to record the module hierarchy in supported scenarios. `with_stack=True` records the call stack, which can be used to locate the calling position of an operator.
 
 Version change basis: [PyTorch 2.14 Release Notes](https://github.com/pytorch/pytorch/releases/tag/v2.14.0).

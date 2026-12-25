@@ -2,9 +2,9 @@
 
 > [!NOTE]
 >
-> - If an API has "Constraints & Notes", it means that the support level of the API on the Ascend NPU differs from the native version. Refer to the specific notes to ensure compatibility with the Ascend NPU platform.
-> - Some APIs exist in the [PyTorch Community Documentation](https://pytorch.org/docs/2.12/) but are not included in this support list. These APIs have not been verified yet. Use them with caution. We will continue the verification work and update the document upon completion.
-> - Product support scope: This document only provides verified product information. Unverified products are temporarily excluded.
+> - If an API has “Constraints & Notes”, it means that the support level of the API on the Ascend NPU differs from the native version. Refer to the specific notes to ensure compatibility with the Ascend NPU platform.
+> - The scope of this support list is based on the [PyTorch native documentation](https://pytorch.org/docs/2.12/). APIs not listed in the native documentation are outside the scope of this list; APIs that already exist in the native documentation but are not included in this list have not been verified. Use them with caution. We will update the document after verification is complete.
+> - Product support scope: This document only lists verified products.
 > - The modules listed in this directory are consistent with the native documentation. For module-related notes, refer to the native documentation [LINK](https://pytorch.org/docs/2.12/optim.html).
 
 <div style="border:1px solid #d1d5da;margin:10px 0;padding:16px 20px;background-color:#f3f4f5;border-radius:.25rem">
@@ -13,6 +13,7 @@
 - [Base class](#base-class)
 - [Algorithms](#algorithms)
 - [How to adjust learning rate](#how-to-adjust-learning-rate)
+- [Weight Averaging (SWA and EMA)](#weight-averaging-swa-and-ema)
 
 </div>
 
@@ -42,6 +43,9 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id3 -->
 
+<!-- npu="910b,A3,950" id653 -->
+<a class="method_anchor" id="torch_optim_Optimizer_add_param_group"></a>
+
 > <font size="3">add_param_group()</font>
 
 <div style="margin-left: 2em">
@@ -49,6 +53,7 @@
 **Native Documentation**: [Optimizer.add_param_group](https://pytorch.org/docs/2.12/generated/torch.optim.Optimizer.add_param_group.html)
 
 **Support Status**:
+<!-- end id653 -->
 
 <!-- npu="910b" id4 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -57,10 +62,14 @@
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id5 -->
 <!-- npu="950" id6 -->
-- <term>Ascend 950DT products</term>: Not Supported
+- <term>Ascend 950DT products</term>: Supported
 <!-- end id6 -->
 
+<!-- npu="910b,A3,950" id654 -->
 </div>
+<!-- end id654 -->
+
+<a class="method_anchor" id="torch_optim_Optimizer_load_state_dict"></a>
 
 > <font size="3">load_state_dict()</font>
 
@@ -82,6 +91,31 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_Optimizer_register_step_pre_hook"></a>
+
+> <font size="3">register_step_pre_hook()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [Optimizer.register_step_pre_hook](https://pytorch.org/docs/2.12/generated/torch.optim.Optimizer.register_step_pre_hook.html)
+
+**Support Status**:
+
+<!-- npu="910b" id717 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id717 -->
+<!-- npu="A3" id718 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id718 -->
+<!-- npu="950" id719 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id719 -->
+
+</div>
+
+<!-- npu="910b,A3" id655 -->
+<a class="method_anchor" id="torch_optim_Optimizer_state_dict"></a>
+
 > <font size="3">state_dict()</font>
 
 <div style="margin-left: 2em">
@@ -89,6 +123,7 @@
 **Native Documentation**: [Optimizer.state_dict](https://pytorch.org/docs/2.12/generated/torch.optim.Optimizer.state_dict.html)
 
 **Support Status**:
+<!-- end id655 -->
 
 <!-- npu="910b" id10 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -96,11 +131,12 @@
 <!-- npu="A3" id11 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id11 -->
-<!-- npu="950" id12 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id12 -->
 
+<!-- npu="910b,A3" id656 -->
 </div>
+<!-- end id656 -->
+
+<a class="method_anchor" id="torch_optim_Optimizer_step"></a>
 
 > <font size="3">step()</font>
 
@@ -121,6 +157,8 @@
 <!-- end id15 -->
 
 </div>
+
+<a class="method_anchor" id="torch_optim_Optimizer_zero_grad"></a>
 
 > <font size="3">zero_grad()</font>
 
@@ -164,7 +202,7 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id21 -->
 
-**Constraints & Notes**: 
+**Constraints & Notes**:
 
 - `params` only supports bf16, fp16, fp32
 - When `foreach` is enabled (`foreach=None` or `foreach=True`), if there are too many parameter groups being optimized, performance may degrade due to the characteristics of the `foreach` operator. In this case, it is recommended to set `foreach=False`, for example:
@@ -173,6 +211,8 @@
   # When there are many parameter groups, it is recommended to disable foreach to avoid performance degradation
   optimizer = torch.optim.Adadelta(model.parameters(), lr=1e-3, foreach=False)
   ```
+
+<a class="method_anchor" id="torch_optim_Adadelta_add_param_group"></a>
 
 > <font size="3">add_param_group()</font>
 
@@ -194,6 +234,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_Adadelta_load_state_dict"></a>
+
 > <font size="3">load_state_dict()</font>
 
 <div style="margin-left: 2em">
@@ -213,6 +255,8 @@
 <!-- end id27 -->
 
 </div>
+
+<a class="method_anchor" id="torch_optim_Adadelta_register_load_state_dict_post_hook"></a>
 
 > <font size="3">register_load_state_dict_post_hook()</font>
 
@@ -234,6 +278,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_Adadelta_register_load_state_dict_pre_hook"></a>
+
 > <font size="3">register_load_state_dict_pre_hook()</font>
 
 <div style="margin-left: 2em">
@@ -253,6 +299,8 @@
 <!-- end id33 -->
 
 </div>
+
+<a class="method_anchor" id="torch_optim_Adadelta_register_state_dict_post_hook"></a>
 
 > <font size="3">register_state_dict_post_hook()</font>
 
@@ -274,6 +322,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_Adadelta_register_state_dict_pre_hook"></a>
+
 > <font size="3">register_state_dict_pre_hook()</font>
 
 <div style="margin-left: 2em">
@@ -293,6 +343,8 @@
 <!-- end id39 -->
 
 </div>
+
+<a class="method_anchor" id="torch_optim_Adadelta_register_step_post_hook"></a>
 
 > <font size="3">register_step_post_hook()</font>
 
@@ -314,6 +366,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_Adadelta_register_step_pre_hook"></a>
+
 > <font size="3">register_step_pre_hook()</font>
 
 <div style="margin-left: 2em">
@@ -333,6 +387,8 @@
 <!-- end id45 -->
 
 </div>
+
+<a class="method_anchor" id="torch_optim_Adadelta_state_dict"></a>
 
 > <font size="3">state_dict()</font>
 
@@ -354,6 +410,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_Adadelta_step"></a>
+
 > <font size="3">step()</font>
 
 <div style="margin-left: 2em">
@@ -373,6 +431,8 @@
 <!-- end id51 -->
 
 </div>
+
+<a class="method_anchor" id="torch_optim_Adadelta_zero_grad"></a>
 
 > <font size="3">zero_grad()</font>
 
@@ -396,6 +456,48 @@
 
 </div>
 
+### <code><i>class</i></code> torch.optim.Adafactor
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.optim.Adafactor](https://docs.pytorch.org/docs/2.12/generated/torch.optim.Adafactor.html#torch.optim.Adafactor)
+
+**Support Status**:
+
+<!-- npu="910b" id720 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id720 -->
+<!-- npu="A3" id721 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id721 -->
+<!-- npu="950" id722 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id722 -->
+
+<a class="method_anchor" id="torch_optim_Adafactor_step"></a>
+
+> <font size="3">step()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.optim.Adafactor.step](https://docs.pytorch.org/docs/2.12/generated/torch.optim.Adafactor.html#torch.optim.Adafactor.step)
+
+**Support Status**:
+
+<!-- npu="910b" id657 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id657 -->
+<!-- npu="A3" id658 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id658 -->
+<!-- npu="950" id659 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id659 -->
+
+</div>
+
+</div>
+
 ### <code><i>class</i></code> torch.optim.Adagrad
 
 <div style="margin-left: 2em">
@@ -414,7 +516,7 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id57 -->
 
-**Constraints & Notes**: 
+**Constraints & Notes**:
 
 - `params` only supports bf16, fp16, fp32
 - When `foreach` is enabled (`foreach=None` or `foreach=True`), if there are too many parameter groups being optimized, performance may degrade due to the characteristics of the `foreach` operator. In this case, it is recommended to set `foreach=False`, for example:
@@ -423,6 +525,8 @@
   # When there are many parameter groups, it is recommended to disable foreach to avoid performance degradation
   optimizer = torch.optim.Adagrad(model.parameters(), lr=1e-3, foreach=False)
   ```
+
+<a class="method_anchor" id="torch_optim_Adagrad_add_param_group"></a>
 
 > <font size="3">add_param_group()</font>
 
@@ -444,6 +548,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_Adagrad_load_state_dict"></a>
+
 > <font size="3">load_state_dict()</font>
 
 <div style="margin-left: 2em">
@@ -463,6 +569,8 @@
 <!-- end id63 -->
 
 </div>
+
+<a class="method_anchor" id="torch_optim_Adagrad_register_load_state_dict_post_hook"></a>
 
 > <font size="3">register_load_state_dict_post_hook()</font>
 
@@ -484,6 +592,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_Adagrad_register_load_state_dict_pre_hook"></a>
+
 > <font size="3">register_load_state_dict_pre_hook()</font>
 
 <div style="margin-left: 2em">
@@ -503,6 +613,8 @@
 <!-- end id69 -->
 
 </div>
+
+<a class="method_anchor" id="torch_optim_Adagrad_register_state_dict_post_hook"></a>
 
 > <font size="3">register_state_dict_post_hook()</font>
 
@@ -524,6 +636,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_Adagrad_register_state_dict_pre_hook"></a>
+
 > <font size="3">register_state_dict_pre_hook()</font>
 
 <div style="margin-left: 2em">
@@ -543,6 +657,8 @@
 <!-- end id75 -->
 
 </div>
+
+<a class="method_anchor" id="torch_optim_Adagrad_register_step_post_hook"></a>
 
 > <font size="3">register_step_post_hook()</font>
 
@@ -564,6 +680,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_Adagrad_register_step_pre_hook"></a>
+
 > <font size="3">register_step_pre_hook()</font>
 
 <div style="margin-left: 2em">
@@ -583,6 +701,8 @@
 <!-- end id81 -->
 
 </div>
+
+<a class="method_anchor" id="torch_optim_Adagrad_state_dict"></a>
 
 > <font size="3">state_dict()</font>
 
@@ -604,6 +724,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_Adagrad_step"></a>
+
 > <font size="3">step()</font>
 
 <div style="margin-left: 2em">
@@ -623,6 +745,8 @@
 <!-- end id87 -->
 
 </div>
+
+<a class="method_anchor" id="torch_optim_Adagrad_zero_grad"></a>
 
 > <font size="3">zero_grad()</font>
 
@@ -664,7 +788,7 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id93 -->
 
-**Constraints & Notes**: 
+**Constraints & Notes**:
 
 - `params` only supports bf16, fp16, fp32
 - When `foreach` is enabled (`foreach=None` or `foreach=True`), if there are too many parameter groups being optimized, performance may degrade due to the characteristics of the `foreach` operator. In this case, it is recommended to set `foreach=False`, for example:
@@ -678,6 +802,8 @@
 <!-- npu="910b,A3" id652 -->
 - <term>Atlas A2 training products</term> and <term>Atlas A3 training products</term> do not currently support setting `fused` to `True`.
 <!-- end id652 -->
+
+<a class="method_anchor" id="torch_optim_Adam_add_param_group"></a>
 
 > <font size="3">add_param_group()</font>
 
@@ -699,6 +825,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_Adam_load_state_dict"></a>
+
 > <font size="3">load_state_dict()</font>
 
 <div style="margin-left: 2em">
@@ -718,6 +846,8 @@
 <!-- end id99 -->
 
 </div>
+
+<a class="method_anchor" id="torch_optim_Adam_register_load_state_dict_post_hook"></a>
 
 > <font size="3">register_load_state_dict_post_hook()</font>
 
@@ -739,6 +869,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_Adam_register_load_state_dict_pre_hook"></a>
+
 > <font size="3">register_load_state_dict_pre_hook()</font>
 
 <div style="margin-left: 2em">
@@ -758,6 +890,8 @@
 <!-- end id105 -->
 
 </div>
+
+<a class="method_anchor" id="torch_optim_Adam_register_state_dict_post_hook"></a>
 
 > <font size="3">register_state_dict_post_hook()</font>
 
@@ -779,6 +913,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_Adam_register_state_dict_pre_hook"></a>
+
 > <font size="3">register_state_dict_pre_hook()</font>
 
 <div style="margin-left: 2em">
@@ -798,6 +934,8 @@
 <!-- end id111 -->
 
 </div>
+
+<a class="method_anchor" id="torch_optim_Adam_register_step_post_hook"></a>
 
 > <font size="3">register_step_post_hook()</font>
 
@@ -819,6 +957,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_Adam_register_step_pre_hook"></a>
+
 > <font size="3">register_step_pre_hook()</font>
 
 <div style="margin-left: 2em">
@@ -838,6 +978,8 @@
 <!-- end id117 -->
 
 </div>
+
+<a class="method_anchor" id="torch_optim_Adam_state_dict"></a>
 
 > <font size="3">state_dict()</font>
 
@@ -859,6 +1001,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_Adam_step"></a>
+
 > <font size="3">step()</font>
 
 <div style="margin-left: 2em">
@@ -878,6 +1022,8 @@
 <!-- end id123 -->
 
 </div>
+
+<a class="method_anchor" id="torch_optim_Adam_zero_grad"></a>
 
 > <font size="3">zero_grad()</font>
 
@@ -919,7 +1065,7 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id129 -->
 
-**Constraints & Notes**: 
+**Constraints & Notes**:
 
 - `params` only supports bf16, fp16, fp32, complex64
 - When `foreach` is enabled (`foreach=None` or `foreach=True`), if there are too many parameter groups being optimized, performance may degrade due to the characteristics of the `foreach` operator. In this case, it is recommended to set `foreach=False`, for example:
@@ -929,7 +1075,9 @@
   optimizer = torch.optim.AdamW(model.parameters(), lr=1e-3, foreach=False)
   ```
 
-- When `fused` is enabled (`fused=True`), the `grad_scale` and `found_inf` parameters are not currently supported. Compared with the `_single_tensor_adamw` implementation, fp32 is consistent with cpu/cuda, while fp16 and bf16 use a higher-precision implementation, which is inconsistent with cpu/cuda.
+- When `fused` is enabled (`fused=True`), the `grad_scale` and `found_inf` parameters are not currently supported. Compared with the `_single_tensor_adamw` implementation, fp32 is consistent with CPU/CUDA, while fp16 and bf16 use a higher-precision implementation, which is inconsistent with CPU/CUDA.
+
+<a class="method_anchor" id="torch_optim_AdamW_add_param_group"></a>
 
 > <font size="3">add_param_group()</font>
 
@@ -951,6 +1099,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_AdamW_load_state_dict"></a>
+
 > <font size="3">load_state_dict()</font>
 
 <div style="margin-left: 2em">
@@ -970,6 +1120,8 @@
 <!-- end id135 -->
 
 </div>
+
+<a class="method_anchor" id="torch_optim_AdamW_register_load_state_dict_post_hook"></a>
 
 > <font size="3">register_load_state_dict_post_hook()</font>
 
@@ -991,6 +1143,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_AdamW_register_load_state_dict_pre_hook"></a>
+
 > <font size="3">register_load_state_dict_pre_hook()</font>
 
 <div style="margin-left: 2em">
@@ -1010,6 +1164,8 @@
 <!-- end id141 -->
 
 </div>
+
+<a class="method_anchor" id="torch_optim_AdamW_register_state_dict_post_hook"></a>
 
 > <font size="3">register_state_dict_post_hook()</font>
 
@@ -1031,6 +1187,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_AdamW_register_state_dict_pre_hook"></a>
+
 > <font size="3">register_state_dict_pre_hook()</font>
 
 <div style="margin-left: 2em">
@@ -1050,6 +1208,8 @@
 <!-- end id147 -->
 
 </div>
+
+<a class="method_anchor" id="torch_optim_AdamW_register_step_post_hook"></a>
 
 > <font size="3">register_step_post_hook()</font>
 
@@ -1071,6 +1231,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_AdamW_register_step_pre_hook"></a>
+
 > <font size="3">register_step_pre_hook()</font>
 
 <div style="margin-left: 2em">
@@ -1090,6 +1252,8 @@
 <!-- end id153 -->
 
 </div>
+
+<a class="method_anchor" id="torch_optim_AdamW_state_dict"></a>
 
 > <font size="3">state_dict()</font>
 
@@ -1111,6 +1275,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_AdamW_step"></a>
+
 > <font size="3">step()</font>
 
 <div style="margin-left: 2em">
@@ -1129,9 +1295,11 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id159 -->
 
-**Constraints & Notes**: `params` only supports fp16, fp32
+**Constraints & Notes**:  `params` only supports fp16, fp32
 
 </div>
+
+<a class="method_anchor" id="torch_optim_AdamW_zero_grad"></a>
 
 > <font size="3">zero_grad()</font>
 
@@ -1151,7 +1319,7 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id162 -->
 
-**Constraints & Notes**: `params` only supports fp16, fp32
+**Constraints & Notes**:  `params` only supports fp16, fp32
 
 </div>
 
@@ -1160,6 +1328,22 @@
 ### <code><i>class</i></code> torch.optim.SparseAdam
 
 <div style="margin-left: 2em">
+
+**Native Documentation**: [torch.optim.SparseAdam](https://docs.pytorch.org/docs/2.12/generated/torch.optim.SparseAdam.html#torch.optim.SparseAdam)
+
+**Support Status**:
+
+<!-- npu="910b" id723 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id723 -->
+<!-- npu="A3" id724 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id724 -->
+<!-- npu="950" id725 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id725 -->
+
+<a class="method_anchor" id="torch_optim_SparseAdam_add_param_group"></a>
 
 > <font size="3">add_param_group()</font>
 
@@ -1181,6 +1365,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_SparseAdam_load_state_dict"></a>
+
 > <font size="3">load_state_dict()</font>
 
 <div style="margin-left: 2em">
@@ -1200,6 +1386,8 @@
 <!-- end id168 -->
 
 </div>
+
+<a class="method_anchor" id="torch_optim_SparseAdam_register_load_state_dict_post_hook"></a>
 
 > <font size="3">register_load_state_dict_post_hook()</font>
 
@@ -1221,6 +1409,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_SparseAdam_register_load_state_dict_pre_hook"></a>
+
 > <font size="3">register_load_state_dict_pre_hook()</font>
 
 <div style="margin-left: 2em">
@@ -1240,6 +1430,8 @@
 <!-- end id174 -->
 
 </div>
+
+<a class="method_anchor" id="torch_optim_SparseAdam_register_state_dict_post_hook"></a>
 
 > <font size="3">register_state_dict_post_hook()</font>
 
@@ -1261,6 +1453,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_SparseAdam_register_state_dict_pre_hook"></a>
+
 > <font size="3">register_state_dict_pre_hook()</font>
 
 <div style="margin-left: 2em">
@@ -1280,6 +1474,8 @@
 <!-- end id180 -->
 
 </div>
+
+<a class="method_anchor" id="torch_optim_SparseAdam_register_step_post_hook"></a>
 
 > <font size="3">register_step_post_hook()</font>
 
@@ -1301,6 +1497,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_SparseAdam_register_step_pre_hook"></a>
+
 > <font size="3">register_step_pre_hook()</font>
 
 <div style="margin-left: 2em">
@@ -1321,6 +1519,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_SparseAdam_step"></a>
+
 > <font size="3">step()</font>
 
 <div style="margin-left: 2em">
@@ -1340,6 +1540,8 @@
 <!-- end id189 -->
 
 </div>
+
+<a class="method_anchor" id="torch_optim_SparseAdam_zero_grad"></a>
 
 > <font size="3">zero_grad()</font>
 
@@ -1381,7 +1583,7 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id195 -->
 
-**Constraints & Notes**: 
+**Constraints & Notes**:
 
 - `params` only supports bf16, fp16, fp32
 - When `foreach` is enabled (`foreach=None` or `foreach=True`), if there are too many parameter groups being optimized, performance may degrade due to the characteristics of the `foreach` operator. In this case, it is recommended to set `foreach=False`, for example:
@@ -1390,6 +1592,8 @@
   # When there are many parameter groups, it is recommended to disable foreach to avoid performance degradation
   optimizer = torch.optim.Adamax(model.parameters(), lr=1e-3, foreach=False)
   ```
+
+<a class="method_anchor" id="torch_optim_Adamax_add_param_group"></a>
 
 > <font size="3">add_param_group()</font>
 
@@ -1409,9 +1613,11 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id198 -->
 
-**Constraints & Notes**: `params` only supports fp16, fp32
+**Constraints & Notes**:  `params` only supports fp16, fp32
 
 </div>
+
+<a class="method_anchor" id="torch_optim_Adamax_load_state_dict"></a>
 
 > <font size="3">load_state_dict()</font>
 
@@ -1431,9 +1637,11 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id201 -->
 
-**Constraints & Notes**: `params` only supports fp16, fp32
+**Constraints & Notes**:  `params` only supports fp16, fp32
 
 </div>
+
+<a class="method_anchor" id="torch_optim_Adamax_register_load_state_dict_post_hook"></a>
 
 > <font size="3">register_load_state_dict_post_hook()</font>
 
@@ -1455,6 +1663,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_Adamax_register_load_state_dict_pre_hook"></a>
+
 > <font size="3">register_load_state_dict_pre_hook()</font>
 
 <div style="margin-left: 2em">
@@ -1474,6 +1684,8 @@
 <!-- end id207 -->
 
 </div>
+
+<a class="method_anchor" id="torch_optim_Adamax_register_state_dict_post_hook"></a>
 
 > <font size="3">register_state_dict_post_hook()</font>
 
@@ -1495,6 +1707,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_Adamax_register_state_dict_pre_hook"></a>
+
 > <font size="3">register_state_dict_pre_hook()</font>
 
 <div style="margin-left: 2em">
@@ -1514,6 +1728,8 @@
 <!-- end id213 -->
 
 </div>
+
+<a class="method_anchor" id="torch_optim_Adamax_register_step_post_hook"></a>
 
 > <font size="3">register_step_post_hook()</font>
 
@@ -1535,6 +1751,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_Adamax_register_step_pre_hook"></a>
+
 > <font size="3">register_step_pre_hook()</font>
 
 <div style="margin-left: 2em">
@@ -1555,6 +1773,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_Adamax_state_dict"></a>
+
 > <font size="3">state_dict()</font>
 
 <div style="margin-left: 2em">
@@ -1573,9 +1793,11 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id222 -->
 
-**Constraints & Notes**: `params` only supports fp16, fp32
+**Constraints & Notes**:  `params` only supports fp16, fp32
 
 </div>
+
+<a class="method_anchor" id="torch_optim_Adamax_step"></a>
 
 > <font size="3">step()</font>
 
@@ -1595,9 +1817,11 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id225 -->
 
-**Constraints & Notes**: `params` only supports fp16, fp32
+**Constraints & Notes**:  `params` only supports fp16, fp32
 
 </div>
+
+<a class="method_anchor" id="torch_optim_Adamax_zero_grad"></a>
 
 > <font size="3">zero_grad()</font>
 
@@ -1617,7 +1841,7 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id228 -->
 
-**Constraints & Notes**: `params` only supports fp16, fp32
+**Constraints & Notes**:  `params` only supports fp16, fp32
 
 </div>
 
@@ -1641,7 +1865,9 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id231 -->
 
-**Constraints & Notes**: `params` only supports fp16, fp32
+**Constraints & Notes**:  `params` only supports fp16, fp32
+
+<a class="method_anchor" id="torch_optim_ASGD_add_param_group"></a>
 
 > <font size="3">add_param_group()</font>
 
@@ -1661,9 +1887,11 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id234 -->
 
-**Constraints & Notes**: `params` only supports fp16, fp32
+**Constraints & Notes**:  `params` only supports fp16, fp32
 
 </div>
+
+<a class="method_anchor" id="torch_optim_ASGD_load_state_dict"></a>
 
 > <font size="3">load_state_dict()</font>
 
@@ -1683,9 +1911,11 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id237 -->
 
-**Constraints & Notes**: `params` only supports fp16, fp32
+**Constraints & Notes**:  `params` only supports fp16, fp32
 
 </div>
+
+<a class="method_anchor" id="torch_optim_ASGD_register_load_state_dict_post_hook"></a>
 
 > <font size="3">register_load_state_dict_post_hook()</font>
 
@@ -1707,6 +1937,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_ASGD_register_load_state_dict_pre_hook"></a>
+
 > <font size="3">register_load_state_dict_pre_hook()</font>
 
 <div style="margin-left: 2em">
@@ -1726,6 +1958,8 @@
 <!-- end id243 -->
 
 </div>
+
+<a class="method_anchor" id="torch_optim_ASGD_register_state_dict_post_hook"></a>
 
 > <font size="3">register_state_dict_post_hook()</font>
 
@@ -1747,6 +1981,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_ASGD_register_state_dict_pre_hook"></a>
+
 > <font size="3">register_state_dict_pre_hook()</font>
 
 <div style="margin-left: 2em">
@@ -1766,6 +2002,8 @@
 <!-- end id249 -->
 
 </div>
+
+<a class="method_anchor" id="torch_optim_ASGD_register_step_post_hook"></a>
 
 > <font size="3">register_step_post_hook()</font>
 
@@ -1787,6 +2025,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_ASGD_register_step_pre_hook"></a>
+
 > <font size="3">register_step_pre_hook()</font>
 
 <div style="margin-left: 2em">
@@ -1807,6 +2047,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_ASGD_state_dict"></a>
+
 > <font size="3">state_dict()</font>
 
 <div style="margin-left: 2em">
@@ -1825,9 +2067,11 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id258 -->
 
-**Constraints & Notes**: `params` only supports fp16, fp32
+**Constraints & Notes**:  `params` only supports fp16, fp32
 
 </div>
+
+<a class="method_anchor" id="torch_optim_ASGD_step"></a>
 
 > <font size="3">step()</font>
 
@@ -1847,9 +2091,11 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id261 -->
 
-**Constraints & Notes**: `params` only supports fp16, fp32
+**Constraints & Notes**:  `params` only supports fp16, fp32
 
 </div>
+
+<a class="method_anchor" id="torch_optim_ASGD_zero_grad"></a>
 
 > <font size="3">zero_grad()</font>
 
@@ -1869,7 +2115,7 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id264 -->
 
-**Constraints & Notes**: `params` only supports fp16, fp32
+**Constraints & Notes**:  `params` only supports fp16, fp32
 
 </div>
 
@@ -1893,6 +2139,8 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id267 -->
 
+<a class="method_anchor" id="torch_optim_LBFGS_add_param_group"></a>
+
 > <font size="3">add_param_group()</font>
 
 <div style="margin-left: 2em">
@@ -1912,6 +2160,8 @@
 <!-- end id270 -->
 
 </div>
+
+<a class="method_anchor" id="torch_optim_LBFGS_load_state_dict"></a>
 
 > <font size="3">load_state_dict()</font>
 
@@ -1933,6 +2183,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_LBFGS_register_load_state_dict_post_hook"></a>
+
 > <font size="3">register_load_state_dict_post_hook()</font>
 
 <div style="margin-left: 2em">
@@ -1952,6 +2204,8 @@
 <!-- end id276 -->
 
 </div>
+
+<a class="method_anchor" id="torch_optim_LBFGS_register_load_state_dict_pre_hook"></a>
 
 > <font size="3">register_load_state_dict_pre_hook()</font>
 
@@ -1973,6 +2227,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_LBFGS_register_state_dict_post_hook"></a>
+
 > <font size="3">register_state_dict_post_hook()</font>
 
 <div style="margin-left: 2em">
@@ -1992,6 +2248,8 @@
 <!-- end id282 -->
 
 </div>
+
+<a class="method_anchor" id="torch_optim_LBFGS_register_state_dict_pre_hook"></a>
 
 > <font size="3">register_state_dict_pre_hook()</font>
 
@@ -2013,6 +2271,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_LBFGS_register_step_post_hook"></a>
+
 > <font size="3">register_step_post_hook()</font>
 
 <div style="margin-left: 2em">
@@ -2032,6 +2292,8 @@
 <!-- end id288 -->
 
 </div>
+
+<a class="method_anchor" id="torch_optim_LBFGS_register_step_pre_hook"></a>
 
 > <font size="3">register_step_pre_hook()</font>
 
@@ -2053,6 +2315,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_LBFGS_state_dict"></a>
+
 > <font size="3">state_dict()</font>
 
 <div style="margin-left: 2em">
@@ -2073,6 +2337,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_LBFGS_step"></a>
+
 > <font size="3">step()</font>
 
 <div style="margin-left: 2em">
@@ -2092,6 +2358,8 @@
 <!-- end id297 -->
 
 </div>
+
+<a class="method_anchor" id="torch_optim_LBFGS_zero_grad"></a>
 
 > <font size="3">zero_grad()</font>
 
@@ -2133,7 +2401,7 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id303 -->
 
-**Constraints & Notes**: 
+**Constraints & Notes**:
 
 - `params` only supports bf16, fp16, fp32
 - When `foreach` is enabled (`foreach=None` or `foreach=True`), if there are too many parameter groups being optimized, performance may degrade due to the characteristics of the `foreach` operator. In this case, it is recommended to set `foreach=False`, for example:
@@ -2142,6 +2410,8 @@
   # When there are many parameter groups, it is recommended to disable foreach to avoid performance degradation
   optimizer = torch.optim.NAdam(model.parameters(), lr=1e-3, foreach=False)
   ```
+
+<a class="method_anchor" id="torch_optim_NAdam_add_param_group"></a>
 
 > <font size="3">add_param_group()</font>
 
@@ -2161,9 +2431,11 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id306 -->
 
-**Constraints & Notes**: `params` only supports fp16, fp32
+**Constraints & Notes**:  `params` only supports fp16, fp32
 
 </div>
+
+<a class="method_anchor" id="torch_optim_NAdam_load_state_dict"></a>
 
 > <font size="3">load_state_dict()</font>
 
@@ -2183,9 +2455,11 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id309 -->
 
-**Constraints & Notes**: `params` only supports fp16, fp32
+**Constraints & Notes**:  `params` only supports fp16, fp32
 
 </div>
+
+<a class="method_anchor" id="torch_optim_NAdam_register_load_state_dict_post_hook"></a>
 
 > <font size="3">register_load_state_dict_post_hook()</font>
 
@@ -2207,6 +2481,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_NAdam_register_load_state_dict_pre_hook"></a>
+
 > <font size="3">register_load_state_dict_pre_hook()</font>
 
 <div style="margin-left: 2em">
@@ -2226,6 +2502,8 @@
 <!-- end id315 -->
 
 </div>
+
+<a class="method_anchor" id="torch_optim_NAdam_register_state_dict_post_hook"></a>
 
 > <font size="3">register_state_dict_post_hook()</font>
 
@@ -2247,6 +2525,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_NAdam_register_state_dict_pre_hook"></a>
+
 > <font size="3">register_state_dict_pre_hook()</font>
 
 <div style="margin-left: 2em">
@@ -2266,6 +2546,8 @@
 <!-- end id321 -->
 
 </div>
+
+<a class="method_anchor" id="torch_optim_NAdam_register_step_post_hook"></a>
 
 > <font size="3">register_step_post_hook()</font>
 
@@ -2287,6 +2569,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_NAdam_register_step_pre_hook"></a>
+
 > <font size="3">register_step_pre_hook()</font>
 
 <div style="margin-left: 2em">
@@ -2307,6 +2591,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_NAdam_state_dict"></a>
+
 > <font size="3">state_dict()</font>
 
 <div style="margin-left: 2em">
@@ -2325,9 +2611,11 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id330 -->
 
-**Constraints & Notes**: `params` only supports fp16, fp32
+**Constraints & Notes**:  `params` only supports fp16, fp32
 
 </div>
+
+<a class="method_anchor" id="torch_optim_NAdam_step"></a>
 
 > <font size="3">step()</font>
 
@@ -2347,9 +2635,11 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id333 -->
 
-**Constraints & Notes**: `params` only supports fp16, fp32
+**Constraints & Notes**:  `params` only supports fp16, fp32
 
 </div>
+
+<a class="method_anchor" id="torch_optim_NAdam_zero_grad"></a>
 
 > <font size="3">zero_grad()</font>
 
@@ -2369,7 +2659,7 @@
 - <term>Ascend 950DT products</term>: Not Supported
 <!-- end id336 -->
 
-**Constraints & Notes**: `params` only supports fp16, fp32
+**Constraints & Notes**:  `params` only supports fp16, fp32
 
 </div>
 
@@ -2393,7 +2683,7 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id339 -->
 
-**Constraints & Notes**: 
+**Constraints & Notes**:
 
 - `params` only supports bf16, fp16, fp32
 - When `foreach` is enabled (`foreach=None` or `foreach=True`), if there are too many parameter groups being optimized, performance may degrade due to the characteristics of the `foreach` operator. In this case, it is recommended to set `foreach=False`, for example:
@@ -2402,6 +2692,8 @@
   # When there are many parameter groups, it is recommended to disable foreach to avoid performance degradation
   optimizer = torch.optim.RAdam(model.parameters(), lr=1e-3, foreach=False)
   ```
+
+<a class="method_anchor" id="torch_optim_RAdam_add_param_group"></a>
 
 > <font size="3">add_param_group()</font>
 
@@ -2421,9 +2713,11 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id342 -->
 
-**Constraints & Notes**: `params` only supports fp16, fp32
+**Constraints & Notes**:  `params` only supports fp16, fp32
 
 </div>
+
+<a class="method_anchor" id="torch_optim_RAdam_load_state_dict"></a>
 
 > <font size="3">load_state_dict()</font>
 
@@ -2443,9 +2737,11 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id345 -->
 
-**Constraints & Notes**: `params` only supports fp16, fp32
+**Constraints & Notes**:  `params` only supports fp16, fp32
 
 </div>
+
+<a class="method_anchor" id="torch_optim_RAdam_register_load_state_dict_post_hook"></a>
 
 > <font size="3">register_load_state_dict_post_hook()</font>
 
@@ -2467,6 +2763,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_RAdam_register_load_state_dict_pre_hook"></a>
+
 > <font size="3">register_load_state_dict_pre_hook()</font>
 
 <div style="margin-left: 2em">
@@ -2486,6 +2784,8 @@
 <!-- end id351 -->
 
 </div>
+
+<a class="method_anchor" id="torch_optim_RAdam_register_state_dict_post_hook"></a>
 
 > <font size="3">register_state_dict_post_hook()</font>
 
@@ -2507,6 +2807,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_RAdam_register_state_dict_pre_hook"></a>
+
 > <font size="3">register_state_dict_pre_hook()</font>
 
 <div style="margin-left: 2em">
@@ -2526,6 +2828,8 @@
 <!-- end id357 -->
 
 </div>
+
+<a class="method_anchor" id="torch_optim_RAdam_register_step_post_hook"></a>
 
 > <font size="3">register_step_post_hook()</font>
 
@@ -2547,6 +2851,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_RAdam_register_step_pre_hook"></a>
+
 > <font size="3">register_step_pre_hook()</font>
 
 <div style="margin-left: 2em">
@@ -2567,6 +2873,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_RAdam_state_dict"></a>
+
 > <font size="3">state_dict()</font>
 
 <div style="margin-left: 2em">
@@ -2585,9 +2893,11 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id366 -->
 
-**Constraints & Notes**: `params` only supports fp16, fp32
+**Constraints & Notes**:  `params` only supports fp16, fp32
 
 </div>
+
+<a class="method_anchor" id="torch_optim_RAdam_step"></a>
 
 > <font size="3">step()</font>
 
@@ -2607,9 +2917,11 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id369 -->
 
-**Constraints & Notes**: `params` only supports fp16, fp32
+**Constraints & Notes**:  `params` only supports fp16, fp32
 
 </div>
+
+<a class="method_anchor" id="torch_optim_RAdam_zero_grad"></a>
 
 > <font size="3">zero_grad()</font>
 
@@ -2629,7 +2941,7 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id372 -->
 
-**Constraints & Notes**: `params` only supports fp16, fp32
+**Constraints & Notes**:  `params` only supports fp16, fp32
 
 </div>
 
@@ -2653,7 +2965,7 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id375 -->
 
-**Constraints & Notes**: 
+**Constraints & Notes**:
 
 - `params` only supports bf16, fp16, fp32
 - When `foreach` is enabled (`foreach=None` or `foreach=True`), if there are too many parameter groups being optimized, performance may degrade due to the characteristics of the `foreach` operator. In this case, it is recommended to set `foreach=False`, for example:
@@ -2662,6 +2974,8 @@
   # When there are many parameter groups, it is recommended to disable foreach to avoid performance degradation
   optimizer = torch.optim.RMSprop(model.parameters(), lr=1e-3, foreach=False)
   ```
+
+<a class="method_anchor" id="torch_optim_RMSprop_add_param_group"></a>
 
 > <font size="3">add_param_group()</font>
 
@@ -2683,6 +2997,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_RMSprop_load_state_dict"></a>
+
 > <font size="3">load_state_dict()</font>
 
 <div style="margin-left: 2em">
@@ -2702,6 +3018,8 @@
 <!-- end id381 -->
 
 </div>
+
+<a class="method_anchor" id="torch_optim_RMSprop_register_load_state_dict_post_hook"></a>
 
 > <font size="3">register_load_state_dict_post_hook()</font>
 
@@ -2723,6 +3041,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_RMSprop_register_load_state_dict_pre_hook"></a>
+
 > <font size="3">register_load_state_dict_pre_hook()</font>
 
 <div style="margin-left: 2em">
@@ -2742,6 +3062,8 @@
 <!-- end id387 -->
 
 </div>
+
+<a class="method_anchor" id="torch_optim_RMSprop_register_state_dict_post_hook"></a>
 
 > <font size="3">register_state_dict_post_hook()</font>
 
@@ -2763,6 +3085,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_RMSprop_register_state_dict_pre_hook"></a>
+
 > <font size="3">register_state_dict_pre_hook()</font>
 
 <div style="margin-left: 2em">
@@ -2782,6 +3106,8 @@
 <!-- end id393 -->
 
 </div>
+
+<a class="method_anchor" id="torch_optim_RMSprop_register_step_post_hook"></a>
 
 > <font size="3">register_step_post_hook()</font>
 
@@ -2803,6 +3129,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_RMSprop_register_step_pre_hook"></a>
+
 > <font size="3">register_step_pre_hook()</font>
 
 <div style="margin-left: 2em">
@@ -2822,6 +3150,8 @@
 <!-- end id399 -->
 
 </div>
+
+<a class="method_anchor" id="torch_optim_RMSprop_state_dict"></a>
 
 > <font size="3">state_dict()</font>
 
@@ -2843,6 +3173,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_RMSprop_step"></a>
+
 > <font size="3">step()</font>
 
 <div style="margin-left: 2em">
@@ -2862,6 +3194,8 @@
 <!-- end id405 -->
 
 </div>
+
+<a class="method_anchor" id="torch_optim_RMSprop_zero_grad"></a>
 
 > <font size="3">zero_grad()</font>
 
@@ -2903,6 +3237,8 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id411 -->
 
+<a class="method_anchor" id="torch_optim_Rprop_add_param_group"></a>
+
 > <font size="3">add_param_group()</font>
 
 <div style="margin-left: 2em">
@@ -2921,9 +3257,11 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id414 -->
 
-**Constraints & Notes**: `params` only supports fp16, fp32
+**Constraints & Notes**:  `params` only supports fp16, fp32
 
 </div>
+
+<a class="method_anchor" id="torch_optim_Rprop_load_state_dict"></a>
 
 > <font size="3">load_state_dict()</font>
 
@@ -2943,9 +3281,11 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id417 -->
 
-**Constraints & Notes**: `params` only supports fp16, fp32
+**Constraints & Notes**:  `params` only supports fp16, fp32
 
 </div>
+
+<a class="method_anchor" id="torch_optim_Rprop_register_load_state_dict_post_hook"></a>
 
 > <font size="3">register_load_state_dict_post_hook()</font>
 
@@ -2967,6 +3307,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_Rprop_register_load_state_dict_pre_hook"></a>
+
 > <font size="3">register_load_state_dict_pre_hook()</font>
 
 <div style="margin-left: 2em">
@@ -2986,6 +3328,8 @@
 <!-- end id423 -->
 
 </div>
+
+<a class="method_anchor" id="torch_optim_Rprop_register_state_dict_post_hook"></a>
 
 > <font size="3">register_state_dict_post_hook()</font>
 
@@ -3007,6 +3351,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_Rprop_register_state_dict_pre_hook"></a>
+
 > <font size="3">register_state_dict_pre_hook()</font>
 
 <div style="margin-left: 2em">
@@ -3026,6 +3372,8 @@
 <!-- end id429 -->
 
 </div>
+
+<a class="method_anchor" id="torch_optim_Rprop_register_step_post_hook"></a>
 
 > <font size="3">register_step_post_hook()</font>
 
@@ -3047,6 +3395,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_Rprop_register_step_pre_hook"></a>
+
 > <font size="3">register_step_pre_hook()</font>
 
 <div style="margin-left: 2em">
@@ -3067,6 +3417,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_Rprop_state_dict"></a>
+
 > <font size="3">state_dict()</font>
 
 <div style="margin-left: 2em">
@@ -3085,9 +3437,11 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id438 -->
 
-**Constraints & Notes**: `params` only supports fp16, fp32
+**Constraints & Notes**:  `params` only supports fp16, fp32
 
 </div>
+
+<a class="method_anchor" id="torch_optim_Rprop_step"></a>
 
 > <font size="3">step()</font>
 
@@ -3107,9 +3461,11 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id441 -->
 
-**Constraints & Notes**: `params` only supports fp16, fp32
+**Constraints & Notes**:  `params` only supports fp16, fp32
 
 </div>
+
+<a class="method_anchor" id="torch_optim_Rprop_zero_grad"></a>
 
 > <font size="3">zero_grad()</font>
 
@@ -3129,7 +3485,7 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id444 -->
 
-**Constraints & Notes**: `params` only supports fp16, fp32
+**Constraints & Notes**:  `params` only supports fp16, fp32
 
 </div>
 
@@ -3153,7 +3509,7 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id447 -->
 
-**Constraints & Notes**: 
+**Constraints & Notes**:
 
 - `params` only supports bf16, fp16, fp32
 - When `foreach` is enabled (`foreach=None` or `foreach=True`), if there are too many parameter groups being optimized, performance may degrade due to the characteristics of the `foreach` operator. In this case, it is recommended to set `foreach=False`, for example:
@@ -3164,6 +3520,8 @@
   ```
 
 - The optimizer supports enabling `fused`, i.e. (`fused=True`).
+
+<a class="method_anchor" id="torch_optim_SGD_add_param_group"></a>
 
 > <font size="3">add_param_group()</font>
 
@@ -3183,9 +3541,11 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id450 -->
 
-**Constraints & Notes**: `params` only supports fp16, fp32
+**Constraints & Notes**:  `params` only supports fp16, fp32
 
 </div>
+
+<a class="method_anchor" id="torch_optim_SGD_load_state_dict"></a>
 
 > <font size="3">load_state_dict()</font>
 
@@ -3205,9 +3565,11 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id453 -->
 
-**Constraints & Notes**: `params` only supports fp16, fp32
+**Constraints & Notes**:  `params` only supports fp16, fp32
 
 </div>
+
+<a class="method_anchor" id="torch_optim_SGD_register_load_state_dict_post_hook"></a>
 
 > <font size="3">register_load_state_dict_post_hook()</font>
 
@@ -3229,6 +3591,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_SGD_register_load_state_dict_pre_hook"></a>
+
 > <font size="3">register_load_state_dict_pre_hook()</font>
 
 <div style="margin-left: 2em">
@@ -3248,6 +3612,8 @@
 <!-- end id459 -->
 
 </div>
+
+<a class="method_anchor" id="torch_optim_SGD_register_state_dict_post_hook"></a>
 
 > <font size="3">register_state_dict_post_hook()</font>
 
@@ -3269,6 +3635,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_SGD_register_state_dict_pre_hook"></a>
+
 > <font size="3">register_state_dict_pre_hook()</font>
 
 <div style="margin-left: 2em">
@@ -3288,6 +3656,8 @@
 <!-- end id465 -->
 
 </div>
+
+<a class="method_anchor" id="torch_optim_SGD_register_step_post_hook"></a>
 
 > <font size="3">register_step_post_hook()</font>
 
@@ -3309,6 +3679,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_SGD_register_step_pre_hook"></a>
+
 > <font size="3">register_step_pre_hook()</font>
 
 <div style="margin-left: 2em">
@@ -3329,6 +3701,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_SGD_state_dict"></a>
+
 > <font size="3">state_dict()</font>
 
 <div style="margin-left: 2em">
@@ -3347,9 +3721,11 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id474 -->
 
-**Constraints & Notes**: `params` only supports fp16, fp32
+**Constraints & Notes**:  `params` only supports fp16, fp32
 
 </div>
+
+<a class="method_anchor" id="torch_optim_SGD_step"></a>
 
 > <font size="3">step()</font>
 
@@ -3369,9 +3745,11 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id477 -->
 
-**Constraints & Notes**: `params` only supports fp16, fp32
+**Constraints & Notes**: The data types of the parameters used for updates are the same as those described for the SGD class.
 
 </div>
+
+<a class="method_anchor" id="torch_optim_SGD_zero_grad"></a>
 
 > <font size="3">zero_grad()</font>
 
@@ -3391,13 +3769,143 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id480 -->
 
-**Constraints & Notes**: `params` only supports fp16, fp32
+**Constraints & Notes**:  `params` only supports fp16, fp32
 
 </div>
 
 </div>
 
 ## How to adjust learning rate
+
+### <code><i>class</i></code> torch.optim.lr_scheduler.LRScheduler
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.optim.lr_scheduler.LRScheduler](https://docs.pytorch.org/docs/2.12/generated/torch.optim.lr_scheduler.LRScheduler.html#torch.optim.lr_scheduler.LRScheduler)
+
+**Support Status**:
+
+<!-- npu="910b" id660 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id660 -->
+<!-- npu="A3" id661 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id661 -->
+<!-- npu="950" id662 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id662 -->
+
+<a class="method_anchor" id="torch_optim_lr_scheduler_LRScheduler_get_last_lr"></a>
+
+> <font size="3">get_last_lr()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.optim.lr\_scheduler.LRScheduler.get\_last\_lr](https://docs.pytorch.org/docs/2.12/generated/torch.optim.lr_scheduler.LRScheduler.html#torch.optim.lr_scheduler.LRScheduler.get_last_lr)
+
+**Support Status**:
+
+<!-- npu="910b" id711 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id711 -->
+<!-- npu="A3" id712 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id712 -->
+<!-- npu="950" id713 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id713 -->
+
+</div>
+
+<a class="method_anchor" id="torch_optim_lr_scheduler_LRScheduler_get_lr"></a>
+
+> <font size="3">get_lr()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.optim.lr_scheduler.LRScheduler.get_lr](https://docs.pytorch.org/docs/2.12/generated/torch.optim.lr_scheduler.LRScheduler.html#torch.optim.lr_scheduler.LRScheduler.get_lr)
+
+**Support Status**:
+
+<!-- npu="910b" id663 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id663 -->
+<!-- npu="A3" id664 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id664 -->
+<!-- npu="950" id665 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id665 -->
+
+</div>
+
+<a class="method_anchor" id="torch_optim_lr_scheduler_LRScheduler_load_state_dict"></a>
+
+> <font size="3">load_state_dict()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.optim.lr\_scheduler.LRScheduler.load\_state\_dict](https://docs.pytorch.org/docs/2.12/generated/torch.optim.lr_scheduler.LRScheduler.html#torch.optim.lr_scheduler.LRScheduler.load_state_dict)
+
+**Support Status**:
+
+<!-- npu="910b" id714 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id714 -->
+<!-- npu="A3" id715 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id715 -->
+<!-- npu="950" id716 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id716 -->
+
+</div>
+
+<a class="method_anchor" id="torch_optim_lr_scheduler_LRScheduler_state_dict"></a>
+
+> <font size="3">state_dict()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.optim.lr\_scheduler.LRScheduler.state\_dict](https://docs.pytorch.org/docs/2.12/generated/torch.optim.lr_scheduler.LRScheduler.html#torch.optim.lr_scheduler.LRScheduler.state_dict)
+
+**Support Status**:
+
+<!-- npu="910b" id741 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id741 -->
+<!-- npu="A3" id742 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id742 -->
+<!-- npu="950" id743 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id743 -->
+
+</div>
+
+<a class="method_anchor" id="torch_optim_lr_scheduler_LRScheduler_step"></a>
+
+> <font size="3">step()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.optim.lr\_scheduler.LRScheduler.step](https://docs.pytorch.org/docs/2.12/generated/torch.optim.lr_scheduler.LRScheduler.html#torch.optim.lr_scheduler.LRScheduler.step)
+
+**Support Status**:
+
+<!-- npu="910b" id753 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id753 -->
+<!-- npu="A3" id754 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id754 -->
+<!-- npu="950" id755 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id755 -->
+
+</div>
+
+</div>
 
 ### <code><i>class</i></code> torch.optim.lr_scheduler.LambdaLR
 
@@ -3416,6 +3924,8 @@
 <!-- npu="950" id483 -->
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id483 -->
+
+<a class="method_anchor" id="torch_optim_lr_scheduler_LambdaLR_get_last_lr"></a>
 
 > <font size="3">get_last_lr()</font>
 
@@ -3437,6 +3947,30 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_lr_scheduler_LambdaLR_get_lr"></a>
+
+> <font size="3">get_lr()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.optim.lr_scheduler.LambdaLR.get_lr](https://docs.pytorch.org/docs/2.12/generated/torch.optim.lr_scheduler.LambdaLR.html#torch.optim.lr_scheduler.LambdaLR.get_lr)
+
+**Support Status**:
+
+<!-- npu="910b" id684 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id684 -->
+<!-- npu="A3" id685 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id685 -->
+<!-- npu="950" id686 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id686 -->
+
+</div>
+
+<a class="method_anchor" id="torch_optim_lr_scheduler_LambdaLR_load_state_dict"></a>
+
 > <font size="3">load_state_dict()</font>
 
 <div style="margin-left: 2em">
@@ -3456,6 +3990,8 @@
 <!-- end id489 -->
 
 </div>
+
+<a class="method_anchor" id="torch_optim_lr_scheduler_LambdaLR_state_dict"></a>
 
 > <font size="3">state_dict()</font>
 
@@ -3497,6 +4033,8 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id495 -->
 
+<a class="method_anchor" id="torch_optim_lr_scheduler_MultiplicativeLR_get_last_lr"></a>
+
 > <font size="3">get_last_lr()</font>
 
 <div style="margin-left: 2em">
@@ -3519,6 +4057,30 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_lr_scheduler_MultiplicativeLR_get_lr"></a>
+
+> <font size="3">get_lr()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.optim.lr_scheduler.MultiplicativeLR.get_lr](https://docs.pytorch.org/docs/2.12/generated/torch.optim.lr_scheduler.MultiplicativeLR.html#torch.optim.lr_scheduler.MultiplicativeLR.get_lr)
+
+**Support Status**:
+
+<!-- npu="910b" id690 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id690 -->
+<!-- npu="A3" id691 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id691 -->
+<!-- npu="950" id692 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id692 -->
+
+</div>
+
+<a class="method_anchor" id="torch_optim_lr_scheduler_MultiplicativeLR_load_state_dict"></a>
+
 > <font size="3">load_state_dict()</font>
 
 <div style="margin-left: 2em">
@@ -3540,6 +4102,8 @@
 **Constraints & Notes**:  `lr` only supports fp32
 
 </div>
+
+<a class="method_anchor" id="torch_optim_lr_scheduler_MultiplicativeLR_state_dict"></a>
 
 > <font size="3">state_dict()</font>
 
@@ -3583,6 +4147,8 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id507 -->
 
+<a class="method_anchor" id="torch_optim_lr_scheduler_StepLR_get_last_lr"></a>
+
 > <font size="3">get_last_lr()</font>
 
 <div style="margin-left: 2em">
@@ -3601,9 +4167,33 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id510 -->
 
-**Constraints & Notes**: `lr` only supports fp16, fp32
+**Constraints & Notes**:  `lr` only supports fp16, fp32
 
 </div>
+
+<a class="method_anchor" id="torch_optim_lr_scheduler_StepLR_get_lr"></a>
+
+> <font size="3">get_lr()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.optim.lr\_scheduler.StepLR.get\_lr](https://docs.pytorch.org/docs/2.12/generated/torch.optim.lr_scheduler.StepLR.html#torch.optim.lr_scheduler.StepLR.get_lr)
+
+**Support Status**:
+
+<!-- npu="910b" id747 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id747 -->
+<!-- npu="A3" id748 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id748 -->
+<!-- npu="950" id749 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id749 -->
+
+</div>
+
+<a class="method_anchor" id="torch_optim_lr_scheduler_StepLR_load_state_dict"></a>
 
 > <font size="3">load_state_dict()</font>
 
@@ -3623,9 +4213,11 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id513 -->
 
-**Constraints & Notes**: `lr` only supports fp16, fp32
+**Constraints & Notes**:  `lr` only supports fp16, fp32
 
 </div>
+
+<a class="method_anchor" id="torch_optim_lr_scheduler_StepLR_state_dict"></a>
 
 > <font size="3">state_dict()</font>
 
@@ -3645,7 +4237,7 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id516 -->
 
-**Constraints & Notes**: `lr` only supports fp16, fp32
+**Constraints & Notes**:  `lr` only supports fp16, fp32
 
 </div>
 
@@ -3669,6 +4261,8 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id519 -->
 
+<a class="method_anchor" id="torch_optim_lr_scheduler_MultiStepLR_get_last_lr"></a>
+
 > <font size="3">get_last_lr()</font>
 
 <div style="margin-left: 2em">
@@ -3687,9 +4281,33 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id522 -->
 
-**Constraints & Notes**: `lr` only supports fp16, fp32
+**Constraints & Notes**:  `lr` only supports fp16, fp32
 
 </div>
+
+<a class="method_anchor" id="torch_optim_lr_scheduler_MultiStepLR_get_lr"></a>
+
+> <font size="3">get_lr()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.optim.lr_scheduler.MultiStepLR.get_lr](https://docs.pytorch.org/docs/2.12/generated/torch.optim.lr_scheduler.MultiStepLR.html#torch.optim.lr_scheduler.MultiStepLR.get_lr)
+
+**Support Status**:
+
+<!-- npu="910b" id693 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id693 -->
+<!-- npu="A3" id694 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id694 -->
+<!-- npu="950" id695 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id695 -->
+
+</div>
+
+<a class="method_anchor" id="torch_optim_lr_scheduler_MultiStepLR_load_state_dict"></a>
 
 > <font size="3">load_state_dict()</font>
 
@@ -3709,9 +4327,11 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id525 -->
 
-**Constraints & Notes**: `lr` only supports fp16, fp32
+**Constraints & Notes**:  `lr` only supports fp16, fp32
 
 </div>
+
+<a class="method_anchor" id="torch_optim_lr_scheduler_MultiStepLR_state_dict"></a>
 
 > <font size="3">state_dict()</font>
 
@@ -3731,7 +4351,7 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id528 -->
 
-**Constraints & Notes**: `lr` only supports fp16, fp32
+**Constraints & Notes**:  `lr` only supports fp16, fp32
 
 </div>
 
@@ -3755,6 +4375,8 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id531 -->
 
+<a class="method_anchor" id="torch_optim_lr_scheduler_ConstantLR_get_last_lr"></a>
+
 > <font size="3">get_last_lr()</font>
 
 <div style="margin-left: 2em">
@@ -3777,6 +4399,30 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_lr_scheduler_ConstantLR_get_lr"></a>
+
+> <font size="3">get_lr()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.optim.lr\_scheduler.ConstantLR.get\_lr](https://docs.pytorch.org/docs/2.12/generated/torch.optim.lr_scheduler.ConstantLR.html#torch.optim.lr_scheduler.ConstantLR.get_lr)
+
+**Support Status**:
+
+<!-- npu="910b" id735 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id735 -->
+<!-- npu="A3" id736 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id736 -->
+<!-- npu="950" id737 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id737 -->
+
+</div>
+
+<a class="method_anchor" id="torch_optim_lr_scheduler_ConstantLR_load_state_dict"></a>
+
 > <font size="3">load_state_dict()</font>
 
 <div style="margin-left: 2em">
@@ -3798,6 +4444,8 @@
 **Constraints & Notes**:  `lr` only supports fp32
 
 </div>
+
+<a class="method_anchor" id="torch_optim_lr_scheduler_ConstantLR_state_dict"></a>
 
 > <font size="3">state_dict()</font>
 
@@ -3841,6 +4489,8 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id543 -->
 
+<a class="method_anchor" id="torch_optim_lr_scheduler_LinearLR_get_last_lr"></a>
+
 > <font size="3">get_last_lr()</font>
 
 <div style="margin-left: 2em">
@@ -3861,6 +4511,30 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_lr_scheduler_LinearLR_get_lr"></a>
+
+> <font size="3">get_lr()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.optim.lr_scheduler.LinearLR.get_lr](https://docs.pytorch.org/docs/2.12/generated/torch.optim.lr_scheduler.LinearLR.html#torch.optim.lr_scheduler.LinearLR.get_lr)
+
+**Support Status**:
+
+<!-- npu="910b" id687 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id687 -->
+<!-- npu="A3" id688 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id688 -->
+<!-- npu="950" id689 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id689 -->
+
+</div>
+
+<a class="method_anchor" id="torch_optim_lr_scheduler_LinearLR_load_state_dict"></a>
+
 > <font size="3">load_state_dict()</font>
 
 <div style="margin-left: 2em">
@@ -3880,6 +4554,8 @@
 <!-- end id549 -->
 
 </div>
+
+<a class="method_anchor" id="torch_optim_lr_scheduler_LinearLR_state_dict"></a>
 
 > <font size="3">state_dict()</font>
 
@@ -3921,6 +4597,8 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id555 -->
 
+<a class="method_anchor" id="torch_optim_lr_scheduler_ExponentialLR_get_last_lr"></a>
+
 > <font size="3">get_last_lr()</font>
 
 <div style="margin-left: 2em">
@@ -3941,6 +4619,30 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_lr_scheduler_ExponentialLR_get_lr"></a>
+
+> <font size="3">get_lr()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.optim.lr_scheduler.ExponentialLR.get_lr](https://docs.pytorch.org/docs/2.12/generated/torch.optim.lr_scheduler.ExponentialLR.html#torch.optim.lr_scheduler.ExponentialLR.get_lr)
+
+**Support Status**:
+
+<!-- npu="910b" id681 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id681 -->
+<!-- npu="A3" id682 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id682 -->
+<!-- npu="950" id683 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id683 -->
+
+</div>
+
+<a class="method_anchor" id="torch_optim_lr_scheduler_ExponentialLR_load_state_dict"></a>
+
 > <font size="3">load_state_dict()</font>
 
 <div style="margin-left: 2em">
@@ -3960,6 +4662,8 @@
 <!-- end id561 -->
 
 </div>
+
+<a class="method_anchor" id="torch_optim_lr_scheduler_ExponentialLR_state_dict"></a>
 
 > <font size="3">state_dict()</font>
 
@@ -4001,6 +4705,8 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id567 -->
 
+<a class="method_anchor" id="torch_optim_lr_scheduler_PolynomialLR_get_last_lr"></a>
+
 > <font size="3">get_last_lr()</font>
 
 <div style="margin-left: 2em">
@@ -4021,6 +4727,30 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_lr_scheduler_PolynomialLR_get_lr"></a>
+
+> <font size="3">get_lr()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.optim.lr_scheduler.PolynomialLR.get_lr](https://docs.pytorch.org/docs/2.12/generated/torch.optim.lr_scheduler.PolynomialLR.html#torch.optim.lr_scheduler.PolynomialLR.get_lr)
+
+**Support Status**:
+
+<!-- npu="910b" id699 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id699 -->
+<!-- npu="A3" id700 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id700 -->
+<!-- npu="950" id701 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id701 -->
+
+</div>
+
+<a class="method_anchor" id="torch_optim_lr_scheduler_PolynomialLR_load_state_dict"></a>
+
 > <font size="3">load_state_dict()</font>
 
 <div style="margin-left: 2em">
@@ -4040,6 +4770,8 @@
 <!-- end id573 -->
 
 </div>
+
+<a class="method_anchor" id="torch_optim_lr_scheduler_PolynomialLR_state_dict"></a>
 
 > <font size="3">state_dict()</font>
 
@@ -4081,6 +4813,8 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id579 -->
 
+<a class="method_anchor" id="torch_optim_lr_scheduler_CosineAnnealingLR_get_last_lr"></a>
+
 > <font size="3">get_last_lr()</font>
 
 <div style="margin-left: 2em">
@@ -4101,6 +4835,30 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_lr_scheduler_CosineAnnealingLR_get_lr"></a>
+
+> <font size="3">get_lr()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.optim.lr\_scheduler.CosineAnnealingLR.get\_lr](https://docs.pytorch.org/docs/2.12/generated/torch.optim.lr_scheduler.CosineAnnealingLR.html#torch.optim.lr_scheduler.CosineAnnealingLR.get_lr)
+
+**Support Status**:
+
+<!-- npu="910b" id738 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id738 -->
+<!-- npu="A3" id739 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id739 -->
+<!-- npu="950" id740 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id740 -->
+
+</div>
+
+<a class="method_anchor" id="torch_optim_lr_scheduler_CosineAnnealingLR_load_state_dict"></a>
+
 > <font size="3">load_state_dict()</font>
 
 <div style="margin-left: 2em">
@@ -4120,6 +4878,8 @@
 <!-- end id585 -->
 
 </div>
+
+<a class="method_anchor" id="torch_optim_lr_scheduler_CosineAnnealingLR_state_dict"></a>
 
 > <font size="3">state_dict()</font>
 
@@ -4161,6 +4921,8 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id591 -->
 
+<a class="method_anchor" id="torch_optim_lr_scheduler_ChainedScheduler_get_last_lr"></a>
+
 > <font size="3">get_last_lr()</font>
 
 <div style="margin-left: 2em">
@@ -4180,6 +4942,8 @@
 <!-- end id594 -->
 
 </div>
+
+<a class="method_anchor" id="torch_optim_lr_scheduler_ChainedScheduler_load_state_dict"></a>
 
 > <font size="3">load_state_dict()</font>
 
@@ -4201,6 +4965,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_lr_scheduler_ChainedScheduler_state_dict"></a>
+
 > <font size="3">state_dict()</font>
 
 <div style="margin-left: 2em">
@@ -4218,6 +4984,28 @@
 <!-- npu="950" id600 -->
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id600 -->
+
+</div>
+
+<a class="method_anchor" id="torch_optim_lr_scheduler_ChainedScheduler_step"></a>
+
+> <font size="3">step()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.optim.lr_scheduler.ChainedScheduler.step](https://docs.pytorch.org/docs/2.12/generated/torch.optim.lr_scheduler.ChainedScheduler.html#torch.optim.lr_scheduler.ChainedScheduler.step)
+
+**Support Status**:
+
+<!-- npu="910b" id672 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id672 -->
+<!-- npu="A3" id673 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id673 -->
+<!-- npu="950" id674 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id674 -->
 
 </div>
 
@@ -4241,6 +5029,8 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id603 -->
 
+<a class="method_anchor" id="torch_optim_lr_scheduler_SequentialLR_get_last_lr"></a>
+
 > <font size="3">get_last_lr()</font>
 
 <div style="margin-left: 2em">
@@ -4260,6 +5050,8 @@
 <!-- end id606 -->
 
 </div>
+
+<a class="method_anchor" id="torch_optim_lr_scheduler_SequentialLR_load_state_dict"></a>
 
 > <font size="3">load_state_dict()</font>
 
@@ -4281,6 +5073,30 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_lr_scheduler_SequentialLR_recursive_undo"></a>
+
+> <font size="3">recursive_undo()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.optim.lr_scheduler.SequentialLR.recursive_undo](https://docs.pytorch.org/docs/2.12/generated/torch.optim.lr_scheduler.SequentialLR.html#torch.optim.lr_scheduler.SequentialLR.recursive_undo)
+
+**Support Status**:
+
+<!-- npu="910b" id705 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id705 -->
+<!-- npu="A3" id706 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id706 -->
+<!-- npu="950" id707 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id707 -->
+
+</div>
+
+<a class="method_anchor" id="torch_optim_lr_scheduler_SequentialLR_state_dict"></a>
+
 > <font size="3">state_dict()</font>
 
 <div style="margin-left: 2em">
@@ -4298,6 +5114,28 @@
 <!-- npu="950" id612 -->
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id612 -->
+
+</div>
+
+<a class="method_anchor" id="torch_optim_lr_scheduler_SequentialLR_step"></a>
+
+> <font size="3">step()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.optim.lr_scheduler.SequentialLR.step](https://docs.pytorch.org/docs/2.12/generated/torch.optim.lr_scheduler.SequentialLR.html#torch.optim.lr_scheduler.SequentialLR.step)
+
+**Support Status**:
+
+<!-- npu="910b" id708 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id708 -->
+<!-- npu="A3" id709 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id709 -->
+<!-- npu="950" id710 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id710 -->
 
 </div>
 
@@ -4321,6 +5159,50 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id615 -->
 
+<a class="method_anchor" id="torch_optim_lr_scheduler_ReduceLROnPlateau_load_state_dict"></a>
+
+> <font size="3">load_state_dict()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.optim.lr_scheduler.ReduceLROnPlateau.load_state_dict](https://docs.pytorch.org/docs/2.12/generated/torch.optim.lr_scheduler.ReduceLROnPlateau.html#torch.optim.lr_scheduler.ReduceLROnPlateau.load_state_dict)
+
+**Support Status**:
+
+<!-- npu="910b" id702 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id702 -->
+<!-- npu="A3" id703 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id703 -->
+<!-- npu="950" id704 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id704 -->
+
+</div>
+
+<a class="method_anchor" id="torch_optim_lr_scheduler_ReduceLROnPlateau_step"></a>
+
+> <font size="3">step()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.optim.lr\_scheduler.ReduceLROnPlateau.step](https://docs.pytorch.org/docs/2.12/generated/torch.optim.lr_scheduler.ReduceLROnPlateau.html#torch.optim.lr_scheduler.ReduceLROnPlateau.step)
+
+**Support Status**:
+
+<!-- npu="910b" id744 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id744 -->
+<!-- npu="A3" id745 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id745 -->
+<!-- npu="950" id746 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id746 -->
+
+</div>
+
 </div>
 
 ### <code><i>class</i></code> torch.optim.lr_scheduler.CyclicLR
@@ -4340,6 +5222,8 @@
 <!-- npu="950" id618 -->
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id618 -->
+
+<a class="method_anchor" id="torch_optim_lr_scheduler_CyclicLR_get_last_lr"></a>
 
 > <font size="3">get_last_lr()</font>
 
@@ -4361,6 +5245,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_lr_scheduler_CyclicLR_get_lr"></a>
+
 > <font size="3">get_lr()</font>
 
 <div style="margin-left: 2em">
@@ -4378,6 +5264,28 @@
 <!-- npu="950" id624 -->
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id624 -->
+
+</div>
+
+<a class="method_anchor" id="torch_optim_lr_scheduler_CyclicLR_scale_fn"></a>
+
+> <font size="3">scale_fn()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.optim.lr_scheduler.CyclicLR.scale_fn](https://docs.pytorch.org/docs/2.12/generated/torch.optim.lr_scheduler.CyclicLR.html#torch.optim.lr_scheduler.CyclicLR.scale_fn)
+
+**Support Status**:
+
+<!-- npu="910b" id678 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id678 -->
+<!-- npu="A3" id679 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id679 -->
+<!-- npu="950" id680 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id680 -->
 
 </div>
 
@@ -4401,6 +5309,8 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id627 -->
 
+<a class="method_anchor" id="torch_optim_lr_scheduler_OneCycleLR_get_last_lr"></a>
+
 > <font size="3">get_last_lr()</font>
 
 <div style="margin-left: 2em">
@@ -4421,6 +5331,30 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_lr_scheduler_OneCycleLR_get_lr"></a>
+
+> <font size="3">get_lr()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.optim.lr_scheduler.OneCycleLR.get_lr](https://docs.pytorch.org/docs/2.12/generated/torch.optim.lr_scheduler.OneCycleLR.html#torch.optim.lr_scheduler.OneCycleLR.get_lr)
+
+**Support Status**:
+
+<!-- npu="910b" id696 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id696 -->
+<!-- npu="A3" id697 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id697 -->
+<!-- npu="950" id698 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id698 -->
+
+</div>
+
+<a class="method_anchor" id="torch_optim_lr_scheduler_OneCycleLR_load_state_dict"></a>
+
 > <font size="3">load_state_dict()</font>
 
 <div style="margin-left: 2em">
@@ -4440,6 +5374,8 @@
 <!-- end id633 -->
 
 </div>
+
+<a class="method_anchor" id="torch_optim_lr_scheduler_OneCycleLR_state_dict"></a>
 
 > <font size="3">state_dict()</font>
 
@@ -4481,6 +5417,8 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id639 -->
 
+<a class="method_anchor" id="torch_optim_lr_scheduler_CosineAnnealingWarmRestarts_get_last_lr"></a>
+
 > <font size="3">get_last_lr()</font>
 
 <div style="margin-left: 2em">
@@ -4500,6 +5438,30 @@
 <!-- end id642 -->
 
 </div>
+
+<a class="method_anchor" id="torch_optim_lr_scheduler_CosineAnnealingWarmRestarts_get_lr"></a>
+
+> <font size="3">get_lr()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.optim.lr_scheduler.CosineAnnealingWarmRestarts.get_lr](https://docs.pytorch.org/docs/2.12/generated/torch.optim.lr_scheduler.CosineAnnealingWarmRestarts.html#torch.optim.lr_scheduler.CosineAnnealingWarmRestarts.get_lr)
+
+**Support Status**:
+
+<!-- npu="910b" id675 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id675 -->
+<!-- npu="A3" id676 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id676 -->
+<!-- npu="950" id677 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id677 -->
+
+</div>
+
+<a class="method_anchor" id="torch_optim_lr_scheduler_CosineAnnealingWarmRestarts_load_state_dict"></a>
 
 > <font size="3">load_state_dict()</font>
 
@@ -4521,6 +5483,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_lr_scheduler_CosineAnnealingWarmRestarts_state_dict"></a>
+
 > <font size="3">state_dict()</font>
 
 <div style="margin-left: 2em">
@@ -4541,6 +5505,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_optim_lr_scheduler_CosineAnnealingWarmRestarts_step"></a>
+
 > <font size="3">step()</font>
 
 <div style="margin-left: 2em">
@@ -4560,5 +5526,131 @@
 <!-- end id651 -->
 
 </div>
+
+</div>
+
+## Weight Averaging (SWA and EMA)
+
+### <code><i>class</i></code> torch.optim.swa\_utils.AveragedModel
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.optim.swa\_utils.AveragedModel](https://docs.pytorch.org/docs/2.12/generated/torch.optim.swa_utils.AveragedModel.html#torch.optim.swa_utils.AveragedModel)
+
+**Support Status**:
+
+<!-- npu="910b" id726 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id726 -->
+<!-- npu="A3" id727 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id727 -->
+<!-- npu="950" id728 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id728 -->
+
+<a class="method_anchor" id="torch_optim_swa_utils_AveragedModel_forward"></a>
+
+> <font size="3">forward()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.optim.swa\_utils.AveragedModel.forward](https://docs.pytorch.org/docs/2.12/generated/torch.optim.swa_utils.AveragedModel.html#torch.optim.swa_utils.AveragedModel.forward)
+
+**Support Status**:
+
+<!-- npu="910b" id750 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id750 -->
+<!-- npu="A3" id751 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id751 -->
+<!-- npu="950" id752 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id752 -->
+
+</div>
+
+</div>
+
+### <code><i>class</i></code> torch.optim.swa_utils.SWALR
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.optim.swa_utils.SWALR](https://docs.pytorch.org/docs/2.12/generated/torch.optim.swa_utils.SWALR.html#torch.optim.swa_utils.SWALR)
+
+**Support Status**:
+
+<!-- npu="910b" id666 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id666 -->
+<!-- npu="A3" id667 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id667 -->
+<!-- npu="950" id668 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id668 -->
+
+<a class="method_anchor" id="torch_optim_swa_utils_SWALR_load_state_dict"></a>
+
+> <font size="3">load_state_dict()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.optim.swa_utils.SWALR.load_state_dict](https://docs.pytorch.org/docs/2.12/generated/torch.optim.swa_utils.SWALR.html#torch.optim.swa_utils.SWALR.load_state_dict)
+
+**Support Status**:
+
+<!-- npu="910b" id669 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id669 -->
+<!-- npu="A3" id670 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id670 -->
+<!-- npu="950" id671 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id671 -->
+
+</div>
+
+</div>
+
+### torch.optim.swa\_utils.get\_ema\_multi\_avg\_fn
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.optim.swa\_utils.get\_ema\_multi\_avg\_fn](https://docs.pytorch.org/docs/2.12/optim.html#torch.optim.swa_utils.get_ema_multi_avg_fn)
+
+**Support Status**:
+
+<!-- npu="910b" id729 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id729 -->
+<!-- npu="A3" id730 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id730 -->
+<!-- npu="950" id731 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id731 -->
+
+</div>
+
+### torch.optim.swa\_utils.update\_bn
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.optim.swa\_utils.update\_bn](https://docs.pytorch.org/docs/2.12/optim.html#torch.optim.swa_utils.update_bn)
+
+**Support Status**:
+
+<!-- npu="910b" id732 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id732 -->
+<!-- npu="A3" id733 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id733 -->
+<!-- npu="950" id734 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id734 -->
 
 </div>

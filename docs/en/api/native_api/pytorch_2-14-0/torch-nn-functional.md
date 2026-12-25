@@ -3,8 +3,8 @@
 > [!NOTE]
 >
 > - If an API has "Constraints & Notes", it means that the support level of the API on the Ascend NPU differs from the native version. Refer to the specific notes to ensure compatibility with the Ascend NPU platform.
-> - Some APIs exist in the [PyTorch Community Documentation](https://pytorch.org/docs/2.14/) but are not included in this support list. These APIs have not been verified yet. Use them with caution. We will continue the verification work and update the document upon completion.
-> - Product support scope: This document only provides verified product information. Unverified products are temporarily excluded.
+> - The scope of this support list is subject to the [PyTorch native documentation](https://pytorch.org/docs/2.14/). APIs not listed in the native documentation are outside the scope of this list; APIs that exist in the native documentation but are not yet included in this list have not been verified. Use them with caution. We will update the document after verification is complete.
+> - Product support scope: This document only lists verified products.
 > - The modules listed in this directory are consistent with the native documentation. For module-related notes, refer to the native documentation [LINK](https://pytorch.org/docs/2.14/nn.functional.html).
 
 <div style="border:1px solid #d1d5da;margin:10px 0;padding:16px 20px;background-color:#f3f4f5;border-radius:.25rem">
@@ -20,7 +20,9 @@
 - [Distance functions](#distance-functions)
 - [Loss functions](#loss-functions)
 - [Vision functions](#vision-functions)
+<!-- npu="910b,A3" id331 -->
 - [Low-Precision functions](#low-precision-functions)
+<!-- end id331 -->
 
 </div>
 
@@ -34,7 +36,7 @@
 
 <div style="margin-left: 2em">
 
-**Native Documentation**: [torch.nn.parallel.data_parallel](https://pytorch.org/docs/2.14/generated/torch.nn.functional.torch.nn.parallel.data_parallel.html#torch.nn.parallel.data_parallel)
+**Native Documentation**: [torch.nn.parallel.data_parallel](https://pytorch.org/docs/2.14/generated/torch.nn.parallel.data_parallel.html#torch.nn.parallel.data_parallel)
 
 **Support Status**:
 
@@ -302,7 +304,7 @@
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id35 -->
 <!-- npu="950" id36 -->
-- <term>Ascend 950DT products</term>: Not Supported
+- <term>Ascend 950DT products</term>: Supported
 <!-- end id36 -->
 
 </div>
@@ -329,7 +331,7 @@
 
 - `input` only supports fp16, fp32
 - `dilation` only supports 1
-- By setting `torch_npu.npu.use_compatible_impl(True)`, the interface is aligned with the PyTorch interface of the same name in memory consistency. For example:
+- By setting `torch_npu.npu.use_compatible_impl(True)`, the API is aligned with the PyTorch API of the same name in memory consistency. For example:
 
   ```python
   import torch_npu
@@ -362,7 +364,7 @@
 
 - `input` only supports bf16, fp16, fp32
 - The value of `dilation` currently only supports being set to 1 or (1,1) on the NPU
-- By setting `torch_npu.npu.use_compatible_impl(True)`, the API is guaranteed to be aligned with the PyTorch API of the same name in terms of memory consistency, for example:
+- By setting `torch_npu.npu.use_compatible_impl(True)`, the API is aligned with the PyTorch API of the same name in memory consistency. For example:
 
   ```python
   import torch_npu
@@ -398,7 +400,7 @@
 **Constraints & Notes**:
 
 - `input` only supports bf16, fp16, fp32
-- Currently, on the NPU, the value of `dilation` only supports being set to 1 or (1,1,1).
+- The value of `dilation` currently only supports being set to 1 or (1,1,1) on the NPU
 - When `return_indices` is True, the data type of the returned `argmax` is int32.
 
 </div>
@@ -511,6 +513,26 @@
 <!-- end id60 -->
 
 **Constraints & Notes**: `input` only supports fp16, fp32
+
+</div>
+
+### torch.nn.functional.lp\_pool3d
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.nn.functional.lp\_pool3d](https://docs.pytorch.org/docs/2.14/generated/torch.nn.functional.lp_pool3d.html#torch.nn.functional.lp_pool3d)
+
+**Support Status**:
+
+<!-- npu="910b" id360 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id360 -->
+<!-- npu="A3" id361 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id361 -->
+<!-- npu="950" id362 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id362 -->
 
 </div>
 
@@ -706,17 +728,15 @@
 
 **Constraints & Notes**:
 
-- `query`, `key`, and `value` only support bf16, fp16, and fp32. All parameter inputs must comply with the following constraints:
-- **Constraints:**
-- All parameter inputs must comply with the specifications:
+- `query`, `key`, and `value` only support bf16, fp16, and fp32, and all input parameters must meet the following specification constraints:
   - N of input `query`, `key`, and `value`: batch size. Currently, only the layout [N, head_num, S(L), E(Ev)] is supported, with a value range of 1 to 2K.
   - The head num of input `query` and the head num of `key`/`value` must be proportional, that is, Nq/Nkv must be a non-zero integer, with a value range of 1 to 256.
   - L of input `query`: Target sequence length, with a value range of 1 to 512K.
   - S of input `key` and `value`: Source sequence length, with a value range of 1 to 512K.
-  - E of input `query`, `key`, and `value`: Embedding dimension of the query and key, with a value range of 1 to 512.
+  - The embedding dimension `E` of `query` and `key` ranges from 1 to 512.
   - Ev of input `value`: Embedding dimension of the value, which must be equal to E.
   - Input `attn_mask`: currently supports [N, 1, L, S], [N, head_num, L, S], [1, 1, L, S], [L, S], and bool-type masks that can be broadcast to [N, head_num, L, S], for example, layouts such as [L, 1], [1, S], and [1, 1].
-  - When `is_causal` computation is enabled, `attn_mask` must be None. When `is_causal` is not enabled, if valid data is input for `attn_mask`, the input data type must be bool.
+  - When `is_causal=True`, `attn_mask` must be `None`. When `is_causal=False`, if `attn_mask` is passed in, its data type must be `bool` or a floating-point type consistent with `query`.
   - The data types of input `query`, `key`, and `value` are bf16, fp16, and fp32.
   - By setting `torch_npu.npu.use_compatible_impl(True)`, the MATH backend can be specified according to the SDPA backend selection context, for example:
 
@@ -727,10 +747,10 @@
         out = torch.nn.functional.scaled_dot_product_attention(query, key, value)
     ```
 
-- Differences from the original interface apart from specification restrictions:
+- Differences from the native API other than the specification constraints:
+
   - The random algorithm on the NPU is implemented using DSA hardware. The algorithm is solidified in the DSA engine, which differs from the GPU algorithm implementation, causing the dropout function to be inconsistent with GPU results.
-  - The current interface supports different head num values for input `query` and `key`/`value`, while the native PyTorch interface does not support this.
-  - When a non-bool `attn_mask` that meets the type requirements (`attn_mask` must be bool or have the same dtype as `query`; otherwise, an error is reported directly) is passed, the fused operator implementation path is not hit; instead, it silently falls back to the small-operator concatenation implementation, resulting in performance degradation. Native CUDA SDPA supports floating-point additive masks that meet the API requirements; whether the fused implementation is used depends on the selected backend and other input conditions.
+  - When `is_causal=False`, passing a floating-point `attn_mask` whose data type is consistent with `query` falls back to the Math implementation, and performance may degrade. Whether native CUDA SDPA uses the fused implementation depends on the selected backend and input conditions.
 
 </div>
 
@@ -987,7 +1007,7 @@
 
 - `input` only supports fp16, fp32
 - In fp16 backward scenarios, compared with GPU, there are accumulated precision errors, which can be avoided in the following way:
-- Replace the forward call `torch.nn.functional.selu` with `torch.ops.aten.elu`. For example, replace `torch.nn.functional.selu(input_x)` with `torch.ops.aten.elu(input_x, 1.6732632423543772848170429916717, 1.0507009873554804934193349852946)`.
+  - Replace the forward call `torch.nn.functional.selu` with `torch.ops.aten.elu`. For example, replace `torch.nn.functional.selu(input_x)` with `torch.ops.aten.elu(input_x, 1.6732632423543772848170429916717, 1.0507009873554804934193349852946)`.
 
 </div>
 
@@ -1104,6 +1124,26 @@
 
 </div>
 
+### torch.nn.functional.rrelu\_
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.nn.functional.rrelu\_](https://docs.pytorch.org/docs/2.14/generated/torch.nn.functional.rrelu_.html#torch.nn.functional.rrelu_)
+
+**Support Status**:
+
+<!-- npu="910b" id363 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id363 -->
+<!-- npu="A3" id364 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id364 -->
+<!-- npu="950" id365 -->
+- <term>Ascend 950DT products</term>: Not Supported
+<!-- end id365 -->
+
+</div>
+
 ### torch.nn.functional.glu
 
 <div style="margin-left: 2em">
@@ -1147,10 +1187,10 @@
 **Constraints & Notes**:
 
 - `input` only supports bf16, fp16, fp32
-- The `approximate` parameter only supports being set to `tanh`.
+- The `approximate` parameter only supports being set to `tanh`
 
 <!-- npu="950" id318 -->
-- On <term>Ascend 950DT products</term>, the default approximation algorithm is consistent with upstream PyTorch and differs from <term>Atlas A2 training products</term> and <term>Atlas A3 training products</term>, so the returned results may not be exactly the same.
+- On <term>Ascend 950DT products</term>, the default approximation algorithm is consistent with upstream PyTorch, which differs from <term>Atlas A2 training products</term>/<term>Atlas A3 training products</term>, so the returned results may not be exactly the same.
 <!-- end id318 -->
 
 </div>
@@ -1199,6 +1239,26 @@
 
 </div>
 
+### torch.nn.functional.tanhshrink
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.nn.functional.tanhshrink](https://docs.pytorch.org/docs/2.14/generated/torch.nn.functional.tanhshrink.html#torch.nn.functional.tanhshrink)
+
+**Support Status**:
+
+<!-- npu="910b" id357 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id357 -->
+<!-- npu="A3" id358 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id358 -->
+<!-- npu="950" id359 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id359 -->
+
+</div>
+
 ### torch.nn.functional.softsign
 
 <div style="margin-left: 2em">
@@ -1240,6 +1300,26 @@
 <!-- end id153 -->
 
 **Constraints & Notes**: `input` only supports bf16, fp16, fp32
+
+</div>
+
+### torch.nn.functional.softmin
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.nn.functional.softmin](https://docs.pytorch.org/docs/2.14/generated/torch.nn.functional.softmin.html#torch.nn.functional.softmin)
+
+**Support Status**:
+
+<!-- npu="910b" id333 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id333 -->
+<!-- npu="A3" id334 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id334 -->
+<!-- npu="950" id335 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id335 -->
 
 </div>
 
@@ -1491,6 +1571,26 @@
 
 </div>
 
+### torch.nn.functional.instance_norm
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.nn.functional.instance_norm](https://docs.pytorch.org/docs/2.14/generated/torch.nn.functional.instance_norm.html#torch.nn.functional.instance_norm)
+
+**Support Status**:
+
+<!-- npu="910b" id348 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id348 -->
+<!-- npu="A3" id349 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id349 -->
+<!-- npu="950" id350 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id350 -->
+
+</div>
+
 ### torch.nn.functional.layer_norm
 
 <div style="margin-left: 2em">
@@ -1510,6 +1610,46 @@
 <!-- end id189 -->
 
 **Constraints & Notes**: `input` only supports bf16, fp16, fp32
+
+</div>
+
+### torch.nn.functional.local\_response\_norm
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.nn.functional.local\_response\_norm](https://docs.pytorch.org/docs/2.14/generated/torch.nn.functional.local_response_norm.html#torch.nn.functional.local_response_norm)
+
+**Support Status**:
+
+<!-- npu="910b" id366 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id366 -->
+<!-- npu="A3" id367 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id367 -->
+<!-- npu="950" id368 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id368 -->
+
+</div>
+
+### torch.nn.functional.rms_norm
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.nn.functional.rms_norm](https://docs.pytorch.org/docs/2.14/generated/torch.nn.functional.rms_norm.html#torch.nn.functional.rms_norm)
+
+**Support Status**:
+
+<!-- npu="910b" id354 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id354 -->
+<!-- npu="A3" id355 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id355 -->
+<!-- npu="950" id356 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id356 -->
 
 </div>
 
@@ -1560,7 +1700,7 @@
 - `input` only supports bf16, fp16, fp32
 
 <!-- npu="950" id319 -->
-- On <term>Ascend 950DT products</term>, when the default high-performance implementation is used, the computation results of `fp32` or `complex64` inputs may differ in precision from the GPU implementation, <term>Atlas A2 training products</term>, and <term>Atlas A3 training products</term>. You can set `cube_math_type` to `4` to switch to high-precision mode to align the precision, but performance will degrade.
+- On <term>Ascend 950DT products</term>, with the default high-performance implementation, the computation precision in `fp32` or `complex64` input scenarios may differ from the GPU implementation, <term>Atlas A2 training products</term>, and <term>Atlas A3 training products</term>. Setting `cube_math_type` to `4` switches to high-precision mode to align the precision, but affects performance.
 <!-- end id319 -->
 
 </div>
@@ -1585,19 +1725,15 @@
 
 **Constraints & Notes**:
 
-- `input1`, `input2`, `weight`, and `bias` only support bf16, fp16, and fp32
+- `input1`, `input2`, `weight`, `bias` only support bf16, fp16, fp32
 
 <!-- npu="950" id320 -->
-- On <term>Ascend 950DT products</term>, when the default high-performance implementation is used, the computation results of `fp32` or `complex64` inputs may differ in precision from the GPU implementation, <term>Atlas A2 training products</term>, and <term>Atlas A3 training products</term>. You can set `cube_math_type` to `4` to switch to high-precision mode to align the precision, but performance will degrade.
+- On <term>Ascend 950DT products</term>, with the default high-performance implementation, the computation precision in `fp32` or `complex64` input scenarios may differ from the GPU implementation, <term>Atlas A2 training products</term>, and <term>Atlas A3 training products</term>. Setting `cube_math_type` to `4` switches to high-precision mode to align the precision, but affects performance.
 <!-- end id320 -->
 
 </div>
 
 ## Dropout functions
-
-<!-- npu="950" id323 -->
-- On <term>Ascend 950DT products</term>, `torch.nn.functional.dropout1d` does not support the `complex` data type.
-<!-- end id323 -->
 
 ### torch.nn.functional.dropout
 
@@ -1665,6 +1801,30 @@
 
 </div>
 
+### torch.nn.functional.dropout1d
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.nn.functional.dropout1d](https://pytorch.org/docs/2.14/generated/torch.nn.functional.dropout1d.html)
+
+**Support Status**:
+
+<!-- npu="910b" id324 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id324 -->
+<!-- npu="A3" id325 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id325 -->
+<!-- npu="950" id326 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id326 -->
+
+<!-- npu="950" id323 -->
+**Constraints & Notes**: On <term>Ascend 950DT products</term>, `torch.nn.functional.dropout1d` does not support the `complex` data type.
+<!-- end id323 -->
+
+</div>
+
 ### torch.nn.functional.dropout2d
 
 <div style="margin-left: 2em">
@@ -1693,6 +1853,26 @@
 
 </div>
 
+### torch.nn.functional.dropout3d
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.nn.functional.dropout3d](https://docs.pytorch.org/docs/2.14/generated/torch.nn.functional.dropout3d.html#torch.nn.functional.dropout3d)
+
+**Support Status**:
+
+<!-- npu="910b" id339 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id339 -->
+<!-- npu="A3" id340 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id340 -->
+<!-- npu="950" id341 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id341 -->
+
+</div>
+
 ## Sparse functions
 
 ### torch.nn.functional.embedding
@@ -1715,7 +1895,8 @@
 
 **Constraints & Notes**:
 
-- `input` only supports bf16, fp16, fp32, int32, int64
+- The index `input` only supports int32 and int64.
+- The weight `weight` supports bf16, fp16, and fp32.
 - The `max_norm` attribute only supports non-negative values.
 
 </div>
@@ -1764,6 +1945,28 @@
 
 ## Distance functions
 
+### torch.nn.functional.pairwise_distance
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.nn.functional.pairwise_distance](https://docs.pytorch.org/docs/2.14/generated/torch.nn.functional.pairwise_distance.html#torch.nn.functional.pairwise_distance)
+
+**Support Status**:
+
+<!-- npu="910b" id351 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id351 -->
+<!-- npu="A3" id352 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id352 -->
+<!-- npu="950" id353 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id353 -->
+
+**Constraints & Notes**: After `x1` and `x2` are subtracted and `eps` is added, the data type of the result must be bf16, fp16, or fp32.
+
+</div>
+
 ### torch.nn.functional.cosine_similarity
 
 <div style="margin-left: 2em">
@@ -1801,7 +2004,7 @@
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id225 -->
 <!-- npu="950" id226 -->
-- <term>Ascend 950DT products</term>: Supported
+- <term>Ascend 950DT products</term>: Not Supported
 <!-- end id226 -->
 
 </div>
@@ -1877,6 +2080,26 @@
 
 </div>
 
+### torch.nn.functional.cosine_embedding_loss
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.nn.functional.cosine_embedding_loss](https://docs.pytorch.org/docs/2.14/generated/torch.nn.functional.cosine_embedding_loss.html#torch.nn.functional.cosine_embedding_loss)
+
+**Support Status**:
+
+<!-- npu="910b" id336 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id336 -->
+<!-- npu="A3" id337 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id337 -->
+<!-- npu="950" id338 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id338 -->
+
+</div>
+
 ### torch.nn.functional.cross_entropy
 
 <div style="margin-left: 2em">
@@ -1946,6 +2169,26 @@
 
 </div>
 
+### torch.nn.functional.hinge_embedding_loss
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.nn.functional.hinge_embedding_loss](https://docs.pytorch.org/docs/2.14/generated/torch.nn.functional.hinge_embedding_loss.html#torch.nn.functional.hinge_embedding_loss)
+
+**Support Status**:
+
+<!-- npu="910b" id342 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id342 -->
+<!-- npu="A3" id343 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id343 -->
+<!-- npu="950" id344 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id344 -->
+
+</div>
+
 ### torch.nn.functional.kl_div
 
 <div style="margin-left: 2em">
@@ -1967,7 +2210,7 @@
 **Constraints & Notes**:
 
 - `input` only supports bf16, fp16, fp32
-- Currently, the `log_target` parameter only supports False.
+- Currently, the `log_target` parameter supports only False
 - Currently, `target` does not support differentiation.
 
 </div>
@@ -2059,7 +2302,7 @@
 **Constraints & Notes**:
 
 - `input` only supports fp16, fp32
-- The number of elements in input `tensor` cannot exceed 100,000.
+- The number of elements in `input` cannot exceed 100,000
 
 </div>
 
@@ -2085,6 +2328,26 @@
 
 </div>
 
+### torch.nn.functional.multi\_margin\_loss
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.nn.functional.multi\_margin\_loss](https://docs.pytorch.org/docs/2.14/generated/torch.nn.functional.multi_margin_loss.html#torch.nn.functional.multi_margin_loss)
+
+**Support Status**:
+
+<!-- npu="910b" id369 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id369 -->
+<!-- npu="A3" id370 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id370 -->
+<!-- npu="950" id371 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id371 -->
+
+</div>
+
 ### torch.nn.functional.nll_loss
 
 <div style="margin-left: 2em">
@@ -2107,6 +2370,26 @@
 
 - `input` only supports fp32
 - Each element value in `target` must be ≥ 0 and less than the number of classes of `input`; otherwise, an incorrect result is returned rather than an error
+
+</div>
+
+### torch.nn.functional.huber_loss
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.nn.functional.huber_loss](https://docs.pytorch.org/docs/2.14/generated/torch.nn.functional.huber_loss.html#torch.nn.functional.huber_loss)
+
+**Support Status**:
+
+<!-- npu="910b" id345 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id345 -->
+<!-- npu="A3" id346 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id346 -->
+<!-- npu="950" id347 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id347 -->
 
 </div>
 
@@ -2150,7 +2433,7 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id271 -->
 
-**Constraints & Notes**: `input` only supports bf16, fp16, fp32, and does not support double, complex64, complex128 data types
+**Constraints & Notes**: `input` only supports bf16, fp16, fp32, and does not support fp64, complex64, complex128 data types
 
 </div>
 
@@ -2261,8 +2544,8 @@
 **Constraints & Notes**:
 
 - When the `mode` attribute is constant, `input` only supports bf16, fp16, fp32, fp64, uint8, int8, int16, int32, int64, bool.
-- When the `mode` attribute is not constant, `input` only supports fp16, fp32, and fp64.
-- Performance may degrade when input `x` has six or more dimensions.
+- When the `mode` attribute is not constant, `input` only supports fp16, fp32, fp64.
+- Performance may degrade when the input `input` has six or more dimensions.
 
 </div>
 
@@ -2291,7 +2574,7 @@
 - Does not support `scale_factor`.
 
 <!-- npu="950" id322 -->
-- On <term>Ascend 950DT products</term>, the `double` data type is not supported.
+- On <term>Ascend 950DT products</term>, the fp64 data type is not supported.
 <!-- end id322 -->
 
 </div>
@@ -2301,8 +2584,6 @@
 <div style="margin-left: 2em">
 
 **Native Documentation**: [torch.nn.functional.upsample](https://pytorch.org/docs/2.14/generated/torch.nn.functional.upsample.html)
-
-**Version Notes**: This API has been deprecated; use `torch.nn.functional.interpolate` instead.
 
 **Support Status**:
 
@@ -2333,8 +2614,6 @@
 
 **Native Documentation**: [torch.nn.functional.upsample_nearest](https://pytorch.org/docs/2.14/generated/torch.nn.functional.upsample_nearest.html)
 
-**Version Notes**: This API has been deprecated; use `torch.nn.functional.interpolate(..., mode="nearest")` instead.
-
 **Support Status**:
 
 <!-- npu="910b" id293 -->
@@ -2359,8 +2638,6 @@
 <div style="margin-left: 2em">
 
 **Native Documentation**: [torch.nn.functional.upsample_bilinear](https://pytorch.org/docs/2.14/generated/torch.nn.functional.upsample_bilinear.html)
-
-**Version Notes**: This API has been deprecated; use `torch.nn.functional.interpolate(..., mode="bilinear", align_corners=True)` instead.
 
 **Support Status**:
 
@@ -2422,8 +2699,10 @@
 
 </div>
 
+<!-- npu="910b,A3" id332 -->
 ## Low-Precision functions
 
+<!-- npu="910b,A3" id327 -->
 ### torch.nn.functional.scaled_mm
 
 <div style="margin-left: 2em">
@@ -2431,6 +2710,7 @@
 **Native Documentation**: [torch.nn.functional.scaled_mm](https://docs.pytorch.org/docs/2.14/generated/torch.nn.functional.scaled_mm.html)
 
 **Support Status**:
+<!-- end id327 -->
 
 <!-- npu="910b" id305 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -2438,14 +2718,14 @@
 <!-- npu="A3" id306 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id306 -->
-<!-- npu="950" id307 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id307 -->
 
-**Constraints & Notes**: `input` only supports the layout with ScalingType tensorwise, rowwise, and BlockWise1x128 in fp8 mode, and BlockWise1x32 in mxfp8 mode. mxfp8 complies with the [aclnnQuantMatmulV5](https://gitcode.com/cann/ops-nn/blob/master/matmul/quant_batch_matmul_v4/docs/aclnnQuantMatmulV5.md) requirements (for `scale_a` and `scale_b`, see the constraint description)
+<!-- npu="910b,A3" id328 -->
+**Constraints & Notes**: `input` only supports the layouts with ScalingType tensorwise, rowwise, and BlockWise1x128 in fp8 mode, and BlockWise1x32 in mxfp8 mode. mxfp8 complies with the [aclnnQuantMatmulV5](https://gitcode.com/cann/ops-nn/blob/master/matmul/quant_batch_matmul_v4/docs/aclnnQuantMatmulV5.md) requirements (for `scale_a` and `scale_b`, see the constraint description)
 
 </div>
+<!-- end id328 -->
 
+<!-- npu="910b,A3" id329 -->
 ### torch.nn.functional.scaled_grouped_mm
 
 <div style="margin-left: 2em">
@@ -2453,6 +2733,7 @@
 **Native Documentation**: [torch.nn.functional.scaled_grouped_mm](https://docs.pytorch.org/docs/2.14/generated/torch.nn.functional.scaled_grouped_mm.html)
 
 **Support Status**:
+<!-- end id329 -->
 
 <!-- npu="910b" id308 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -2460,10 +2741,10 @@
 <!-- npu="A3" id309 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id309 -->
-<!-- npu="950" id310 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id310 -->
 
+<!-- npu="910b,A3" id330 -->
 **Constraints & Notes**: `input` only supports the layout with ScalingType rowwise in fp8 mode and mxfp8 mode. mxfp8 complies with the [aclnnGroupedMatmulV5](https://gitcode.com/cann/ops-transformer/blob/master/gmm/grouped_matmul/docs/aclnnGroupedMatmulV5.md) requirements (for `scale_a` and `scale_b`, see the constraint description)
 
 </div>
+<!-- end id330 -->
+<!-- end id332 -->

@@ -3,7 +3,7 @@
 > [!NOTE]
 >
 > - If an API has "Constraints & Notes", it means that the support level of the API on the Ascend NPU differs from the native version. Refer to the specific notes to ensure compatibility with the Ascend NPU platform.
-> - Some APIs exist in the [PyTorch Community Documentation](https://pytorch.org/docs/2.11/) but are not included in this support list. These APIs have not been verified yet. Use them with caution. We will continue the verification work and update the document upon completion.
+> - The scope of this support list is subject to the [PyTorch community documentation](https://pytorch.org/docs/2.11/). APIs not listed in the community documentation are outside the scope of this list; APIs that exist in the community documentation but are not yet included in this list have not been verified. Use them with caution. We will update the document after verification is complete.
 > - Product support scope: This document only provides verified product information. Unverified products are temporarily excluded.
 > - The modules listed in this directory are consistent with the native documentation. For module-related notes, refer to the native documentation [LINK](https://pytorch.org/docs/2.11/distributions.html).
 
@@ -28,6 +28,7 @@
 - [HalfCauchy](#halfcauchy)
 - [HalfNormal](#halfnormal)
 - [Independent](#independent)
+- [InverseGamma](#inversegamma)
 - [Kumaraswamy](#kumaraswamy)
 - [LKJCholesky](#lkjcholesky)
 - [Laplace](#laplace)
@@ -69,6 +70,19 @@
 
 <div style="margin-left: 2em">
 
+<!-- npu="950" id1684 -->
+**Native Documentation**: [torch.distributions.distribution.Distribution](https://docs.pytorch.org/docs/2.11/distributions.html#torch.distributions.distribution.Distribution)
+
+**Support Status**:
+
+<!-- npu="950" id1683 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1683 -->
+
+<!-- end id1684 -->
+
+<a class="method_anchor" id="torch_distributions_distribution_Distribution_arg_constraints"></a>
+
 > <font size="3">arg_constraints()</font>
 
 <div style="margin-left: 2em">
@@ -88,6 +102,8 @@
 <!-- end id3 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_distribution_Distribution_batch_shape"></a>
 
 > <font size="3">batch_shape()</font>
 
@@ -109,6 +125,74 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_distribution_Distribution_cdf"></a>
+
+> <font size="3">cdf()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributions.distribution.Distribution.cdf](https://docs.pytorch.org/docs/2.11/distributions.html#torch.distributions.distribution.Distribution.cdf)
+
+**Support Status**:
+
+<!-- npu="910b" id1616 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1616 -->
+<!-- npu="A3" id1617 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1617 -->
+<!-- npu="950" id1618 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1618 -->
+
+</div>
+
+<a class="method_anchor" id="torch_distributions_distribution_Distribution_entropy"></a>
+
+> <font size="3">entropy()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributions.distribution.Distribution.entropy](https://docs.pytorch.org/docs/2.11/distributions.html#torch.distributions.distribution.Distribution.entropy)
+
+**Support Status**:
+
+<!-- npu="910b" id1619 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1619 -->
+<!-- npu="A3" id1620 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1620 -->
+<!-- npu="950" id1621 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1621 -->
+
+</div>
+
+<a class="method_anchor" id="torch_distributions_distribution_Distribution_enumerate_support"></a>
+
+> <font size="3">enumerate_support()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributions.distribution.Distribution.enumerate_support](https://docs.pytorch.org/docs/2.11/distributions.html#torch.distributions.distribution.Distribution.enumerate_support)
+
+**Support Status**:
+
+<!-- npu="910b" id1622 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1622 -->
+<!-- npu="A3" id1623 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1623 -->
+<!-- npu="950" id1624 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1624 -->
+
+</div>
+
+<a class="method_anchor" id="torch_distributions_distribution_Distribution_event_shape"></a>
+
 > <font size="3">event_shape()</font>
 
 <div style="margin-left: 2em">
@@ -128,6 +212,74 @@
 <!-- end id9 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_Distribution_expand"></a>
+
+> <font size="3">expand()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributions.Distribution.expand](https://docs.pytorch.org/docs/2.11/distributions.html#torch.distributions.distribution.Distribution.expand)
+
+**Support Status**:
+
+<!-- npu="910b" id1646 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1646 -->
+<!-- npu="A3" id1647 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1647 -->
+<!-- npu="950" id1648 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1648 -->
+
+</div>
+
+<a class="method_anchor" id="torch_distributions_Distribution_icdf"></a>
+
+> <font size="3">icdf()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributions.Distribution.icdf](https://docs.pytorch.org/docs/2.11/distributions.html#torch.distributions.distribution.Distribution.icdf)
+
+**Support Status**:
+
+<!-- npu="910b" id1649 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1649 -->
+<!-- npu="A3" id1650 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1650 -->
+<!-- npu="950" id1651 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1651 -->
+
+</div>
+
+<a class="method_anchor" id="torch_distributions_distribution_Distribution_log_prob"></a>
+
+> <font size="3">log_prob()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributions.distribution.Distribution.log_prob](https://docs.pytorch.org/docs/2.11/distributions.html#torch.distributions.distribution.Distribution.log_prob)
+
+**Support Status**:
+
+<!-- npu="910b" id1625 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1625 -->
+<!-- npu="A3" id1626 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1626 -->
+<!-- npu="950" id1627 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1627 -->
+
+</div>
+
+<a class="method_anchor" id="torch_distributions_distribution_Distribution_mean"></a>
 
 > <font size="3">mean()</font>
 
@@ -149,6 +301,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_distribution_Distribution_mode"></a>
+
 > <font size="3">mode()</font>
 
 <div style="margin-left: 2em">
@@ -168,6 +322,52 @@
 <!-- end id15 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_Distribution_perplexity"></a>
+
+> <font size="3">perplexity()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributions.Distribution.perplexity](https://docs.pytorch.org/docs/2.11/distributions.html#torch.distributions.distribution.Distribution.perplexity)
+
+**Support Status**:
+
+<!-- npu="910b" id1652 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1652 -->
+<!-- npu="A3" id1653 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1653 -->
+<!-- npu="950" id1654 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1654 -->
+
+</div>
+
+<a class="method_anchor" id="torch_distributions_Distribution_rsample"></a>
+
+> <font size="3">rsample()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributions.Distribution.rsample](https://docs.pytorch.org/docs/2.11/distributions.html#torch.distributions.distribution.Distribution.rsample)
+
+**Support Status**:
+
+<!-- npu="910b" id1655 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1655 -->
+<!-- npu="A3" id1656 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1656 -->
+<!-- npu="950" id1657 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1657 -->
+
+</div>
+
+<a class="method_anchor" id="torch_distributions_distribution_Distribution_set_default_validate_args"></a>
 
 > <font size="3">set_default_validate_args()</font>
 
@@ -189,6 +389,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_distribution_Distribution_stddev"></a>
+
 > <font size="3">stddev()</font>
 
 <div style="margin-left: 2em">
@@ -209,6 +411,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_distribution_Distribution_support"></a>
+
 > <font size="3">support()</font>
 
 <div style="margin-left: 2em">
@@ -228,6 +432,8 @@
 <!-- end id24 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_distribution_Distribution_variance"></a>
 
 > <font size="3">variance()</font>
 
@@ -256,6 +462,22 @@
 ### <code><i>class</i></code> torch.distributions.exp_family.ExponentialFamily
 
 <div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributions.ExponentialFamily](https://docs.pytorch.org/docs/2.11/distributions.html#torch.distributions.exp_family.ExponentialFamily)
+
+**Support Status**:
+
+<!-- npu="910b" id1640 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1640 -->
+<!-- npu="A3" id1641 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1641 -->
+<!-- npu="950" id1642 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1642 -->
+
+<a class="method_anchor" id="torch_distributions_exp_family_ExponentialFamily_entropy"></a>
 
 > <font size="3">entropy()</font>
 
@@ -299,6 +521,8 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id33 -->
 
+<a class="method_anchor" id="torch_distributions_bernoulli_Bernoulli_arg_constraints"></a>
+
 > <font size="3">arg_constraints()</font>
 
 <div style="margin-left: 2em">
@@ -318,6 +542,8 @@
 <!-- end id36 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_bernoulli_Bernoulli_entropy"></a>
 
 > <font size="3">entropy()</font>
 
@@ -339,6 +565,30 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_bernoulli_Bernoulli_enumerate_support"></a>
+
+> <font size="3">enumerate_support()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributions.bernoulli.Bernoulli.enumerate_support](https://docs.pytorch.org/docs/2.11/distributions.html#torch.distributions.bernoulli.Bernoulli.enumerate_support)
+
+**Support Status**:
+
+<!-- npu="910b" id1610 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1610 -->
+<!-- npu="A3" id1611 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1611 -->
+<!-- npu="950" id1612 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1612 -->
+
+</div>
+
+<a class="method_anchor" id="torch_distributions_bernoulli_Bernoulli_expand"></a>
+
 > <font size="3">expand()</font>
 
 <div style="margin-left: 2em">
@@ -358,6 +608,8 @@
 <!-- end id42 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_bernoulli_Bernoulli_has_enumerate_support"></a>
 
 > <font size="3">has_enumerate_support()</font>
 
@@ -379,6 +631,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_bernoulli_Bernoulli_log_prob"></a>
+
 > <font size="3">log_prob()</font>
 
 <div style="margin-left: 2em">
@@ -398,6 +652,8 @@
 <!-- end id48 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_bernoulli_Bernoulli_logits"></a>
 
 > <font size="3">logits()</font>
 
@@ -419,6 +675,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_bernoulli_Bernoulli_mean"></a>
+
 > <font size="3">mean()</font>
 
 <div style="margin-left: 2em">
@@ -439,6 +697,9 @@
 
 </div>
 
+<!-- npu="910b,A3" id1436 -->
+<a class="method_anchor" id="torch_distributions_bernoulli_Bernoulli_mode"></a>
+
 > <font size="3">mode()</font>
 
 <div style="margin-left: 2em">
@@ -446,6 +707,7 @@
 **Native Documentation**: [torch.distributions.bernoulli.Bernoulli.mode](https://pytorch.org/docs/2.11/distributions.html#torch.distributions.bernoulli.Bernoulli.mode)
 
 **Support Status**:
+<!-- end id1436 -->
 
 <!-- npu="910b" id55 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -453,11 +715,12 @@
 <!-- npu="A3" id56 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id56 -->
-<!-- npu="950" id57 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id57 -->
 
+<!-- npu="910b,A3" id1437 -->
 </div>
+<!-- end id1437 -->
+
+<a class="method_anchor" id="torch_distributions_bernoulli_Bernoulli_param_shape"></a>
 
 > <font size="3">param_shape()</font>
 
@@ -479,6 +742,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_bernoulli_Bernoulli_probs"></a>
+
 > <font size="3">probs()</font>
 
 <div style="margin-left: 2em">
@@ -498,6 +763,8 @@
 <!-- end id63 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_bernoulli_Bernoulli_sample"></a>
 
 > <font size="3">sample()</font>
 
@@ -519,6 +786,9 @@
 
 </div>
 
+<!-- npu="910b,A3" id1438 -->
+<a class="method_anchor" id="torch_distributions_bernoulli_Bernoulli_support"></a>
+
 > <font size="3">support()</font>
 
 <div style="margin-left: 2em">
@@ -526,6 +796,7 @@
 **Native Documentation**: [torch.distributions.bernoulli.Bernoulli.support](https://pytorch.org/docs/2.11/distributions.html#torch.distributions.bernoulli.Bernoulli.support)
 
 **Support Status**:
+<!-- end id1438 -->
 
 <!-- npu="910b" id67 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -533,11 +804,12 @@
 <!-- npu="A3" id68 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id68 -->
-<!-- npu="950" id69 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id69 -->
 
+<!-- npu="910b,A3" id1439 -->
 </div>
+<!-- end id1439 -->
+
+<a class="method_anchor" id="torch_distributions_bernoulli_Bernoulli_variance"></a>
 
 > <font size="3">variance()</font>
 
@@ -581,6 +853,8 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id75 -->
 
+<a class="method_anchor" id="torch_distributions_beta_Beta_arg_constraints"></a>
+
 > <font size="3">arg_constraints()</font>
 
 <div style="margin-left: 2em">
@@ -600,6 +874,8 @@
 <!-- end id78 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_beta_Beta_concentration0"></a>
 
 > <font size="3">concentration0()</font>
 
@@ -621,6 +897,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_beta_Beta_concentration1"></a>
+
 > <font size="3">concentration1()</font>
 
 <div style="margin-left: 2em">
@@ -640,6 +918,8 @@
 <!-- end id84 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_beta_Beta_entropy"></a>
 
 > <font size="3">entropy()</font>
 
@@ -661,6 +941,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_beta_Beta_expand"></a>
+
 > <font size="3">expand()</font>
 
 <div style="margin-left: 2em">
@@ -675,11 +957,13 @@
 <!-- npu="A3" id89 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id89 -->
-<!-- npu="950" id90 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id90 -->
+<!-- npu="950" id1685 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1685 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_beta_Beta_has_rsample"></a>
 
 > <font size="3">has_rsample()</font>
 
@@ -701,6 +985,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_beta_Beta_log_prob"></a>
+
 > <font size="3">log_prob()</font>
 
 <div style="margin-left: 2em">
@@ -720,6 +1006,8 @@
 <!-- end id96 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_beta_Beta_mean"></a>
 
 > <font size="3">mean()</font>
 
@@ -741,6 +1029,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_beta_Beta_mode"></a>
+
 > <font size="3">mode()</font>
 
 <div style="margin-left: 2em">
@@ -760,6 +1050,8 @@
 <!-- end id102 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_beta_Beta_rsample"></a>
 
 > <font size="3">rsample()</font>
 
@@ -781,6 +1073,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_beta_Beta_support"></a>
+
 > <font size="3">support()</font>
 
 <div style="margin-left: 2em">
@@ -800,6 +1094,8 @@
 <!-- end id108 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_beta_Beta_variance"></a>
 
 > <font size="3">variance()</font>
 
@@ -845,6 +1141,8 @@
 
 **Constraints & Notes**: May fall back to CPU execution
 
+<a class="method_anchor" id="torch_distributions_binomial_Binomial_arg_constraints"></a>
+
 > <font size="3">arg_constraints()</font>
 
 <div style="margin-left: 2em">
@@ -864,6 +1162,8 @@
 <!-- end id117 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_binomial_Binomial_entropy"></a>
 
 > <font size="3">entropy()</font>
 
@@ -885,6 +1185,30 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_Binomial_enumerate_support"></a>
+
+> <font size="3">enumerate_support()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributions.Binomial.enumerate\_support](https://docs.pytorch.org/docs/2.11/distributions.html#torch.distributions.binomial.Binomial.enumerate_support)
+
+**Support Status**:
+
+<!-- npu="910b" id1661 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1661 -->
+<!-- npu="A3" id1662 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1662 -->
+<!-- npu="950" id1663 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1663 -->
+
+</div>
+
+<a class="method_anchor" id="torch_distributions_binomial_Binomial_expand"></a>
+
 > <font size="3">expand()</font>
 
 <div style="margin-left: 2em">
@@ -905,6 +1229,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_binomial_Binomial_has_enumerate_support"></a>
+
 > <font size="3">has_enumerate_support()</font>
 
 <div style="margin-left: 2em">
@@ -924,6 +1250,8 @@
 <!-- end id126 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_binomial_Binomial_log_prob"></a>
 
 > <font size="3">log_prob()</font>
 
@@ -947,6 +1275,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_binomial_Binomial_logits"></a>
+
 > <font size="3">logits()</font>
 
 <div style="margin-left: 2em">
@@ -966,6 +1296,8 @@
 <!-- end id132 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_binomial_Binomial_mean"></a>
 
 > <font size="3">mean()</font>
 
@@ -987,6 +1319,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_binomial_Binomial_mode"></a>
+
 > <font size="3">mode()</font>
 
 <div style="margin-left: 2em">
@@ -1006,6 +1340,8 @@
 <!-- end id138 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_binomial_Binomial_param_shape"></a>
 
 > <font size="3">param_shape()</font>
 
@@ -1027,6 +1363,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_binomial_Binomial_probs"></a>
+
 > <font size="3">probs()</font>
 
 <div style="margin-left: 2em">
@@ -1046,6 +1384,8 @@
 <!-- end id144 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_binomial_Binomial_sample"></a>
 
 > <font size="3">sample()</font>
 
@@ -1067,6 +1407,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_binomial_Binomial_support"></a>
+
 > <font size="3">support()</font>
 
 <div style="margin-left: 2em">
@@ -1086,6 +1428,8 @@
 <!-- end id150 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_binomial_Binomial_variance"></a>
 
 > <font size="3">variance()</font>
 
@@ -1129,6 +1473,8 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id156 -->
 
+<a class="method_anchor" id="torch_distributions_categorical_Categorical_arg_constraints"></a>
+
 > <font size="3">arg_constraints()</font>
 
 <div style="margin-left: 2em">
@@ -1148,6 +1494,8 @@
 <!-- end id159 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_categorical_Categorical_entropy"></a>
 
 > <font size="3">entropy()</font>
 
@@ -1169,6 +1517,30 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_categorical_Categorical_enumerate_support"></a>
+
+> <font size="3">enumerate_support()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributions.categorical.Categorical.enumerate_support](https://docs.pytorch.org/docs/2.11/distributions.html#torch.distributions.categorical.Categorical.enumerate_support)
+
+**Support Status**:
+
+<!-- npu="910b" id1613 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1613 -->
+<!-- npu="A3" id1614 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1614 -->
+<!-- npu="950" id1615 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1615 -->
+
+</div>
+
+<a class="method_anchor" id="torch_distributions_categorical_Categorical_expand"></a>
+
 > <font size="3">expand()</font>
 
 <div style="margin-left: 2em">
@@ -1188,6 +1560,8 @@
 <!-- end id165 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_categorical_Categorical_has_enumerate_support"></a>
 
 > <font size="3">has_enumerate_support()</font>
 
@@ -1209,6 +1583,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_categorical_Categorical_log_prob"></a>
+
 > <font size="3">log_prob()</font>
 
 <div style="margin-left: 2em">
@@ -1228,6 +1604,8 @@
 <!-- end id171 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_categorical_Categorical_logits"></a>
 
 > <font size="3">logits()</font>
 
@@ -1249,6 +1627,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_categorical_Categorical_mean"></a>
+
 > <font size="3">mean()</font>
 
 <div style="margin-left: 2em">
@@ -1268,6 +1648,8 @@
 <!-- end id177 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_categorical_Categorical_mode"></a>
 
 > <font size="3">mode()</font>
 
@@ -1289,6 +1671,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_categorical_Categorical_param_shape"></a>
+
 > <font size="3">param_shape()</font>
 
 <div style="margin-left: 2em">
@@ -1308,6 +1692,8 @@
 <!-- end id183 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_categorical_Categorical_probs"></a>
 
 > <font size="3">probs()</font>
 
@@ -1329,6 +1715,9 @@
 
 </div>
 
+<!-- npu="910b,A3" id1442 -->
+<a class="method_anchor" id="torch_distributions_categorical_Categorical_sample"></a>
+
 > <font size="3">sample()</font>
 
 <div style="margin-left: 2em">
@@ -1336,6 +1725,7 @@
 **Native Documentation**: [torch.distributions.categorical.Categorical.sample](https://pytorch.org/docs/2.11/distributions.html#torch.distributions.categorical.Categorical.sample)
 
 **Support Status**:
+<!-- end id1442 -->
 
 <!-- npu="910b" id187 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -1343,11 +1733,12 @@
 <!-- npu="A3" id188 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id188 -->
-<!-- npu="950" id189 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id189 -->
 
+<!-- npu="910b,A3" id1443 -->
 </div>
+<!-- end id1443 -->
+
+<a class="method_anchor" id="torch_distributions_categorical_Categorical_support"></a>
 
 > <font size="3">support()</font>
 
@@ -1368,6 +1759,8 @@
 <!-- end id192 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_categorical_Categorical_variance"></a>
 
 > <font size="3">variance()</font>
 
@@ -1411,6 +1804,8 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id198 -->
 
+<a class="method_anchor" id="torch_distributions_cauchy_Cauchy_arg_constraints"></a>
+
 > <font size="3">arg_constraints()</font>
 
 <div style="margin-left: 2em">
@@ -1430,6 +1825,8 @@
 <!-- end id201 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_cauchy_Cauchy_cdf"></a>
 
 > <font size="3">cdf()</font>
 
@@ -1451,6 +1848,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_cauchy_Cauchy_entropy"></a>
+
 > <font size="3">entropy()</font>
 
 <div style="margin-left: 2em">
@@ -1470,6 +1869,8 @@
 <!-- end id207 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_cauchy_Cauchy_expand"></a>
 
 > <font size="3">expand()</font>
 
@@ -1491,6 +1892,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_cauchy_Cauchy_has_rsample"></a>
+
 > <font size="3">has_rsample()</font>
 
 <div style="margin-left: 2em">
@@ -1511,6 +1914,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_cauchy_Cauchy_icdf"></a>
+
 > <font size="3">icdf()</font>
 
 <div style="margin-left: 2em">
@@ -1530,6 +1935,8 @@
 <!-- end id216 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_cauchy_Cauchy_log_prob"></a>
 
 > <font size="3">log_prob()</font>
 
@@ -1553,6 +1960,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_cauchy_Cauchy_mean"></a>
+
 > <font size="3">mean()</font>
 
 <div style="margin-left: 2em">
@@ -1573,6 +1982,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_cauchy_Cauchy_mode"></a>
+
 > <font size="3">mode()</font>
 
 <div style="margin-left: 2em">
@@ -1592,6 +2003,8 @@
 <!-- end id225 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_cauchy_Cauchy_rsample"></a>
 
 > <font size="3">rsample()</font>
 
@@ -1615,6 +2028,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_cauchy_Cauchy_support"></a>
+
 > <font size="3">support()</font>
 
 <div style="margin-left: 2em">
@@ -1629,11 +2044,14 @@
 <!-- npu="A3" id230 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id230 -->
-<!-- npu="950" id231 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id231 -->
+<!-- npu="950" id1686 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1686 -->
 
 </div>
+
+<!-- npu="910b,A3" id1446 -->
+<a class="method_anchor" id="torch_distributions_cauchy_Cauchy_variance"></a>
 
 > <font size="3">variance()</font>
 
@@ -1642,6 +2060,7 @@
 **Native Documentation**: [torch.distributions.cauchy.Cauchy.variance](https://pytorch.org/docs/2.11/distributions.html#torch.distributions.cauchy.Cauchy.variance)
 
 **Support Status**:
+<!-- end id1446 -->
 
 <!-- npu="910b" id232 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -1649,11 +2068,10 @@
 <!-- npu="A3" id233 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id233 -->
-<!-- npu="950" id234 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id234 -->
 
+<!-- npu="910b,A3" id1447 -->
 </div>
+<!-- end id1447 -->
 
 </div>
 
@@ -1679,6 +2097,8 @@
 
 **Constraints & Notes**: May fall back to CPU execution
 
+<a class="method_anchor" id="torch_distributions_chi2_Chi2_arg_constraints"></a>
+
 > <font size="3">arg_constraints()</font>
 
 <div style="margin-left: 2em">
@@ -1699,6 +2119,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_chi2_Chi2_df"></a>
+
 > <font size="3">df()</font>
 
 <div style="margin-left: 2em">
@@ -1718,6 +2140,8 @@
 <!-- end id243 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_chi2_Chi2_expand"></a>
 
 > <font size="3">expand()</font>
 
@@ -1761,6 +2185,8 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id249 -->
 
+<a class="method_anchor" id="torch_distributions_continuous_bernoulli_ContinuousBernoulli_arg_constraints"></a>
+
 > <font size="3">arg_constraints()</font>
 
 <div style="margin-left: 2em">
@@ -1780,6 +2206,8 @@
 <!-- end id252 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_continuous_bernoulli_ContinuousBernoulli_cdf"></a>
 
 > <font size="3">cdf()</font>
 
@@ -1801,6 +2229,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_continuous_bernoulli_ContinuousBernoulli_entropy"></a>
+
 > <font size="3">entropy()</font>
 
 <div style="margin-left: 2em">
@@ -1820,6 +2250,8 @@
 <!-- end id258 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_continuous_bernoulli_ContinuousBernoulli_expand"></a>
 
 > <font size="3">expand()</font>
 
@@ -1841,6 +2273,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_continuous_bernoulli_ContinuousBernoulli_has_rsample"></a>
+
 > <font size="3">has_rsample()</font>
 
 <div style="margin-left: 2em">
@@ -1860,6 +2294,8 @@
 <!-- end id264 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_continuous_bernoulli_ContinuousBernoulli_icdf"></a>
 
 > <font size="3">icdf()</font>
 
@@ -1881,6 +2317,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_continuous_bernoulli_ContinuousBernoulli_log_prob"></a>
+
 > <font size="3">log_prob()</font>
 
 <div style="margin-left: 2em">
@@ -1900,6 +2338,8 @@
 <!-- end id270 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_continuous_bernoulli_ContinuousBernoulli_logits"></a>
 
 > <font size="3">logits()</font>
 
@@ -1921,6 +2361,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_continuous_bernoulli_ContinuousBernoulli_mean"></a>
+
 > <font size="3">mean()</font>
 
 <div style="margin-left: 2em">
@@ -1940,6 +2382,8 @@
 <!-- end id276 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_continuous_bernoulli_ContinuousBernoulli_param_shape"></a>
 
 > <font size="3">param_shape()</font>
 
@@ -1961,6 +2405,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_continuous_bernoulli_ContinuousBernoulli_probs"></a>
+
 > <font size="3">probs()</font>
 
 <div style="margin-left: 2em">
@@ -1980,6 +2426,8 @@
 <!-- end id282 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_continuous_bernoulli_ContinuousBernoulli_rsample"></a>
 
 > <font size="3">rsample()</font>
 
@@ -2001,6 +2449,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_continuous_bernoulli_ContinuousBernoulli_sample"></a>
+
 > <font size="3">sample()</font>
 
 <div style="margin-left: 2em">
@@ -2020,6 +2470,8 @@
 <!-- end id288 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_continuous_bernoulli_ContinuousBernoulli_stddev"></a>
 
 > <font size="3">stddev()</font>
 
@@ -2041,6 +2493,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_continuous_bernoulli_ContinuousBernoulli_support"></a>
+
 > <font size="3">support()</font>
 
 <div style="margin-left: 2em">
@@ -2060,6 +2514,8 @@
 <!-- end id294 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_continuous_bernoulli_ContinuousBernoulli_variance"></a>
 
 > <font size="3">variance()</font>
 
@@ -2105,6 +2561,8 @@
 
 **Constraints & Notes**: May fall back to CPU execution
 
+<a class="method_anchor" id="torch_distributions_dirichlet_Dirichlet_arg_constraints"></a>
+
 > <font size="3">arg_constraints()</font>
 
 <div style="margin-left: 2em">
@@ -2124,6 +2582,8 @@
 <!-- end id303 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_dirichlet_Dirichlet_entropy"></a>
 
 > <font size="3">entropy()</font>
 
@@ -2145,6 +2605,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_dirichlet_Dirichlet_expand"></a>
+
 > <font size="3">expand()</font>
 
 <div style="margin-left: 2em">
@@ -2165,6 +2627,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_dirichlet_Dirichlet_has_rsample"></a>
+
 > <font size="3">has_rsample()</font>
 
 <div style="margin-left: 2em">
@@ -2184,6 +2648,8 @@
 <!-- end id312 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_dirichlet_Dirichlet_log_prob"></a>
 
 > <font size="3">log_prob()</font>
 
@@ -2207,6 +2673,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_dirichlet_Dirichlet_mean"></a>
+
 > <font size="3">mean()</font>
 
 <div style="margin-left: 2em">
@@ -2227,6 +2695,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_dirichlet_Dirichlet_mode"></a>
+
 > <font size="3">mode()</font>
 
 <div style="margin-left: 2em">
@@ -2246,6 +2716,8 @@
 <!-- end id321 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_dirichlet_Dirichlet_rsample"></a>
 
 > <font size="3">rsample()</font>
 
@@ -2269,6 +2741,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_dirichlet_Dirichlet_support"></a>
+
 > <font size="3">support()</font>
 
 <div style="margin-left: 2em">
@@ -2288,6 +2762,8 @@
 <!-- end id327 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_dirichlet_Dirichlet_variance"></a>
 
 > <font size="3">variance()</font>
 
@@ -2331,11 +2807,11 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id333 -->
 
-**Constraints & Notes**:
-
 <!-- npu="950" id1433 -->
-- On <term>Ascend 950DT products</term>, the random number generation behavior is consistent with the GPU implementation, and the generated results differ from those of <term>Atlas A2 training products</term> and <term>Atlas A3 training products</term>.
+**Constraints & Notes**: On <term>Ascend 950DT products</term>, the random number generation behavior is consistent with the GPU implementation, and the generated results differ from those of <term>Atlas A2 training products</term> and <term>Atlas A3 training products</term>.
 <!-- end id1433 -->
+
+<a class="method_anchor" id="torch_distributions_exponential_Exponential_arg_constraints"></a>
 
 > <font size="3">arg_constraints()</font>
 
@@ -2357,6 +2833,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_exponential_Exponential_cdf"></a>
+
 > <font size="3">cdf()</font>
 
 <div style="margin-left: 2em">
@@ -2376,6 +2854,8 @@
 <!-- end id339 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_exponential_Exponential_entropy"></a>
 
 > <font size="3">entropy()</font>
 
@@ -2397,6 +2877,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_exponential_Exponential_expand"></a>
+
 > <font size="3">expand()</font>
 
 <div style="margin-left: 2em">
@@ -2416,6 +2898,8 @@
 <!-- end id345 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_exponential_Exponential_has_rsample"></a>
 
 > <font size="3">has_rsample()</font>
 
@@ -2437,6 +2921,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_exponential_Exponential_icdf"></a>
+
 > <font size="3">icdf()</font>
 
 <div style="margin-left: 2em">
@@ -2456,6 +2942,8 @@
 <!-- end id351 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_exponential_Exponential_log_prob"></a>
 
 > <font size="3">log_prob()</font>
 
@@ -2477,6 +2965,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_exponential_Exponential_mean"></a>
+
 > <font size="3">mean()</font>
 
 <div style="margin-left: 2em">
@@ -2496,6 +2986,8 @@
 <!-- end id357 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_exponential_Exponential_mode"></a>
 
 > <font size="3">mode()</font>
 
@@ -2517,6 +3009,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_exponential_Exponential_rsample"></a>
+
 > <font size="3">rsample()</font>
 
 <div style="margin-left: 2em">
@@ -2536,6 +3030,8 @@
 <!-- end id363 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_exponential_Exponential_stddev"></a>
 
 > <font size="3">stddev()</font>
 
@@ -2557,6 +3053,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_exponential_Exponential_support"></a>
+
 > <font size="3">support()</font>
 
 <div style="margin-left: 2em">
@@ -2576,6 +3074,8 @@
 <!-- end id369 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_exponential_Exponential_variance"></a>
 
 > <font size="3">variance()</font>
 
@@ -2621,6 +3121,8 @@
 
 **Constraints & Notes**: May fall back to CPU execution
 
+<a class="method_anchor" id="torch_distributions_fishersnedecor_FisherSnedecor_arg_constraints"></a>
+
 > <font size="3">arg_constraints()</font>
 
 <div style="margin-left: 2em">
@@ -2640,6 +3142,8 @@
 <!-- end id378 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_fishersnedecor_FisherSnedecor_expand"></a>
 
 > <font size="3">expand()</font>
 
@@ -2661,6 +3165,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_fishersnedecor_FisherSnedecor_has_rsample"></a>
+
 > <font size="3">has_rsample()</font>
 
 <div style="margin-left: 2em">
@@ -2680,6 +3186,8 @@
 <!-- end id384 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_fishersnedecor_FisherSnedecor_log_prob"></a>
 
 > <font size="3">log_prob()</font>
 
@@ -2701,6 +3209,9 @@
 
 </div>
 
+<!-- npu="910b,A3" id1448 -->
+<a class="method_anchor" id="torch_distributions_fishersnedecor_FisherSnedecor_mean"></a>
+
 > <font size="3">mean()</font>
 
 <div style="margin-left: 2em">
@@ -2708,6 +3219,7 @@
 **Native Documentation**: [torch.distributions.fishersnedecor.FisherSnedecor.mean](https://pytorch.org/docs/2.11/distributions.html#torch.distributions.fishersnedecor.FisherSnedecor.mean)
 
 **Support Status**:
+<!-- end id1448 -->
 
 <!-- npu="910b" id388 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -2715,11 +3227,13 @@
 <!-- npu="A3" id389 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id389 -->
-<!-- npu="950" id390 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id390 -->
 
+<!-- npu="910b,A3" id1449 -->
 </div>
+<!-- end id1449 -->
+
+<!-- npu="910b,A3" id1450 -->
+<a class="method_anchor" id="torch_distributions_fishersnedecor_FisherSnedecor_mode"></a>
 
 > <font size="3">mode()</font>
 
@@ -2728,6 +3242,7 @@
 **Native Documentation**: [torch.distributions.fishersnedecor.FisherSnedecor.mode](https://pytorch.org/docs/2.11/distributions.html#torch.distributions.fishersnedecor.FisherSnedecor.mode)
 
 **Support Status**:
+<!-- end id1450 -->
 
 <!-- npu="910b" id391 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -2735,11 +3250,12 @@
 <!-- npu="A3" id392 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id392 -->
-<!-- npu="950" id393 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id393 -->
 
+<!-- npu="910b,A3" id1451 -->
 </div>
+<!-- end id1451 -->
+
+<a class="method_anchor" id="torch_distributions_fishersnedecor_FisherSnedecor_rsample"></a>
 
 > <font size="3">rsample()</font>
 
@@ -2761,6 +3277,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_fishersnedecor_FisherSnedecor_support"></a>
+
 > <font size="3">support()</font>
 
 <div style="margin-left: 2em">
@@ -2780,6 +3298,8 @@
 <!-- end id399 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_fishersnedecor_FisherSnedecor_variance"></a>
 
 > <font size="3">variance()</font>
 
@@ -2825,6 +3345,9 @@
 
 **Constraints & Notes**: May fall back to CPU execution
 
+<!-- npu="910b,A3" id1452 -->
+<a class="method_anchor" id="torch_distributions_gamma_Gamma_arg_constraints"></a>
+
 > <font size="3">arg_constraints()</font>
 
 <div style="margin-left: 2em">
@@ -2832,6 +3355,7 @@
 **Native Documentation**: [torch.distributions.gamma.Gamma.arg_constraints](https://pytorch.org/docs/2.11/distributions.html#torch.distributions.gamma.Gamma.arg_constraints)
 
 **Support Status**:
+<!-- end id1452 -->
 
 <!-- npu="910b" id406 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -2839,11 +3363,12 @@
 <!-- npu="A3" id407 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id407 -->
-<!-- npu="950" id408 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id408 -->
 
+<!-- npu="910b,A3" id1453 -->
 </div>
+<!-- end id1453 -->
+
+<a class="method_anchor" id="torch_distributions_gamma_Gamma_cdf"></a>
 
 > <font size="3">cdf()</font>
 
@@ -2867,6 +3392,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_gamma_Gamma_entropy"></a>
+
 > <font size="3">entropy()</font>
 
 <div style="margin-left: 2em">
@@ -2887,6 +3414,9 @@
 
 </div>
 
+<!-- npu="910b,A3" id1454 -->
+<a class="method_anchor" id="torch_distributions_gamma_Gamma_expand"></a>
+
 > <font size="3">expand()</font>
 
 <div style="margin-left: 2em">
@@ -2894,6 +3424,7 @@
 **Native Documentation**: [torch.distributions.gamma.Gamma.expand](https://pytorch.org/docs/2.11/distributions.html#torch.distributions.gamma.Gamma.expand)
 
 **Support Status**:
+<!-- end id1454 -->
 
 <!-- npu="910b" id415 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -2901,11 +3432,12 @@
 <!-- npu="A3" id416 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id416 -->
-<!-- npu="950" id417 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id417 -->
 
+<!-- npu="910b,A3" id1455 -->
 </div>
+<!-- end id1455 -->
+
+<a class="method_anchor" id="torch_distributions_gamma_Gamma_has_rsample"></a>
 
 > <font size="3">has_rsample()</font>
 
@@ -2926,6 +3458,8 @@
 <!-- end id420 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_gamma_Gamma_log_prob"></a>
 
 > <font size="3">log_prob()</font>
 
@@ -2949,6 +3483,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_gamma_Gamma_mean"></a>
+
 > <font size="3">mean()</font>
 
 <div style="margin-left: 2em">
@@ -2968,6 +3504,8 @@
 <!-- end id426 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_gamma_Gamma_mode"></a>
 
 > <font size="3">mode()</font>
 
@@ -2989,6 +3527,9 @@
 
 </div>
 
+<!-- npu="910b,A3" id1456 -->
+<a class="method_anchor" id="torch_distributions_gamma_Gamma_rsample"></a>
+
 > <font size="3">rsample()</font>
 
 <div style="margin-left: 2em">
@@ -2996,6 +3537,7 @@
 **Native Documentation**: [torch.distributions.gamma.Gamma.rsample](https://pytorch.org/docs/2.11/distributions.html#torch.distributions.gamma.Gamma.rsample)
 
 **Support Status**:
+<!-- end id1456 -->
 
 <!-- npu="910b" id430 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -3003,11 +3545,12 @@
 <!-- npu="A3" id431 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id431 -->
-<!-- npu="950" id432 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id432 -->
 
+<!-- npu="910b,A3" id1457 -->
 </div>
+<!-- end id1457 -->
+
+<a class="method_anchor" id="torch_distributions_gamma_Gamma_support"></a>
 
 > <font size="3">support()</font>
 
@@ -3028,6 +3571,8 @@
 <!-- end id435 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_gamma_Gamma_variance"></a>
 
 > <font size="3">variance()</font>
 
@@ -3071,6 +3616,9 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id441 -->
 
+<!-- npu="910b,A3" id1458 -->
+<a class="method_anchor" id="torch_distributions_geometric_Geometric_arg_constraints"></a>
+
 > <font size="3">arg_constraints()</font>
 
 <div style="margin-left: 2em">
@@ -3078,6 +3626,7 @@
 **Native Documentation**: [torch.distributions.geometric.Geometric.arg_constraints](https://pytorch.org/docs/2.11/distributions.html#torch.distributions.geometric.Geometric.arg_constraints)
 
 **Support Status**:
+<!-- end id1458 -->
 
 <!-- npu="910b" id442 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -3085,11 +3634,12 @@
 <!-- npu="A3" id443 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id443 -->
-<!-- npu="950" id444 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id444 -->
 
+<!-- npu="910b,A3" id1459 -->
 </div>
+<!-- end id1459 -->
+
+<a class="method_anchor" id="torch_distributions_geometric_Geometric_entropy"></a>
 
 > <font size="3">entropy()</font>
 
@@ -3111,6 +3661,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_geometric_Geometric_expand"></a>
+
 > <font size="3">expand()</font>
 
 <div style="margin-left: 2em">
@@ -3131,6 +3683,9 @@
 
 </div>
 
+<!-- npu="910b,A3" id1460 -->
+<a class="method_anchor" id="torch_distributions_geometric_Geometric_log_prob"></a>
+
 > <font size="3">log_prob()</font>
 
 <div style="margin-left: 2em">
@@ -3138,6 +3693,7 @@
 **Native Documentation**: [torch.distributions.geometric.Geometric.log_prob](https://pytorch.org/docs/2.11/distributions.html#torch.distributions.geometric.Geometric.log_prob)
 
 **Support Status**:
+<!-- end id1460 -->
 
 <!-- npu="910b" id451 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -3145,11 +3701,12 @@
 <!-- npu="A3" id452 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id452 -->
-<!-- npu="950" id453 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id453 -->
 
+<!-- npu="910b,A3" id1461 -->
 </div>
+<!-- end id1461 -->
+
+<a class="method_anchor" id="torch_distributions_geometric_Geometric_logits"></a>
 
 > <font size="3">logits()</font>
 
@@ -3171,6 +3728,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_geometric_Geometric_mean"></a>
+
 > <font size="3">mean()</font>
 
 <div style="margin-left: 2em">
@@ -3190,6 +3749,8 @@
 <!-- end id459 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_geometric_Geometric_mode"></a>
 
 > <font size="3">mode()</font>
 
@@ -3211,6 +3772,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_geometric_Geometric_probs"></a>
+
 > <font size="3">probs()</font>
 
 <div style="margin-left: 2em">
@@ -3230,6 +3793,8 @@
 <!-- end id465 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_geometric_Geometric_sample"></a>
 
 > <font size="3">sample()</font>
 
@@ -3251,6 +3816,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_geometric_Geometric_support"></a>
+
 > <font size="3">support()</font>
 
 <div style="margin-left: 2em">
@@ -3270,6 +3837,8 @@
 <!-- end id471 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_geometric_Geometric_variance"></a>
 
 > <font size="3">variance()</font>
 
@@ -3313,6 +3882,8 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id477 -->
 
+<a class="method_anchor" id="torch_distributions_gumbel_Gumbel_arg_constraints"></a>
+
 > <font size="3">arg_constraints()</font>
 
 <div style="margin-left: 2em">
@@ -3332,6 +3903,8 @@
 <!-- end id480 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_gumbel_Gumbel_entropy"></a>
 
 > <font size="3">entropy()</font>
 
@@ -3353,6 +3926,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_gumbel_Gumbel_expand"></a>
+
 > <font size="3">expand()</font>
 
 <div style="margin-left: 2em">
@@ -3367,11 +3942,13 @@
 <!-- npu="A3" id485 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id485 -->
-<!-- npu="950" id486 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id486 -->
+<!-- npu="950" id1687 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1687 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_gumbel_Gumbel_log_prob"></a>
 
 > <font size="3">log_prob()</font>
 
@@ -3393,6 +3970,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_gumbel_Gumbel_mean"></a>
+
 > <font size="3">mean()</font>
 
 <div style="margin-left: 2em">
@@ -3412,6 +3991,8 @@
 <!-- end id492 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_gumbel_Gumbel_mode"></a>
 
 > <font size="3">mode()</font>
 
@@ -3433,6 +4014,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_gumbel_Gumbel_stddev"></a>
+
 > <font size="3">stddev()</font>
 
 <div style="margin-left: 2em">
@@ -3453,6 +4036,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_gumbel_Gumbel_support"></a>
+
 > <font size="3">support()</font>
 
 <div style="margin-left: 2em">
@@ -3472,6 +4057,8 @@
 <!-- end id501 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_gumbel_Gumbel_variance"></a>
 
 > <font size="3">variance()</font>
 
@@ -3517,6 +4104,8 @@
 
 **Constraints & Notes**: May fall back to CPU execution
 
+<a class="method_anchor" id="torch_distributions_half_cauchy_HalfCauchy_arg_constraints"></a>
+
 > <font size="3">arg_constraints()</font>
 
 <div style="margin-left: 2em">
@@ -3536,6 +4125,8 @@
 <!-- end id510 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_half_cauchy_HalfCauchy_cdf"></a>
 
 > <font size="3">cdf()</font>
 
@@ -3557,6 +4148,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_half_cauchy_HalfCauchy_entropy"></a>
+
 > <font size="3">entropy()</font>
 
 <div style="margin-left: 2em">
@@ -3577,6 +4170,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_half_cauchy_HalfCauchy_expand"></a>
+
 > <font size="3">expand()</font>
 
 <div style="margin-left: 2em">
@@ -3591,11 +4186,13 @@
 <!-- npu="A3" id518 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id518 -->
-<!-- npu="950" id519 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id519 -->
+<!-- npu="950" id1688 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1688 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_half_cauchy_HalfCauchy_has_rsample"></a>
 
 > <font size="3">has_rsample()</font>
 
@@ -3617,6 +4214,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_half_cauchy_HalfCauchy_icdf"></a>
+
 > <font size="3">icdf()</font>
 
 <div style="margin-left: 2em">
@@ -3636,6 +4235,8 @@
 <!-- end id525 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_half_cauchy_HalfCauchy_log_prob"></a>
 
 > <font size="3">log_prob()</font>
 
@@ -3657,6 +4258,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_half_cauchy_HalfCauchy_mean"></a>
+
 > <font size="3">mean()</font>
 
 <div style="margin-left: 2em">
@@ -3676,6 +4279,8 @@
 <!-- end id531 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_half_cauchy_HalfCauchy_mode"></a>
 
 > <font size="3">mode()</font>
 
@@ -3697,6 +4302,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_half_cauchy_HalfCauchy_scale"></a>
+
 > <font size="3">scale()</font>
 
 <div style="margin-left: 2em">
@@ -3717,6 +4324,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_half_cauchy_HalfCauchy_support"></a>
+
 > <font size="3">support()</font>
 
 <div style="margin-left: 2em">
@@ -3736,6 +4345,8 @@
 <!-- end id540 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_half_cauchy_HalfCauchy_variance"></a>
 
 > <font size="3">variance()</font>
 
@@ -3781,6 +4392,8 @@
 
 **Constraints & Notes**: May fall back to CPU execution
 
+<a class="method_anchor" id="torch_distributions_half_normal_HalfNormal_arg_constraints"></a>
+
 > <font size="3">arg_constraints()</font>
 
 <div style="margin-left: 2em">
@@ -3800,6 +4413,8 @@
 <!-- end id549 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_half_normal_HalfNormal_cdf"></a>
 
 > <font size="3">cdf()</font>
 
@@ -3821,6 +4436,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_half_normal_HalfNormal_entropy"></a>
+
 > <font size="3">entropy()</font>
 
 <div style="margin-left: 2em">
@@ -3840,6 +4457,8 @@
 <!-- end id555 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_half_normal_HalfNormal_expand"></a>
 
 > <font size="3">expand()</font>
 
@@ -3861,6 +4480,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_half_normal_HalfNormal_has_rsample"></a>
+
 > <font size="3">has_rsample()</font>
 
 <div style="margin-left: 2em">
@@ -3880,6 +4501,8 @@
 <!-- end id561 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_half_normal_HalfNormal_icdf"></a>
 
 > <font size="3">icdf()</font>
 
@@ -3901,6 +4524,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_half_normal_HalfNormal_log_prob"></a>
+
 > <font size="3">log_prob()</font>
 
 <div style="margin-left: 2em">
@@ -3920,6 +4545,8 @@
 <!-- end id567 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_half_normal_HalfNormal_mean"></a>
 
 > <font size="3">mean()</font>
 
@@ -3941,6 +4568,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_half_normal_HalfNormal_mode"></a>
+
 > <font size="3">mode()</font>
 
 <div style="margin-left: 2em">
@@ -3960,6 +4589,8 @@
 <!-- end id573 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_half_normal_HalfNormal_scale"></a>
 
 > <font size="3">scale()</font>
 
@@ -3981,6 +4612,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_half_normal_HalfNormal_support"></a>
+
 > <font size="3">support()</font>
 
 <div style="margin-left: 2em">
@@ -4001,6 +4634,9 @@
 
 </div>
 
+<!-- npu="910b,A3" id1466 -->
+<a class="method_anchor" id="torch_distributions_half_normal_HalfNormal_variance"></a>
+
 > <font size="3">variance()</font>
 
 <div style="margin-left: 2em">
@@ -4008,6 +4644,7 @@
 **Native Documentation**: [torch.distributions.half_normal.HalfNormal.variance](https://pytorch.org/docs/2.11/distributions.html#torch.distributions.half_normal.HalfNormal.variance)
 
 **Support Status**:
+<!-- end id1466 -->
 
 <!-- npu="910b" id580 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -4015,11 +4652,10 @@
 <!-- npu="A3" id581 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id581 -->
-<!-- npu="950" id582 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id582 -->
 
+<!-- npu="910b,A3" id1467 -->
 </div>
+<!-- end id1467 -->
 
 </div>
 
@@ -4043,6 +4679,8 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id585 -->
 
+<a class="method_anchor" id="torch_distributions_independent_Independent_arg_constraints"></a>
+
 > <font size="3">arg_constraints()</font>
 
 <div style="margin-left: 2em">
@@ -4062,6 +4700,8 @@
 <!-- end id588 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_independent_Independent_entropy"></a>
 
 > <font size="3">entropy()</font>
 
@@ -4083,6 +4723,31 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_Independent_enumerate_support"></a>
+
+> <font size="3">enumerate_support()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributions.Independent.enumerate\_support](https://docs.pytorch.org/docs/2.11/distributions.html#torch.distributions.independent.Independent.enumerate_support)
+
+**Support Status**:
+
+<!-- npu="910b" id1664 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1664 -->
+<!-- npu="A3" id1665 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1665 -->
+<!-- npu="950" id1666 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1666 -->
+
+</div>
+
+<!-- npu="910b,A3" id1667 -->
+<a class="method_anchor" id="torch_distributions_independent_Independent_expand"></a>
+
 > <font size="3">expand()</font>
 
 <div style="margin-left: 2em">
@@ -4090,6 +4755,7 @@
 **Native Documentation**: [torch.distributions.independent.Independent.expand](https://pytorch.org/docs/2.11/distributions.html#torch.distributions.independent.Independent.expand)
 
 **Support Status**:
+<!-- end id1667 -->
 
 <!-- npu="910b" id592 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -4097,11 +4763,13 @@
 <!-- npu="A3" id593 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id593 -->
-<!-- npu="950" id594 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id594 -->
 
+<!-- npu="910b,A3" id1469 -->
 </div>
+<!-- end id1469 -->
+
+<!-- npu="910b,A3" id1470 -->
+<a class="method_anchor" id="torch_distributions_independent_Independent_has_enumerate_support"></a>
 
 > <font size="3">has_enumerate_support()</font>
 
@@ -4110,6 +4778,7 @@
 **Native Documentation**: [torch.distributions.independent.Independent.has_enumerate_support](https://pytorch.org/docs/2.11/distributions.html#torch.distributions.independent.Independent.has_enumerate_support)
 
 **Support Status**:
+<!-- end id1470 -->
 
 <!-- npu="910b" id595 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -4117,11 +4786,12 @@
 <!-- npu="A3" id596 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id596 -->
-<!-- npu="950" id597 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id597 -->
 
+<!-- npu="910b,A3" id1471 -->
 </div>
+<!-- end id1471 -->
+
+<a class="method_anchor" id="torch_distributions_independent_Independent_has_rsample"></a>
 
 > <font size="3">has_rsample()</font>
 
@@ -4137,11 +4807,13 @@
 <!-- npu="A3" id599 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id599 -->
-<!-- npu="950" id600 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id600 -->
+<!-- npu="950" id1689 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1689 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_independent_Independent_log_prob"></a>
 
 > <font size="3">log_prob()</font>
 
@@ -4163,6 +4835,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_independent_Independent_mean"></a>
+
 > <font size="3">mean()</font>
 
 <div style="margin-left: 2em">
@@ -4182,6 +4856,8 @@
 <!-- end id606 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_independent_Independent_mode"></a>
 
 > <font size="3">mode()</font>
 
@@ -4203,6 +4879,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_independent_Independent_rsample"></a>
+
 > <font size="3">rsample()</font>
 
 <div style="margin-left: 2em">
@@ -4223,6 +4901,9 @@
 
 </div>
 
+<!-- npu="910b,A3" id1474 -->
+<a class="method_anchor" id="torch_distributions_independent_Independent_sample"></a>
+
 > <font size="3">sample()</font>
 
 <div style="margin-left: 2em">
@@ -4230,6 +4911,7 @@
 **Native Documentation**: [torch.distributions.independent.Independent.sample](https://pytorch.org/docs/2.11/distributions.html#torch.distributions.independent.Independent.sample)
 
 **Support Status**:
+<!-- end id1474 -->
 
 <!-- npu="910b" id613 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -4237,11 +4919,12 @@
 <!-- npu="A3" id614 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id614 -->
-<!-- npu="950" id615 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id615 -->
 
+<!-- npu="910b,A3" id1475 -->
 </div>
+<!-- end id1475 -->
+
+<a class="method_anchor" id="torch_distributions_independent_Independent_support"></a>
 
 > <font size="3">support()</font>
 
@@ -4263,6 +4946,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_independent_Independent_variance"></a>
+
 > <font size="3">variance()</font>
 
 <div style="margin-left: 2em">
@@ -4280,6 +4965,248 @@
 <!-- npu="950" id621 -->
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id621 -->
+
+</div>
+
+</div>
+
+## InverseGamma
+
+### <code><i>class</i></code> torch.distributions.inverse_gamma.InverseGamma
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributions.inverse_gamma.InverseGamma](https://docs.pytorch.org/docs/2.11/distributions.html#torch.distributions.inverse_gamma.InverseGamma)
+
+**Support Status**:
+
+<!-- npu="910b" id1583 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1583 -->
+<!-- npu="A3" id1584 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1584 -->
+<!-- npu="950" id1585 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1585 -->
+
+<a class="method_anchor" id="torch_distributions_inverse_gamma_InverseGamma_arg_constraints"></a>
+
+> <font size="3">arg_constraints</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributions.inverse_gamma.InverseGamma.arg_constraints](https://docs.pytorch.org/docs/2.11/distributions.html#torch.distributions.inverse_gamma.InverseGamma.arg_constraints)
+
+**Support Status**:
+
+<!-- npu="910b" id1586 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1586 -->
+<!-- npu="A3" id1587 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1587 -->
+<!-- npu="950" id1588 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1588 -->
+
+</div>
+
+<a class="method_anchor" id="torch_distributions_InverseGamma_concentration"></a>
+
+> <font size="3">concentration</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributions.InverseGamma.concentration](https://docs.pytorch.org/docs/2.11/distributions.html#torch.distributions.inverse_gamma.InverseGamma.concentration)
+
+**Support Status**:
+
+<!-- npu="910b" id1668 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1668 -->
+<!-- npu="A3" id1669 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1669 -->
+<!-- npu="950" id1670 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1670 -->
+
+</div>
+
+<a class="method_anchor" id="torch_distributions_inverse_gamma_InverseGamma_entropy"></a>
+
+> <font size="3">entropy()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributions.inverse_gamma.InverseGamma.entropy](https://docs.pytorch.org/docs/2.11/distributions.html#torch.distributions.inverse_gamma.InverseGamma.entropy)
+
+**Support Status**:
+
+<!-- npu="910b" id1589 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1589 -->
+<!-- npu="A3" id1590 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1590 -->
+<!-- npu="950" id1591 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1591 -->
+
+</div>
+
+<a class="method_anchor" id="torch_distributions_InverseGamma_expand"></a>
+
+> <font size="3">expand()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributions.InverseGamma.expand](https://docs.pytorch.org/docs/2.11/distributions.html#torch.distributions.inverse_gamma.InverseGamma.expand)
+
+**Support Status**:
+
+<!-- npu="910b" id1671 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1671 -->
+<!-- npu="A3" id1672 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1672 -->
+<!-- npu="950" id1673 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1673 -->
+
+</div>
+
+<a class="method_anchor" id="torch_distributions_InverseGamma_has_rsample"></a>
+
+> <font size="3">has_rsample</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributions.InverseGamma.has\_rsample](https://docs.pytorch.org/docs/2.11/distributions.html#torch.distributions.inverse_gamma.InverseGamma.has_rsample)
+
+**Support Status**:
+
+<!-- npu="910b" id1674 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1674 -->
+<!-- npu="A3" id1675 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1675 -->
+<!-- npu="950" id1676 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1676 -->
+
+</div>
+
+<a class="method_anchor" id="torch_distributions_InverseGamma_mean"></a>
+
+> <font size="3">mean</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributions.InverseGamma.mean](https://docs.pytorch.org/docs/2.11/distributions.html#torch.distributions.inverse_gamma.InverseGamma.mean)
+
+**Support Status**:
+
+<!-- npu="910b" id1677 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1677 -->
+<!-- npu="A3" id1678 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1678 -->
+<!-- npu="950" id1679 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1679 -->
+
+</div>
+
+<a class="method_anchor" id="torch_distributions_inverse_gamma_InverseGamma_mode"></a>
+
+> <font size="3">mode</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributions.inverse_gamma.InverseGamma.mode](https://docs.pytorch.org/docs/2.11/distributions.html#torch.distributions.inverse_gamma.InverseGamma.mode)
+
+**Support Status**:
+
+<!-- npu="910b" id1592 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1592 -->
+<!-- npu="A3" id1593 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1593 -->
+<!-- npu="950" id1594 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1594 -->
+
+</div>
+
+<a class="method_anchor" id="torch_distributions_InverseGamma_rate"></a>
+
+> <font size="3">rate</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributions.InverseGamma.rate](https://docs.pytorch.org/docs/2.11/distributions.html#torch.distributions.inverse_gamma.InverseGamma.rate)
+
+**Support Status**:
+
+<!-- npu="910b" id1680 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1680 -->
+<!-- npu="A3" id1681 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1681 -->
+<!-- npu="950" id1682 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1682 -->
+
+</div>
+
+<a class="method_anchor" id="torch_distributions_inverse_gamma_InverseGamma_support"></a>
+
+> <font size="3">support</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributions.inverse_gamma.InverseGamma.support](https://docs.pytorch.org/docs/2.11/distributions.html#torch.distributions.inverse_gamma.InverseGamma.support)
+
+**Support Status**:
+
+<!-- npu="910b" id1595 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1595 -->
+<!-- npu="A3" id1596 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1596 -->
+<!-- npu="950" id1597 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1597 -->
+
+</div>
+
+<a class="method_anchor" id="torch_distributions_inverse_gamma_InverseGamma_variance"></a>
+
+> <font size="3">variance</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributions.inverse_gamma.InverseGamma.variance](https://docs.pytorch.org/docs/2.11/distributions.html#torch.distributions.inverse_gamma.InverseGamma.variance)
+
+**Support Status**:
+
+<!-- npu="910b" id1598 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1598 -->
+<!-- npu="A3" id1599 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1599 -->
+<!-- npu="950" id1600 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1600 -->
 
 </div>
 
@@ -4305,6 +5232,8 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id624 -->
 
+<a class="method_anchor" id="torch_distributions_kumaraswamy_Kumaraswamy_arg_constraints"></a>
+
 > <font size="3">arg_constraints()</font>
 
 <div style="margin-left: 2em">
@@ -4324,6 +5253,8 @@
 <!-- end id627 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_kumaraswamy_Kumaraswamy_entropy"></a>
 
 > <font size="3">entropy()</font>
 
@@ -4347,6 +5278,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_kumaraswamy_Kumaraswamy_expand"></a>
+
 > <font size="3">expand()</font>
 
 <div style="margin-left: 2em">
@@ -4366,6 +5299,8 @@
 <!-- end id633 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_kumaraswamy_Kumaraswamy_has_rsample"></a>
 
 > <font size="3">has_rsample()</font>
 
@@ -4387,6 +5322,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_kumaraswamy_Kumaraswamy_mean"></a>
+
 > <font size="3">mean()</font>
 
 <div style="margin-left: 2em">
@@ -4406,6 +5343,8 @@
 <!-- end id639 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_kumaraswamy_Kumaraswamy_mode"></a>
 
 > <font size="3">mode()</font>
 
@@ -4427,6 +5366,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_kumaraswamy_Kumaraswamy_support"></a>
+
 > <font size="3">support()</font>
 
 <div style="margin-left: 2em">
@@ -4446,6 +5387,8 @@
 <!-- end id645 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_kumaraswamy_Kumaraswamy_variance"></a>
 
 > <font size="3">variance()</font>
 
@@ -4491,6 +5434,9 @@
 
 **Constraints & Notes**: May fall back to CPU execution
 
+<!-- npu="910b,A3" id1476 -->
+<a class="method_anchor" id="torch_distributions_lkj_cholesky_LKJCholesky_arg_constraints"></a>
+
 > <font size="3">arg_constraints()</font>
 
 <div style="margin-left: 2em">
@@ -4498,6 +5444,7 @@
 **Native Documentation**: [torch.distributions.lkj_cholesky.LKJCholesky.arg_constraints](https://pytorch.org/docs/2.11/distributions.html#torch.distributions.lkj_cholesky.LKJCholesky.arg_constraints)
 
 **Support Status**:
+<!-- end id1476 -->
 
 <!-- npu="910b" id652 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -4505,11 +5452,12 @@
 <!-- npu="A3" id653 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id653 -->
-<!-- npu="950" id654 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id654 -->
 
+<!-- npu="910b,A3" id1477 -->
 </div>
+<!-- end id1477 -->
+
+<a class="method_anchor" id="torch_distributions_lkj_cholesky_LKJCholesky_expand"></a>
 
 > <font size="3">expand()</font>
 
@@ -4525,11 +5473,14 @@
 <!-- npu="A3" id656 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id656 -->
-<!-- npu="950" id657 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id657 -->
+<!-- npu="950" id1690 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1690 -->
 
 </div>
+
+<!-- npu="910b,A3" id1480 -->
+<a class="method_anchor" id="torch_distributions_lkj_cholesky_LKJCholesky_log_prob"></a>
 
 > <font size="3">log_prob()</font>
 
@@ -4538,6 +5489,7 @@
 **Native Documentation**: [torch.distributions.lkj_cholesky.LKJCholesky.log_prob](https://pytorch.org/docs/2.11/distributions.html#torch.distributions.lkj_cholesky.LKJCholesky.log_prob)
 
 **Support Status**:
+<!-- end id1480 -->
 
 <!-- npu="910b" id658 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -4545,11 +5497,13 @@
 <!-- npu="A3" id659 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id659 -->
-<!-- npu="950" id660 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id660 -->
 
+<!-- npu="910b,A3" id1481 -->
 </div>
+<!-- end id1481 -->
+
+<!-- npu="910b,A3" id1482 -->
+<a class="method_anchor" id="torch_distributions_lkj_cholesky_LKJCholesky_sample"></a>
 
 > <font size="3">sample()</font>
 
@@ -4558,6 +5512,7 @@
 **Native Documentation**: [torch.distributions.lkj_cholesky.LKJCholesky.sample](https://pytorch.org/docs/2.11/distributions.html#torch.distributions.lkj_cholesky.LKJCholesky.sample)
 
 **Support Status**:
+<!-- end id1482 -->
 
 <!-- npu="910b" id661 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -4565,11 +5520,13 @@
 <!-- npu="A3" id662 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id662 -->
-<!-- npu="950" id663 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id663 -->
 
+<!-- npu="910b,A3" id1483 -->
 </div>
+<!-- end id1483 -->
+
+<!-- npu="910b,A3" id1484 -->
+<a class="method_anchor" id="torch_distributions_lkj_cholesky_LKJCholesky_support"></a>
 
 > <font size="3">support()</font>
 
@@ -4578,6 +5535,7 @@
 **Native Documentation**: [torch.distributions.lkj_cholesky.LKJCholesky.support](https://pytorch.org/docs/2.11/distributions.html#torch.distributions.lkj_cholesky.LKJCholesky.support)
 
 **Support Status**:
+<!-- end id1484 -->
 
 <!-- npu="910b" id664 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -4585,11 +5543,10 @@
 <!-- npu="A3" id665 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id665 -->
-<!-- npu="950" id666 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id666 -->
 
+<!-- npu="910b,A3" id1485 -->
 </div>
+<!-- end id1485 -->
 
 </div>
 
@@ -4613,6 +5570,8 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id669 -->
 
+<a class="method_anchor" id="torch_distributions_laplace_Laplace_arg_constraints"></a>
+
 > <font size="3">arg_constraints()</font>
 
 <div style="margin-left: 2em">
@@ -4632,6 +5591,8 @@
 <!-- end id672 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_laplace_Laplace_cdf"></a>
 
 > <font size="3">cdf()</font>
 
@@ -4653,6 +5614,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_laplace_Laplace_entropy"></a>
+
 > <font size="3">entropy()</font>
 
 <div style="margin-left: 2em">
@@ -4673,6 +5636,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_laplace_Laplace_expand"></a>
+
 > <font size="3">expand()</font>
 
 <div style="margin-left: 2em">
@@ -4687,11 +5652,13 @@
 <!-- npu="A3" id680 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id680 -->
-<!-- npu="950" id681 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id681 -->
+<!-- npu="950" id1691 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1691 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_laplace_Laplace_has_rsample"></a>
 
 > <font size="3">has_rsample()</font>
 
@@ -4712,6 +5679,8 @@
 <!-- end id684 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_laplace_Laplace_icdf"></a>
 
 > <font size="3">icdf()</font>
 
@@ -4735,6 +5704,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_laplace_Laplace_log_prob"></a>
+
 > <font size="3">log_prob()</font>
 
 <div style="margin-left: 2em">
@@ -4754,6 +5725,8 @@
 <!-- end id690 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_laplace_Laplace_mean"></a>
 
 > <font size="3">mean()</font>
 
@@ -4775,6 +5748,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_laplace_Laplace_mode"></a>
+
 > <font size="3">mode()</font>
 
 <div style="margin-left: 2em">
@@ -4794,6 +5769,8 @@
 <!-- end id696 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_laplace_Laplace_rsample"></a>
 
 > <font size="3">rsample()</font>
 
@@ -4815,6 +5792,9 @@
 
 </div>
 
+<!-- npu="910b,A3" id1488 -->
+<a class="method_anchor" id="torch_distributions_laplace_Laplace_stddev"></a>
+
 > <font size="3">stddev()</font>
 
 <div style="margin-left: 2em">
@@ -4822,6 +5802,7 @@
 **Native Documentation**: [torch.distributions.laplace.Laplace.stddev](https://pytorch.org/docs/2.11/distributions.html#torch.distributions.laplace.Laplace.stddev)
 
 **Support Status**:
+<!-- end id1488 -->
 
 <!-- npu="910b" id700 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -4829,11 +5810,12 @@
 <!-- npu="A3" id701 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id701 -->
-<!-- npu="950" id702 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id702 -->
 
+<!-- npu="910b,A3" id1489 -->
 </div>
+<!-- end id1489 -->
+
+<a class="method_anchor" id="torch_distributions_laplace_Laplace_support"></a>
 
 > <font size="3">support()</font>
 
@@ -4855,6 +5837,9 @@
 
 </div>
 
+<!-- npu="910b,A3" id1490 -->
+<a class="method_anchor" id="torch_distributions_laplace_Laplace_variance"></a>
+
 > <font size="3">variance()</font>
 
 <div style="margin-left: 2em">
@@ -4862,6 +5847,7 @@
 **Native Documentation**: [torch.distributions.laplace.Laplace.variance](https://pytorch.org/docs/2.11/distributions.html#torch.distributions.laplace.Laplace.variance)
 
 **Support Status**:
+<!-- end id1490 -->
 
 <!-- npu="910b" id706 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -4869,11 +5855,10 @@
 <!-- npu="A3" id707 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id707 -->
-<!-- npu="950" id708 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id708 -->
 
+<!-- npu="910b,A3" id1491 -->
 </div>
+<!-- end id1491 -->
 
 </div>
 
@@ -4897,6 +5882,8 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id711 -->
 
+<a class="method_anchor" id="torch_distributions_log_normal_LogNormal_arg_constraints"></a>
+
 > <font size="3">arg_constraints()</font>
 
 <div style="margin-left: 2em">
@@ -4916,6 +5903,8 @@
 <!-- end id714 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_log_normal_LogNormal_entropy"></a>
 
 > <font size="3">entropy()</font>
 
@@ -4939,6 +5928,9 @@
 
 </div>
 
+<!-- npu="910b,A3" id1492 -->
+<a class="method_anchor" id="torch_distributions_log_normal_LogNormal_expand"></a>
+
 > <font size="3">expand()</font>
 
 <div style="margin-left: 2em">
@@ -4946,6 +5938,7 @@
 **Native Documentation**: [torch.distributions.log_normal.LogNormal.expand](https://pytorch.org/docs/2.11/distributions.html#torch.distributions.log_normal.LogNormal.expand)
 
 **Support Status**:
+<!-- end id1492 -->
 
 <!-- npu="910b" id718 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -4953,11 +5946,12 @@
 <!-- npu="A3" id719 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id719 -->
-<!-- npu="950" id720 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id720 -->
 
+<!-- npu="910b,A3" id1493 -->
 </div>
+<!-- end id1493 -->
+
+<a class="method_anchor" id="torch_distributions_log_normal_LogNormal_has_rsample"></a>
 
 > <font size="3">has_rsample()</font>
 
@@ -4973,11 +5967,13 @@
 <!-- npu="A3" id722 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id722 -->
-<!-- npu="950" id723 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id723 -->
+<!-- npu="950" id1692 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1692 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_log_normal_LogNormal_loc"></a>
 
 > <font size="3">loc()</font>
 
@@ -4999,6 +5995,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_log_normal_LogNormal_mean"></a>
+
 > <font size="3">mean()</font>
 
 <div style="margin-left: 2em">
@@ -5018,6 +6016,8 @@
 <!-- end id729 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_log_normal_LogNormal_mode"></a>
 
 > <font size="3">mode()</font>
 
@@ -5039,6 +6039,9 @@
 
 </div>
 
+<!-- npu="910b,A3" id1496 -->
+<a class="method_anchor" id="torch_distributions_log_normal_LogNormal_scale"></a>
+
 > <font size="3">scale()</font>
 
 <div style="margin-left: 2em">
@@ -5046,6 +6049,7 @@
 **Native Documentation**: [torch.distributions.log_normal.LogNormal.scale](https://pytorch.org/docs/2.11/distributions.html#torch.distributions.log_normal.LogNormal.scale)
 
 **Support Status**:
+<!-- end id1496 -->
 
 <!-- npu="910b" id733 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -5053,11 +6057,12 @@
 <!-- npu="A3" id734 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id734 -->
-<!-- npu="950" id735 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id735 -->
 
+<!-- npu="910b,A3" id1497 -->
 </div>
+<!-- end id1497 -->
+
+<a class="method_anchor" id="torch_distributions_log_normal_LogNormal_support"></a>
 
 > <font size="3">support()</font>
 
@@ -5078,6 +6083,8 @@
 <!-- end id738 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_log_normal_LogNormal_variance"></a>
 
 > <font size="3">variance()</font>
 
@@ -5121,6 +6128,8 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id744 -->
 
+<a class="method_anchor" id="torch_distributions_lowrank_multivariate_normal_LowRankMultivariateNormal_arg_constraints"></a>
+
 > <font size="3">arg_constraints()</font>
 
 <div style="margin-left: 2em">
@@ -5140,6 +6149,8 @@
 <!-- end id747 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_lowrank_multivariate_normal_LowRankMultivariateNormal_covariance_matrix"></a>
 
 > <font size="3">covariance_matrix()</font>
 
@@ -5161,6 +6172,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_lowrank_multivariate_normal_LowRankMultivariateNormal_entropy"></a>
+
 > <font size="3">entropy()</font>
 
 <div style="margin-left: 2em">
@@ -5175,11 +6188,14 @@
 <!-- npu="A3" id752 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id752 -->
-<!-- npu="950" id753 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id753 -->
+<!-- npu="950" id1693 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1693 -->
 
 </div>
+
+<!-- npu="910b,A3" id1500 -->
+<a class="method_anchor" id="torch_distributions_lowrank_multivariate_normal_LowRankMultivariateNormal_expand"></a>
 
 > <font size="3">expand()</font>
 
@@ -5188,6 +6204,7 @@
 **Native Documentation**: [torch.distributions.lowrank_multivariate_normal.LowRankMultivariateNormal.expand](https://pytorch.org/docs/2.11/distributions.html#torch.distributions.lowrank_multivariate_normal.LowRankMultivariateNormal.expand)
 
 **Support Status**:
+<!-- end id1500 -->
 
 <!-- npu="910b" id754 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -5195,11 +6212,12 @@
 <!-- npu="A3" id755 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id755 -->
-<!-- npu="950" id756 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id756 -->
 
+<!-- npu="910b,A3" id1501 -->
 </div>
+<!-- end id1501 -->
+
+<a class="method_anchor" id="torch_distributions_lowrank_multivariate_normal_LowRankMultivariateNormal_has_rsample"></a>
 
 > <font size="3">has_rsample()</font>
 
@@ -5215,11 +6233,13 @@
 <!-- npu="A3" id758 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id758 -->
-<!-- npu="950" id759 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id759 -->
+<!-- npu="950" id1694 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1694 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_lowrank_multivariate_normal_LowRankMultivariateNormal_log_prob"></a>
 
 > <font size="3">log_prob()</font>
 
@@ -5235,11 +6255,13 @@
 <!-- npu="A3" id761 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id761 -->
-<!-- npu="950" id762 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id762 -->
+<!-- npu="950" id1695 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1695 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_lowrank_multivariate_normal_LowRankMultivariateNormal_mean"></a>
 
 > <font size="3">mean()</font>
 
@@ -5261,6 +6283,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_lowrank_multivariate_normal_LowRankMultivariateNormal_mode"></a>
+
 > <font size="3">mode()</font>
 
 <div style="margin-left: 2em">
@@ -5280,6 +6304,8 @@
 <!-- end id768 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_lowrank_multivariate_normal_LowRankMultivariateNormal_precision_matrix"></a>
 
 > <font size="3">precision_matrix()</font>
 
@@ -5301,6 +6327,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_lowrank_multivariate_normal_LowRankMultivariateNormal_rsample"></a>
+
 > <font size="3">rsample()</font>
 
 <div style="margin-left: 2em">
@@ -5321,6 +6349,9 @@
 
 </div>
 
+<!-- npu="910b,A3" id1506 -->
+<a class="method_anchor" id="torch_distributions_lowrank_multivariate_normal_LowRankMultivariateNormal_scale_tril"></a>
+
 > <font size="3">scale_tril()</font>
 
 <div style="margin-left: 2em">
@@ -5328,6 +6359,7 @@
 **Native Documentation**: [torch.distributions.lowrank_multivariate_normal.LowRankMultivariateNormal.scale_tril](https://pytorch.org/docs/2.11/distributions.html#torch.distributions.lowrank_multivariate_normal.LowRankMultivariateNormal.scale_tril)
 
 **Support Status**:
+<!-- end id1506 -->
 
 <!-- npu="910b" id775 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -5335,11 +6367,12 @@
 <!-- npu="A3" id776 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id776 -->
-<!-- npu="950" id777 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id777 -->
 
+<!-- npu="910b,A3" id1507 -->
 </div>
+<!-- end id1507 -->
+
+<a class="method_anchor" id="torch_distributions_lowrank_multivariate_normal_LowRankMultivariateNormal_support"></a>
 
 > <font size="3">support()</font>
 
@@ -5361,6 +6394,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_lowrank_multivariate_normal_LowRankMultivariateNormal_variance"></a>
+
 > <font size="3">variance()</font>
 
 <div style="margin-left: 2em">
@@ -5375,9 +6410,9 @@
 <!-- npu="A3" id782 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id782 -->
-<!-- npu="950" id783 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id783 -->
+<!-- npu="950" id1696 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1696 -->
 
 </div>
 
@@ -5403,6 +6438,8 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id786 -->
 
+<a class="method_anchor" id="torch_distributions_mixture_same_family_MixtureSameFamily_arg_constraints"></a>
+
 > <font size="3">arg_constraints()</font>
 
 <div style="margin-left: 2em">
@@ -5422,6 +6459,8 @@
 <!-- end id789 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_mixture_same_family_MixtureSameFamily_cdf"></a>
 
 > <font size="3">cdf()</font>
 
@@ -5443,6 +6482,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_mixture_same_family_MixtureSameFamily_component_distribution"></a>
+
 > <font size="3">component_distribution()</font>
 
 <div style="margin-left: 2em">
@@ -5463,6 +6504,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_mixture_same_family_MixtureSameFamily_expand"></a>
+
 > <font size="3">expand()</font>
 
 <div style="margin-left: 2em">
@@ -5477,11 +6520,14 @@
 <!-- npu="A3" id797 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id797 -->
-<!-- npu="950" id798 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id798 -->
+<!-- npu="950" id1697 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1697 -->
 
 </div>
+
+<!-- npu="910b,A3" id1512 -->
+<a class="method_anchor" id="torch_distributions_mixture_same_family_MixtureSameFamily_has_rsample"></a>
 
 > <font size="3">has_rsample()</font>
 
@@ -5490,6 +6536,7 @@
 **Native Documentation**: [torch.distributions.mixture_same_family.MixtureSameFamily.has_rsample](https://pytorch.org/docs/2.11/distributions.html#torch.distributions.mixture_same_family.MixtureSameFamily.has_rsample)
 
 **Support Status**:
+<!-- end id1512 -->
 
 <!-- npu="910b" id799 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -5497,11 +6544,12 @@
 <!-- npu="A3" id800 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id800 -->
-<!-- npu="950" id801 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id801 -->
 
+<!-- npu="910b,A3" id1513 -->
 </div>
+<!-- end id1513 -->
+
+<a class="method_anchor" id="torch_distributions_mixture_same_family_MixtureSameFamily_log_prob"></a>
 
 > <font size="3">log_prob()</font>
 
@@ -5523,6 +6571,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_mixture_same_family_MixtureSameFamily_mean"></a>
+
 > <font size="3">mean()</font>
 
 <div style="margin-left: 2em">
@@ -5537,11 +6587,13 @@
 <!-- npu="A3" id806 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id806 -->
-<!-- npu="950" id807 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id807 -->
+<!-- npu="950" id1698 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1698 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_mixture_same_family_MixtureSameFamily_mixture_distribution"></a>
 
 > <font size="3">mixture_distribution()</font>
 
@@ -5563,6 +6615,9 @@
 
 </div>
 
+<!-- npu="910b,A3" id1516 -->
+<a class="method_anchor" id="torch_distributions_mixture_same_family_MixtureSameFamily_sample"></a>
+
 > <font size="3">sample()</font>
 
 <div style="margin-left: 2em">
@@ -5570,6 +6625,7 @@
 **Native Documentation**: [torch.distributions.mixture_same_family.MixtureSameFamily.sample](https://pytorch.org/docs/2.11/distributions.html#torch.distributions.mixture_same_family.MixtureSameFamily.sample)
 
 **Support Status**:
+<!-- end id1516 -->
 
 <!-- npu="910b" id811 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -5577,11 +6633,12 @@
 <!-- npu="A3" id812 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id812 -->
-<!-- npu="950" id813 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id813 -->
 
+<!-- npu="910b,A3" id1517 -->
 </div>
+<!-- end id1517 -->
+
+<a class="method_anchor" id="torch_distributions_mixture_same_family_MixtureSameFamily_support"></a>
 
 > <font size="3">support()</font>
 
@@ -5602,6 +6659,8 @@
 <!-- end id816 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_mixture_same_family_MixtureSameFamily_variance"></a>
 
 > <font size="3">variance()</font>
 
@@ -5645,6 +6704,8 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id822 -->
 
+<a class="method_anchor" id="torch_distributions_multinomial_Multinomial_arg_constraints"></a>
+
 > <font size="3">arg_constraints()</font>
 
 <div style="margin-left: 2em">
@@ -5664,6 +6725,8 @@
 <!-- end id825 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_multinomial_Multinomial_entropy"></a>
 
 > <font size="3">entropy()</font>
 
@@ -5685,6 +6748,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_multinomial_Multinomial_expand"></a>
+
 > <font size="3">expand()</font>
 
 <div style="margin-left: 2em">
@@ -5705,6 +6770,9 @@
 
 </div>
 
+<!-- npu="910b,A3" id1518 -->
+<a class="method_anchor" id="torch_distributions_multinomial_Multinomial_log_prob"></a>
+
 > <font size="3">log_prob()</font>
 
 <div style="margin-left: 2em">
@@ -5712,6 +6780,7 @@
 **Native Documentation**: [torch.distributions.multinomial.Multinomial.log_prob](https://pytorch.org/docs/2.11/distributions.html#torch.distributions.multinomial.Multinomial.log_prob)
 
 **Support Status**:
+<!-- end id1518 -->
 
 <!-- npu="910b" id832 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -5719,11 +6788,13 @@
 <!-- npu="A3" id833 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id833 -->
-<!-- npu="950" id834 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id834 -->
 
+<!-- npu="910b,A3" id1519 -->
 </div>
+<!-- end id1519 -->
+
+<!-- npu="910b,A3" id1520 -->
+<a class="method_anchor" id="torch_distributions_multinomial_Multinomial_logits"></a>
 
 > <font size="3">logits()</font>
 
@@ -5732,6 +6803,7 @@
 **Native Documentation**: [torch.distributions.multinomial.Multinomial.logits](https://pytorch.org/docs/2.11/distributions.html#torch.distributions.multinomial.Multinomial.logits)
 
 **Support Status**:
+<!-- end id1520 -->
 
 <!-- npu="910b" id835 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -5739,11 +6811,12 @@
 <!-- npu="A3" id836 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id836 -->
-<!-- npu="950" id837 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id837 -->
 
+<!-- npu="910b,A3" id1521 -->
 </div>
+<!-- end id1521 -->
+
+<a class="method_anchor" id="torch_distributions_multinomial_Multinomial_mean"></a>
 
 > <font size="3">mean()</font>
 
@@ -5765,6 +6838,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_multinomial_Multinomial_param_shape"></a>
+
 > <font size="3">param_shape()</font>
 
 <div style="margin-left: 2em">
@@ -5784,6 +6859,8 @@
 <!-- end id843 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_multinomial_Multinomial_probs"></a>
 
 > <font size="3">probs()</font>
 
@@ -5805,6 +6882,9 @@
 
 </div>
 
+<!-- npu="910b,A3" id1522 -->
+<a class="method_anchor" id="torch_distributions_multinomial_Multinomial_sample"></a>
+
 > <font size="3">sample()</font>
 
 <div style="margin-left: 2em">
@@ -5812,6 +6892,7 @@
 **Native Documentation**: [torch.distributions.multinomial.Multinomial.sample](https://pytorch.org/docs/2.11/distributions.html#torch.distributions.multinomial.Multinomial.sample)
 
 **Support Status**:
+<!-- end id1522 -->
 
 <!-- npu="910b" id847 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -5819,11 +6900,12 @@
 <!-- npu="A3" id848 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id848 -->
-<!-- npu="950" id849 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id849 -->
 
+<!-- npu="910b,A3" id1523 -->
 </div>
+<!-- end id1523 -->
+
+<a class="method_anchor" id="torch_distributions_multinomial_Multinomial_support"></a>
 
 > <font size="3">support()</font>
 
@@ -5845,6 +6927,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_multinomial_Multinomial_total_count"></a>
+
 > <font size="3">total_count()</font>
 
 <div style="margin-left: 2em">
@@ -5864,6 +6948,8 @@
 <!-- end id855 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_multinomial_Multinomial_variance"></a>
 
 > <font size="3">variance()</font>
 
@@ -5907,6 +6993,8 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id861 -->
 
+<a class="method_anchor" id="torch_distributions_multivariate_normal_MultivariateNormal_arg_constraints"></a>
+
 > <font size="3">arg_constraints()</font>
 
 <div style="margin-left: 2em">
@@ -5926,6 +7014,8 @@
 <!-- end id864 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_multivariate_normal_MultivariateNormal_covariance_matrix"></a>
 
 > <font size="3">covariance_matrix()</font>
 
@@ -5949,6 +7039,9 @@
 
 </div>
 
+<!-- npu="910b,A3" id1524 -->
+<a class="method_anchor" id="torch_distributions_multivariate_normal_MultivariateNormal_entropy"></a>
+
 > <font size="3">entropy()</font>
 
 <div style="margin-left: 2em">
@@ -5956,6 +7049,7 @@
 **Native Documentation**: [torch.distributions.multivariate_normal.MultivariateNormal.entropy](https://pytorch.org/docs/2.11/distributions.html#torch.distributions.multivariate_normal.MultivariateNormal.entropy)
 
 **Support Status**:
+<!-- end id1524 -->
 
 <!-- npu="910b" id868 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -5963,11 +7057,12 @@
 <!-- npu="A3" id869 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id869 -->
-<!-- npu="950" id870 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id870 -->
 
+<!-- npu="910b,A3" id1525 -->
 </div>
+<!-- end id1525 -->
+
+<a class="method_anchor" id="torch_distributions_multivariate_normal_MultivariateNormal_expand"></a>
 
 > <font size="3">expand()</font>
 
@@ -5989,6 +7084,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_multivariate_normal_MultivariateNormal_has_rsample"></a>
+
 > <font size="3">has_rsample()</font>
 
 <div style="margin-left: 2em">
@@ -6008,6 +7105,8 @@
 <!-- end id876 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_multivariate_normal_MultivariateNormal_log_prob"></a>
 
 > <font size="3">log_prob()</font>
 
@@ -6031,6 +7130,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_multivariate_normal_MultivariateNormal_mean"></a>
+
 > <font size="3">mean()</font>
 
 <div style="margin-left: 2em">
@@ -6050,6 +7151,8 @@
 <!-- end id882 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_multivariate_normal_MultivariateNormal_mode"></a>
 
 > <font size="3">mode()</font>
 
@@ -6071,6 +7174,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_multivariate_normal_MultivariateNormal_precision_matrix"></a>
+
 > <font size="3">precision_matrix()</font>
 
 <div style="margin-left: 2em">
@@ -6090,6 +7195,8 @@
 <!-- end id888 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_multivariate_normal_MultivariateNormal_rsample"></a>
 
 > <font size="3">rsample()</font>
 
@@ -6113,6 +7220,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_multivariate_normal_MultivariateNormal_scale_tril"></a>
+
 > <font size="3">scale_tril()</font>
 
 <div style="margin-left: 2em">
@@ -6133,6 +7242,9 @@
 
 </div>
 
+<!-- npu="910b,A3" id1526 -->
+<a class="method_anchor" id="torch_distributions_multivariate_normal_MultivariateNormal_support"></a>
+
 > <font size="3">support()</font>
 
 <div style="margin-left: 2em">
@@ -6140,6 +7252,7 @@
 **Native Documentation**: [torch.distributions.multivariate_normal.MultivariateNormal.support](https://pytorch.org/docs/2.11/distributions.html#torch.distributions.multivariate_normal.MultivariateNormal.support)
 
 **Support Status**:
+<!-- end id1526 -->
 
 <!-- npu="910b" id895 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -6147,11 +7260,12 @@
 <!-- npu="A3" id896 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id896 -->
-<!-- npu="950" id897 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id897 -->
 
+<!-- npu="910b,A3" id1527 -->
 </div>
+<!-- end id1527 -->
+
+<a class="method_anchor" id="torch_distributions_multivariate_normal_MultivariateNormal_variance"></a>
 
 > <font size="3">variance()</font>
 
@@ -6197,6 +7311,8 @@
 
 **Constraints & Notes**: May fall back to CPU execution
 
+<a class="method_anchor" id="torch_distributions_negative_binomial_NegativeBinomial_arg_constraints"></a>
+
 > <font size="3">arg_constraints()</font>
 
 <div style="margin-left: 2em">
@@ -6216,6 +7332,8 @@
 <!-- end id906 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_negative_binomial_NegativeBinomial_expand"></a>
 
 > <font size="3">expand()</font>
 
@@ -6237,6 +7355,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_negative_binomial_NegativeBinomial_log_prob"></a>
+
 > <font size="3">log_prob()</font>
 
 <div style="margin-left: 2em">
@@ -6256,6 +7376,8 @@
 <!-- end id912 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_negative_binomial_NegativeBinomial_logits"></a>
 
 > <font size="3">logits()</font>
 
@@ -6277,6 +7399,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_negative_binomial_NegativeBinomial_mean"></a>
+
 > <font size="3">mean()</font>
 
 <div style="margin-left: 2em">
@@ -6296,6 +7420,8 @@
 <!-- end id918 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_negative_binomial_NegativeBinomial_mode"></a>
 
 > <font size="3">mode()</font>
 
@@ -6317,6 +7443,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_negative_binomial_NegativeBinomial_param_shape"></a>
+
 > <font size="3">param_shape()</font>
 
 <div style="margin-left: 2em">
@@ -6337,6 +7465,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_negative_binomial_NegativeBinomial_probs"></a>
+
 > <font size="3">probs()</font>
 
 <div style="margin-left: 2em">
@@ -6356,6 +7486,8 @@
 <!-- end id927 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_negative_binomial_NegativeBinomial_sample"></a>
 
 > <font size="3">sample()</font>
 
@@ -6379,6 +7511,9 @@
 
 </div>
 
+<!-- npu="910b,A3" id1528 -->
+<a class="method_anchor" id="torch_distributions_negative_binomial_NegativeBinomial_support"></a>
+
 > <font size="3">support()</font>
 
 <div style="margin-left: 2em">
@@ -6386,6 +7521,7 @@
 **Native Documentation**: [torch.distributions.negative_binomial.NegativeBinomial.support](https://pytorch.org/docs/2.11/distributions.html#torch.distributions.negative_binomial.NegativeBinomial.support)
 
 **Support Status**:
+<!-- end id1528 -->
 
 <!-- npu="910b" id931 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -6393,11 +7529,12 @@
 <!-- npu="A3" id932 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id932 -->
-<!-- npu="950" id933 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id933 -->
 
+<!-- npu="910b,A3" id1529 -->
 </div>
+<!-- end id1529 -->
+
+<a class="method_anchor" id="torch_distributions_negative_binomial_NegativeBinomial_variance"></a>
 
 > <font size="3">variance()</font>
 
@@ -6427,11 +7564,25 @@
 
 <div style="margin-left: 2em">
 
-**Constraints & Notes**:
+**Native Documentation**: [torch.distributions.Normal](https://docs.pytorch.org/docs/2.11/distributions.html#torch.distributions.normal.Normal)
+
+**Support Status**:
+
+<!-- npu="910b" id1631 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1631 -->
+<!-- npu="A3" id1632 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1632 -->
+<!-- npu="950" id1633 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1633 -->
 
 <!-- npu="950" id1434 -->
-- On <term>Ascend 950DT products</term>, the random number generation behavior is consistent with the GPU implementation, and the generated results differ from those of <term>Atlas A2 training products</term> and <term>Atlas A3 training products</term>.
+**Constraints & Notes**: On <term>Ascend 950DT products</term>, the random number generation behavior is consistent with the GPU implementation, and the generated results differ from those of <term>Atlas A2 training products</term> and <term>Atlas A3 training products</term>.
 <!-- end id1434 -->
+
+<a class="method_anchor" id="torch_distributions_normal_Normal_arg_constraints"></a>
 
 > <font size="3">arg_constraints()</font>
 
@@ -6453,6 +7604,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_normal_Normal_cdf"></a>
+
 > <font size="3">cdf()</font>
 
 <div style="margin-left: 2em">
@@ -6472,6 +7625,8 @@
 <!-- end id942 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_normal_Normal_entropy"></a>
 
 > <font size="3">entropy()</font>
 
@@ -6493,6 +7648,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_normal_Normal_expand"></a>
+
 > <font size="3">expand()</font>
 
 <div style="margin-left: 2em">
@@ -6512,6 +7669,8 @@
 <!-- end id948 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_normal_Normal_has_rsample"></a>
 
 > <font size="3">has_rsample()</font>
 
@@ -6533,6 +7692,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_normal_Normal_icdf"></a>
+
 > <font size="3">icdf()</font>
 
 <div style="margin-left: 2em">
@@ -6552,6 +7713,8 @@
 <!-- end id954 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_normal_Normal_log_prob"></a>
 
 > <font size="3">log_prob()</font>
 
@@ -6573,6 +7736,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_normal_Normal_mean"></a>
+
 > <font size="3">mean()</font>
 
 <div style="margin-left: 2em">
@@ -6592,6 +7757,8 @@
 <!-- end id960 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_normal_Normal_mode"></a>
 
 > <font size="3">mode()</font>
 
@@ -6613,6 +7780,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_normal_Normal_rsample"></a>
+
 > <font size="3">rsample()</font>
 
 <div style="margin-left: 2em">
@@ -6633,6 +7802,9 @@
 
 </div>
 
+<!-- npu="910b,A3" id1530 -->
+<a class="method_anchor" id="torch_distributions_normal_Normal_sample"></a>
+
 > <font size="3">sample()</font>
 
 <div style="margin-left: 2em">
@@ -6640,6 +7812,7 @@
 **Native Documentation**: [torch.distributions.normal.Normal.sample](https://pytorch.org/docs/2.11/distributions.html#torch.distributions.normal.Normal.sample)
 
 **Support Status**:
+<!-- end id1530 -->
 
 <!-- npu="910b" id967 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -6647,11 +7820,12 @@
 <!-- npu="A3" id968 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id968 -->
-<!-- npu="950" id969 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id969 -->
 
+<!-- npu="910b,A3" id1531 -->
 </div>
+<!-- end id1531 -->
+
+<a class="method_anchor" id="torch_distributions_normal_Normal_stddev"></a>
 
 > <font size="3">stddev()</font>
 
@@ -6673,6 +7847,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_normal_Normal_support"></a>
+
 > <font size="3">support()</font>
 
 <div style="margin-left: 2em">
@@ -6692,6 +7868,8 @@
 <!-- end id975 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_normal_Normal_variance"></a>
 
 > <font size="3">variance()</font>
 
@@ -6735,6 +7913,8 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id981 -->
 
+<a class="method_anchor" id="torch_distributions_one_hot_categorical_OneHotCategorical_arg_constraints"></a>
+
 > <font size="3">arg_constraints()</font>
 
 <div style="margin-left: 2em">
@@ -6754,6 +7934,8 @@
 <!-- end id984 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_one_hot_categorical_OneHotCategorical_entropy"></a>
 
 > <font size="3">entropy()</font>
 
@@ -6775,6 +7957,30 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_one_hot_categorical_OneHotCategorical_enumerate_support"></a>
+
+> <font size="3">enumerate_support()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributions.one_hot_categorical.OneHotCategorical.enumerate_support](https://docs.pytorch.org/docs/2.11/distributions.html#torch.distributions.one_hot_categorical.OneHotCategorical.enumerate_support)
+
+**Support Status**:
+
+<!-- npu="910b" id1628 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1628 -->
+<!-- npu="A3" id1629 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1629 -->
+<!-- npu="950" id1630 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1630 -->
+
+</div>
+
+<a class="method_anchor" id="torch_distributions_one_hot_categorical_OneHotCategorical_expand"></a>
+
 > <font size="3">expand()</font>
 
 <div style="margin-left: 2em">
@@ -6789,11 +7995,13 @@
 <!-- npu="A3" id989 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id989 -->
-<!-- npu="950" id990 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id990 -->
+<!-- npu="950" id1699 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1699 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_one_hot_categorical_OneHotCategorical_has_enumerate_support"></a>
 
 > <font size="3">has_enumerate_support()</font>
 
@@ -6815,6 +8023,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_one_hot_categorical_OneHotCategorical_log_prob"></a>
+
 > <font size="3">log_prob()</font>
 
 <div style="margin-left: 2em">
@@ -6834,6 +8044,8 @@
 <!-- end id996 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_one_hot_categorical_OneHotCategorical_logits"></a>
 
 > <font size="3">logits()</font>
 
@@ -6855,6 +8067,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_one_hot_categorical_OneHotCategorical_mean"></a>
+
 > <font size="3">mean()</font>
 
 <div style="margin-left: 2em">
@@ -6874,6 +8088,8 @@
 <!-- end id1002 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_one_hot_categorical_OneHotCategorical_mode"></a>
 
 > <font size="3">mode()</font>
 
@@ -6895,6 +8111,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_one_hot_categorical_OneHotCategorical_param_shape"></a>
+
 > <font size="3">param_shape()</font>
 
 <div style="margin-left: 2em">
@@ -6914,6 +8132,8 @@
 <!-- end id1008 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_one_hot_categorical_OneHotCategorical_probs"></a>
 
 > <font size="3">probs()</font>
 
@@ -6935,6 +8155,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_one_hot_categorical_OneHotCategorical_sample"></a>
+
 > <font size="3">sample()</font>
 
 <div style="margin-left: 2em">
@@ -6955,6 +8177,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_one_hot_categorical_OneHotCategorical_support"></a>
+
 > <font size="3">support()</font>
 
 <div style="margin-left: 2em">
@@ -6974,6 +8198,8 @@
 <!-- end id1017 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_one_hot_categorical_OneHotCategorical_variance"></a>
 
 > <font size="3">variance()</font>
 
@@ -7017,6 +8243,8 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id1023 -->
 
+<a class="method_anchor" id="torch_distributions_pareto_Pareto_arg_constraints"></a>
+
 > <font size="3">arg_constraints()</font>
 
 <div style="margin-left: 2em">
@@ -7036,6 +8264,8 @@
 <!-- end id1026 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_pareto_Pareto_entropy"></a>
 
 > <font size="3">entropy()</font>
 
@@ -7057,6 +8287,9 @@
 
 </div>
 
+<!-- npu="910b,A3" id1534 -->
+<a class="method_anchor" id="torch_distributions_pareto_Pareto_expand"></a>
+
 > <font size="3">expand()</font>
 
 <div style="margin-left: 2em">
@@ -7064,6 +8297,7 @@
 **Native Documentation**: [torch.distributions.pareto.Pareto.expand](https://pytorch.org/docs/2.11/distributions.html#torch.distributions.pareto.Pareto.expand)
 
 **Support Status**:
+<!-- end id1534 -->
 
 <!-- npu="910b" id1030 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -7071,11 +8305,12 @@
 <!-- npu="A3" id1031 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id1031 -->
-<!-- npu="950" id1032 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id1032 -->
 
+<!-- npu="910b,A3" id1535 -->
 </div>
+<!-- end id1535 -->
+
+<a class="method_anchor" id="torch_distributions_pareto_Pareto_mean"></a>
 
 > <font size="3">mean()</font>
 
@@ -7097,6 +8332,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_pareto_Pareto_mode"></a>
+
 > <font size="3">mode()</font>
 
 <div style="margin-left: 2em">
@@ -7117,6 +8354,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_pareto_Pareto_support"></a>
+
 > <font size="3">support()</font>
 
 <div style="margin-left: 2em">
@@ -7136,6 +8375,8 @@
 <!-- end id1041 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_pareto_Pareto_variance"></a>
 
 > <font size="3">variance()</font>
 
@@ -7181,6 +8422,8 @@
 
 **Constraints & Notes**: May fall back to CPU execution
 
+<a class="method_anchor" id="torch_distributions_poisson_Poisson_arg_constraints"></a>
+
 > <font size="3">arg_constraints()</font>
 
 <div style="margin-left: 2em">
@@ -7200,6 +8443,8 @@
 <!-- end id1050 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_poisson_Poisson_expand"></a>
 
 > <font size="3">expand()</font>
 
@@ -7221,6 +8466,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_poisson_Poisson_log_prob"></a>
+
 > <font size="3">log_prob()</font>
 
 <div style="margin-left: 2em">
@@ -7240,6 +8487,8 @@
 <!-- end id1056 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_poisson_Poisson_mean"></a>
 
 > <font size="3">mean()</font>
 
@@ -7261,6 +8510,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_poisson_Poisson_mode"></a>
+
 > <font size="3">mode()</font>
 
 <div style="margin-left: 2em">
@@ -7280,6 +8531,8 @@
 <!-- end id1062 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_poisson_Poisson_sample"></a>
 
 > <font size="3">sample()</font>
 
@@ -7301,6 +8554,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_poisson_Poisson_support"></a>
+
 > <font size="3">support()</font>
 
 <div style="margin-left: 2em">
@@ -7320,6 +8575,8 @@
 <!-- end id1068 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_poisson_Poisson_variance"></a>
 
 > <font size="3">variance()</font>
 
@@ -7363,6 +8620,8 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id1074 -->
 
+<a class="method_anchor" id="torch_distributions_relaxed_bernoulli_RelaxedBernoulli_arg_constraints"></a>
+
 > <font size="3">arg_constraints()</font>
 
 <div style="margin-left: 2em">
@@ -7383,6 +8642,9 @@
 
 </div>
 
+<!-- npu="910b,A3" id1536 -->
+<a class="method_anchor" id="torch_distributions_relaxed_bernoulli_RelaxedBernoulli_expand"></a>
+
 > <font size="3">expand()</font>
 
 <div style="margin-left: 2em">
@@ -7390,6 +8652,7 @@
 **Native Documentation**: [torch.distributions.relaxed_bernoulli.RelaxedBernoulli.expand](https://pytorch.org/docs/2.11/distributions.html#torch.distributions.relaxed_bernoulli.RelaxedBernoulli.expand)
 
 **Support Status**:
+<!-- end id1536 -->
 
 <!-- npu="910b" id1078 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -7397,11 +8660,12 @@
 <!-- npu="A3" id1079 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id1079 -->
-<!-- npu="950" id1080 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id1080 -->
 
+<!-- npu="910b,A3" id1537 -->
 </div>
+<!-- end id1537 -->
+
+<a class="method_anchor" id="torch_distributions_relaxed_bernoulli_RelaxedBernoulli_has_rsample"></a>
 
 > <font size="3">has_rsample()</font>
 
@@ -7423,6 +8687,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_relaxed_bernoulli_RelaxedBernoulli_logits"></a>
+
 > <font size="3">logits()</font>
 
 <div style="margin-left: 2em">
@@ -7442,6 +8708,8 @@
 <!-- end id1086 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_relaxed_bernoulli_RelaxedBernoulli_probs"></a>
 
 > <font size="3">probs()</font>
 
@@ -7463,6 +8731,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_relaxed_bernoulli_RelaxedBernoulli_support"></a>
+
 > <font size="3">support()</font>
 
 <div style="margin-left: 2em">
@@ -7482,6 +8752,8 @@
 <!-- end id1092 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_relaxed_bernoulli_RelaxedBernoulli_temperature"></a>
 
 > <font size="3">temperature()</font>
 
@@ -7525,6 +8797,8 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id1098 -->
 
+<a class="method_anchor" id="torch_distributions_relaxed_bernoulli_LogitRelaxedBernoulli_arg_constraints"></a>
+
 > <font size="3">arg_constraints()</font>
 
 <div style="margin-left: 2em">
@@ -7544,6 +8818,8 @@
 <!-- end id1101 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_relaxed_bernoulli_LogitRelaxedBernoulli_expand"></a>
 
 > <font size="3">expand()</font>
 
@@ -7565,6 +8841,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_relaxed_bernoulli_LogitRelaxedBernoulli_log_prob"></a>
+
 > <font size="3">log_prob()</font>
 
 <div style="margin-left: 2em">
@@ -7584,6 +8862,8 @@
 <!-- end id1107 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_relaxed_bernoulli_LogitRelaxedBernoulli_logits"></a>
 
 > <font size="3">logits()</font>
 
@@ -7605,6 +8885,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_relaxed_bernoulli_LogitRelaxedBernoulli_param_shape"></a>
+
 > <font size="3">param_shape()</font>
 
 <div style="margin-left: 2em">
@@ -7624,6 +8906,8 @@
 <!-- end id1113 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_relaxed_bernoulli_LogitRelaxedBernoulli_probs"></a>
 
 > <font size="3">probs()</font>
 
@@ -7645,6 +8929,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_relaxed_bernoulli_LogitRelaxedBernoulli_rsample"></a>
+
 > <font size="3">rsample()</font>
 
 <div style="margin-left: 2em">
@@ -7664,6 +8950,8 @@
 <!-- end id1119 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_relaxed_bernoulli_LogitRelaxedBernoulli_support"></a>
 
 > <font size="3">support()</font>
 
@@ -7709,6 +8997,8 @@
 
 **Constraints & Notes**: May fall back to CPU execution
 
+<a class="method_anchor" id="torch_distributions_relaxed_categorical_RelaxedOneHotCategorical_arg_constraints"></a>
+
 > <font size="3">arg_constraints()</font>
 
 <div style="margin-left: 2em">
@@ -7728,6 +9018,8 @@
 <!-- end id1128 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_relaxed_categorical_RelaxedOneHotCategorical_expand"></a>
 
 > <font size="3">expand()</font>
 
@@ -7749,6 +9041,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_relaxed_categorical_RelaxedOneHotCategorical_has_rsample"></a>
+
 > <font size="3">has_rsample()</font>
 
 <div style="margin-left: 2em">
@@ -7768,6 +9062,8 @@
 <!-- end id1134 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_relaxed_categorical_RelaxedOneHotCategorical_logits"></a>
 
 > <font size="3">logits()</font>
 
@@ -7789,6 +9085,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_relaxed_categorical_RelaxedOneHotCategorical_probs"></a>
+
 > <font size="3">probs()</font>
 
 <div style="margin-left: 2em">
@@ -7808,6 +9106,8 @@
 <!-- end id1140 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_relaxed_categorical_RelaxedOneHotCategorical_support"></a>
 
 > <font size="3">support()</font>
 
@@ -7829,6 +9129,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_relaxed_categorical_RelaxedOneHotCategorical_temperature"></a>
+
 > <font size="3">temperature()</font>
 
 <div style="margin-left: 2em">
@@ -7843,9 +9145,9 @@
 <!-- npu="A3" id1145 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id1145 -->
-<!-- npu="950" id1146 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id1146 -->
+<!-- npu="950" id1700 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1700 -->
 
 </div>
 
@@ -7873,6 +9175,8 @@
 
 **Constraints & Notes**: May fall back to CPU execution
 
+<a class="method_anchor" id="torch_distributions_studentT_StudentT_arg_constraints"></a>
+
 > <font size="3">arg_constraints()</font>
 
 <div style="margin-left: 2em">
@@ -7892,6 +9196,8 @@
 <!-- end id1152 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_studentT_StudentT_entropy"></a>
 
 > <font size="3">entropy()</font>
 
@@ -7913,6 +9219,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_studentT_StudentT_expand"></a>
+
 > <font size="3">expand()</font>
 
 <div style="margin-left: 2em">
@@ -7933,6 +9241,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_studentT_StudentT_has_rsample"></a>
+
 > <font size="3">has_rsample()</font>
 
 <div style="margin-left: 2em">
@@ -7947,11 +9257,13 @@
 <!-- npu="A3" id1160 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id1160 -->
-<!-- npu="950" id1161 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id1161 -->
+<!-- npu="950" id1701 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1701 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_studentT_StudentT_log_prob"></a>
 
 > <font size="3">log_prob()</font>
 
@@ -7973,6 +9285,9 @@
 
 </div>
 
+<!-- npu="910b,A3" id1542 -->
+<a class="method_anchor" id="torch_distributions_studentT_StudentT_mean"></a>
+
 > <font size="3">mean()</font>
 
 <div style="margin-left: 2em">
@@ -7980,6 +9295,7 @@
 **Native Documentation**: [torch.distributions.studentT.StudentT.mean](https://pytorch.org/docs/2.11/distributions.html#torch.distributions.studentT.StudentT.mean)
 
 **Support Status**:
+<!-- end id1542 -->
 
 <!-- npu="910b" id1165 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -7987,11 +9303,12 @@
 <!-- npu="A3" id1166 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id1166 -->
-<!-- npu="950" id1167 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id1167 -->
 
+<!-- npu="910b,A3" id1543 -->
 </div>
+<!-- end id1543 -->
+
+<a class="method_anchor" id="torch_distributions_studentT_StudentT_mode"></a>
 
 > <font size="3">mode()</font>
 
@@ -8013,6 +9330,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_studentT_StudentT_rsample"></a>
+
 > <font size="3">rsample()</font>
 
 <div style="margin-left: 2em">
@@ -8032,6 +9351,8 @@
 <!-- end id1173 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_studentT_StudentT_support"></a>
 
 > <font size="3">support()</font>
 
@@ -8053,6 +9374,9 @@
 
 </div>
 
+<!-- npu="910b,A3" id1544 -->
+<a class="method_anchor" id="torch_distributions_studentT_StudentT_variance"></a>
+
 > <font size="3">variance()</font>
 
 <div style="margin-left: 2em">
@@ -8060,6 +9384,7 @@
 **Native Documentation**: [torch.distributions.studentT.StudentT.variance](https://pytorch.org/docs/2.11/distributions.html#torch.distributions.studentT.StudentT.variance)
 
 **Support Status**:
+<!-- end id1544 -->
 
 <!-- npu="910b" id1177 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -8067,11 +9392,10 @@
 <!-- npu="A3" id1178 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id1178 -->
-<!-- npu="950" id1179 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id1179 -->
 
+<!-- npu="910b,A3" id1545 -->
 </div>
+<!-- end id1545 -->
 
 </div>
 
@@ -8095,6 +9419,9 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id1182 -->
 
+<!-- npu="910b,A3" id1546 -->
+<a class="method_anchor" id="torch_distributions_transformed_distribution_TransformedDistribution_arg_constraints"></a>
+
 > <font size="3">arg_constraints()</font>
 
 <div style="margin-left: 2em">
@@ -8102,6 +9429,7 @@
 **Native Documentation**: [torch.distributions.transformed_distribution.TransformedDistribution.arg_constraints](https://pytorch.org/docs/2.11/distributions.html#torch.distributions.transformed_distribution.TransformedDistribution.arg_constraints)
 
 **Support Status**:
+<!-- end id1546 -->
 
 <!-- npu="910b" id1183 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -8109,11 +9437,12 @@
 <!-- npu="A3" id1184 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id1184 -->
-<!-- npu="950" id1185 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id1185 -->
 
+<!-- npu="910b,A3" id1547 -->
 </div>
+<!-- end id1547 -->
+
+<a class="method_anchor" id="torch_distributions_transformed_distribution_TransformedDistribution_cdf"></a>
 
 > <font size="3">cdf()</font>
 
@@ -8135,6 +9464,9 @@
 
 </div>
 
+<!-- npu="910b,A3" id1548 -->
+<a class="method_anchor" id="torch_distributions_transformed_distribution_TransformedDistribution_expand"></a>
+
 > <font size="3">expand()</font>
 
 <div style="margin-left: 2em">
@@ -8142,6 +9474,7 @@
 **Native Documentation**: [torch.distributions.transformed_distribution.TransformedDistribution.expand](https://pytorch.org/docs/2.11/distributions.html#torch.distributions.transformed_distribution.TransformedDistribution.expand)
 
 **Support Status**:
+<!-- end id1548 -->
 
 <!-- npu="910b" id1189 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -8149,11 +9482,12 @@
 <!-- npu="A3" id1190 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id1190 -->
-<!-- npu="950" id1191 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id1191 -->
 
+<!-- npu="910b,A3" id1549 -->
 </div>
+<!-- end id1549 -->
+
+<a class="method_anchor" id="torch_distributions_transformed_distribution_TransformedDistribution_has_rsample"></a>
 
 > <font size="3">has_rsample()</font>
 
@@ -8175,6 +9509,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_transformed_distribution_TransformedDistribution_icdf"></a>
+
 > <font size="3">icdf()</font>
 
 <div style="margin-left: 2em">
@@ -8194,6 +9530,8 @@
 <!-- end id1197 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_transformed_distribution_TransformedDistribution_log_prob"></a>
 
 > <font size="3">log_prob()</font>
 
@@ -8215,6 +9553,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_transformed_distribution_TransformedDistribution_rsample"></a>
+
 > <font size="3">rsample()</font>
 
 <div style="margin-left: 2em">
@@ -8235,6 +9575,9 @@
 
 </div>
 
+<!-- npu="910b,A3" id1550 -->
+<a class="method_anchor" id="torch_distributions_transformed_distribution_TransformedDistribution_sample"></a>
+
 > <font size="3">sample()</font>
 
 <div style="margin-left: 2em">
@@ -8242,6 +9585,7 @@
 **Native Documentation**: [torch.distributions.transformed_distribution.TransformedDistribution.sample](https://pytorch.org/docs/2.11/distributions.html#torch.distributions.transformed_distribution.TransformedDistribution.sample)
 
 **Support Status**:
+<!-- end id1550 -->
 
 <!-- npu="910b" id1204 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -8249,11 +9593,12 @@
 <!-- npu="A3" id1205 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id1205 -->
-<!-- npu="950" id1206 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id1206 -->
 
+<!-- npu="910b,A3" id1551 -->
 </div>
+<!-- end id1551 -->
+
+<a class="method_anchor" id="torch_distributions_transformed_distribution_TransformedDistribution_support"></a>
 
 > <font size="3">support()</font>
 
@@ -8283,11 +9628,25 @@
 
 <div style="margin-left: 2em">
 
-**Constraints & Notes**:
+**Native Documentation**: [torch.distributions.Uniform](https://docs.pytorch.org/docs/2.11/distributions.html#torch.distributions.uniform.Uniform)
+
+**Support Status**:
+
+<!-- npu="910b" id1637 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1637 -->
+<!-- npu="A3" id1638 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1638 -->
+<!-- npu="950" id1639 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1639 -->
 
 <!-- npu="950" id1435 -->
-- On <term>Ascend 950DT products</term>, the random number generation behavior is consistent with the GPU implementation, and the generated results differ from those of <term>Atlas A2 training products</term> and <term>Atlas A3 training products</term>.
+**Constraints & Notes**: On <term>Ascend 950DT products</term>, the random number generation behavior is consistent with the GPU implementation, and the generated results differ from those of <term>Atlas A2 training products</term> and <term>Atlas A3 training products</term>.
 <!-- end id1435 -->
+
+<a class="method_anchor" id="torch_distributions_uniform_Uniform_arg_constraints"></a>
 
 > <font size="3">arg_constraints()</font>
 
@@ -8309,6 +9668,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_uniform_Uniform_cdf"></a>
+
 > <font size="3">cdf()</font>
 
 <div style="margin-left: 2em">
@@ -8328,6 +9689,8 @@
 <!-- end id1215 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_uniform_Uniform_entropy"></a>
 
 > <font size="3">entropy()</font>
 
@@ -8349,6 +9712,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_uniform_Uniform_expand"></a>
+
 > <font size="3">expand()</font>
 
 <div style="margin-left: 2em">
@@ -8368,6 +9733,8 @@
 <!-- end id1221 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_uniform_Uniform_has_rsample"></a>
 
 > <font size="3">has_rsample()</font>
 
@@ -8389,6 +9756,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_uniform_Uniform_icdf"></a>
+
 > <font size="3">icdf()</font>
 
 <div style="margin-left: 2em">
@@ -8408,6 +9777,8 @@
 <!-- end id1227 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_uniform_Uniform_log_prob"></a>
 
 > <font size="3">log_prob()</font>
 
@@ -8429,6 +9800,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_uniform_Uniform_mean"></a>
+
 > <font size="3">mean()</font>
 
 <div style="margin-left: 2em">
@@ -8448,6 +9821,8 @@
 <!-- end id1233 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_uniform_Uniform_mode"></a>
 
 > <font size="3">mode()</font>
 
@@ -8469,6 +9844,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_uniform_Uniform_rsample"></a>
+
 > <font size="3">rsample()</font>
 
 <div style="margin-left: 2em">
@@ -8488,6 +9865,8 @@
 <!-- end id1239 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_uniform_Uniform_stddev"></a>
 
 > <font size="3">stddev()</font>
 
@@ -8509,6 +9888,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_uniform_Uniform_support"></a>
+
 > <font size="3">support()</font>
 
 <div style="margin-left: 2em">
@@ -8528,6 +9909,8 @@
 <!-- end id1245 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_uniform_Uniform_variance"></a>
 
 > <font size="3">variance()</font>
 
@@ -8571,6 +9954,8 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id1251 -->
 
+<a class="method_anchor" id="torch_distributions_von_mises_VonMises_arg_constraints"></a>
+
 > <font size="3">arg_constraints()</font>
 
 <div style="margin-left: 2em">
@@ -8591,6 +9976,9 @@
 
 </div>
 
+<!-- npu="910b,A3" id1552 -->
+<a class="method_anchor" id="torch_distributions_von_mises_VonMises_expand"></a>
+
 > <font size="3">expand()</font>
 
 <div style="margin-left: 2em">
@@ -8598,6 +9986,7 @@
 **Native Documentation**: [torch.distributions.von_mises.VonMises.expand](https://pytorch.org/docs/2.11/distributions.html#torch.distributions.von_mises.VonMises.expand)
 
 **Support Status**:
+<!-- end id1552 -->
 
 <!-- npu="910b" id1255 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -8605,11 +9994,12 @@
 <!-- npu="A3" id1256 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id1256 -->
-<!-- npu="950" id1257 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id1257 -->
 
+<!-- npu="910b,A3" id1553 -->
 </div>
+<!-- end id1553 -->
+
+<a class="method_anchor" id="torch_distributions_von_mises_VonMises_has_rsample"></a>
 
 > <font size="3">has_rsample()</font>
 
@@ -8631,6 +10021,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_von_mises_VonMises_log_prob"></a>
+
 > <font size="3">log_prob()</font>
 
 <div style="margin-left: 2em">
@@ -8650,6 +10042,8 @@
 <!-- end id1263 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_von_mises_VonMises_mean"></a>
 
 > <font size="3">mean()</font>
 
@@ -8671,6 +10065,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_von_mises_VonMises_mode"></a>
+
 > <font size="3">mode()</font>
 
 <div style="margin-left: 2em">
@@ -8690,6 +10086,8 @@
 <!-- end id1269 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_von_mises_VonMises_sample"></a>
 
 > <font size="3">sample()</font>
 
@@ -8711,6 +10109,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_von_mises_VonMises_support"></a>
+
 > <font size="3">support()</font>
 
 <div style="margin-left: 2em">
@@ -8730,6 +10130,8 @@
 <!-- end id1275 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_von_mises_VonMises_variance"></a>
 
 > <font size="3">variance()</font>
 
@@ -8773,6 +10175,8 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id1281 -->
 
+<a class="method_anchor" id="torch_distributions_weibull_Weibull_arg_constraints"></a>
+
 > <font size="3">arg_constraints()</font>
 
 <div style="margin-left: 2em">
@@ -8792,6 +10196,8 @@
 <!-- end id1284 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_weibull_Weibull_entropy"></a>
 
 > <font size="3">entropy()</font>
 
@@ -8813,6 +10219,9 @@
 
 </div>
 
+<!-- npu="910b,A3" id1554 -->
+<a class="method_anchor" id="torch_distributions_weibull_Weibull_expand"></a>
+
 > <font size="3">expand()</font>
 
 <div style="margin-left: 2em">
@@ -8820,6 +10229,7 @@
 **Native Documentation**: [torch.distributions.weibull.Weibull.expand](https://pytorch.org/docs/2.11/distributions.html#torch.distributions.weibull.Weibull.expand)
 
 **Support Status**:
+<!-- end id1554 -->
 
 <!-- npu="910b" id1288 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -8827,11 +10237,12 @@
 <!-- npu="A3" id1289 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id1289 -->
-<!-- npu="950" id1290 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id1290 -->
 
+<!-- npu="910b,A3" id1555 -->
 </div>
+<!-- end id1555 -->
+
+<a class="method_anchor" id="torch_distributions_weibull_Weibull_mean"></a>
 
 > <font size="3">mean()</font>
 
@@ -8853,6 +10264,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_weibull_Weibull_mode"></a>
+
 > <font size="3">mode()</font>
 
 <div style="margin-left: 2em">
@@ -8873,6 +10286,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_weibull_Weibull_support"></a>
+
 > <font size="3">support()</font>
 
 <div style="margin-left: 2em">
@@ -8892,6 +10307,8 @@
 <!-- end id1299 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_weibull_Weibull_variance"></a>
 
 > <font size="3">variance()</font>
 
@@ -8917,13 +10334,17 @@
 
 ## Wishart
 
+<!-- npu="910b,A3,950" id1556 -->
 ### <code><i>class</i></code> torch.distributions.wishart.Wishart
+<!-- end id1556 -->
 
 <div style="margin-left: 2em">
 
+<!-- npu="910b,A3" id1557 -->
 **Native Documentation**: [torch.distributions.wishart.Wishart](https://pytorch.org/docs/2.11/distributions.html#torch.distributions.wishart.Wishart)
 
 **Support Status**:
+<!-- end id1557 -->
 
 <!-- npu="910b" id1303 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -8931,9 +10352,8 @@
 <!-- npu="A3" id1304 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id1304 -->
-<!-- npu="950" id1305 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id1305 -->
+
+<a class="method_anchor" id="torch_distributions_wishart_Wishart_arg_constraints"></a>
 
 > <font size="3">arg_constraints()</font>
 
@@ -8955,6 +10375,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_wishart_Wishart_covariance_matrix"></a>
+
 > <font size="3">covariance_matrix()</font>
 
 <div style="margin-left: 2em">
@@ -8974,6 +10396,8 @@
 <!-- end id1311 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_wishart_Wishart_entropy"></a>
 
 > <font size="3">entropy()</font>
 
@@ -8995,6 +10419,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_wishart_Wishart_expand"></a>
+
 > <font size="3">expand()</font>
 
 <div style="margin-left: 2em">
@@ -9014,6 +10440,8 @@
 <!-- end id1317 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_wishart_Wishart_has_rsample"></a>
 
 > <font size="3">has_rsample()</font>
 
@@ -9035,6 +10463,9 @@
 
 </div>
 
+<!-- npu="910b,A3" id1558 -->
+<a class="method_anchor" id="torch_distributions_wishart_Wishart_log_prob"></a>
+
 > <font size="3">log_prob()</font>
 
 <div style="margin-left: 2em">
@@ -9042,6 +10473,7 @@
 **Native Documentation**: [torch.distributions.wishart.Wishart.log_prob](https://pytorch.org/docs/2.11/distributions.html#torch.distributions.wishart.Wishart.log_prob)
 
 **Support Status**:
+<!-- end id1558 -->
 
 <!-- npu="910b" id1321 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -9049,11 +10481,12 @@
 <!-- npu="A3" id1322 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id1322 -->
-<!-- npu="950" id1323 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id1323 -->
 
+<!-- npu="910b,A3" id1559 -->
 </div>
+<!-- end id1559 -->
+
+<a class="method_anchor" id="torch_distributions_wishart_Wishart_mean"></a>
 
 > <font size="3">mean()</font>
 
@@ -9075,6 +10508,9 @@
 
 </div>
 
+<!-- npu="910b,A3" id1560 -->
+<a class="method_anchor" id="torch_distributions_wishart_Wishart_mode"></a>
+
 > <font size="3">mode()</font>
 
 <div style="margin-left: 2em">
@@ -9082,6 +10518,7 @@
 **Native Documentation**: [torch.distributions.wishart.Wishart.mode](https://pytorch.org/docs/2.11/distributions.html#torch.distributions.wishart.Wishart.mode)
 
 **Support Status**:
+<!-- end id1560 -->
 
 <!-- npu="910b" id1327 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -9089,11 +10526,13 @@
 <!-- npu="A3" id1328 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id1328 -->
-<!-- npu="950" id1329 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id1329 -->
 
+<!-- npu="910b,A3" id1561 -->
 </div>
+<!-- end id1561 -->
+
+<!-- npu="910b,A3" id1562 -->
+<a class="method_anchor" id="torch_distributions_wishart_Wishart_precision_matrix"></a>
 
 > <font size="3">precision_matrix()</font>
 
@@ -9102,6 +10541,7 @@
 **Native Documentation**: [torch.distributions.wishart.Wishart.precision_matrix](https://pytorch.org/docs/2.11/distributions.html#torch.distributions.wishart.Wishart.precision_matrix)
 
 **Support Status**:
+<!-- end id1562 -->
 
 <!-- npu="910b" id1330 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -9109,11 +10549,13 @@
 <!-- npu="A3" id1331 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id1331 -->
-<!-- npu="950" id1332 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id1332 -->
 
+<!-- npu="910b,A3" id1563 -->
 </div>
+<!-- end id1563 -->
+
+<!-- npu="910b,A3" id1564 -->
+<a class="method_anchor" id="torch_distributions_wishart_Wishart_rsample"></a>
 
 > <font size="3">rsample()</font>
 
@@ -9122,6 +10564,7 @@
 **Native Documentation**: [torch.distributions.wishart.Wishart.rsample](https://pytorch.org/docs/2.11/distributions.html#torch.distributions.wishart.Wishart.rsample)
 
 **Support Status**:
+<!-- end id1564 -->
 
 <!-- npu="910b" id1333 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -9129,11 +10572,13 @@
 <!-- npu="A3" id1334 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id1334 -->
-<!-- npu="950" id1335 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id1335 -->
 
+<!-- npu="910b,A3" id1565 -->
 </div>
+<!-- end id1565 -->
+
+<!-- npu="910b,A3" id1566 -->
+<a class="method_anchor" id="torch_distributions_wishart_Wishart_scale_tril"></a>
 
 > <font size="3">scale_tril()</font>
 
@@ -9142,6 +10587,7 @@
 **Native Documentation**: [torch.distributions.wishart.Wishart.scale_tril](https://pytorch.org/docs/2.11/distributions.html#torch.distributions.wishart.Wishart.scale_tril)
 
 **Support Status**:
+<!-- end id1566 -->
 
 <!-- npu="910b" id1336 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -9149,11 +10595,13 @@
 <!-- npu="A3" id1337 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id1337 -->
-<!-- npu="950" id1338 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id1338 -->
 
+<!-- npu="910b,A3" id1567 -->
 </div>
+<!-- end id1567 -->
+
+<!-- npu="910b,A3" id1568 -->
+<a class="method_anchor" id="torch_distributions_wishart_Wishart_support"></a>
 
 > <font size="3">support()</font>
 
@@ -9162,6 +10610,7 @@
 **Native Documentation**: [torch.distributions.wishart.Wishart.support](https://pytorch.org/docs/2.11/distributions.html#torch.distributions.wishart.Wishart.support)
 
 **Support Status**:
+<!-- end id1568 -->
 
 <!-- npu="910b" id1339 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -9169,11 +10618,12 @@
 <!-- npu="A3" id1340 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id1340 -->
-<!-- npu="950" id1341 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id1341 -->
 
+<!-- npu="910b,A3" id1569 -->
 </div>
+<!-- end id1569 -->
+
+<a class="method_anchor" id="torch_distributions_wishart_Wishart_variance"></a>
 
 > <font size="3">variance()</font>
 
@@ -9219,6 +10669,26 @@
 
 </div>
 
+### torch.distributions.kl.register_kl
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributions.kl.register_kl](https://docs.pytorch.org/docs/2.11/distributions.html#torch.distributions.kl.register_kl)
+
+**Support Status**:
+
+<!-- npu="910b" id1601 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1601 -->
+<!-- npu="A3" id1602 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1602 -->
+<!-- npu="950" id1603 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1603 -->
+
+</div>
+
 ## Transforms
 
 ### <code><i>class</i></code> torch.distributions.transforms.AbsTransform
@@ -9240,7 +10710,7 @@
 <!-- end id1350 -->
 
 <!-- npu="950" id1432 -->
-**Constraints & Notes**: <term>Ascend 950DT products</term>: do not support complex64 or complex128
+**Constraints & Notes**: <term>Ascend 950DT products</term>: do not support complex64, complex128
 <!-- end id1432 -->
 
 </div>
@@ -9285,6 +10755,27 @@
 
 </div>
 
+### <code><i>class</i></code> torch.distributions.transforms.ComposeTransform
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributions.transforms.ComposeTransform](https://docs.pytorch.org/docs/2.11/distributions.html#torch.distributions.transforms.ComposeTransform)
+
+**Support Status**:
+
+<!-- npu="910b" id1604 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1604 -->
+<!-- npu="A3" id1605 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1605 -->
+<!-- npu="950" id1606 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1606 -->
+
+</div>
+
+<!-- npu="910b,A3" id1570 -->
 ### <code><i>class</i></code> torch.distributions.transforms.CorrCholeskyTransform
 
 <div style="margin-left: 2em">
@@ -9292,6 +10783,7 @@
 **Native Documentation**: [torch.distributions.transforms.CorrCholeskyTransform](https://pytorch.org/docs/2.11/distributions.html#torch.distributions.transforms.CorrCholeskyTransform)
 
 **Support Status**:
+<!-- end id1570 -->
 
 <!-- npu="910b" id1357 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -9299,9 +10791,28 @@
 <!-- npu="A3" id1358 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id1358 -->
-<!-- npu="950" id1359 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id1359 -->
+
+<!-- npu="910b,A3" id1571 -->
+</div>
+<!-- end id1571 -->
+
+### <code><i>class</i></code> torch.distributions.CumulativeDistributionTransform
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributions.CumulativeDistributionTransform](https://docs.pytorch.org/docs/2.11/distributions.html#torch.distributions.transforms.CumulativeDistributionTransform)
+
+**Support Status**:
+
+<!-- npu="910b" id1643 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1643 -->
+<!-- npu="A3" id1644 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1644 -->
+<!-- npu="950" id1645 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1645 -->
 
 </div>
 
@@ -9322,6 +10833,26 @@
 <!-- npu="950" id1362 -->
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id1362 -->
+
+</div>
+
+### <code><i>class</i></code> torch.distributions.transforms.IndependentTransform
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributions.transforms.IndependentTransform](https://docs.pytorch.org/docs/2.11/distributions.html#torch.distributions.transforms.IndependentTransform)
+
+**Support Status**:
+
+<!-- npu="910b" id1607 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1607 -->
+<!-- npu="A3" id1608 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1608 -->
+<!-- npu="950" id1609 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1609 -->
 
 </div>
 
@@ -9465,26 +10996,6 @@
 
 </div>
 
-### <code><i>class</i></code> torch.distributions.transforms.StackTransform
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.distributions.transforms.StackTransform](https://pytorch.org/docs/2.11/distributions.html#torch.distributions.transforms.StackTransform)
-
-**Support Status**:
-
-<!-- npu="910b" id1384 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id1384 -->
-<!-- npu="A3" id1385 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id1385 -->
-<!-- npu="950" id1386 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id1386 -->
-
-</div>
-
 ### <code><i>class</i></code> torch.distributions.transforms.SoftmaxTransform
 
 <div style="margin-left: 2em">
@@ -9502,6 +11013,26 @@
 <!-- npu="950" id1389 -->
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id1389 -->
+
+</div>
+
+### <code><i>class</i></code> torch.distributions.transforms.StackTransform
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributions.transforms.StackTransform](https://pytorch.org/docs/2.11/distributions.html#torch.distributions.transforms.StackTransform)
+
+**Support Status**:
+
+<!-- npu="910b" id1384 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1384 -->
+<!-- npu="A3" id1385 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1385 -->
+<!-- npu="950" id1386 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1386 -->
 
 </div>
 
@@ -9529,6 +11060,22 @@
 
 <div style="margin-left: 2em">
 
+**Native Documentation**: [torch.distributions.Transform](https://docs.pytorch.org/docs/2.11/distributions.html#torch.distributions.transforms.Transform)
+
+**Support Status**:
+
+<!-- npu="910b" id1634 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1634 -->
+<!-- npu="A3" id1635 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1635 -->
+<!-- npu="950" id1636 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1636 -->
+
+<a class="method_anchor" id="torch_distributions_transforms_Transform_inv"></a>
+
 > <font size="3">inv()</font>
 
 <div style="margin-left: 2em">
@@ -9548,6 +11095,8 @@
 <!-- end id1395 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_transforms_Transform_sign"></a>
 
 > <font size="3">sign()</font>
 
@@ -9569,6 +11118,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_transforms_Transform_log_abs_det_jacobian"></a>
+
 > <font size="3">log_abs_det_jacobian()</font>
 
 <div style="margin-left: 2em">
@@ -9589,6 +11140,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributions_transforms_Transform_forward_shape"></a>
+
 > <font size="3">forward_shape()</font>
 
 <div style="margin-left: 2em">
@@ -9608,6 +11161,8 @@
 <!-- end id1404 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributions_transforms_Transform_inverse_shape"></a>
 
 > <font size="3">inverse_shape()</font>
 
@@ -9632,6 +11187,68 @@
 </div>
 
 ## Constraints
+
+### <code><i>class</i></code> torch.distributions.constraints.Constraint
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributions.constraints.Constraint](https://docs.pytorch.org/docs/2.11/distributions.html#torch.distributions.constraints.Constraint)
+
+**Support Status**:
+
+<!-- npu="910b" id1574 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1574 -->
+<!-- npu="A3" id1575 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1575 -->
+<!-- npu="950" id1576 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1576 -->
+
+<a class="method_anchor" id="torch_distributions_constraints_Constraint_check"></a>
+
+> <font size="3">check()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributions.constraints.Constraint.check](https://docs.pytorch.org/docs/2.11/distributions.html#torch.distributions.constraints.Constraint.check)
+
+**Support Status**:
+
+<!-- npu="910b" id1577 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1577 -->
+<!-- npu="A3" id1578 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1578 -->
+<!-- npu="950" id1579 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1579 -->
+
+</div>
+
+</div>
+
+### torch.distributions.constraints.cat
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributions.constraints.cat](https://pytorch.org/docs/2.11/distributions.html#torch.distributions.constraints.cat)
+
+**Support Status**:
+
+<!-- npu="910b" id1420 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1420 -->
+<!-- npu="A3" id1421 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1421 -->
+<!-- npu="950" id1422 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1422 -->
+
+</div>
 
 ### torch.distributions.constraints.dependent_property
 
@@ -9670,6 +11287,26 @@
 <!-- npu="950" id1413 -->
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id1413 -->
+
+</div>
+
+### torch.distributions.constraints.is_dependent
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributions.constraints.is_dependent](https://docs.pytorch.org/docs/2.11/distributions.html#torch.distributions.constraints.is_dependent)
+
+**Support Status**:
+
+<!-- npu="910b" id1580 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id1580 -->
+<!-- npu="A3" id1581 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id1581 -->
+<!-- npu="950" id1582 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id1582 -->
 
 </div>
 
@@ -9713,26 +11350,6 @@
 
 </div>
 
-### torch.distributions.constraints.cat
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.distributions.constraints.cat](https://pytorch.org/docs/2.11/distributions.html#torch.distributions.constraints.cat)
-
-**Support Status**:
-
-<!-- npu="910b" id1420 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id1420 -->
-<!-- npu="A3" id1421 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id1421 -->
-<!-- npu="950" id1422 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id1422 -->
-
-</div>
-
 ### torch.distributions.constraints.stack
 
 <div style="margin-left: 2em">
@@ -9773,6 +11390,9 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id1428 -->
 
+<!-- npu="910b,A3" id1572 -->
+<a class="method_anchor" id="torch_distributions_constraint_registry_ConstraintRegistry_register"></a>
+
 > <font size="3">register()</font>
 
 <div style="margin-left: 2em">
@@ -9780,6 +11400,7 @@
 **Native Documentation**: [torch.distributions.constraint_registry.ConstraintRegistry.register](https://pytorch.org/docs/2.11/distributions.html#torch.distributions.constraint_registry.ConstraintRegistry.register)
 
 **Support Status**:
+<!-- end id1572 -->
 
 <!-- npu="910b" id1429 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -9787,10 +11408,9 @@
 <!-- npu="A3" id1430 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id1430 -->
-<!-- npu="950" id1431 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id1431 -->
 
+<!-- npu="910b,A3" id1573 -->
 </div>
+<!-- end id1573 -->
 
 </div>

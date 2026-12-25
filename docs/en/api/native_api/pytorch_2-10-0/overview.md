@@ -10,10 +10,10 @@ This document describes the support status and restrictions of native APIs of Py
 
 ## Version Inheritance and Compatibility Notes
 
-This list is based on the product support status and restrictions of PyTorch 2.7.1, with document links corrected for the target version and interfaces deleted upstream removed. New interfaces not included in this list do not mean that Ascend NPU verification has been completed.
+The scope of this list is based on the APIs listed in the PyTorch 2.10.0 upstream documentation. The API support status of each product is determined based on the test results of this version on the corresponding Ascend NPU products. APIs that have been listed in the upstream documentation but are not included in this list have not yet been verified on Ascend NPUs.
 
 - PyTorch 2.9 has removed the legacy ONNX export interfaces `torch.onnx.dynamo_export`, `ExportOptions`, `enable_fake_mode`, `OnnxRegistry`, `DiagnosticOptions`, and `is_onnxrt_backend_supported`, as well as the legacy verification interfaces in `torch.onnx.verification`. These interfaces are no longer listed in this document. For export, use `torch.onnx.export`; for verification, use `torch.onnx.verification.verify_onnx_program`.
 - Since 2.9, `torch.onnx.export` uses `dynamo=True` by default. If the legacy TorchScript export behavior is required, set `dynamo=False` explicitly.
-- In 2.10, the `dynamic_axes` parameter of `torch.onnx.export` has been deprecated. When using the new export workflow, use `dynamic_shapes` instead. `torch.profiler._KinetoProfile.export_memory_timeline` has also been deprecated.
+- PyTorch 2.10 has deprecated the `dynamic_axes` parameter of `torch.onnx.export`. When exporting with `dynamo=True`, you are advised to set dynamic dimensions through `dynamic_shapes`. When exporting with `dynamo=False` to retain TorchScript export, dynamic axes are still set through `dynamic_axes`. `torch.profiler._KinetoProfile.export_memory_timeline` has also been deprecated.
 
 Basis of version changes: [PyTorch 2.9 Release Notes](https://github.com/pytorch/pytorch/releases/tag/v2.9.0) and [PyTorch 2.10 Release Notes](https://github.com/pytorch/pytorch/releases/tag/v2.10.0).

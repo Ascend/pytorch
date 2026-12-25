@@ -3,8 +3,8 @@
 > [!NOTE]
 >
 > - If an API has "Constraints & Notes", it means that the support level of the API on the Ascend NPU differs from the native version. Refer to the specific notes to ensure compatibility with the Ascend NPU platform.
-> - Some APIs exist in the [PyTorch Community Documentation](https://pytorch.org/docs/2.11/) but are not included in this support list. These APIs have not been verified yet. Use them with caution. We will continue the verification work and update the document upon completion.
-> - Product support scope: This document only provides verified product information. Unverified products are temporarily excluded.
+> - The scope of this support list is based on the [PyTorch native documentation](https://pytorch.org/docs/2.11/). APIs not listed in the native documentation are outside the scope of this list; APIs that exist in the native documentation but are not included in this list have not been verified yet. Use them with caution. We will update the document upon completion of verification.
+> - Product support scope: This document only lists verified products.
 > - The modules listed in this directory are consistent with the native documentation. For module-related notes, refer to the native documentation [LINK](https://pytorch.org/docs/2.11/amp.html).
 
 <div style="border:1px solid #d1d5da;margin:10px 0;padding:16px 20px;background-color:#f3f4f5;border-radius:.25rem">
@@ -22,6 +22,90 @@
 </div>
 
 ## Autocasting
+
+### torch.amp.autocast_mode.is_autocast_available
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.amp.autocast_mode.is_autocast_available](https://docs.pytorch.org/docs/2.11/amp.html#torch.amp.autocast_mode.is_autocast_available)
+
+**Support Status**:
+
+<!-- npu="910b" id28 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id28 -->
+<!-- npu="A3" id29 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id29 -->
+<!-- npu="950" id30 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id30 -->
+
+</div>
+
+### torch.autocast
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.autocast](https://pytorch.org/docs/2.11/amp.html#torch.autocast)
+
+**NPU-Adapted Name**: torch.autocast
+
+**Support Status**:
+
+<!-- npu="910b" id10 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id10 -->
+<!-- npu="A3" id11 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id11 -->
+<!-- npu="950" id12 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id12 -->
+
+</div>
+
+### torch.amp.custom_fwd
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.amp.custom_fwd](https://docs.pytorch.org/docs/2.11/amp.html#torch.amp.custom_fwd)
+
+**Support Status**:
+
+<!-- npu="910b" id25 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id25 -->
+<!-- npu="A3" id26 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id26 -->
+<!-- npu="950" id27 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id27 -->
+
+</div>
+
+### torch.amp.custom_bwd
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.amp.custom_bwd](https://pytorch.org/docs/2.11/amp.html#torch.amp.custom_bwd)
+
+**NPU-Adapted Name**: torch_npu.npu.amp.custom_bwd
+
+**Support Status**:
+
+<!-- npu="910b" id19 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id19 -->
+<!-- npu="A3" id20 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id20 -->
+<!-- npu="950" id21 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id21 -->
+
+</div>
 
 ### torch.cuda.amp.autocast
 
@@ -45,25 +129,25 @@
 
 </div>
 
-### torch.amp.custom_bwd
+### torch.cuda.amp.custom_fwd
 
 <div style="margin-left: 2em">
 
-**Native Documentation**: [torch.amp.custom_bwd](https://pytorch.org/docs/2.11/amp.html#torch.amp.custom_bwd)
+**Native Documentation**: [torch.cuda.amp.custom_fwd](https://pytorch.org/docs/2.11/amp.html#torch.cuda.amp.custom_fwd)
 
-**NPU Form Name**: torch_npu.npu.amp.custom_bwd
+**NPU-Adapted Name**: torch_npu.npu.amp.custom_fwd
 
 **Support Status**:
 
-<!-- npu="910b" id19 -->
+<!-- npu="910b" id13 -->
 - <term>Atlas A2 training products</term>: Supported
-<!-- end id19 -->
-<!-- npu="A3" id20 -->
+<!-- end id13 -->
+<!-- npu="A3" id14 -->
 - <term>Atlas A3 training products</term>: Supported
-<!-- end id20 -->
-<!-- npu="950" id21 -->
+<!-- end id14 -->
+<!-- npu="950" id15 -->
 - <term>Ascend 950DT products</term>: Supported
-<!-- end id21 -->
+<!-- end id15 -->
 
 </div>
 
@@ -111,50 +195,6 @@
 
 </div>
 
-### torch.autocast
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.autocast](https://pytorch.org/docs/2.11/amp.html#torch.autocast)
-
-**NPU-Adapted Name**: torch.autocast
-
-**Support Status**:
-
-<!-- npu="910b" id10 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id10 -->
-<!-- npu="A3" id11 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id11 -->
-<!-- npu="950" id12 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id12 -->
-
-</div>
-
-### torch.cuda.amp.custom_fwd
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.cuda.amp.custom_fwd](https://pytorch.org/docs/2.11/amp.html#torch.cuda.amp.custom_fwd)
-
-**NPU-Adapted Name**: torch_npu.npu.amp.custom_fwd
-
-**Support Status**:
-
-<!-- npu="910b" id13 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id13 -->
-<!-- npu="A3" id14 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id14 -->
-<!-- npu="950" id15 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id15 -->
-
-</div>
-
 ## Gradient Scaling
 
 ### <code><i>class</i></code> torch.cuda.amp.GradScaler
@@ -185,18 +225,18 @@
 
 **Native Documentation**: [torch.cpu.amp.GradScaler](https://pytorch.org/docs/2.11/amp.html#torch.cpu.amp.GradScaler)
 
-**NPU Form Name**: torch.cpu.amp.GradScaler
+**NPU-Adapted Name**: torch.cpu.amp.GradScaler
 
 **Support Status**:
 
-<!-- npu="910b" id19 -->
+<!-- npu="910b" id22 -->
 - <term>Atlas A2 training products</term>: Supported
-<!-- end id19 -->
-<!-- npu="A3" id20 -->
+<!-- end id22 -->
+<!-- npu="A3" id23 -->
 - <term>Atlas A3 training products</term>: Supported
-<!-- end id20 -->
-<!-- npu="950" id21 -->
+<!-- end id23 -->
+<!-- npu="950" id24 -->
 - <term>Ascend 950DT products</term>: Supported
-<!-- end id21 -->
+<!-- end id24 -->
 
 </div>

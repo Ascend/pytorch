@@ -3,8 +3,8 @@
 > [!NOTE]
 >
 > - If an API has "Constraints & Notes", it means that the support level of the API on the Ascend NPU differs from the native version. Refer to the specific notes to ensure compatibility with the Ascend NPU platform.
-> - Some APIs exist in the [PyTorch Community Documentation](https://pytorch.org/docs/2.12/) but are not included in this support list. These APIs have not been verified yet. Use them with caution. We will continue the verification work and update the document upon completion.
-> - Product support scope: This document only provides verified product information. Unverified products are temporarily excluded.
+> - The scope of this support list is based on the [PyTorch native documentation](https://pytorch.org/docs/2.12/). APIs not listed in the native documentation are outside the scope of this list; APIs that exist in the native documentation but are not included in this list have not been verified yet. Use them with caution. We will update the document upon completion of verification.
+> - Product support scope: This document only lists verified products.
 > - The modules listed in this directory are consistent with the native documentation. For module-related notes, refer to the native documentation [LINK](https://pytorch.org/docs/2.12/nn.init.html).
 
 <div style="display:none;">
@@ -51,7 +51,7 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id6 -->
 
-**Constraints & Notes**: `tensor` only supports fp32
+**Constraints & Notes**: `tensor` only supports fp32.
 
 </div>
 
@@ -73,7 +73,7 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id9 -->
 
-**Constraints & Notes**: `tensor` only supports fp32
+**Constraints & Notes**: `tensor` only supports fp32.
 
 </div>
 
@@ -95,7 +95,7 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id12 -->
 
-**Constraints & Notes**: `tensor` only supports fp32
+**Constraints & Notes**: `tensor` only supports fp32.
 
 </div>
 
@@ -117,7 +117,7 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id15 -->
 
-**Constraints & Notes**: `tensor` only supports fp32
+**Constraints & Notes**: `tensor` only supports fp32.
 
 </div>
 
@@ -139,7 +139,7 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id18 -->
 
-**Constraints & Notes**: `tensor` only supports fp32
+**Constraints & Notes**: `tensor` only supports fp32.
 
 </div>
 
@@ -161,7 +161,7 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id21 -->
 
-**Constraints & Notes**: `tensor` only supports fp32
+**Constraints & Notes**: `tensor` only supports fp32.
 
 </div>
 
@@ -183,8 +183,6 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id24 -->
 
-**Constraints & Notes**: `tensor` only supports fp32
-
 </div>
 
 ### torch.nn.init.xavier_uniform_
@@ -205,7 +203,7 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id27 -->
 
-**Constraints & Notes**: `tensor` only supports fp32
+**Constraints & Notes**: `tensor` only supports fp32.
 
 </div>
 
@@ -227,7 +225,7 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id30 -->
 
-**Constraints & Notes**: `tensor` only supports fp32
+**Constraints & Notes**: `tensor` only supports fp32.
 
 </div>
 
@@ -249,7 +247,7 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id33 -->
 
-**Constraints & Notes**: `tensor` only supports fp32
+**Constraints & Notes**: `tensor` only supports fp32.
 
 </div>
 
@@ -271,7 +269,7 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id36 -->
 
-**Constraints & Notes**: `tensor` only supports fp32
+**Constraints & Notes**: `tensor` only supports fp32.
 
 </div>
 
@@ -290,7 +288,7 @@
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id38 -->
 <!-- npu="950" id39 -->
-- <term>Ascend 950DT products</term>: Not Supported
+- <term>Ascend 950DT products</term>: Supported
 <!-- end id39 -->
 
 </div>
@@ -313,10 +311,11 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id42 -->
 
-**Constraints & Notes**: `tensor` only supports fp32
+**Constraints & Notes**: `tensor` only supports fp32.
 
 </div>
 
+<!-- npu="910b,A3" id45 -->
 ### torch.nn.init.sparse_
 
 <div style="margin-left: 2em">
@@ -324,6 +323,7 @@
 **Native Documentation**: [torch.nn.init.sparse_](https://pytorch.org/docs/2.12/nn.init.html#torch.nn.init.sparse_)
 
 **Support Status**:
+<!-- end id45 -->
 
 <!-- npu="910b" id43 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -331,10 +331,9 @@
 <!-- npu="A3" id44 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id44 -->
-<!-- npu="950" id45 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id45 -->
 
-**Constraints & Notes**: `tensor` only supports fp32
+<!-- npu="910b,A3" id46 -->
+**Constraints & Notes**: `tensor` only supports fp32.
 
 </div>
+<!-- end id46 -->

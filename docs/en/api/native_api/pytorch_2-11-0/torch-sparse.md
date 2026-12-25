@@ -3,8 +3,8 @@
 > [!NOTE]
 >
 > - If an API has "Constraints & Notes", it means that the support level of the API on the Ascend NPU differs from the native version. Refer to the specific notes to ensure compatibility with the Ascend NPU platform.
-> - Some APIs exist in the [PyTorch Community Documentation](https://pytorch.org/docs/2.11/) but are not included in this support list. These APIs have not been verified yet. Use them with caution. We will continue the verification work and update the document upon completion.
-> - Product support scope: This document only provides verified product information. Unverified products are temporarily excluded.
+> - The scope of this support list is based on the [PyTorch native documentation](https://pytorch.org/docs/2.11/). APIs not listed in the native documentation are outside the scope of this list; APIs that exist in the native documentation but are not included in this list have not been verified yet. Use them with caution. We will update the document upon completion of verification.
+> - Product support scope: This document only lists verified products.
 > - The modules listed in this directory are consistent with the native documentation. For module-related notes, refer to the native documentation [LINK](https://pytorch.org/docs/2.11/sparse.html).
 
 <div style="border:1px solid #d1d5da;margin:10px 0;padding:16px 20px;background-color:#f3f4f5;border-radius:.25rem">
@@ -26,6 +26,9 @@
 
 <div style="margin-left: 2em">
 
+<!-- npu="910b,A3" id45 -->
+<a class="method_anchor" id="torch_Tensor_is_sparse_csr"></a>
+
 > <font size="3">is_sparse_csr()</font>
 
 <div style="margin-left: 2em">
@@ -33,6 +36,7 @@
 **Native Documentation**: [Tensor.is_sparse_csr](https://pytorch.org/docs/2.11/generated/torch.Tensor.is_sparse_csr.html)
 
 **Support Status**:
+<!-- end id45 -->
 
 <!-- npu="910b" id1 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -40,11 +44,13 @@
 <!-- npu="A3" id2 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id2 -->
-<!-- npu="950" id3 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id3 -->
 
+<!-- npu="910b,A3" id46 -->
 </div>
+<!-- end id46 -->
+
+<!-- npu="910b,A3" id47 -->
+<a class="method_anchor" id="torch_Tensor_to_sparse_coo"></a>
 
 > <font size="3">to_sparse_coo()</font>
 
@@ -53,6 +59,7 @@
 **Native Documentation**: [Tensor.to_sparse_coo](https://pytorch.org/docs/2.11/generated/torch.Tensor.to_sparse_coo.html)
 
 **Support Status**:
+<!-- end id47 -->
 
 <!-- npu="910b" id4 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -60,11 +67,12 @@
 <!-- npu="A3" id5 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id5 -->
-<!-- npu="950" id6 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id6 -->
 
+<!-- npu="910b,A3" id48 -->
 </div>
+<!-- end id48 -->
+
+<a class="method_anchor" id="torch_Tensor_coalesce"></a>
 
 > <font size="3">coalesce()</font>
 
@@ -86,6 +94,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_sparse_resize_"></a>
+
 > <font size="3">sparse_resize_()</font>
 
 <div style="margin-left: 2em">
@@ -105,6 +115,8 @@
 <!-- end id12 -->
 
 </div>
+
+<a class="method_anchor" id="torch_Tensor_sparse_resize_and_clear_"></a>
 
 > <font size="3">sparse_resize_and_clear_()</font>
 
@@ -126,6 +138,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_Tensor_is_coalesced"></a>
+
 > <font size="3">is_coalesced()</font>
 
 <div style="margin-left: 2em">
@@ -146,6 +160,9 @@
 
 </div>
 
+<!-- npu="910b,A3" id49 -->
+<a class="method_anchor" id="torch_Tensor_crow_indices"></a>
+
 > <font size="3">crow_indices()</font>
 
 <div style="margin-left: 2em">
@@ -153,6 +170,7 @@
 **Native Documentation**: [Tensor.crow_indices](https://pytorch.org/docs/2.11/generated/torch.Tensor.crow_indices.html)
 
 **Support Status**:
+<!-- end id49 -->
 
 <!-- npu="910b" id19 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -160,11 +178,13 @@
 <!-- npu="A3" id20 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id20 -->
-<!-- npu="950" id21 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id21 -->
 
+<!-- npu="910b,A3" id50 -->
 </div>
+<!-- end id50 -->
+
+<!-- npu="910b,A3" id51 -->
+<a class="method_anchor" id="torch_Tensor_col_indices"></a>
 
 > <font size="3">col_indices()</font>
 
@@ -173,6 +193,7 @@
 **Native Documentation**: [Tensor.col_indices](https://pytorch.org/docs/2.11/generated/torch.Tensor.col_indices.html)
 
 **Support Status**:
+<!-- end id51 -->
 
 <!-- npu="910b" id22 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -180,11 +201,13 @@
 <!-- npu="A3" id23 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id23 -->
-<!-- npu="950" id24 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id24 -->
 
+<!-- npu="910b,A3" id52 -->
 </div>
+<!-- end id52 -->
+
+<!-- npu="910b,A3" id53 -->
+<a class="method_anchor" id="torch_Tensor_row_indices"></a>
 
 > <font size="3">row_indices()</font>
 
@@ -193,6 +216,7 @@
 **Native Documentation**: [Tensor.row_indices](https://pytorch.org/docs/2.11/generated/torch.Tensor.row_indices.html)
 
 **Support Status**:
+<!-- end id53 -->
 
 <!-- npu="910b" id25 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -200,11 +224,13 @@
 <!-- npu="A3" id26 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id26 -->
-<!-- npu="950" id27 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id27 -->
 
+<!-- npu="910b,A3" id54 -->
 </div>
+<!-- end id54 -->
+
+<!-- npu="910b,A3" id55 -->
+<a class="method_anchor" id="torch_Tensor_ccol_indices"></a>
 
 > <font size="3">ccol_indices()</font>
 
@@ -213,6 +239,7 @@
 **Native Documentation**: [Tensor.ccol_indices](https://pytorch.org/docs/2.11/generated/torch.Tensor.ccol_indices.html)
 
 **Support Status**:
+<!-- end id55 -->
 
 <!-- npu="910b" id28 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -220,11 +247,71 @@
 <!-- npu="A3" id29 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id29 -->
-<!-- npu="950" id30 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id30 -->
+
+<!-- npu="910b,A3" id56 -->
+</div>
+<!-- end id56 -->
 
 </div>
+
+### torch.sparse.mm
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.sparse.mm](https://docs.pytorch.org/docs/2.11/generated/torch.sparse.mm.html#torch.sparse.mm)
+
+**Support Status**:
+
+<!-- npu="910b" id62 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id62 -->
+<!-- npu="A3" id63 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id63 -->
+<!-- npu="950" id64 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id64 -->
+
+</div>
+
+<!-- npu="910b,A3" id65 -->
+### torch.sparse_compressed_tensor
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.sparse_compressed_tensor](https://pytorch.org/docs/2.11/generated/torch.sparse_compressed_tensor.html)
+
+**Support Status**:
+<!-- end id65 -->
+
+<!-- npu="910b" id43 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id43 -->
+<!-- npu="A3" id44 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id44 -->
+
+<!-- npu="910b,A3" id58 -->
+</div>
+<!-- end id58 -->
+
+### torch.sparse.sum
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.sparse.sum](https://docs.pytorch.org/docs/2.11/generated/torch.sparse.sum.html#torch.sparse.sum)
+
+**Support Status**:
+
+<!-- npu="910b" id59 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id59 -->
+<!-- npu="A3" id60 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id60 -->
+<!-- npu="950" id61 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id61 -->
 
 </div>
 
@@ -246,6 +333,8 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id33 -->
 
+<a class="method_anchor" id="torch_sparse_check_sparse_tensor_invariants_disable"></a>
+
 > <font size="3">disable()</font>
 
 <div style="margin-left: 2em">
@@ -265,6 +354,8 @@
 <!-- end id36 -->
 
 </div>
+
+<a class="method_anchor" id="torch_sparse_check_sparse_tensor_invariants_enable"></a>
 
 > <font size="3">enable()</font>
 
@@ -286,6 +377,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_sparse_check_sparse_tensor_invariants_is_enabled"></a>
+
 > <font size="3">is_enabled()</font>
 
 <div style="margin-left: 2em">
@@ -305,65 +398,5 @@
 <!-- end id42 -->
 
 </div>
-
-</div>
-
-### torch.sparse_compressed_tensor
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.sparse_compressed_tensor](https://pytorch.org/docs/2.11/generated/torch.sparse_compressed_tensor.html)
-
-**Support Status**:
-
-<!-- npu="910b" id43 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id43 -->
-<!-- npu="A3" id44 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id44 -->
-<!-- npu="950" id45 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id45 -->
-
-</div>
-
-### torch.sparse.as_sparse_gradcheck
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.sparse.as_sparse_gradcheck](https://pytorch.org/docs/2.11/generated/torch.sparse.as_sparse_gradcheck.html)
-
-**Support Status**:
-
-<!-- npu="910b" id46 -->
-- <term>Atlas A2 training products</term>: Not Supported
-<!-- end id46 -->
-<!-- npu="A3" id47 -->
-- <term>Atlas A3 training products</term>: Not Supported
-<!-- end id47 -->
-<!-- npu="950" id48 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id48 -->
-
-</div>
-
-### torch.sparse.spdiags
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.sparse.spdiags](https://pytorch.org/docs/2.11/generated/torch.sparse.spdiags.html)
-
-**Support Status**:
-
-<!-- npu="910b" id46 -->
-- <term>Atlas A2 training products</term>: Not Supported
-<!-- end id46 -->
-<!-- npu="A3" id47 -->
-- <term>Atlas A3 training products</term>: Not Supported
-<!-- end id47 -->
-<!-- npu="950" id48 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id48 -->
 
 </div>

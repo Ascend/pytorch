@@ -102,6 +102,26 @@
 
 </div>
 
+### torch.overrides.handle_torch_function
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.overrides.handle_torch_function](https://pytorch.org/docs/2.12/torch.overrides.html#torch.overrides.handle_torch_function)
+
+**Support Status**:
+
+<!-- npu="910b" id22 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id22 -->
+<!-- npu="A3" id23 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id23 -->
+<!-- npu="950" id24 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id24 -->
+
+</div>
+
 ### torch.overrides.has_torch_function
 
 <div style="margin-left: 2em">
@@ -119,6 +139,26 @@
 <!-- npu="950" id15 -->
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id15 -->
+
+</div>
+
+### torch.overrides.is_tensor_like
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.overrides.is_tensor_like](https://pytorch.org/docs/2.12/torch.overrides.html#torch.overrides.is_tensor_like)
+
+**Support Status**:
+
+<!-- npu="910b" id25 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id25 -->
+<!-- npu="A3" id26 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id26 -->
+<!-- npu="950" id27 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id27 -->
 
 </div>
 
@@ -159,45 +199,5 @@
 <!-- npu="950" id21 -->
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id21 -->
-
-</div>
-
-### torch.overrides.handle_torch_function
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.overrides.handle_torch_function](https://pytorch.org/docs/2.12/torch.overrides.html#torch.overrides.handle_torch_function)
-
-**Support Status**:
-
-<!-- npu="910b" id22 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id22 -->
-<!-- npu="A3" id23 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id23 -->
-<!-- npu="950" id24 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id24 -->
-
-</div>
-
-### torch.overrides.is_tensor_like
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.overrides.is_tensor_like](https://pytorch.org/docs/2.12/torch.overrides.html#torch.overrides.is_tensor_like)
-
-**Support Status**:
-
-<!-- npu="910b" id25 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id25 -->
-<!-- npu="A3" id26 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id26 -->
-<!-- npu="950" id27 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id27 -->
 
 </div>

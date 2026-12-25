@@ -3,13 +3,13 @@
 > [!NOTE]
 >
 > - If an API has "Constraints & Notes", it means that the support level of the API on the Ascend NPU differs from the native version. Refer to the specific notes to ensure compatibility with the Ascend NPU platform.
-> - Some APIs exist in the [PyTorch Community Documentation](https://pytorch.org/docs/2.10/) but are not included in this support list. These APIs have not been verified yet. Use them with caution. We will continue the verification work and update the document upon completion.
-> - Product support scope: This document only provides verified product information. Unverified products are temporarily excluded.
+> - The scope of this support list is based on the [PyTorch native documentation](https://pytorch.org/docs/2.10/). APIs not listed in the native documentation are outside the scope of this list; APIs that exist in the native documentation but are not included in this list have not been verified yet. Use them with caution. We will update the document upon completion of verification.
+> - Product support scope: This document only lists verified products.
 > - The modules listed in this directory are consistent with the native documentation. For module-related notes, refer to the native documentation [LINK](https://docs.pytorch.org/docs/2.10/onnx.html).
 > - Note: The modules and some APIs covered in this document are located on separate pages. For related descriptions, see the documents:
 >    - [torch.onnx.verification](https://docs.pytorch.org/docs/2.10/onnx_verification.html)
 >
-> - Since 2.9, the legacy Dynamo export and ONNX Runtime backend interfaces have been removed; `torch.onnx.export` uses `dynamo=True` by default. The legacy TorchScript helper interfaces have been deprecated. Use the new export workflow preferentially.
+> - Since PyTorch 2.9, the `torch.onnx.dynamo_export` and the experimental `torch.compile(backend="onnxrt")` backend have been removed. Use the default `dynamo=True` export flow through `torch.onnx.export`.
 
 <div style="border:1px solid #d1d5da;margin:10px 0;padding:16px 20px;background-color:#f3f4f5;border-radius:.25rem">
 <div style="margin: 8px 0"><font size="5"><b>Contents</b></font></div>
@@ -26,13 +26,17 @@
 
 ## torch.onnx APIs
 
+<!-- npu="910b,A3,950" id43 -->
 ### <code><i>class</i></code> torch.onnx.ONNXProgram
+<!-- end id43 -->
 
 <div style="margin-left: 2em">
 
+<!-- npu="910b,A3" id44 -->
 **Native Documentation**: [torch.onnx.ONNXProgram](https://docs.pytorch.org/docs/2.10/onnx_export.html#torch.onnx.ONNXProgram)
 
 **Support Status**:
+<!-- end id44 -->
 
 <!-- npu="910b" id1 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -40,9 +44,8 @@
 <!-- npu="A3" id2 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id2 -->
-<!-- npu="950" id3 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id3 -->
+
+<a class="method_anchor" id="torch_onnx_ONNXProgram_model_proto"></a>
 
 > <font size="3">model_proto()</font>
 
@@ -64,6 +67,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_onnx_ONNXProgram_save"></a>
+
 > <font size="3">save()</font>
 
 <div style="margin-left: 2em">
@@ -83,6 +88,8 @@
 <!-- end id9 -->
 
 </div>
+
+<a class="method_anchor" id="torch_onnx_ONNXProgram_initialize_inference_session"></a>
 
 > <font size="3">initialize_inference_session()</font>
 
@@ -104,6 +111,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_onnx_ONNXProgram_release"></a>
+
 > <font size="3">release()</font>
 
 <div style="margin-left: 2em">
@@ -123,6 +132,8 @@
 <!-- end id39 -->
 
 </div>
+
+<a class="method_anchor" id="torch_onnx_ONNXProgram_optimize"></a>
 
 > <font size="3">optimize()</font>
 
@@ -192,8 +203,6 @@
 
 **Native Documentation**: [torch.onnx.register_custom_op_symbolic](https://docs.pytorch.org/docs/2.10/onnx.html#torch.onnx.register_custom_op_symbolic)
 
-**Version Notes**: This legacy TorchScript export helper interface has been deprecated. For the new export workflow, use `torch.onnx.export`.
-
 **Support Status**:
 
 <!-- npu="910b" id19 -->
@@ -214,8 +223,6 @@
 
 **Native Documentation**: [torch.onnx.unregister_custom_op_symbolic](https://docs.pytorch.org/docs/2.10/onnx.html#torch.onnx.unregister_custom_op_symbolic)
 
-**Version Notes**: This legacy TorchScript export helper interface has been deprecated. For the new export workflow, use `torch.onnx.export`.
-
 **Support Status**:
 
 <!-- npu="910b" id22 -->
@@ -235,8 +242,6 @@
 <div style="margin-left: 2em">
 
 **Native Documentation**: [torch.onnx.select_model_mode_for_export](https://docs.pytorch.org/docs/2.10/onnx.html#torch.onnx.select_model_mode_for_export)
-
-**Version Notes**: This API has been deprecated. Set the model to training or inference mode before export.
 
 **Support Status**:
 
@@ -275,6 +280,8 @@
 ### <code><i>class</i></code> torch.onnx.ONNXProgram
 
 <div style="margin-left: 2em">
+
+<a class="method_anchor" id="torch_onnx_ONNXProgram_apply_weights"></a>
 
 > <font size="3">apply_weights()</font>
 
@@ -315,5 +322,49 @@
 <!-- npu="950" id36 -->
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id36 -->
+
+</div>
+
+### <code><i>class</i></code> torch.onnx.verification.VerificationInfo
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.onnx.verification.VerificationInfo](https://pytorch.org/docs/2.10/onnx_verification.html#torch.onnx.verification.VerificationInfo)
+
+**Support Status**:
+
+<!-- npu="910b" id45 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id45 -->
+<!-- npu="A3" id46 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id46 -->
+<!-- npu="950" id47 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id47 -->
+
+<a class="method_anchor" id="torch_onnx_verification_VerificationInfo_from_tensors"></a>
+
+> <font size="3"><code><i>classmethod</i></code> from_tensors()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.onnx.verification.VerificationInfo.from_tensors](https://pytorch.org/docs/2.10/onnx_verification.html#torch.onnx.verification.VerificationInfo.from_tensors)
+
+**Support Status**:
+
+<!-- npu="910b" id48 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id48 -->
+<!-- npu="A3" id49 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id49 -->
+<!-- npu="950" id50 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id50 -->
+
+</div>
+
+**Constraints & Notes**: `from_tensors` copies the inputs to the CPU via `.cpu()` and then calculates the difference histogram; the input tensors can reside on the NPU, and the API itself does not guarantee that the difference calculation is executed on the NPU.
 
 </div>

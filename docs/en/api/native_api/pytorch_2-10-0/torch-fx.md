@@ -3,8 +3,8 @@
 > [!NOTE]
 >
 > - If an API has "Constraints & Notes", it means that the support level of the API on the Ascend NPU differs from the native version. Refer to the specific notes to ensure compatibility with the Ascend NPU platform.
-> - Some APIs exist in the [PyTorch Community Documentation](https://pytorch.org/docs/2.10/) but are not included in this support list. These APIs have not been verified yet. Use them with caution. We will continue the verification work and update the document upon completion.
-> - Product support scope: This document only provides verified product information. Unverified products are temporarily excluded.
+> - This support list is scoped to the [PyTorch Community Documentation](https://pytorch.org/docs/2.10/). APIs not listed in the community documentation are outside the scope of this list; APIs that exist in the community documentation but are not included in this list have not been verified yet. Use them with caution. We will update the document upon completion of verification.
+> - Product support scope: This document only lists verified products.
 > - The modules listed in this directory are consistent with the native documentation. For module-related notes, refer to the native documentation [LINK](https://pytorch.org/docs/2.10/fx.html).
 
 <div style="border:1px solid #d1d5da;margin:10px 0;padding:16px 20px;background-color:#f3f4f5;border-radius:.25rem">
@@ -44,6 +44,28 @@
 
 </div>
 
+### torch.fx.wrap
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.fx.wrap](https://pytorch.org/docs/2.10/fx.html#torch.fx.wrap)
+
+**Support Status**:
+
+<!-- npu="910b" id151 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id151 -->
+<!-- npu="A3" id152 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id152 -->
+<!-- npu="950" id153 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id153 -->
+
+**Constraints & Notes**: `input` only supports fp32
+
+</div>
+
 ### <code><i>class</i></code> torch.fx.GraphModule
 
 <div style="margin-left: 2em">
@@ -63,6 +85,8 @@
 <!-- end id6 -->
 
 **Constraints & Notes**: `input` only supports fp32
+
+<a class="method_anchor" id="torch_fx_GraphModule___init__"></a>
 
 > <font size="3">\_\_init\_\_()</font>
 
@@ -86,6 +110,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_fx_GraphModule_add_submodule"></a>
+
 > <font size="3">add_submodule()</font>
 
 <div style="margin-left: 2em">
@@ -108,6 +134,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_fx_GraphModule_code"></a>
+
 > <font size="3">code()</font>
 
 <div style="margin-left: 2em">
@@ -127,6 +155,8 @@
 <!-- end id15 -->
 
 </div>
+
+<a class="method_anchor" id="torch_fx_GraphModule_delete_all_unused_submodules"></a>
 
 > <font size="3">delete_all_unused_submodules()</font>
 
@@ -150,6 +180,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_fx_GraphModule_delete_submodule"></a>
+
 > <font size="3">delete_submodule()</font>
 
 <div style="margin-left: 2em">
@@ -172,6 +204,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_fx_GraphModule_graph"></a>
+
 > <font size="3">graph()</font>
 
 <div style="margin-left: 2em">
@@ -191,6 +225,8 @@
 <!-- end id24 -->
 
 </div>
+
+<a class="method_anchor" id="torch_fx_GraphModule_print_readable"></a>
 
 > <font size="3">print_readable()</font>
 
@@ -212,6 +248,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_fx_GraphModule_recompile"></a>
+
 > <font size="3">recompile()</font>
 
 <div style="margin-left: 2em">
@@ -231,6 +269,8 @@
 <!-- end id30 -->
 
 </div>
+
+<a class="method_anchor" id="torch_fx_GraphModule_to_folder"></a>
 
 > <font size="3">to_folder()</font>
 
@@ -274,6 +314,8 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id36 -->
 
+<a class="method_anchor" id="torch_fx_Graph___init__"></a>
+
 > <font size="3">\_\_init\_\_()</font>
 
 <div style="margin-left: 2em">
@@ -293,6 +335,8 @@
 <!-- end id39 -->
 
 </div>
+
+<a class="method_anchor" id="torch_fx_Graph_call_function"></a>
 
 > <font size="3">call_function()</font>
 
@@ -314,6 +358,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_fx_Graph_call_method"></a>
+
 > <font size="3">call_method()</font>
 
 <div style="margin-left: 2em">
@@ -333,6 +379,8 @@
 <!-- end id45 -->
 
 </div>
+
+<a class="method_anchor" id="torch_fx_Graph_call_module"></a>
 
 > <font size="3">call_module()</font>
 
@@ -354,6 +402,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_fx_Graph_create_node"></a>
+
 > <font size="3">create_node()</font>
 
 <div style="margin-left: 2em">
@@ -373,6 +423,8 @@
 <!-- end id51 -->
 
 </div>
+
+<a class="method_anchor" id="torch_fx_Graph_eliminate_dead_code"></a>
 
 > <font size="3">eliminate_dead_code()</font>
 
@@ -394,6 +446,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_fx_Graph_erase_node"></a>
+
 > <font size="3">erase_node()</font>
 
 <div style="margin-left: 2em">
@@ -413,6 +467,31 @@
 <!-- end id57 -->
 
 </div>
+
+<!-- npu="910b,A3" id268 -->
+<a class="method_anchor" id="torch_fx_Graph_find_nodes"></a>
+
+> <font size="3">find_nodes()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.fx.Graph.find_nodes](https://pytorch.org/docs/2.10/fx.html#torch.fx.Graph.find_nodes)
+
+**Support Status**:
+<!-- end id268 -->
+
+<!-- npu="910b" id64 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id64 -->
+<!-- npu="A3" id65 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id65 -->
+
+<!-- npu="910b,A3" id269 -->
+</div>
+<!-- end id269 -->
+
+<a class="method_anchor" id="torch_fx_Graph_get_attr"></a>
 
 > <font size="3">get_attr()</font>
 
@@ -434,6 +513,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_fx_Graph_graph_copy"></a>
+
 > <font size="3">graph_copy()</font>
 
 <div style="margin-left: 2em">
@@ -454,25 +535,7 @@
 
 </div>
 
-> <font size="3">find_nodes()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.fx.Graph.find_nodes](https://pytorch.org/docs/2.10/fx.html#torch.fx.Graph.find_nodes)
-
-**Support Status**:
-
-<!-- npu="910b" id64 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id64 -->
-<!-- npu="A3" id65 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id65 -->
-<!-- npu="950" id66 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id66 -->
-
-</div>
+<a class="method_anchor" id="torch_fx_Graph_inserting_after"></a>
 
 > <font size="3">inserting_after()</font>
 
@@ -494,6 +557,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_fx_Graph_inserting_before"></a>
+
 > <font size="3">inserting_before()</font>
 
 <div style="margin-left: 2em">
@@ -513,6 +578,8 @@
 <!-- end id72 -->
 
 </div>
+
+<a class="method_anchor" id="torch_fx_Graph_lint"></a>
 
 > <font size="3">lint()</font>
 
@@ -536,6 +603,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_fx_Graph_node_copy"></a>
+
 > <font size="3">node_copy()</font>
 
 <div style="margin-left: 2em">
@@ -557,6 +626,8 @@
 **Constraints & Notes**: `input` only supports fp32
 
 </div>
+
+<a class="method_anchor" id="torch_fx_Graph_nodes"></a>
 
 > <font size="3">nodes()</font>
 
@@ -580,6 +651,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_fx_Graph_on_generate_code"></a>
+
 > <font size="3">on_generate_code()</font>
 
 <div style="margin-left: 2em">
@@ -602,6 +675,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_fx_Graph_output"></a>
+
 > <font size="3">output()</font>
 
 <div style="margin-left: 2em">
@@ -622,6 +697,9 @@
 
 </div>
 
+<!-- npu="910b,A3" id270 -->
+<a class="method_anchor" id="torch_fx_Graph_output_node"></a>
+
 > <font size="3">output_node()</font>
 
 <div style="margin-left: 2em">
@@ -629,6 +707,7 @@
 **Native Documentation**: [torch.fx.Graph.output_node](https://pytorch.org/docs/2.10/fx.html#torch.fx.Graph.output_node)
 
 **Support Status**:
+<!-- end id270 -->
 
 <!-- npu="910b" id88 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -636,11 +715,12 @@
 <!-- npu="A3" id89 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id89 -->
-<!-- npu="950" id90 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id90 -->
 
+<!-- npu="910b,A3" id271 -->
 </div>
+<!-- end id271 -->
+
+<a class="method_anchor" id="torch_fx_Graph_placeholder"></a>
 
 > <font size="3">placeholder()</font>
 
@@ -661,6 +741,8 @@
 <!-- end id93 -->
 
 </div>
+
+<a class="method_anchor" id="torch_fx_Graph_print_tabular"></a>
 
 > <font size="3">print_tabular()</font>
 
@@ -684,6 +766,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_fx_Graph_process_inputs"></a>
+
 > <font size="3">process_inputs()</font>
 
 <div style="margin-left: 2em">
@@ -704,6 +788,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_fx_Graph_process_outputs"></a>
+
 > <font size="3">process_outputs()</font>
 
 <div style="margin-left: 2em">
@@ -723,6 +809,8 @@
 <!-- end id102 -->
 
 </div>
+
+<a class="method_anchor" id="torch_fx_Graph_python_code"></a>
 
 > <font size="3">python_code()</font>
 
@@ -746,6 +834,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_fx_Graph_set_codegen"></a>
+
 > <font size="3">set_codegen()</font>
 
 <div style="margin-left: 2em">
@@ -765,322 +855,6 @@
 <!-- end id108 -->
 
 </div>
-
-</div>
-
-### <code><i>class</i></code> torch.fx.Tracer
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.fx.Tracer](https://pytorch.org/docs/2.10/fx.html#torch.fx.Tracer)
-
-**Support Status**:
-
-<!-- npu="910b" id109 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id109 -->
-<!-- npu="A3" id110 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id110 -->
-<!-- npu="950" id111 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id111 -->
-
-> <font size="3">call_module()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.fx.Tracer.call_module](https://pytorch.org/docs/2.10/fx.html#torch.fx.Tracer.call_module)
-
-**Support Status**:
-
-<!-- npu="910b" id112 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id112 -->
-<!-- npu="A3" id113 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id113 -->
-<!-- npu="950" id114 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id114 -->
-
-**Constraints & Notes**: `input` only supports fp32
-
-</div>
-
-> <font size="3">create_arg()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.fx.Tracer.create_arg](https://pytorch.org/docs/2.10/fx.html#torch.fx.Tracer.create_arg)
-
-**Support Status**:
-
-<!-- npu="910b" id115 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id115 -->
-<!-- npu="A3" id116 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id116 -->
-<!-- npu="950" id117 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id117 -->
-
-</div>
-
-> <font size="3">create_args_for_root()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.fx.Tracer.create_args_for_root](https://pytorch.org/docs/2.10/fx.html#torch.fx.Tracer.create_args_for_root)
-
-**Support Status**:
-
-<!-- npu="910b" id118 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id118 -->
-<!-- npu="A3" id119 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id119 -->
-<!-- npu="950" id120 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id120 -->
-
-**Constraints & Notes**: `input` only supports fp32
-
-</div>
-
-> <font size="3">create_node()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.fx.Tracer.create_node](https://pytorch.org/docs/2.10/fx.html#torch.fx.Tracer.create_node)
-
-**Support Status**:
-
-<!-- npu="910b" id121 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id121 -->
-<!-- npu="A3" id122 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id122 -->
-<!-- npu="950" id123 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id123 -->
-
-</div>
-
-> <font size="3">create_proxy()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.fx.Tracer.create_proxy](https://pytorch.org/docs/2.10/fx.html#torch.fx.Tracer.create_proxy)
-
-**Support Status**:
-
-<!-- npu="910b" id124 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id124 -->
-<!-- npu="A3" id125 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id125 -->
-<!-- npu="950" id126 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id126 -->
-
-**Constraints & Notes**: `input` only supports fp32
-
-</div>
-
-> <font size="3">getattr()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.fx.Tracer.getattr](https://pytorch.org/docs/2.10/fx.html#torch.fx.Tracer.getattr)
-
-**Support Status**:
-
-<!-- npu="910b" id127 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id127 -->
-<!-- npu="A3" id128 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id128 -->
-<!-- npu="950" id129 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id129 -->
-
-</div>
-
-> <font size="3">is_leaf_module()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.fx.Tracer.is_leaf_module](https://pytorch.org/docs/2.10/fx.html#torch.fx.Tracer.is_leaf_module)
-
-**Support Status**:
-
-<!-- npu="910b" id130 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id130 -->
-<!-- npu="A3" id131 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id131 -->
-<!-- npu="950" id132 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id132 -->
-
-</div>
-
-> <font size="3">iter()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.fx.Tracer.iter](https://pytorch.org/docs/2.10/fx.html#torch.fx.Tracer.iter)
-
-**Support Status**:
-
-<!-- npu="910b" id133 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id133 -->
-<!-- npu="A3" id134 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id134 -->
-<!-- npu="950" id135 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id135 -->
-
-**Constraints & Notes**: `input` only supports fp32
-
-</div>
-
-> <font size="3">keys()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.fx.Tracer.keys](https://pytorch.org/docs/2.10/fx.html#torch.fx.Tracer.keys)
-
-**Support Status**:
-
-<!-- npu="910b" id136 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id136 -->
-<!-- npu="A3" id137 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id137 -->
-<!-- npu="950" id138 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id138 -->
-
-**Constraints & Notes**: `input` only supports fp32
-
-</div>
-
-> <font size="3">path_of_module()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.fx.Tracer.path_of_module](https://pytorch.org/docs/2.10/fx.html#torch.fx.Tracer.path_of_module)
-
-**Support Status**:
-
-<!-- npu="910b" id139 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id139 -->
-<!-- npu="A3" id140 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id140 -->
-<!-- npu="950" id141 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id141 -->
-
-</div>
-
-> <font size="3">proxy()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.fx.Tracer.proxy](https://pytorch.org/docs/2.10/fx.html#torch.fx.Tracer.proxy)
-
-**Support Status**:
-
-<!-- npu="910b" id142 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id142 -->
-<!-- npu="A3" id143 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id143 -->
-<!-- npu="950" id144 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id144 -->
-
-**Constraints & Notes**: `input` only supports fp32
-
-</div>
-
-> <font size="3">to_bool()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.fx.Tracer.to_bool](https://pytorch.org/docs/2.10/fx.html#torch.fx.Tracer.to_bool)
-
-**Support Status**:
-
-<!-- npu="910b" id145 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id145 -->
-<!-- npu="A3" id146 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id146 -->
-<!-- npu="950" id147 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id147 -->
-
-**Constraints & Notes**: `input` only supports fp32
-
-</div>
-
-> <font size="3">trace()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.fx.Tracer.trace](https://pytorch.org/docs/2.10/fx.html#torch.fx.Tracer.trace)
-
-**Support Status**:
-
-<!-- npu="910b" id148 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id148 -->
-<!-- npu="A3" id149 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id149 -->
-<!-- npu="950" id150 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id150 -->
-
-</div>
-
-</div>
-
-### torch.fx.wrap
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.fx.wrap](https://pytorch.org/docs/2.10/fx.html#torch.fx.wrap)
-
-**Support Status**:
-
-<!-- npu="910b" id151 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id151 -->
-<!-- npu="A3" id152 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id152 -->
-<!-- npu="950" id153 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id153 -->
-
-**Constraints & Notes**: `input` only supports fp32
 
 </div>
 
@@ -1104,6 +878,8 @@
 
 **Constraints & Notes**: `input` only supports fp32
 
+<a class="method_anchor" id="torch_fx_Node_all_input_nodes"></a>
+
 > <font size="3">all_input_nodes()</font>
 
 <div style="margin-left: 2em">
@@ -1123,6 +899,8 @@
 <!-- end id159 -->
 
 </div>
+
+<a class="method_anchor" id="torch_fx_Node_append"></a>
 
 > <font size="3">append()</font>
 
@@ -1146,6 +924,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_fx_Node_args"></a>
+
 > <font size="3">args()</font>
 
 <div style="margin-left: 2em">
@@ -1165,6 +945,8 @@
 <!-- end id165 -->
 
 </div>
+
+<a class="method_anchor" id="torch_fx_Node_format_node"></a>
 
 > <font size="3">format_node()</font>
 
@@ -1188,6 +970,31 @@
 
 </div>
 
+<!-- npu="910b,A3" id272 -->
+<a class="method_anchor" id="torch_fx_Node_insert_arg"></a>
+
+> <font size="3">insert_arg()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.fx.Node.insert_arg](https://pytorch.org/docs/2.10/fx.html#torch.fx.Node.insert_arg)
+
+**Support Status**:
+<!-- end id272 -->
+
+<!-- npu="910b" id202 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id202 -->
+<!-- npu="A3" id203 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id203 -->
+
+<!-- npu="910b,A3" id273 -->
+</div>
+<!-- end id273 -->
+
+<a class="method_anchor" id="torch_fx_Node_is_impure"></a>
+
 > <font size="3">is_impure()</font>
 
 <div style="margin-left: 2em">
@@ -1210,6 +1017,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_fx_Node_kwargs"></a>
+
 > <font size="3">kwargs()</font>
 
 <div style="margin-left: 2em">
@@ -1229,6 +1038,8 @@
 <!-- end id174 -->
 
 </div>
+
+<a class="method_anchor" id="torch_fx_Node_next"></a>
 
 > <font size="3">next()</font>
 
@@ -1250,6 +1061,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_fx_Node_normalized_arguments"></a>
+
 > <font size="3">normalized_arguments()</font>
 
 <div style="margin-left: 2em">
@@ -1269,6 +1082,8 @@
 <!-- end id180 -->
 
 </div>
+
+<a class="method_anchor" id="torch_fx_Node_prepend"></a>
 
 > <font size="3">prepend()</font>
 
@@ -1290,6 +1105,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_fx_Node_prev"></a>
+
 > <font size="3">prev()</font>
 
 <div style="margin-left: 2em">
@@ -1310,6 +1127,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_fx_Node_replace_all_uses_with"></a>
+
 > <font size="3">replace_all_uses_with()</font>
 
 <div style="margin-left: 2em">
@@ -1329,6 +1148,8 @@
 <!-- end id189 -->
 
 </div>
+
+<a class="method_anchor" id="torch_fx_Node_replace_input_with"></a>
 
 > <font size="3">replace_input_with()</font>
 
@@ -1352,6 +1173,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_fx_Node_stack_trace"></a>
+
 > <font size="3">stack_trace()</font>
 
 <div style="margin-left: 2em">
@@ -1371,6 +1194,8 @@
 <!-- end id195 -->
 
 </div>
+
+<a class="method_anchor" id="torch_fx_Node_update_arg"></a>
 
 > <font size="3">update_arg()</font>
 
@@ -1394,6 +1219,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_fx_Node_update_kwarg"></a>
+
 > <font size="3">update_kwarg()</font>
 
 <div style="margin-left: 2em">
@@ -1416,23 +1243,323 @@
 
 </div>
 
-> <font size="3">insert_arg()</font>
+</div>
+
+### <code><i>class</i></code> torch.fx.Tracer
 
 <div style="margin-left: 2em">
 
-**Native Documentation**: [torch.fx.Node.insert_arg](https://pytorch.org/docs/2.10/fx.html#torch.fx.Node.insert_arg)
+**Native Documentation**: [torch.fx.Tracer](https://pytorch.org/docs/2.10/fx.html#torch.fx.Tracer)
 
 **Support Status**:
 
-<!-- npu="910b" id202 -->
+<!-- npu="910b" id109 -->
 - <term>Atlas A2 training products</term>: Supported
-<!-- end id202 -->
-<!-- npu="A3" id203 -->
+<!-- end id109 -->
+<!-- npu="A3" id110 -->
 - <term>Atlas A3 training products</term>: Supported
-<!-- end id203 -->
-<!-- npu="950" id204 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id204 -->
+<!-- end id110 -->
+<!-- npu="950" id111 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id111 -->
+
+<a class="method_anchor" id="torch_fx_Tracer_call_module"></a>
+
+> <font size="3">call_module()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.fx.Tracer.call_module](https://pytorch.org/docs/2.10/fx.html#torch.fx.Tracer.call_module)
+
+**Support Status**:
+
+<!-- npu="910b" id112 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id112 -->
+<!-- npu="A3" id113 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id113 -->
+<!-- npu="950" id114 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id114 -->
+
+**Constraints & Notes**: `input` only supports fp32
+
+</div>
+
+<a class="method_anchor" id="torch_fx_Tracer_create_arg"></a>
+
+> <font size="3">create_arg()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.fx.Tracer.create_arg](https://pytorch.org/docs/2.10/fx.html#torch.fx.Tracer.create_arg)
+
+**Support Status**:
+
+<!-- npu="910b" id115 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id115 -->
+<!-- npu="A3" id116 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id116 -->
+<!-- npu="950" id117 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id117 -->
+
+</div>
+
+<a class="method_anchor" id="torch_fx_Tracer_create_args_for_root"></a>
+
+> <font size="3">create_args_for_root()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.fx.Tracer.create_args_for_root](https://pytorch.org/docs/2.10/fx.html#torch.fx.Tracer.create_args_for_root)
+
+**Support Status**:
+
+<!-- npu="910b" id118 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id118 -->
+<!-- npu="A3" id119 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id119 -->
+<!-- npu="950" id120 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id120 -->
+
+**Constraints & Notes**: `input` only supports fp32
+
+</div>
+
+<a class="method_anchor" id="torch_fx_Tracer_create_node"></a>
+
+> <font size="3">create_node()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.fx.Tracer.create_node](https://pytorch.org/docs/2.10/fx.html#torch.fx.Tracer.create_node)
+
+**Support Status**:
+
+<!-- npu="910b" id121 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id121 -->
+<!-- npu="A3" id122 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id122 -->
+<!-- npu="950" id123 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id123 -->
+
+</div>
+
+<a class="method_anchor" id="torch_fx_Tracer_create_proxy"></a>
+
+> <font size="3">create_proxy()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.fx.Tracer.create_proxy](https://pytorch.org/docs/2.10/fx.html#torch.fx.Tracer.create_proxy)
+
+**Support Status**:
+
+<!-- npu="910b" id124 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id124 -->
+<!-- npu="A3" id125 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id125 -->
+<!-- npu="950" id126 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id126 -->
+
+**Constraints & Notes**: `input` only supports fp32
+
+</div>
+
+<a class="method_anchor" id="torch_fx_Tracer_getattr"></a>
+
+> <font size="3">getattr()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.fx.Tracer.getattr](https://pytorch.org/docs/2.10/fx.html#torch.fx.Tracer.getattr)
+
+**Support Status**:
+
+<!-- npu="910b" id127 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id127 -->
+<!-- npu="A3" id128 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id128 -->
+<!-- npu="950" id129 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id129 -->
+
+</div>
+
+<a class="method_anchor" id="torch_fx_Tracer_is_leaf_module"></a>
+
+> <font size="3">is_leaf_module()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.fx.Tracer.is_leaf_module](https://pytorch.org/docs/2.10/fx.html#torch.fx.Tracer.is_leaf_module)
+
+**Support Status**:
+
+<!-- npu="910b" id130 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id130 -->
+<!-- npu="A3" id131 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id131 -->
+<!-- npu="950" id132 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id132 -->
+
+</div>
+
+<a class="method_anchor" id="torch_fx_Tracer_iter"></a>
+
+> <font size="3">iter()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.fx.Tracer.iter](https://pytorch.org/docs/2.10/fx.html#torch.fx.Tracer.iter)
+
+**Support Status**:
+
+<!-- npu="910b" id133 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id133 -->
+<!-- npu="A3" id134 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id134 -->
+<!-- npu="950" id135 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id135 -->
+
+**Constraints & Notes**: `input` only supports fp32
+
+</div>
+
+<a class="method_anchor" id="torch_fx_Tracer_keys"></a>
+
+> <font size="3">keys()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.fx.Tracer.keys](https://pytorch.org/docs/2.10/fx.html#torch.fx.Tracer.keys)
+
+**Support Status**:
+
+<!-- npu="910b" id136 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id136 -->
+<!-- npu="A3" id137 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id137 -->
+<!-- npu="950" id138 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id138 -->
+
+**Constraints & Notes**: `input` only supports fp32
+
+</div>
+
+<a class="method_anchor" id="torch_fx_Tracer_path_of_module"></a>
+
+> <font size="3">path_of_module()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.fx.Tracer.path_of_module](https://pytorch.org/docs/2.10/fx.html#torch.fx.Tracer.path_of_module)
+
+**Support Status**:
+
+<!-- npu="910b" id139 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id139 -->
+<!-- npu="A3" id140 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id140 -->
+<!-- npu="950" id141 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id141 -->
+
+</div>
+
+<a class="method_anchor" id="torch_fx_Tracer_proxy"></a>
+
+> <font size="3">proxy()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.fx.Tracer.proxy](https://pytorch.org/docs/2.10/fx.html#torch.fx.Tracer.proxy)
+
+**Support Status**:
+
+<!-- npu="910b" id142 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id142 -->
+<!-- npu="A3" id143 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id143 -->
+<!-- npu="950" id144 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id144 -->
+
+**Constraints & Notes**: `input` only supports fp32
+
+</div>
+
+<a class="method_anchor" id="torch_fx_Tracer_to_bool"></a>
+
+> <font size="3">to_bool()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.fx.Tracer.to_bool](https://pytorch.org/docs/2.10/fx.html#torch.fx.Tracer.to_bool)
+
+**Support Status**:
+
+<!-- npu="910b" id145 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id145 -->
+<!-- npu="A3" id146 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id146 -->
+<!-- npu="950" id147 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id147 -->
+
+**Constraints & Notes**: `input` only supports fp32
+
+</div>
+
+<a class="method_anchor" id="torch_fx_Tracer_trace"></a>
+
+> <font size="3">trace()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.fx.Tracer.trace](https://pytorch.org/docs/2.10/fx.html#torch.fx.Tracer.trace)
+
+**Support Status**:
+
+<!-- npu="910b" id148 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id148 -->
+<!-- npu="A3" id149 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id149 -->
+<!-- npu="950" id150 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id150 -->
 
 </div>
 
@@ -1476,6 +1603,30 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id210 -->
 
+<a class="method_anchor" id="torch_fx_Interpreter_boxed_run"></a>
+
+> <font size="3">boxed_run()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.fx.Interpreter.boxed_run](https://pytorch.org/docs/2.10/fx.html#torch.fx.Interpreter.boxed_run)
+
+**Support Status**:
+
+<!-- npu="910b" id241 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id241 -->
+<!-- npu="A3" id242 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id242 -->
+<!-- npu="950" id243 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id243 -->
+
+</div>
+
+<a class="method_anchor" id="torch_fx_Interpreter_call_function"></a>
+
 > <font size="3">call_function()</font>
 
 <div style="margin-left: 2em">
@@ -1497,6 +1648,8 @@
 **Constraints & Notes**: `input` only supports fp32
 
 </div>
+
+<a class="method_anchor" id="torch_fx_Interpreter_call_method"></a>
 
 > <font size="3">call_method()</font>
 
@@ -1520,6 +1673,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_fx_Interpreter_call_module"></a>
+
 > <font size="3">call_module()</font>
 
 <div style="margin-left: 2em">
@@ -1541,6 +1696,8 @@
 **Constraints & Notes**: `input` only supports fp32
 
 </div>
+
+<a class="method_anchor" id="torch_fx_Interpreter_fetch_args_kwargs_from_env"></a>
 
 > <font size="3">fetch_args_kwargs_from_env()</font>
 
@@ -1564,6 +1721,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_fx_Interpreter_fetch_attr"></a>
+
 > <font size="3">fetch_attr()</font>
 
 <div style="margin-left: 2em">
@@ -1585,6 +1744,8 @@
 **Constraints & Notes**: `input` only supports fp32
 
 </div>
+
+<a class="method_anchor" id="torch_fx_Interpreter_get_attr"></a>
 
 > <font size="3">get_attr()</font>
 
@@ -1608,6 +1769,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_fx_Interpreter_map_nodes_to_values"></a>
+
 > <font size="3">map_nodes_to_values()</font>
 
 <div style="margin-left: 2em">
@@ -1629,6 +1792,8 @@
 **Constraints & Notes**: `input` only supports fp32
 
 </div>
+
+<a class="method_anchor" id="torch_fx_Interpreter_output"></a>
 
 > <font size="3">output()</font>
 
@@ -1652,6 +1817,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_fx_Interpreter_placeholder"></a>
+
 > <font size="3">placeholder()</font>
 
 <div style="margin-left: 2em">
@@ -1674,6 +1841,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_fx_Interpreter_run"></a>
+
 > <font size="3">run()</font>
 
 <div style="margin-left: 2em">
@@ -1694,25 +1863,7 @@
 
 </div>
 
-> <font size="3">boxed_run()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.fx.Interpreter.boxed_run](https://pytorch.org/docs/2.10/fx.html#torch.fx.Interpreter.boxed_run)
-
-**Support Status**:
-
-<!-- npu="910b" id241 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id241 -->
-<!-- npu="A3" id242 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id242 -->
-<!-- npu="950" id243 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id243 -->
-
-</div>
+<a class="method_anchor" id="torch_fx_Interpreter_run_node"></a>
 
 > <font size="3">run_node()</font>
 
@@ -1756,6 +1907,8 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id249 -->
 
+<a class="method_anchor" id="torch_fx_Transformer_call_function"></a>
+
 > <font size="3">call_function()</font>
 
 <div style="margin-left: 2em">
@@ -1777,6 +1930,8 @@
 **Constraints & Notes**: `input` only supports fp32
 
 </div>
+
+<a class="method_anchor" id="torch_fx_Transformer_call_module"></a>
 
 > <font size="3">call_module()</font>
 
@@ -1800,6 +1955,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_fx_Transformer_get_attr"></a>
+
 > <font size="3">get_attr()</font>
 
 <div style="margin-left: 2em">
@@ -1822,6 +1979,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_fx_Transformer_placeholder"></a>
+
 > <font size="3">placeholder()</font>
 
 <div style="margin-left: 2em">
@@ -1843,6 +2002,8 @@
 **Constraints & Notes**: `input` only supports fp32
 
 </div>
+
+<a class="method_anchor" id="torch_fx_Transformer_transform"></a>
 
 > <font size="3">transform()</font>
 
