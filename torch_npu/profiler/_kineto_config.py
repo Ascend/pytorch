@@ -64,6 +64,7 @@ class _NPUExperimentalConfig(ExperimentalConfig):
     Without that handler the backend selection and native options are preserved.
     Device settings reuse the legacy configuration validation. ACLprof produces
     native files per active window and the handler can analyze them as text or DB.
+    ``op_type_include`` applies to ACLprof device capture on supported platforms.
     CPU/Python collection is separate.
     """
 
@@ -73,7 +74,8 @@ class _NPUExperimentalConfig(ExperimentalConfig):
                  aic_metrics=AiCMetrics.PipeUtilization, l2_cache=False, msprof_tx=False, mstx=False,
                  data_simplification=True, record_op_args=False, op_attr=False, host_sys=None,
                  gc_detect_threshold=None, mstx_domain_include=None, mstx_domain_exclude=None,
-                 sys_io=False, sys_interconnection=False, ftrace=None, ftrace_period=0, ftrace_bufsize=0, **kwargs):
+                 sys_io=False, sys_interconnection=False, ftrace=None, ftrace_period=0, ftrace_bufsize=0,
+                 op_type_include=None, **kwargs):
         config = {"backend": backend}
         if kwargs.get("record_python_gc_info", False):
             config["record_python_gc_info"] = True
@@ -85,6 +87,7 @@ class _NPUExperimentalConfig(ExperimentalConfig):
             sys_io=sys_io, sys_interconnection=sys_interconnection,
             msprof_tx=msprof_tx, gc_detect_threshold=gc_detect_threshold,
             ftrace=ftrace, ftrace_period=ftrace_period, ftrace_bufsize=ftrace_bufsize,
+            op_type_include=op_type_include,
         )
         # Snapshot caller-owned lists before deferred ACLprof validation.
         for key, value in self._device_options.items():
@@ -180,6 +183,9 @@ class _NPUExperimentalConfig(ExperimentalConfig):
             "mstx_domain_exclude": device._mstx_domain_exclude,
             "sys_io": device._sys_io, "sys_interconnection": device._sys_interconnection,
         }
+        if device.op_type_include:
+            config["op_type_include"] = ",".join(device.op_type_include)
+            experimental["_op_type_include"] = config["op_type_include"]
         carrier = ExperimentalConfig.__new__(ExperimentalConfig)
         state, index = _custom_profiler_config_state(self)
         values = list(state)

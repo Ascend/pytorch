@@ -57,7 +57,8 @@ struct ExperimentalConfig {
       bool sys_interconnection = false,
       std::vector<std::string> ftrace = {},
       int ftrace_period = 0,
-      int ftrace_bufsize = 0)
+      int ftrace_bufsize = 0,
+      std::string op_type_include = "")
       : trace_level(level),
         metrics(metrics),
         l2_cache(l2_cache),
@@ -71,7 +72,8 @@ struct ExperimentalConfig {
         sys_interconnection(sys_interconnection),
         ftrace(ftrace),
         ftrace_period(ftrace_period),
-        ftrace_bufsize(ftrace_bufsize) {}
+        ftrace_bufsize(ftrace_bufsize),
+        op_type_include(op_type_include) {}
   ~ExperimentalConfig() = default;
 
   std::string trace_level;
@@ -88,6 +90,7 @@ struct ExperimentalConfig {
   std::vector<std::string> ftrace;
   int ftrace_period;
   int ftrace_bufsize;
+  std::string op_type_include;
 };
 
 struct NpuProfilerConfig {

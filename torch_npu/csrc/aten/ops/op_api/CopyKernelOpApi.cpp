@@ -47,7 +47,8 @@ bool is_aclnn_cast_unsupported_dtype(const at::Tensor& tensor) {
   aclDataType dtype = c10_npu::GetAclDataType(static_cast<int64_t>(tensor.scalar_type()));
   return dtype == aclDataType::ACL_COMPLEX32 || dtype == aclDataType::ACL_HIFLOAT8 ||
       dtype == aclDataType::ACL_FLOAT8_E5M2 || dtype == aclDataType::ACL_FLOAT8_E4M3FN ||
-      dtype == aclDataType::ACL_FLOAT4_E2M1 || dtype == aclDataType::ACL_FLOAT4_E1M2 || dtype == aclDataType::ACL_INT4;
+      dtype == aclDataType::ACL_FLOAT4_E2M1 || dtype == aclDataType::ACL_FLOAT4_E1M2 ||
+      dtype == aclDataType::ACL_INT4 || dtype == aclDataType::ACL_HIFLOAT4;
 }
 
 bool should_fallback_to_cpu_cast(const at::Tensor& dst, const at::Tensor& src) {

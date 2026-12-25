@@ -15,6 +15,7 @@
 #include "torch_npu/csrc/core/npu/NPUAffinityController.h"
 #include "torch_npu/csrc/core/npu/register/OptionsManager.h"
 #include "torch_npu/csrc/core/npu/GetCANNInfo.h"
+#include "torch_npu/csrc/framework/interface/AclOpCompileInterface.h"
 #include "torch_npu/csrc/framework/interface/EnvVariables.h"
 #include <acl/acl_rt.h>
 #ifndef BUILD_LIBTORCH
@@ -641,6 +642,13 @@ uint32_t GetResInCurrentThread(int32_t type) {
   uint32_t value;
   NPU_CHECK_ERROR(c10_npu::acl::AclrtGetResInCurrentThread(restype, &value));
   return value;
+}
+
+void SetOpEarlyStart(int64_t enable) {
+  TORCH_CHECK(enable == 0 || enable == 1, "enable must be 0 or 1", PTA_ERROR(ErrCode::VALUE));
+  NPUStatus ret = emptyAllNPUStream();
+  TORCH_CHECK(ret == NPU_STATUS_SUCCESS, "Failed to empty NPU task queue, ret: ", ret, PTA_ERROR(ErrCode::INTERNAL));
+  NPU_CHECK_ERROR(at_npu::native::AclrtSetSysParamOpt(ACL_OPT_ENABLE_KERNEL_EARLY_START, enable));
 }
 
 void SetDeterministicLevel(uint32_t level) {

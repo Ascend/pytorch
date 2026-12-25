@@ -1,3 +1,4 @@
+import functools
 import os
 import numpy as np
 
@@ -7,9 +8,21 @@ import torch.distributed.distributed_c10d as c10d
 import torch.multiprocessing as mp
 
 from torch_npu.testing.testcase import TestCase, run_tests
-from torch_npu.testing.common_utils import create_common_tensor
+from torch_npu.testing.common_utils import create_common_tensor, SupportedDevices
 from torch_npu.testing.common_distributed import skipIfUnsupportMultiNPU
 import torch_npu
+
+# ---------------------------------------------------------------------------
+# hccl_op_expansion_mode device support policy
+#
+# mode 0/1/2 — supported from A1 onwards, including all future chips.
+# mode 5     — A5 and all future chips.  Use a denylist so new chips
+#              are automatically included without any code change.
+# ---------------------------------------------------------------------------
+_COMMON_EXPANSION_MODES = [0, 2]
+_HOST_EXPANSION_MODES = [1]
+_CCU_EXPANSION_MODES = [5, 6]
+
 
 
 class OptionsTest(TestCase):
@@ -157,8 +170,10 @@ class OptionsTest(TestCase):
             OptionsTest._init_dist_hccl(rank, options, world_size)
             dist.all_reduce(input1)
 
-        test_case.assertTrue(error_expect in str(cm.exception),
-            f"Expected error messages '{error_expect}' not found in actual error: {str(cm.exception)}")
+        test_case.assertTrue(
+            error_expect in str(cm.exception),
+            f"Expected error messages '{error_expect}' not found in actual error: {str(cm.exception)}",
+        )
 
     @classmethod
     def _test_options_group_name_wrong_types(cls, rank, ranks, world_size, input1):
@@ -166,11 +181,23 @@ class OptionsTest(TestCase):
 
     @classmethod
     def _test_options_qos_traffic_class_wrong_types(cls, rank, ranks, world_size, input1):
-        cls._test_options_wrong_type(rank, {"qos_traffic_class": "123"}, "Value type of qos_traffic_class should be int.", world_size, input1)
+        cls._test_options_wrong_type(
+            rank,
+            {"qos_traffic_class": "123"},
+            "Value type of qos_traffic_class should be int.",
+            world_size,
+            input1,
+        )
 
     @classmethod
     def _test_options_qos_service_level_wrong_types(cls, rank, ranks, world_size, input1):
-        cls._test_options_wrong_type(rank, {"qos_service_level": "123"}, "Value type of qos_service_level should be int.", world_size, input1)
+        cls._test_options_wrong_type(
+            rank,
+            {"qos_service_level": "123"},
+            "Value type of qos_service_level should be int.",
+            world_size,
+            input1,
+        )
 
     @classmethod
     def _test_options_hccl_sdma_qos_wrong_types(cls, rank, ranks, world_size, input1):
@@ -179,15 +206,33 @@ class OptionsTest(TestCase):
 
     @classmethod
     def _test_options_hccl_op_expansion_mode_wrong_types(cls, rank, ranks, world_size, input1):
-        cls._test_options_wrong_type(rank, {"hccl_op_expansion_mode": "123"}, "Value type of hccl_op_expansion_mode should be int.", world_size, input1)
+        cls._test_options_wrong_type(
+            rank,
+            {"hccl_op_expansion_mode": "123"},
+            "Value type of hccl_op_expansion_mode should be int.",
+            world_size,
+            input1,
+        )
 
     @classmethod
     def _test_options_hccl_exec_timeout_wrong_type(cls, rank, ranks, world_size, input1):
-        cls._test_options_wrong_type(rank, {"hccl_exec_timeout": "123"}, "Value type of hccl_exec_timeout should be int.", world_size, input1)
+        cls._test_options_wrong_type(
+            rank,
+            {"hccl_exec_timeout": "123"},
+            "Value type of hccl_exec_timeout should be int.",
+            world_size,
+            input1,
+        )
 
     @classmethod
     def _test_options_hccl_exec_timeout_invalid(cls, rank, ranks, world_size, input1):
-        cls._test_options_wrong_type(rank, {"hccl_exec_timeout": 2147483648}, "Value type of hccl_exec_timeout exceeds INT32_MAX(2147483647).", world_size, input1)
+        cls._test_options_wrong_type(
+            rank,
+            {"hccl_exec_timeout": 2147483648},
+            "Value type of hccl_exec_timeout exceeds INT32_MAX(2147483647).",
+            world_size,
+            input1,
+        )
 
     @classmethod
     def _test_options_hccl_algo_wrong_type(cls, rank, ranks, world_size, input1):
@@ -195,11 +240,23 @@ class OptionsTest(TestCase):
 
     @classmethod
     def _test_options_hccl_retry_enable_wrong_type(cls, rank, ranks, world_size, input1):
-        cls._test_options_wrong_type(rank, {"hccl_retry_enable": 123}, "Value type of hccl_retry_enable should be string.", world_size, input1)
+        cls._test_options_wrong_type(
+            rank,
+            {"hccl_retry_enable": 123},
+            "Value type of hccl_retry_enable should be string.",
+            world_size,
+            input1,
+        )
 
     @classmethod
     def _test_options_hccl_retry_params_wrong_type(cls, rank, ranks, world_size, input1):
-        cls._test_options_wrong_type(rank, {"hccl_retry_params": 123}, "Value type of hccl_retry_params should be string.", world_size, input1)
+        cls._test_options_wrong_type(
+            rank,
+            {"hccl_retry_params": 123},
+            "Value type of hccl_retry_params should be string.",
+            world_size,
+            input1,
+        )
 
     @classmethod
     def _test_options_hccl_algo_exceed_length(cls, rank, ranks, world_size, input1):
@@ -219,8 +276,10 @@ class OptionsTest(TestCase):
 
             default_pg = c10d._get_default_group()._get_backend(torch.device('npu'))
             actual_algo = default_pg.options.hccl_config.get("hccl_algo", "")
-            test_case.assertEqual(len(actual_algo), max_length - 1,
-                                "hccl_algo should be truncated to HCCL_COMM_ALGO_MAX_LENGTH - 1")
+            test_case.assertEqual(
+                len(actual_algo), max_length - 1,
+                "hccl_algo should be truncated to HCCL_COMM_ALGO_MAX_LENGTH - 1",
+            )
         except RuntimeError as e:
             if "HCCL function error" or "call hccl api failed" in str(e):
                 test_case.assertTrue(True, "HCCL init failed as expected")
@@ -228,6 +287,33 @@ class OptionsTest(TestCase):
         finally:
             if dist.is_initialized():
                 dist.destroy_process_group()
+
+    @classmethod
+    def _test_expansion_mode(cls, rank, world_size, input1, mode):
+        """共用的展开模式验证逻辑：设置 mode，执行 all_reduce，校验配置生效。"""
+        test_case = TestCase()
+        options = torch_npu._C._distributed_c10d.ProcessGroupHCCL.Options()
+        options.hccl_config = {"hccl_op_expansion_mode": mode}
+        cls._init_dist_hccl(rank, options, world_size)
+
+        try:
+            tensor = input1.npu(rank)
+            dist.all_reduce(tensor)
+
+            default_pg = c10d._get_default_group()._get_backend(torch.device(f'npu:{rank}'))
+            test_case.assertEqual(
+                default_pg.options.hccl_config.get("hccl_op_expansion_mode"), mode,
+                f"hccl_op_expansion_mode should be {mode}"
+            )
+        finally:
+            if dist.is_initialized():
+                dist.destroy_process_group()
+
+    @classmethod
+    def _test_expansion_mode_worker(cls, rank, ranks, world_size, input1, mode):
+        cls._test_expansion_mode(rank, world_size, input1, mode)
+
+
 
     def _test_multiprocess(self, f, input1, world_size):
         ctx = mp.get_context('spawn')
@@ -363,6 +449,32 @@ class OptionsTest(TestCase):
             exp_input, input1 = create_common_tensor(shape, -10, 10)
             self._test_multiprocess(OptionsTest._test_options_hccl_config_all_reduce,
                                     input1, world_size)
+
+    @skipIfUnsupportMultiNPU(2)
+    def test_options_hccl_op_expansion_mode_common(self):
+        shape = [np.int32, 0, [2, 3, 16]]
+        for mode in _COMMON_EXPANSION_MODES:
+            exp_input, input1 = create_common_tensor(shape, -10, 10)
+            worker = functools.partial(OptionsTest._test_expansion_mode_worker, mode=mode)
+            self._test_multiprocess(worker, input1, world_size=2)
+
+    @skipIfUnsupportMultiNPU(2)
+    @SupportedDevices(['Ascend910B', 'Ascend910_93'])
+    def test_options_hccl_op_expansion_mode_host(self):
+        shape = [np.int32, 0, [2, 3, 16]]
+        for mode in _HOST_EXPANSION_MODES:
+            exp_input, input1 = create_common_tensor(shape, -10, 10)
+            worker = functools.partial(OptionsTest._test_expansion_mode_worker, mode=mode)
+            self._test_multiprocess(worker, input1, world_size=2)
+
+    @skipIfUnsupportMultiNPU(2)
+    @SupportedDevices(['Ascend950'])
+    def test_options_hccl_op_expansion_mode_ccu(self):
+        shape = [np.int32, 0, [2, 3, 16]]
+        for mode in _CCU_EXPANSION_MODES:
+            exp_input, input1 = create_common_tensor(shape, -10, 10)
+            worker = functools.partial(OptionsTest._test_expansion_mode_worker, mode=mode)
+            self._test_multiprocess(worker, input1, world_size=2)
 
 if __name__ == '__main__':
     run_tests()

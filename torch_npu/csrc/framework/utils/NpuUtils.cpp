@@ -356,7 +356,9 @@ const std::string AclDataTypeToString(aclDataType descDType) {
       {ACL_FLOAT6_E3M2, "ACL_FLOAT6_E3M2"},
       {ACL_FLOAT6_E2M3, "ACL_FLOAT6_E2M3"},
       {ACL_FLOAT4_E2M1, "ACL_FLOAT4_E2M1"},
-      {ACL_FLOAT4_E1M2, "ACL_FLOAT4_E1M2"}};
+      {ACL_FLOAT4_E1M2, "ACL_FLOAT4_E1M2"},
+      {ACL_HIFLOAT4, "ACL_HIFLOAT4"},
+      {ACL_HIFLOAT4_SCALE, "ACL_HIFLOAT4_SCALE"}};
 
   const auto iter = ACL_TYPE_TO_STRING_TYPE_MAP.find(descDType);
   return iter != ACL_TYPE_TO_STRING_TYPE_MAP.end() ? iter->second

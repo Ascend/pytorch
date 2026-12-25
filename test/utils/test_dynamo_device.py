@@ -48,6 +48,12 @@ class DynamoDevice(TestCase):
         result = NpuInterface.Worker.current_device()
         self.assertEqual(result, 1)
 
+    def test_exchange_device_different_device(self):
+        with patch('torch_npu.utils._dynamo_device.current_device', return_value=0):
+            with patch('torch_npu.utils._dynamo_device.set_device') as mock_set_device:
+                self.assertEqual(NpuInterface.exchange_device(1), 0)
+                mock_set_device.assert_called_once_with(1)
+
     def test_worker_set_device(self):
         if "npu" in caching_worker_current_devices:
             del caching_worker_current_devices["npu"]

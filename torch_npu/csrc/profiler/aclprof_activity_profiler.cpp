@@ -138,6 +138,7 @@ void AclprofActivityProfiler::configure(const libkineto::Config& config) {
     trace.host_sys = json.value("host_sys", std::vector<std::string>{});
     trace.sys_io = json.value("sys_io", false);
     trace.sys_interconnection = json.value("sys_interconnection", false);
+    trace.op_type_include = json.value("op_type_include", std::string{});
     auto path = json.value("output_path", std::string{});
     if (path.empty()) {
       path = std::filesystem::current_path().string();

@@ -113,6 +113,8 @@ C10_NPU_API uint32_t GetResInCurrentThread(int32_t type);
 
 C10_NPU_API void SetDeterministicLevel(uint32_t level);
 
+C10_NPU_API void SetOpEarlyStart(int64_t enable);
+
 enum class DeterministicBackend { Legacy, V2 };
 
 struct DeterministicSnapshot {

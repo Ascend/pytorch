@@ -10,6 +10,8 @@
 #include "torch_npu/csrc/framework/interface/AclInterface.h"
 #include "torch_npu/csrc/framework/interface/LibAscendHal.h"
 #include "torch_npu/csrc/framework/interface/MsProfilerInterface.h"
+#include "torch_npu/csrc/core/npu/GetCANNInfo.h"
+#include "torch_npu/csrc/core/npu/NpuVariables.h"
 #include "torch_npu/csrc/core/npu/npu_log.h"
 #include "torch_npu/csrc/core/npu/NPUStream.h"
 #include "torch_npu/csrc/toolkit/profiler/common/utils.h"
@@ -166,6 +168,7 @@ uint64_t ProfilerMgr::PrepareProfilerConfig(const NpuTraceConfig& npu_config) {
   PrepareProfilerHostSysConfig(npu_config.host_sys);
   PrepareProfilerHostFtraceConfig(npu_config);
   PrepareProfilerDeviceSysConfig(npu_config);
+  PrepareProfilerOpTypeConfig(npu_config.op_type_include);
   if (npu_config.op_attr) {
     datatype_config |= ACL_PROF_OP_ATTR;
   }
@@ -232,6 +235,34 @@ void ProfilerMgr::PrepareProfilerHostSysConfig(const std::vector<std::string>& h
       ASCEND_LOGE("Failed call aclprofSetConfig to ACL_PROF_HOST_SYS. error_code: %d", static_cast<int>(hostSysRet));
     }
   }
+}
+
+void ProfilerMgr::PrepareProfilerOpTypeConfig(const std::string& op_type_include) {
+  // Warmup and start share a profiling session, and msprof accumulates the configured types.
+  if (op_type_include.empty() || op_type_include_applied_ == op_type_include) {
+    return;
+  }
+  constexpr const char* kMinOpTypeCannVersion = "9.3.0";
+  static const bool isCannVersionSupported = []() { return IsGteCANNVersion(kMinOpTypeCannVersion); }();
+  if (!isCannVersionSupported) {
+    ASCEND_LOGW(
+        "op_type_include requires CANN version %s or later, current version is %s, ignored.",
+        kMinOpTypeCannVersion,
+        GetCANNVersion().c_str());
+    return;
+  }
+  if (c10_npu::GetSocVersion() < c10_npu::SocVersion::Ascend960) {
+    ASCEND_LOGW("op_type_include requires Ascend960 or later, ignored.");
+    return;
+  }
+  auto ret = at_npu::native::AclprofSetConfig(ACL_PROF_OPTYPE, op_type_include.c_str(), op_type_include.size());
+  if (ret != ACL_SUCCESS) {
+    ASCEND_LOGW(
+        "Failed to set op_type_include, ret code: %d. Profiling continues without the filter.", static_cast<int>(ret));
+    return;
+  }
+  op_type_include_applied_ = op_type_include;
+  ASCEND_LOGI("Profiling only the operator types specified by op_type_include: %s", op_type_include.c_str());
 }
 
 void ProfilerMgr::PrepareProfilerDeviceSysConfig(const NpuTraceConfig& npu_config) {
@@ -405,6 +436,7 @@ void ProfilerMgr::Finalize() {
     at_npu::native::AclProfilingFinalize();
   }
   npu_trace_.store(false);
+  op_type_include_applied_.clear();
 }
 
 namespace {
@@ -570,6 +602,7 @@ void ProfilerMgr::FinishAclprof(const void* owner, bool* acquired, bool complete
     aclprofInitialized_ = false;
   }
   npu_trace_.store(false);
+  op_type_include_applied_.clear();
   aclprofOwner_ = nullptr;
   if (acquired != nullptr) {
     *acquired = false;

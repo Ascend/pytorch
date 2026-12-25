@@ -87,6 +87,32 @@ class TestAclprofNative(TestCase):
                 self.assertEqual(payload["profiler_level"], "Level1")
                 self.assertEqual((payload["l2_cache"], payload["op_attr"]), (True, True))
 
+    def test_op_type_include_reaches_aclprof_config(self):
+        op_types = [" MatMul ", "", "Index", "MatMul"]
+        explicit_config = _NPUExperimentalConfig(backend="aclprof", op_type_include=op_types)
+        restored_config = pickle.loads(pickle.dumps(explicit_config))
+        with tempfile.TemporaryDirectory() as directory:
+            handler = tensorboard_trace_handler(directory, analyse_flag=False)
+            profiles = (
+                torch.profiler.profile(experimental_config=restored_config),
+                torch.profiler.profile(
+                    experimental_config=_NPUExperimentalConfig(op_type_include=op_types),
+                    on_trace_ready=handler,
+                ),
+            )
+            for prof in profiles:
+                payload = json.loads(_custom_profiler_config(prof.experimental_config))
+                self.assertEqual(payload["backend"], "aclprof")
+                self.assertEqual(payload["op_type_include"], "MatMul,Index")
+            self.assertEqual(
+                handler._aclprof_config["experimental_config"]["_op_type_include"],
+                "MatMul,Index",
+            )
+
+        prof = torch.profiler.profile(experimental_config=_NPUExperimentalConfig(backend="aclprof"))
+        payload = json.loads(_custom_profiler_config(prof.experimental_config))
+        self.assertNotIn("op_type_include", payload)
+
     def test_binding_preserves_native_config_state(self):
         cfg = _NPUExperimentalConfig(profiler_level="Level1", enable_cuda_sync_events=True)
         before = cfg.__getstate__()

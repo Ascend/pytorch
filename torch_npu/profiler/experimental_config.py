@@ -105,6 +105,7 @@ class _ExperimentalConfig:
         ftrace: list = None,
         ftrace_period: int = 0,
         ftrace_bufsize: int = 0,
+        op_type_include: Optional[list] = None,
     ):
         self._profiler_level = profiler_level
         self._aic_metrics = aic_metrics
@@ -124,10 +125,12 @@ class _ExperimentalConfig:
         self._ftrace = ftrace if ftrace else []
         self._ftrace_period = ftrace_period
         self._ftrace_bufsize = ftrace_bufsize
+        self._op_type_include = op_type_include if op_type_include else []
         self._check_params()
         self._check_mstx_domain_params()
         self._check_ftrace_params()
         self._check_host_sys_params()
+        self._check_op_type_include_params()
 
     def __call__(self) -> torch_npu._C._profiler._ExperimentalConfig:
         return torch_npu._C._profiler._ExperimentalConfig(
@@ -145,6 +148,7 @@ class _ExperimentalConfig:
             ftrace=self._ftrace,
             ftrace_period=self._ftrace_period,
             ftrace_bufsize=self._ftrace_bufsize,
+            op_type_include=",".join(self._op_type_include),
         )
 
     @property
@@ -162,6 +166,28 @@ class _ExperimentalConfig:
     @property
     def tx_enabled(self):
         return self._msprof_tx or self._mstx
+
+    @property
+    def op_type_include(self):
+        return self._op_type_include
+
+    def _check_op_type_include_params(self):
+        if not self._op_type_include:
+            return
+        if not isinstance(self._op_type_include, list):
+            print_warn_msg("Invalid parameter op_type_include, which must be of list type, reset it to default.")
+            self._op_type_include = []
+            return
+        if any(not isinstance(op_type, str) for op_type in self._op_type_include):
+            print_warn_msg("Invalid parameter op_type_include, which contents must be of str type, reset it to default.")
+            self._op_type_include = []
+            return
+        cleaned = []
+        for op_type in self._op_type_include:
+            op_type = op_type.strip()
+            if op_type and op_type not in cleaned:
+                cleaned.append(op_type)
+        self._op_type_include = cleaned
 
     @staticmethod
     def _conver_export_type_to_list(export_type: Union[str, list]) -> list:
