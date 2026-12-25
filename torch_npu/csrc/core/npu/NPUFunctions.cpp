@@ -346,11 +346,12 @@ aclError SynchronizeUsedDevices() {
 
 aclrtContext GetDeviceContext(int32_t device) {
   std::lock_guard<std::recursive_mutex> lock(mtx);
-  if (used_devices.find(device) == used_devices.end()) {
+  auto it = used_devices.find(device);
+  if (it == used_devices.end()) {
     ASCEND_LOGE("NPU device %d has not been initialized! Can not get context", device);
     return nullptr;
   }
-  return used_devices[device];
+  return it->second;
 }
 
 bool isDeviceCtxActive(int32_t device) {
@@ -358,10 +359,8 @@ bool isDeviceCtxActive(int32_t device) {
     return hasPrimaryContext(device);
   }
   std::lock_guard<std::recursive_mutex> lock(mtx);
-  if (used_devices.find(device) == used_devices.end()) {
-    return false;
-  }
-  return used_devices[device] != nullptr;
+  auto it = used_devices.find(device);
+  return it != used_devices.end() && it->second != nullptr;
 }
 
 std::optional<c10::DeviceIndex> getDeviceIndexWithPrimaryContext() {
