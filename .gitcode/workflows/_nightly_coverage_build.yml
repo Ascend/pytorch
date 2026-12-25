@@ -20,6 +20,11 @@ on:
         required: false
         type: string
         default: "cpu=32"
+      TORCH_NPU_REF:
+        description: torch_npu branch/tag to build (default master)
+        required: false
+        type: string
+        default: "master"
 
 jobs:
   build:
@@ -36,12 +41,28 @@ jobs:
       wheel: ${{ steps.build.outputs.wheel }}
       status: ${{ steps.build.outputs.status }}
     steps:
-      - name: checkout
+      - name: Checkout torch_npu source
         uses: checkout
+        with:
+          repository: https://gitcode.com/${{ atomgit.repository }}.git
+          ref: ${{ inputs.TORCH_NPU_REF }}
+          fetch-depth: 1
+          submodules: recursive
+
+      - name: Checkout CI scripts from trigger commit
+        uses: checkout
+        with:
+          repository: https://gitcode.com/${{ atomgit.repository }}.git
+          ref: ${{ atomgit.sha }}
+          path: ci-scripts
+          fetch-depth: 1
 
       - name: Write build environment info
+        env:
+          TORCH_NPU_REF: ${{ inputs.TORCH_NPU_REF }}
         run: |
           echo "=== Build Environment Info ===" > build_msg.txt
+          echo "torch_npu ref: ${TORCH_NPU_REF}" >> build_msg.txt
           echo "Python Version:" >> build_msg.txt
           ${PYTHON_BIN} --version >> build_msg.txt 2>&1
           echo "CMake Version:" >> build_msg.txt
@@ -57,10 +78,11 @@ jobs:
           PY_VER=$(${PYTHON_BIN} -c 'import sys; print("%d.%d" % sys.version_info[:2])')
           PY_TAG="cp${PY_VER//./}"
           echo "Python: ${PYTHON_BIN} ${PY_VER}, wheel tag: ${PY_TAG}"
-          ${PYTHON_BIN} .gitcode/scripts/install_pytorch_from_requirements.py \
+          ${PYTHON_BIN} ci-scripts/.gitcode/scripts/install_pytorch_from_requirements.py \
             --arch aarch64 \
             --python-tag "${PY_TAG}" \
-            --python-exe ${PYTHON_BIN}
+            --python-exe ${PYTHON_BIN} \
+            --requirements requirements.txt
 
       - name: Install nanobind
         run: |
@@ -74,7 +96,7 @@ jobs:
           BUILD_WITHOUT_SHA: "1"
         run: |
           export CCACHE_BASEDIR="${ATOMGIT_WORKSPACE}"
-          source .gitcode/scripts/ccache_env.sh
+          source ci-scripts/.gitcode/scripts/ccache_env.sh
 
           TORCH_SPEC=$(grep -E '^torch==' requirements.txt | head -1 | sed 's/^torch==//')
           TORCH_VER=$(echo "${TORCH_SPEC}" | grep -oE '^[0-9]+\.[0-9]+\.[0-9]+' | head -1)
@@ -84,7 +106,14 @@ jobs:
           fi
           echo "Resolved torch from requirements.txt: ${TORCH_SPEC} -> ${TORCH_VER}"
           PY_VER=$(${PYTHON_BIN} -c 'import sys; print("%d.%d" % sys.version_info[:2])')
-          bash ci/build.sh --python="${PY_VER}" --torch="${TORCH_VER}" 2>&1 | tee /tmp/build_torch_npu.log
+          # 老版本分支的 ci/build.sh 不识别 --torch, 仅当脚本支持时才传入
+          TORCH_ARG=""
+          if grep -q -- '--torch=' ci/build.sh; then
+            TORCH_ARG="--torch=${TORCH_VER}"
+          else
+            echo "ci/build.sh does not support --torch, skip it"
+          fi
+          bash ci/build.sh --python="${PY_VER}" ${TORCH_ARG} 2>&1 | tee /tmp/build_torch_npu.log
           BUILD_STATUS=${PIPESTATUS[0]}
           ccache -s 2>&1
           echo "${BUILD_STATUS}" > build_status.txt

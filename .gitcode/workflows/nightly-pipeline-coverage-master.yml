@@ -1,22 +1,16 @@
-# TorchNPU test coverage nightly pipeline
-# Flow: build → collect → coverage (8 jobs) → merge
+# TorchNPU test coverage pipeline for master.
+# Stages: build → collect → coverage (8 jobs) → merge.
 #
-# Four stages:
-#   1. stage_build     Build the torch_npu wheel
-#   2. stage_collect   Collect test cases and split them into shards
-#   3. stage_coverage  Run tests and collect coverage, 8 jobs in total:
-#                        - distributed 2-card x2 (cov_dist_2card_1/2)
-#                        - distributed 8-card   (cov_dist)
-#                        - regular NPU 5 shards (cov_reg_npu_1..5)
-#   4. stage_merge     Merge coverage shards, package release.tar.gz and upload to OBS (always runs)
+# Results are published per branch: pta/coverage/torch_npu/<ref>/latest/ and
+# .../<ref>/7day-cache/.
+#
+# Runs on schedule only: master daily at 19:00 UTC.
 
-name: TorchNPU Coverage Nightly
+name: TorchNPU Coverage Nightly (Master)
 
-# Scheduled runs only: a complete result is always published to OBS latest, so manual triggers
-# are intentionally not enabled.
 on:
   schedule:
-    - cron: "0 20 * * *"    # 20:00 Beijing time
+    - cron: "0 19 * * *"   # daily: master
 
 concurrency:
   enable: true
@@ -52,31 +46,57 @@ env:
   NPU_LABEL_REG: "npu=8"
   NPU_LABEL_REPORT: "npu=1"
   COVERAGE_SOURCE: "torch_npu"
-  OBS_OBJECT_PREFIX: "pta/coverage/torch_npu/latest/"
-  OBS_SHARD_PREFIX: "pta/coverage/torch_npu/7day-cache/"
-  # Bucket/endpoint shared by shard upload (stage_coverage) and merge download;
-  # passed explicitly to every OBS job so the values are defined in one place
   OBS_BUCKET: "pta-pr"
   OBS_ENDPOINT: "obs.cn-north-4.myhuaweicloud.com"
-  # Shard object names; must match COVERAGE_SHARD of each job in stage_coverage
   COVERAGE_SHARDS: "cov-data-distributed_2card,cov-data-distributed_2card-2,cov-data-distributed,cov-data-reg-npu-1,cov-data-reg-npu-2,cov-data-reg-npu-3,cov-data-reg-npu-4,cov-data-reg-npu-5"
   SHARD_STRATEGY: "round-robin"
 
 stages:
-  # Stage 1: build
+  # Stage 1: build master
   stage_build:
     name: stage_build
     select: selected_by_default
     jobs:
+      resolve:
+        name: resolve-inputs
+        runs-on: [ self-hosted, x86, cpu=2 ]
+        outputs:
+          torch_npu_ref: ${{ steps.resolve.outputs.torch_npu_ref }}
+          obs_object_prefix: ${{ steps.resolve.outputs.obs_object_prefix }}
+          obs_shard_prefix: ${{ steps.resolve.outputs.obs_shard_prefix }}
+          docker_image: ${{ steps.resolve.outputs.docker_image }}
+        steps:
+          - name: Resolve torch_npu ref and OBS namespace
+            id: resolve
+            env:
+              EVENT_NAME: ${{ atomgit.event_name }}
+            run: |
+              set -euo pipefail
+              REF="master"
+              SHA="${{ atomgit.sha }}"
+              if [ -z "${SHA}" ]; then
+                echo "ERROR: atomgit.sha is empty, cannot pin commit" >&2
+                exit 1
+              fi
+              echo "event=${EVENT_NAME:-unknown}, ref=${REF}, sha=${SHA}"
+              echo "torch_npu_ref=${SHA}" >> "$ATOMGIT_OUTPUT"
+              echo "obs_object_prefix=pta/coverage/torch_npu/${REF}/latest/" >> "$ATOMGIT_OUTPUT"
+              echo "obs_shard_prefix=pta/coverage/torch_npu/${REF}/7day-cache/" >> "$ATOMGIT_OUTPUT"
+              echo "docker_image=${DOCKER_BASE_IMAGE}" >> "$ATOMGIT_OUTPUT"
+              echo "resolved ref=${REF}, sha=${SHA}, image=${DOCKER_BASE_IMAGE}"
+              echo "resolved object prefix=pta/coverage/torch_npu/${REF}/latest/"
+
       build:
         name: build
         select: selected_by_default
+        needs: resolve
         uses: .gitcode/workflows/_nightly_coverage_build.yml
         with:
           MAX_JOBS: ${{ env.MAX_JOBS }}
-          DOCKER_IMAGE: ${{ env.DOCKER_BASE_IMAGE }}
+          DOCKER_IMAGE: ${{ jobs.resolve.outputs.docker_image }}
           CONTAINER_OPTIONS: ${{ env.CONTAINER_OPTS_BUILD_NPU }}
           RUNS_ON_SPEC: ${{ env.NPU_LABEL_BUILD }}
+          TORCH_NPU_REF: ${{ jobs.resolve.outputs.torch_npu_ref }}
 
   # Stage 2: collect + shard
   stage_collect:
@@ -95,9 +115,10 @@ stages:
           COLLECT_PARALLEL: ${{ env.COLLECT_PARALLEL }}
           SHARD_STRATEGY: ${{ env.SHARD_STRATEGY }}
           RUNNER_LABEL: ${{ env.NPU_LABEL_COLLECT }}
-          DOCKER_IMAGE: ${{ env.DOCKER_BASE_IMAGE }}
+          DOCKER_IMAGE: ${{ jobs.resolve.outputs.docker_image }}
+          TORCH_NPU_REF: ${{ jobs.resolve.outputs.torch_npu_ref }}
 
-  # Stage 3: coverage tests (13 jobs)
+  # Stage 3: coverage tests (8 jobs)
   stage_coverage:
     name: stage_coverage
     select: selected_by_default
@@ -112,14 +133,15 @@ stages:
           REPORT_NAME: cov-reports-distributed_2card
           COVERAGE_SHARD: cov-data-distributed_2card
           COVERAGE_SOURCE: ${{ env.COVERAGE_SOURCE }}
-          DOCKER_IMAGE: ${{ env.DOCKER_BASE_IMAGE }}
+          DOCKER_IMAGE: ${{ jobs.resolve.outputs.docker_image }}
           CASE_TIMEOUT: ${{ env.CASE_TIMEOUT }}
           OBS_BUCKET: ${{ env.OBS_BUCKET }}
           OBS_ENDPOINT: ${{ env.OBS_ENDPOINT }}
-          OBS_SHARD_PREFIX: ${{ env.OBS_SHARD_PREFIX }}
+          OBS_SHARD_PREFIX: ${{ jobs.resolve.outputs.obs_shard_prefix }}
           CARDS_PER_TEST: "2"
           CONTAINER_OPTIONS: ${{ env.CONTAINER_OPTS_COLLECT }}
           NPU_LABEL: ${{ env.NPU_LABEL_DIST_2CARD }}
+          TORCH_NPU_REF: ${{ jobs.resolve.outputs.torch_npu_ref }}
 
       cov_dist_2card_2:
         name: cov-dist-2card-2
@@ -130,14 +152,15 @@ stages:
           REPORT_NAME: cov-reports-distributed_2card-2
           COVERAGE_SHARD: cov-data-distributed_2card-2
           COVERAGE_SOURCE: ${{ env.COVERAGE_SOURCE }}
-          DOCKER_IMAGE: ${{ env.DOCKER_BASE_IMAGE }}
+          DOCKER_IMAGE: ${{ jobs.resolve.outputs.docker_image }}
           CASE_TIMEOUT: ${{ env.CASE_TIMEOUT }}
           OBS_BUCKET: ${{ env.OBS_BUCKET }}
           OBS_ENDPOINT: ${{ env.OBS_ENDPOINT }}
-          OBS_SHARD_PREFIX: ${{ env.OBS_SHARD_PREFIX }}
+          OBS_SHARD_PREFIX: ${{ jobs.resolve.outputs.obs_shard_prefix }}
           CARDS_PER_TEST: "2"
           CONTAINER_OPTIONS: ${{ env.CONTAINER_OPTS_NPU }}
           NPU_LABEL: ${{ env.NPU_LABEL_DIST_2CARD }}
+          TORCH_NPU_REF: ${{ jobs.resolve.outputs.torch_npu_ref }}
 
       # Distributed: 8 cards
       cov_dist:
@@ -149,16 +172,17 @@ stages:
           REPORT_NAME: cov-reports-distributed
           COVERAGE_SHARD: cov-data-distributed
           COVERAGE_SOURCE: ${{ env.COVERAGE_SOURCE }}
-          DOCKER_IMAGE: ${{ env.DOCKER_BASE_IMAGE }}
+          DOCKER_IMAGE: ${{ jobs.resolve.outputs.docker_image }}
           CASE_TIMEOUT: ${{ env.CASE_TIMEOUT }}
           OBS_BUCKET: ${{ env.OBS_BUCKET }}
           OBS_ENDPOINT: ${{ env.OBS_ENDPOINT }}
-          OBS_SHARD_PREFIX: ${{ env.OBS_SHARD_PREFIX }}
+          OBS_SHARD_PREFIX: ${{ jobs.resolve.outputs.obs_shard_prefix }}
           CARDS_PER_TEST: "8"
           CONTAINER_OPTIONS: ${{ env.CONTAINER_OPTS_NPU }}
           NPU_LABEL: ${{ env.NPU_LABEL_DIST }}
+          TORCH_NPU_REF: ${{ jobs.resolve.outputs.torch_npu_ref }}
 
-      # Regular NPU: 10 shards
+      # Regular NPU: 5 shards
       cov_reg_npu_1:
         name: cov-reg-npu-1
         select: selected_by_default
@@ -168,14 +192,15 @@ stages:
           REPORT_NAME: cov-reports-reg-npu-1
           COVERAGE_SHARD: cov-data-reg-npu-1
           COVERAGE_SOURCE: ${{ env.COVERAGE_SOURCE }}
-          DOCKER_IMAGE: ${{ env.DOCKER_BASE_IMAGE }}
+          DOCKER_IMAGE: ${{ jobs.resolve.outputs.docker_image }}
           CASE_TIMEOUT: ${{ env.CASE_TIMEOUT }}
           OBS_BUCKET: ${{ env.OBS_BUCKET }}
           OBS_ENDPOINT: ${{ env.OBS_ENDPOINT }}
-          OBS_SHARD_PREFIX: ${{ env.OBS_SHARD_PREFIX }}
+          OBS_SHARD_PREFIX: ${{ jobs.resolve.outputs.obs_shard_prefix }}
           MAX_WORKERS: ${{ env.REG_WORKERS }}
           CONTAINER_OPTIONS: ${{ env.CONTAINER_OPTS_NPU }}
           NPU_LABEL: ${{ env.NPU_LABEL_REG }}
+          TORCH_NPU_REF: ${{ jobs.resolve.outputs.torch_npu_ref }}
 
       cov_reg_npu_2:
         name: cov-reg-npu-2
@@ -186,14 +211,15 @@ stages:
           REPORT_NAME: cov-reports-reg-npu-2
           COVERAGE_SHARD: cov-data-reg-npu-2
           COVERAGE_SOURCE: ${{ env.COVERAGE_SOURCE }}
-          DOCKER_IMAGE: ${{ env.DOCKER_BASE_IMAGE }}
+          DOCKER_IMAGE: ${{ jobs.resolve.outputs.docker_image }}
           CASE_TIMEOUT: ${{ env.CASE_TIMEOUT }}
           OBS_BUCKET: ${{ env.OBS_BUCKET }}
           OBS_ENDPOINT: ${{ env.OBS_ENDPOINT }}
-          OBS_SHARD_PREFIX: ${{ env.OBS_SHARD_PREFIX }}
+          OBS_SHARD_PREFIX: ${{ jobs.resolve.outputs.obs_shard_prefix }}
           MAX_WORKERS: ${{ env.REG_WORKERS }}
           CONTAINER_OPTIONS: ${{ env.CONTAINER_OPTS_NPU }}
           NPU_LABEL: ${{ env.NPU_LABEL_REG }}
+          TORCH_NPU_REF: ${{ jobs.resolve.outputs.torch_npu_ref }}
 
       cov_reg_npu_3:
         name: cov-reg-npu-3
@@ -204,14 +230,15 @@ stages:
           REPORT_NAME: cov-reports-reg-npu-3
           COVERAGE_SHARD: cov-data-reg-npu-3
           COVERAGE_SOURCE: ${{ env.COVERAGE_SOURCE }}
-          DOCKER_IMAGE: ${{ env.DOCKER_BASE_IMAGE }}
+          DOCKER_IMAGE: ${{ jobs.resolve.outputs.docker_image }}
           CASE_TIMEOUT: ${{ env.CASE_TIMEOUT }}
           OBS_BUCKET: ${{ env.OBS_BUCKET }}
           OBS_ENDPOINT: ${{ env.OBS_ENDPOINT }}
-          OBS_SHARD_PREFIX: ${{ env.OBS_SHARD_PREFIX }}
+          OBS_SHARD_PREFIX: ${{ jobs.resolve.outputs.obs_shard_prefix }}
           MAX_WORKERS: ${{ env.REG_WORKERS }}
           CONTAINER_OPTIONS: ${{ env.CONTAINER_OPTS_NPU }}
           NPU_LABEL: ${{ env.NPU_LABEL_REG }}
+          TORCH_NPU_REF: ${{ jobs.resolve.outputs.torch_npu_ref }}
 
       cov_reg_npu_4:
         name: cov-reg-npu-4
@@ -222,14 +249,15 @@ stages:
           REPORT_NAME: cov-reports-reg-npu-4
           COVERAGE_SHARD: cov-data-reg-npu-4
           COVERAGE_SOURCE: ${{ env.COVERAGE_SOURCE }}
-          DOCKER_IMAGE: ${{ env.DOCKER_BASE_IMAGE }}
+          DOCKER_IMAGE: ${{ jobs.resolve.outputs.docker_image }}
           CASE_TIMEOUT: ${{ env.CASE_TIMEOUT }}
           OBS_BUCKET: ${{ env.OBS_BUCKET }}
           OBS_ENDPOINT: ${{ env.OBS_ENDPOINT }}
-          OBS_SHARD_PREFIX: ${{ env.OBS_SHARD_PREFIX }}
+          OBS_SHARD_PREFIX: ${{ jobs.resolve.outputs.obs_shard_prefix }}
           MAX_WORKERS: ${{ env.REG_WORKERS }}
           CONTAINER_OPTIONS: ${{ env.CONTAINER_OPTS_NPU }}
           NPU_LABEL: ${{ env.NPU_LABEL_REG }}
+          TORCH_NPU_REF: ${{ jobs.resolve.outputs.torch_npu_ref }}
 
       cov_reg_npu_5:
         name: cov-reg-npu-5
@@ -240,14 +268,15 @@ stages:
           REPORT_NAME: cov-reports-reg-npu-5
           COVERAGE_SHARD: cov-data-reg-npu-5
           COVERAGE_SOURCE: ${{ env.COVERAGE_SOURCE }}
-          DOCKER_IMAGE: ${{ env.DOCKER_BASE_IMAGE }}
+          DOCKER_IMAGE: ${{ jobs.resolve.outputs.docker_image }}
           CASE_TIMEOUT: ${{ env.CASE_TIMEOUT }}
           OBS_BUCKET: ${{ env.OBS_BUCKET }}
           OBS_ENDPOINT: ${{ env.OBS_ENDPOINT }}
-          OBS_SHARD_PREFIX: ${{ env.OBS_SHARD_PREFIX }}
+          OBS_SHARD_PREFIX: ${{ jobs.resolve.outputs.obs_shard_prefix }}
           MAX_WORKERS: ${{ env.REG_WORKERS }}
           CONTAINER_OPTIONS: ${{ env.CONTAINER_OPTS_NPU }}
           NPU_LABEL: ${{ env.NPU_LABEL_REG }}
+          TORCH_NPU_REF: ${{ jobs.resolve.outputs.torch_npu_ref }}
 
   # Stage 4: merge and archive (always runs)
   stage_merge:
@@ -259,15 +288,14 @@ stages:
         uses: .gitcode/workflows/_nightly_coverage_merge.yml
         with:
           COVERAGE_SOURCE: ${{ env.COVERAGE_SOURCE }}
-          OBS_OBJECT_PREFIX: ${{ env.OBS_OBJECT_PREFIX }}
-          OBS_SHARD_PREFIX: ${{ env.OBS_SHARD_PREFIX }}
+          OBS_OBJECT_PREFIX: ${{ jobs.resolve.outputs.obs_object_prefix }}
+          OBS_SHARD_PREFIX: ${{ jobs.resolve.outputs.obs_shard_prefix }}
           OBS_BUCKET: ${{ env.OBS_BUCKET }}
           OBS_ENDPOINT: ${{ env.OBS_ENDPOINT }}
           COVERAGE_SHARDS: ${{ env.COVERAGE_SHARDS }}
-          DOCKER_IMAGE: ${{ env.DOCKER_BASE_IMAGE }}
-          # The workflow only runs on schedule, so a complete result always overwrites OBS latest.
-          PUBLISH_LATEST: "true"
-          # Must match the job count of stage_coverage: incomplete shards will not be promoted to latest
+          DOCKER_IMAGE: ${{ jobs.resolve.outputs.docker_image }}
+          # must match the job count of stage_coverage
           EXPECTED_SHARDS: "8"
           CONTAINER_OPTIONS: ${{ env.CONTAINER_OPTS_LIGHT }}
           RUNNER_LABEL: ${{ env.NPU_LABEL_REPORT }}
+          TORCH_NPU_REF: ${{ jobs.resolve.outputs.torch_npu_ref }}

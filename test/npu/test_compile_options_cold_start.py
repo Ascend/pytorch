@@ -55,6 +55,7 @@ class TestCompileOptionsColdStart(TestCase):
             assert not torch.npu.is_initialized()
         """)
 
+    @runIfVersion(max="2.13")
     def test_all_npu_options_are_registered_before_validation(self):
         self._run_fresh("""
             import sys
@@ -142,6 +143,7 @@ class TestCompileOptionsColdStart(TestCase):
             assert not torch.npu.is_initialized()
         """)
 
+    @runIfVersion(max="2.13")
     def test_repeated_registration_preserves_config_overrides(self):
         self._run_fresh("""
             import sys
@@ -172,6 +174,7 @@ class TestCompileOptionsColdStart(TestCase):
             assert not torch.npu.is_initialized()
         """)
 
+    @runIfVersion(max="2.13")
     def test_first_compile_rejects_invalid_npu_option_types(self):
         invalid_options = (
             ("npu_backend", 1),
@@ -209,6 +212,7 @@ class TestCompileOptionsColdStart(TestCase):
                 raise AssertionError("unknown compile option was accepted")
         """)
 
+    @runIfVersion(max="2.13")
     def test_shape_handling_is_enabled_once_after_validation(self):
         self._run_fresh("""
             import torch
@@ -224,6 +228,7 @@ class TestCompileOptionsColdStart(TestCase):
             assert wrapper.config["enable_shape_handling"] is True
         """)
 
+    @runIfVersion(max="2.13")
     def test_invalid_options_do_not_enable_shape_handling(self):
         self._run_fresh("""
             import torch

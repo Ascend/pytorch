@@ -8,16 +8,16 @@ on:
         required: false
         type: string
         default: "torch_npu"
-      # OBS archive prefix (object prefix of release.tar.gz)
+      # OBS archive prefix (object prefix of release.tar.gz), always under a branch directory
       OBS_OBJECT_PREFIX:
         required: false
         type: string
-        default: "pta/coverage/torch_npu/latest/"
+        default: "pta/coverage/torch_npu/master/latest/"
       # 7-day cache prefix on OBS for shard coverage data (workflow_run_id is appended)
       OBS_SHARD_PREFIX:
         required: false
         type: string
-        default: "pta/coverage/torch_npu/7day-cache/"
+        default: "pta/coverage/torch_npu/master/7day-cache/"
       # Shard object name list (comma-separated); must match COVERAGE_SHARD of the entry pipeline stage_coverage
       COVERAGE_SHARDS:
         required: false
@@ -53,6 +53,11 @@ on:
         required: false
         type: string
         default: "npu=1"
+      # torch_npu branch/tag being measured; only used for reporting and source snapshot
+      TORCH_NPU_REF:
+        required: false
+        type: string
+        default: "master"
 
 jobs:
   merge:
@@ -66,14 +71,27 @@ jobs:
       run:
         shell: bash
     steps:
-      - name: checkout
+      - name: Checkout torch_npu source
         uses: checkout
+        with:
+          repository: https://gitcode.com/${{ atomgit.repository }}.git
+          ref: ${{ inputs.TORCH_NPU_REF }}
+          fetch-depth: 1
+
+      - name: Checkout CI scripts from trigger commit
+        uses: checkout
+        with:
+          repository: https://gitcode.com/${{ atomgit.repository }}.git
+          ref: ${{ atomgit.sha }}
+          path: ci-scripts
+          fetch-depth: 1
 
       # Shows why the release is or is not published to OBS latest.
       - name: Show publish settings
         run: |
           echo "event_name=${{ atomgit.event_name }}"
           echo "ref=${{ atomgit.ref }}"
+          echo "torch_npu_ref=${{ inputs.TORCH_NPU_REF }}"
           echo "PUBLISH_LATEST=${{ inputs.PUBLISH_LATEST }}"
 
       # Download shard coverage data from the corresponding run directory of the OBS 7day-cache
@@ -134,7 +152,7 @@ jobs:
           RUN_ATTEMPT="${ATOMGIT_RUN_ATTEMPT:-1}"
 
           set +e
-          python3 .gitcode/scripts/coverage_report.py merge \
+          python3 ci-scripts/.gitcode/scripts/coverage_report.py merge \
             --inputs "${INPUTS}" \
             --out-dir coverage-out \
             --source "${{ inputs.COVERAGE_SOURCE }}" \
@@ -321,7 +339,7 @@ jobs:
       - name: Build covstub source snapshot
         if: ${{ steps.merge.outputs.merge_status == '0' }}
         run: |
-          python3 .gitcode/scripts/coverage_report.py covstub \
+          python3 ci-scripts/.gitcode/scripts/coverage_report.py covstub \
             --src "${{ inputs.COVERAGE_SOURCE }}" \
             --test test \
             --out-dir coverage-out \

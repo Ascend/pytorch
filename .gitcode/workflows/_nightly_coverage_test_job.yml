@@ -38,7 +38,7 @@ on:
       OBS_SHARD_PREFIX:
         required: false
         type: string
-        default: "pta/coverage/torch_npu/7day-cache/"
+        default: "pta/coverage/torch_npu/master/7day-cache/"
       # Target bucket and endpoint for shard coverage upload (must match _nightly_coverage_merge.yml)
       OBS_BUCKET:
         required: false
@@ -59,6 +59,11 @@ on:
         required: false
         type: string
         default: "npu=8"
+      TORCH_NPU_REF:
+        description: torch_npu branch/tag under test (default master)
+        required: false
+        type: string
+        default: "master"
 
 jobs:
   coverage_test:
@@ -74,8 +79,20 @@ jobs:
       run:
         shell: bash
     steps:
-      - name: checkout
+      - name: Checkout torch_npu source
         uses: checkout
+        with:
+          repository: https://gitcode.com/${{ atomgit.repository }}.git
+          ref: ${{ inputs.TORCH_NPU_REF }}
+          fetch-depth: 1
+
+      - name: Checkout CI scripts from trigger commit
+        uses: checkout
+        with:
+          repository: https://gitcode.com/${{ atomgit.repository }}.git
+          ref: ${{ atomgit.sha }}
+          path: ci-scripts
+          fetch-depth: 1
 
       - name: Download cases-shards
         uses: download-artifact
@@ -106,10 +123,11 @@ jobs:
         run: |
           PY_VER=$(${PYTHON_BIN} -c 'import sys; print("%d.%d" % sys.version_info[:2])')
           PY_TAG="cp${PY_VER//./}"
-          ${PYTHON_BIN} .gitcode/scripts/install_pytorch_from_requirements.py \
+          ${PYTHON_BIN} ci-scripts/.gitcode/scripts/install_pytorch_from_requirements.py \
             --arch aarch64 \
             --python-tag "${PY_TAG}" \
-            --python-exe ${PYTHON_BIN}
+            --python-exe ${PYTHON_BIN} \
+            --requirements requirements.txt
 
       - name: Install pytest-timeout and coverage
         if: ${{ steps.check_shard.outputs.has_shard == 'true' }}
@@ -131,7 +149,7 @@ jobs:
       - name: Setup NPU test environment
         if: ${{ steps.check_shard.outputs.has_shard == 'true' }}
         run: |
-          bash .gitcode/scripts/setup_npu_test_env.sh --wheel-artifact-dir ./ --require-npu
+          bash ci-scripts/.gitcode/scripts/setup_npu_test_env.sh --wheel-artifact-dir ./ --require-npu
 
       - name: Prepare coverage environment
         if: ${{ steps.check_shard.outputs.has_shard == 'true' }}
@@ -156,7 +174,7 @@ jobs:
           export COVERAGE_PLUGIN_RCFILE="${WORKDIR}/cov/.coveragerc"
           export COVERAGE_CASE_DIR="${WORKDIR}/cov/raw"
           export PYTEST_PLUGINS="coverage_pytest_plugin"
-          export PYTHONPATH="${WORKDIR}/.gitcode/scripts:${WORKDIR}/cov${PYTHONPATH:+:${PYTHONPATH}}"
+          export PYTHONPATH="${WORKDIR}/ci-scripts/.gitcode/scripts:${WORKDIR}/cov${PYTHONPATH:+:${PYTHONPATH}}"
           EOF
           echo "=== .coveragerc ==="
           cat cov/.coveragerc
@@ -181,11 +199,11 @@ jobs:
           fi
 
           set +e
-          ${PYTHON_BIN} .gitcode/scripts/nightly_run_npu_test_shard.py \
+          ${PYTHON_BIN} ci-scripts/.gitcode/scripts/nightly_run_npu_test_shard.py \
             --cases-json "cases-shards/${{ inputs.SHARD_FILE }}" \
             --test-dir test \
-            --disabled-testcases .gitcode/config/disabled_testcases.json \
-            --disabled-methods .gitcode/config/disabled_test_methods.json \
+            --disabled-testcases ci-scripts/.gitcode/config/disabled_testcases.json \
+            --disabled-methods ci-scripts/.gitcode/config/disabled_test_methods.json \
             --report-dir "${{ inputs.REPORT_NAME }}" \
             --timeout "${{ inputs.CASE_TIMEOUT }}" \
             ${EXTRA_ARGS} \
@@ -199,7 +217,7 @@ jobs:
       - name: Group coverage data by test file
         if: ${{ always() && steps.check_shard.outputs.has_shard == 'true' }}
         run: |
-          ${PYTHON_BIN} .gitcode/scripts/coverage_report.py group \
+          ${PYTHON_BIN} ci-scripts/.gitcode/scripts/coverage_report.py group \
             --report-dir "${{ inputs.REPORT_NAME }}" \
             --raw-dir cov/raw \
             --shard-dir cov/shard

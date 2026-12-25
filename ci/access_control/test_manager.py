@@ -195,15 +195,15 @@ class TestMgr:
         self.analyze()
 
         # 手动触发优先于精准：force_inductor 时跳过精准筛选，按版本并入 inductor 全量
-        # inductor_hit = force_inductor or (
-        #     not self.precise_ready
-        #     and any(re.search(r'^torch_npu/(_inductor/|.*/interface/)', line) for line in self.modify_files)
-        # )
-        # if inductor_hit:
-        #     print("unified schedule: full inductor suite merged (manual trigger or path hit)")
-        #     self.test_files['ut_files'] += [
-        #         str(i) for i in (BASE_DIR / 'test/_inductor').rglob('test_*.py')
-        #     ]
+        inductor_hit = force_inductor or (
+            not self.precise_ready
+            and any(re.search(r'^torch_npu/(_inductor/|.*/interface/)', line) for line in self.modify_files)
+        )
+        if inductor_hit:
+            print("unified schedule: full inductor suite merged (manual trigger or path hit)")
+            self.test_files['ut_files'] += [
+                str(i) for i in (BASE_DIR / 'test/_inductor').rglob('test_*.py')
+            ]
 
         # 统一分片不承载 test/distributed：这些用例依赖多卡拓扑，由 UT_distributed_* 专用任务执行
         ut_files = [

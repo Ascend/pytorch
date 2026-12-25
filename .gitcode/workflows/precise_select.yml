@@ -50,7 +50,8 @@ jobs:
         run: |
           set -euo pipefail
 
-          URL="https://pta-pr.obs.cn-north-4.myhuaweicloud.com/pta/coverage/torch_npu/latest/release.tar.gz"
+          REF="${{ atomgit.event.pull_request.base.ref }}"
+          URL="https://pta-pr.obs.cn-north-4.myhuaweicloud.com/pta/coverage/torch_npu/${REF}/latest/release.tar.gz"
           DEST="/tmp/release.tar.gz"
           echo "release: ${URL}"
 

@@ -9,8 +9,9 @@ When --between_version IS specified (versioned job):
 - All @runIfVersion decorators outside CI range -> drop
 
 When --between_version is NOT specified (non-versioned job):
-- No @runIfVersion decorators found  -> keep (universal cases run)
-- Any @runIfVersion decorators found -> drop (versioned cases skip)
+- Keep all files; runtime @runIfVersion skips version-decorated cases and
+  runs only undecorated (universal) cases, so a file with a few decorated
+  cases still runs its remaining universal cases.
 """
 import ast
 from pathlib import Path
@@ -74,27 +75,6 @@ def _ranges_intersect(
     return True
 
 
-def _file_has_version_decorators(file_path: str) -> bool:
-    """Return True if the file has any @runIfVersion decorators."""
-    try:
-        with open(file_path, "r", encoding="utf-8") as f:
-            source = f.read()
-        tree = ast.parse(source, filename=file_path)
-    except (SyntaxError, OSError, UnicodeDecodeError):
-        return False
-
-    for node in ast.walk(tree):
-        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-            continue
-        for dec in node.decorator_list:
-            call = dec if isinstance(dec, ast.Call) else None
-            if call is None and isinstance(dec, ast.Attribute) and isinstance(dec.value, ast.Call):
-                call = dec.value
-            if call is not None and _decorator_name(call) == "runIfVersion":
-                return True
-    return False
-
-
 def _file_should_run(
     file_path: str,
     ci_min: Optional[VersionTuple],
@@ -109,7 +89,6 @@ def _file_should_run(
         # Cannot parse -> keep the file, let the runner decide
         return True
 
-    found_any = False
     for node in ast.walk(tree):
         if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             continue
@@ -120,7 +99,6 @@ def _file_should_run(
             if call is None or _decorator_name(call) != "runIfVersion":
                 continue
 
-            found_any = True
             args = _extract_args(call)
             try:
                 min_ver = _parse_version(args["min"]) if "min" in args else None
@@ -144,20 +122,17 @@ def filter_test_files(
     """Filter a {ut_type: [file_paths]} dict by the CI version range.
 
     When ci_min/ci_max are None (no --between_version):
-      - Keep files WITHOUT @runIfVersion decorators
-      - Drop files WITH @runIfVersion decorators
+      - Keep all files; decorated cases are skipped at runtime, so the
+        undecorated cases in the same file still run
 
     When ci_min/ci_max are set (--between_version specified):
       - Keep files with @runIfVersion that intersects the CI range
       - Drop files without @runIfVersion or with non-intersecting ranges
     """
     if ci_min is None and ci_max is None:
-        # No version filter: keep only files without version decorators
-        filtered = {}
-        for ut_type, files in test_files.items():
-            kept = [f for f in files if not _file_has_version_decorators(str(Path(f)))]
-            filtered[ut_type] = kept
-        return filtered
+        # No version filter: keep all files and let runtime decorator skip
+        # version-decorated cases per test case.
+        return test_files
 
     filtered = {}
     for ut_type, files in test_files.items():

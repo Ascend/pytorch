@@ -127,7 +127,6 @@ jobs:
             python3.10 ci/access_control_test.py --estimate_tasks --world_size 2 || echo "estimate_tasks failed, fall back to default"
           fi
           cd ..
-          ls -l
           MODE="$MODE" python3.10 -c "
           import json, os, logging
 

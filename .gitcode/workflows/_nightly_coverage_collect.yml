@@ -36,6 +36,11 @@ on:
         required: false
         type: string
         default: "swr.cn-north-4.myhuaweicloud.com/frameworkptadapter/pytorch_master_a2_aarch64_test:20261018"
+      TORCH_NPU_REF:
+        description: torch_npu branch/tag to collect tests from (default master)
+        required: false
+        type: string
+        default: "master"
 
 jobs:
   collect:
@@ -49,17 +54,30 @@ jobs:
       PYTHON_BIN: "python3"
 
     steps:
-      - name: checkout
+      - name: Checkout torch_npu source
         uses: checkout
+        with:
+          repository: https://gitcode.com/${{ atomgit.repository }}.git
+          ref: ${{ inputs.TORCH_NPU_REF }}
+          fetch-depth: 1
+
+      - name: Checkout CI scripts from trigger commit
+        uses: checkout
+        with:
+          repository: https://gitcode.com/${{ atomgit.repository }}.git
+          ref: ${{ atomgit.sha }}
+          path: ci-scripts
+          fetch-depth: 1
 
       - name: Install PyTorch
         run: |
           PY_VER=$(${PYTHON_BIN} -c 'import sys; print("%d.%d" % sys.version_info[:2])')
           PY_TAG="cp${PY_VER//./}"
-          ${PYTHON_BIN} .gitcode/scripts/install_pytorch_from_requirements.py \
+          ${PYTHON_BIN} ci-scripts/.gitcode/scripts/install_pytorch_from_requirements.py \
             --arch aarch64 \
             --python-tag "${PY_TAG}" \
-            --python-exe ${PYTHON_BIN}
+            --python-exe ${PYTHON_BIN} \
+            --requirements requirements.txt
 
       - name: Install pytest-timeout
         run: ${PYTHON_BIN} -m pip install --trusted-host mirrors.huaweicloud.com pytest-timeout pyyaml
@@ -72,7 +90,7 @@ jobs:
 
       - name: Setup NPU test environment
         run: |
-          bash .gitcode/scripts/setup_npu_test_env.sh \
+          bash ci-scripts/.gitcode/scripts/setup_npu_test_env.sh \
             --wheel-artifact-dir ./
 
       - name: Collect and shard test cases
@@ -84,9 +102,9 @@ jobs:
           if [ -n "${{ inputs.SHARD_STRATEGY }}" ]; then
             STRATEGY_ARG="--shard-strategy ${{ inputs.SHARD_STRATEGY }}"
           fi
-          ${PYTHON_BIN} .gitcode/scripts/collect_all_cases.py \
+          ${PYTHON_BIN} ci-scripts/.gitcode/scripts/collect_all_cases.py \
             --test-dir test \
-            --case-paths-config .gitcode/config/case_paths_ci.yml \
+            --case-paths-config ci-scripts/.gitcode/config/case_paths_ci.yml \
             --distributed-shards "${{ inputs.DISTRIBUTED_MACHINES }}" \
             --distributed-2card-shards "${{ inputs.DISTRIBUTED_2CARD_SHARDS }}" \
             --regular-npu-shards "${{ inputs.REGULAR_NPU_MACHINES }}" \
@@ -94,8 +112,8 @@ jobs:
             --error-log-dir collection_errors \
             --parallel "${{ inputs.COLLECT_PARALLEL }}" \
             ${STRATEGY_ARG} \
-            --disabled-testcases .gitcode/config/disabled_testcases.json \
-            --disabled-methods .gitcode/config/disabled_test_methods.json
+            --disabled-testcases ci-scripts/.gitcode/config/disabled_testcases.json \
+            --disabled-methods ci-scripts/.gitcode/config/disabled_test_methods.json
 
           # Partial collection is tolerated. Files that fail to collect are absent from the shards
           # and from every shard case report, so the merge stage can neither report nor backfill

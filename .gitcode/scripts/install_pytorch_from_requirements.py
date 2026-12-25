@@ -8,9 +8,9 @@ import subprocess
 
 
 def install_from_requirements(python_exe='python3.11', arch='aarch64', python_tag='cp311',
-                              nightly_date=None):
-    req_path = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                            '..', '..', 'requirements.txt')
+                              nightly_date=None, requirements=None):
+    req_path = requirements or os.path.join(
+        os.path.dirname(os.path.abspath(__file__)), '..', '..', 'requirements.txt')
     torch_version = None
     with open(req_path, encoding='utf-8') as f:
         for line in f:
@@ -74,10 +74,12 @@ def main():
     parser.add_argument('--python-exe', default='python3.11')
     parser.add_argument('--nightly-date', default=None,
                         help='Nightly date YYYYMMDD; overrides the date parsed from torch version')
+    parser.add_argument('--requirements', default=None,
+                        help='Path to requirements.txt (default: repo root next to the script)')
     args = parser.parse_args()
 
     if not install_from_requirements(args.python_exe, args.arch, args.python_tag,
-                                     args.nightly_date):
+                                     args.nightly_date, args.requirements):
         print("FAILED: Could not install PyTorch")
         sys.exit(1)
     if not verify(args.python_exe):

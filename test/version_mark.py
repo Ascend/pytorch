@@ -7,8 +7,10 @@ The decorator serves two purposes:
 2. Runtime skip: if a decorated test case/class does NOT match the CI
    target range (set via :func:`set_ci_version_range` or environment
    variables ``CI_VERSION_MIN`` / ``CI_VERSION_MAX``), it is skipped via
-   :func:`unittest.skip`. This allows per-test-case filtering for files
-   that contain mixed version ranges.
+   :func:`unittest.skip`. In a non-versioned CI job (environment variable
+   ``CI_VERSION_UNIVERSAL`` set, no version range), decorated cases are
+   skipped while undecorated cases in the same file still run. This allows
+   per-test-case filtering for files that contain mixed version ranges.
 
 Usage
 -----
@@ -101,6 +103,8 @@ def runIfVersion(
     At decoration time the decorator compares the declared range against the
     CI target range (set via :func:`set_ci_version_range` or env vars). When
     they do not intersect the target is wrapped with :func:`unittest.skip`.
+    When no target range is set but ``CI_VERSION_UNIVERSAL`` is truthy
+    (non-versioned CI job), decorated cases are skipped as well.
 
     Args:
         min: Minimum version (e.g. ``"2.10"``), inclusive.  ``None`` = no lower bound.
@@ -120,15 +124,25 @@ def runIfVersion(
     if ci_min is not None or ci_max is not None:
         if not _ranges_intersect(dec_min, dec_max, ci_min, ci_max):
             should_skip = True
+    elif os.getenv("CI_VERSION_UNIVERSAL") in ("1", "true", "yes"):
+        # Non-versioned CI job (no --between_version): only undecorated
+        # universal cases run; decorated cases are skipped per test case.
+        should_skip = True
 
     def decorator(target):
         if should_skip:
-            ci_min_str = ".".join(map(str, ci_min)) if ci_min else "-inf"
-            ci_max_str = ".".join(map(str, ci_max)) if ci_max else "+inf"
-            reason = (
-                f"runIfVersion: test range [{min or '0'}, {max or 'inf'}] "
-                f"does not intersect CI range [{ci_min_str}, {ci_max_str}]"
-            )
+            if ci_min is not None or ci_max is not None:
+                ci_min_str = ".".join(map(str, ci_min)) if ci_min else "-inf"
+                ci_max_str = ".".join(map(str, ci_max)) if ci_max else "+inf"
+                reason = (
+                    f"runIfVersion: test range [{min or '0'}, {max or 'inf'}] "
+                    f"does not intersect CI range [{ci_min_str}, {ci_max_str}]"
+                )
+            else:
+                reason = (
+                    f"runIfVersion: test range [{min or '0'}, {max or 'inf'}] "
+                    f"skipped in non-versioned CI job"
+                )
             return unittest.skip(reason)(target)
         return target
 

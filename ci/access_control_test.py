@@ -261,8 +261,8 @@ def exec_ut(files, test_classes=None):
 
 
 def apply_between_version(test_mgr, between_version):
-    """按 --between_version 收敛清单；未指定时按 (None, None) 过滤，
-    即剔除带版本装饰器的文件，与执行端口径保持一致。"""
+    """按 --between_version 收敛清单；未指定时保留全部文件（装饰用例由运行时跳过），
+    与执行端口径保持一致。"""
     if between_version:
         ci_min, ci_max = parse_between_version(between_version)
     else:
@@ -438,11 +438,10 @@ if __name__ == "__main__":
         if ci_max is not None:
             os.environ["CI_VERSION_MAX"] = ".".join(map(str, ci_max))
     else:
-        # No --between_version: drop files with @runIfVersion decorators,
-        # keep only universal test cases (those without version decorators).
-        print("No --between_version specified: filtering out version-decorated test cases")
-        test_mgr.filter_by_version(None, None)
-        cur_test_files = test_mgr.get_test_files()
+        # No --between_version: keep all files; runtime @runIfVersion skips
+        # version-decorated cases so undecorated cases in the same file still run.
+        print("No --between_version specified: skipping version-decorated test cases at runtime")
+        os.environ["CI_VERSION_UNIVERSAL"] = "1"
 
     test_mgr.print_modify_files()
     test_mgr.print_ut_files()
