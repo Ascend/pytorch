@@ -471,6 +471,7 @@ def _npu_fix_qr_fallback_layouts():
         aten.erfc.default,
         aten.atan2.default,
         aten.fmod.Tensor,
+        aten.mul.Tensor,
     )
     # Same mismatch, single-tensor output: the ATen meta for prims.rev allocates with
     # MemoryFormat::Preserve, so for a non-contiguous input it declares the input's
