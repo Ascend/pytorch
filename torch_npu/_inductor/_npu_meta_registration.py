@@ -471,6 +471,7 @@ def _npu_fix_qr_fallback_layouts():
         aten.erfc.default,
         aten.atan2.default,
         aten.fmod.Tensor,
+        aten.mul.Tensor,
     )
     # Same mismatch, single-tensor output: the ATen meta for prims.rev allocates with
     # MemoryFormat::Preserve, so for a non-contiguous input it declares the input's
@@ -529,26 +530,6 @@ def _npu_fix_qr_fallback_layouts():
             return args, {**kwargs, "a": ir.ExternKernel.require_contiguous(x)}
         return args, kwargs
 
-    def _is_masked_bf16_mul(args, kwargs):
-        # The functional NPU mul fallback allocates a new dense output.
-        # A transposed BF16 input and a broadcast mask can propagate the
-        # input strides to the fake output, misleading its next consumer.
-        value = _npu_input(args[0] if args else kwargs.get("self"))
-        mask = _npu_input(args[1] if len(args) > 1 else kwargs.get("other"))
-        if value is None or mask is None:
-            return False
-        if value.get_dtype() != torch.bfloat16 or mask.get_dtype() != torch.bool:
-            return False
-        size = value.get_size()
-        mask_size = mask.get_size()
-        if len(size) != 3 or len(mask_size) != 3:
-            return False
-        return (
-            statically_known_true(mask_size[0] == size[0])
-            and statically_known_true(mask_size[1] == size[1])
-            and statically_known_true(mask_size[2] == 1)
-        )
-
     def _rowmajor(t):
         if not isinstance(t, torch.Tensor) or t.dim() == 0:
             return t
@@ -566,9 +547,7 @@ def _npu_fix_qr_fallback_layouts():
         # These functional NPU kernels allocate dense row-major outputs from
         # sizes. FakeTensor pointwise propagation can instead preserve a
         # transposed input's strides, which misdirects compiled consumers.
-        if kernel in pointwise_ops or (
-            kernel is aten.mul.Tensor and _is_masked_bf16_mul(args, kwargs)
-        ):
+        if kernel in pointwise_ops:
             eo = (
                 result.example_output
                 if hasattr(result, "example_output")
