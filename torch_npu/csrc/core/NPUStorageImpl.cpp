@@ -1,3 +1,4 @@
+#include <atomic>
 #include "torch_npu/csrc/core/NPUStorageImpl.h"
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
 
@@ -10,9 +11,9 @@ NPUStorageImpl::NPUStorageImpl(
     at::Allocator* allocator,
     bool resizable)
     : c10::StorageImpl(use_byte_size, size_bytes, at::DataPtr(std::move(data_ptr)), allocator, resizable) {
-  std::lock_guard<std::mutex> lock(unique_id_mutex_);
-  static uint64_t idx = 0;
-  unique_id_ = idx++;
+  // All storage instances share this sequence. ID allocation needs only uniqueness.
+  static std::atomic<uint64_t> next_id{0};
+  unique_id_ = next_id.fetch_add(1, std::memory_order_relaxed);
 }
 
 void NPUStorageImpl::release_resources() {

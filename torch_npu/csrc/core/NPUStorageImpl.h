@@ -53,6 +53,8 @@ struct C10_NPU_API NPUStorageImpl : public c10::StorageImpl {
     return unique_id_;
   }
 
+  // Storage ID allocation now uses a shared atomic counter. Removing this unused
+  // mutex would break ABI compatibility by changing the offset of lazy_fusion_data_.
   std::mutex unique_id_mutex_;
 
   void* lazy_fusion_data_{nullptr};
