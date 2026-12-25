@@ -60,6 +60,8 @@ TorchNPU 充分继承和复用上游 PyTorch 的大量成熟功能，并在此�
 
 ## 最新动态
 
+- 📢 [2026-11-28] Ascend for PyTorch发布Weekly版本，跟随PyTorch社区2.16版本新特性和bugfix。[🔗 了解更多](https://www.hiascend.com/developer/software/ai-frameworks/pytorch/download?versionId=200&ids=bbf64bf6ffcd49fe8dd265a31b73c2c0%2C268%2C216%2C177%2C200%2C%2C&currentTab=1)
+- 📢 [2026-12-19]Ascend for PyTorch 26.3.0版本发布，新增支持PyTorch 2.15.0版本。[🔗 了解更多](https://www.hiascend.com/developer/software/ai-frameworks/pytorch/download)
 - 📢 [2026-11-28] Ascend for PyTorch发布Weekly版本，跟随PyTorch社区2.15版本新特性和bugfix。[🔗 了解更多](https://www.hiascend.com/developer/software/ai-frameworks/pytorch/download?versionId=196&ids=c0f22d3e03b04f0e946d91a657073805%2C266%2C216%2C177%2C200%2C%2C&currentTab=1)
 - 📢 [2026-11-19] Ascend for PyTorch社区版26.2.0版本发布，新增支持PyTorch 2.13.0、2.14.0版本。[🔗 了解更多](https://www.hiascend.com/document/detail/zh/Pytorch/latest/releasenote/docs/zh/release_notes.md)
 - 📢 [2026-07-28] Ascend for PyTorch社区版26.1.0版本发布，新增支持PyTorch 2.12.0、2.11.0版本。[🔗 了解更多](https://www.hiascend.com/productbulletins/detail/812)
@@ -80,7 +82,7 @@ TorchNPU 充分继承和复用上游 PyTorch 的大量成熟功能，并在此�
 
 #### 安装 CANN
 
-请按[快速安装](./docs/zh/installation_guide/quick_install.md)选择与示例软件包配套的 CANN 和 Python 版本，并安装与硬件配套的 NPU 驱动和固件。具体步骤请参见 [CANN 安装指南](https://www.hiascend.com/cann/download)。
+请按[快速安装](https://gitcode.com/Ascend/pytorch/blob/v2.15.0-26.3.0/docs/zh/installation_guide/quick_install.md)选择与示例软件包配套的CANN和Python版本，并安装与硬件配套的NPU驱动和固件。具体步骤请参见[CANN安装指南](https://www.hiascend.com/cann/download)。
 
 #### 安装 PyTorch
 
@@ -92,10 +94,10 @@ pip3 install torch==2.15.0+cpu --index-url https://download.pytorch.org/whl/cpu
 
 #### 安装 TorchNPU
 
-执行以下命令安装 TorchNPU 2.15.0：
+执行以下命令安装 TorchNPU：
 
 ```bash
-pip3 install torch-npu==2.15.0rc1 --extra-index-url https://ascend.devcloud.huaweicloud.com/pypi/simple/
+pip3 install torch-npu==2.15.0.post1 --extra-index-url https://ascend.devcloud.huaweicloud.com/pypi/simple/
 ```
 
 ### 源码编译安装
@@ -132,7 +134,7 @@ tensor([[-0.0515,  0.3664],
         [-0.1258, -0.5425]], device='npu:0')
 ```
 
-完整的模型迁移和训练教程，请参见 [快速入门](https://www.hiascend.com/document/detail/zh/Pytorch/master/userguide/fastexperience/docs/zh/user_guide/quick_start.md)。
+完整的模型迁移和训练教程，请参见 [快速入门](./docs/zh/user_guide/quick_start.md)。
 
 ## 社区交流
 
@@ -158,7 +160,7 @@ TorchNPU 的系统安全加固、运行用户建议和文件权限控制等内�
 
 ## License
 
-TorchNPU 的使用许可证，请参见 [LICENSE](LICENSE) 文件。 TorchNPU 资料文档的使用许可证，请参见 [LICENSE](./docs/LICENSE) 文件。
+TorchNPU 的使用许可证，请参见 [LICENSE](LICENSE) 文件。TorchNPU 资料文档的使用许可证，请参见 [LICENSE](./docs/LICENSE) 文件。
 
 ## 致谢
 

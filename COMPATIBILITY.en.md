@@ -6,10 +6,10 @@ Torch NPUs need to be used with specific versions of PyTorch, CANN, Python, and 
 
 | Component |          Recommended Version          |
 |:---------:|:-------------------------------------:|
-| TorchNPU  | 2.14.0 (Installation Package Version) |
-|  PyTorch  |                2.14.0                 |
-|   CANN    |                 9.2.X                 |
-|  Python   |   3.10 / 3.11 / 3.12 / 3.13 / 3.14    |
+| TorchNPU  | 2.15.0.post1 (Installation Package Version) |
+|  PyTorch  |                2.15.0                 |
+|   CANN    |                 9.3.X                 |
+|  Python   |       3.11 / 3.12 / 3.13 / 3.14       |
 
 ## TorchNPU version mapping table
 
@@ -26,6 +26,12 @@ The following table lists the mappings for current active versions:
 
 | TorchNPU Version | TorchNPU Package Version | PyTorch Version | CANN Version |
 |:---:|:---:|:---:|:---:|
+| 26.3.0 | 2.15.0.post1 | 2.15.0 | CANN 9.3.0 |
+| 26.3.0 | 2.14.0.post2 | 2.14.0 | CANN 9.3.0 |
+| 26.3.0 | 2.13.0.post2 | 2.13.0 | CANN 9.3.0 |
+| 26.3.0 | 2.12.0.post5 | 2.12.0 | CANN 9.3.0 |
+| 26.3.0 | 2.11.0.post5 | 2.11.0 | CANN 9.3.0 |
+| 26.3.0 | 2.10.0.post9 | 2.10.0 | CANN 9.3.0 |
 | 26.2.0 | 2.14.0 | 2.14.0 | CANN 9.2.0 |
 | 26.2.0 | 2.13.0 | 2.13.0 | CANN 9.2.0 |
 | 26.2.0 | 2.12.0.post3 | 2.12.0 | CANN 9.2.0 |
@@ -114,11 +120,12 @@ The following table lists the mappings for current active versions:
 
 | PyTorch Version |                        Python version                         |
 |:---------------:|:-------------------------------------------------------------:|
+| PyTorch 2.15.0 |       Python 3.11, Python 3.12, Python 3.13, Python 3.14      |
 | PyTorch 2.14.0  | Python3.10, Python3.11, Python 3.12, Python 3.13, Python 3.14 |
 | PyTorch 2.13.0  | Python3.10, Python3.11, Python 3.12, Python 3.13, Python 3.14 |
 | PyTorch 2.12.0  | Python3.10, Python3.11, Python 3.12, Python 3.13, Python 3.14 |
 | PyTorch 2.11.0  | Python3.10, Python3.11, Python 3.12, Python 3.13, Python 3.14 |
-| PyTorch 2.10.0  |       Python3.10, Python3.11, Python 3.12, Python 3.13        |
+| PyTorch 2.10.0  | Python3.10, Python3.11, Python 3.12, Python 3.13, Python 3.14 |
 |  PyTorch 2.9.0  |       Python3.10, Python3.11, Python 3.12, Python 3.13        |
 |  PyTorch 2.8.0  | Python3.9, Python3.10, Python 3.11, Python 3.12, Python 3.13  |
 |  PyTorch 2.7.1  | Python3.9, Python3.10, Python 3.11, Python 3.12, Python 3.13  |
