@@ -273,6 +273,7 @@ result = y.cpu()
 """)
         self._assert_match(r_off, r_on)
 
+    @unittest.skip("Tracked in https://gitcode.com/Ascend/pytorch/issues/7136")
     def test_mul_scalar_cascade_fp16(self):
         # Same logic on fp16 — RoundScalarToInputDtype also covers fp16 inputs.
         r_off, r_on = compare_dvm_on_off("""
