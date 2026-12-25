@@ -2,9 +2,11 @@
 #include <map>
 #include <string>
 #include <algorithm>
+#include <vector>
 
 #include "torch_npu/csrc/core/npu/NpuVariables.h"
 #include "torch_npu/csrc/core/npu/NPUException.h"
+#include "torch_npu/csrc/core/npu/interface/AclInterface.h"
 #include "torch_npu/csrc/core/npu/register/OptionsManager.h"
 
 namespace c10_npu {
@@ -50,17 +52,45 @@ void SetSocVersion(const char* const socVersion)
 
     SocVersion curSocVersion = SocVersion::UnsupportedSocVersion;
     std::string inputVersion = socVersion;
-    std::string ascend950 = "Ascend950";
 
     auto const& iter = socVersionMap.find(socVersion);
     if (iter != socVersionMap.end()) {
         curSocVersion = iter->second;
-    } else if (inputVersion.compare(0, ascend950.size(), ascend950) == 0) {
-        curSocVersion = SocVersion::Ascend950;
     } else {
+        static const std::vector<std::pair<std::string, SocVersion>> prefixes = {
+            {"Ascend950", SocVersion::Ascend950},
+            {"Ascend960", SocVersion::Ascend960},
+        };
+        for (const auto& [prefix, version] : prefixes) {
+            if (inputVersion.compare(0, prefix.size(), prefix) == 0) {
+                curSocVersion = version;
+                break;
+            }
+        }
+    }
+    if (curSocVersion == SocVersion::UnsupportedSocVersion) {
         std::string unsupported_soc(socVersion);
         std::replace(std::begin(unsupported_soc), std::end(unsupported_soc), '_', ' ');
-        AT_ERROR("Unsupported soc version: ", unsupported_soc);
+        TORCH_CHECK(
+            c10_npu::acl::IsExistAclrtGetDeviceInfo(),
+            "Unsupported soc version: ",
+            unsupported_soc,
+            ", aclrtGetDeviceInfo is unavailable");
+        int64_t npuArch = 0;
+        const aclError ret = c10_npu::acl::AclrtGetDeviceInfo(0, ACL_DEV_ATTR_NPU_ARCH, &npuArch);
+        TORCH_CHECK(ret == ACL_SUCCESS, "Failed to get npu arch, error code: ", ret);
+        static const std::map<int64_t, SocVersion> archVersions = {
+            {3510, SocVersion::Ascend950},
+            {9201, SocVersion::Ascend960},
+        };
+        const auto arch = archVersions.find(npuArch);
+        TORCH_CHECK(
+            arch != archVersions.end(),
+            "Unsupported soc version: ",
+            unsupported_soc,
+            ", npu arch: ",
+            npuArch);
+        curSocVersion = arch->second;
     }
 
     g_curSocVersion = curSocVersion;

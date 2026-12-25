@@ -272,6 +272,7 @@ class ConfigContext:
         sys_io = self.BOOL_MAP.get(sys_io.lower(), False)
         sys_interconnection = json_data.get('PROFILE_SYS_INTERCONNECTION', 'false')
         sys_interconnection = self.BOOL_MAP.get(sys_interconnection.lower(), False)
+        op_type_include = DynamicProfilerUtils.parse_str_params_to_list(json_data.get('PROFILE_OP_TYPE_INCLUDE', None))
         ftrace = DynamicProfilerUtils.parse_str_params_to_list(json_data.get('PROFILE_FTRACE', None))
         ftrace_period = _parse_ftrace_int(json_data.get('PROFILE_FTRACE_PERIOD', 0), 0, 86400,
                                           "ftrace_period")
@@ -299,6 +300,7 @@ class ConfigContext:
             ftrace=ftrace,
             ftrace_period=ftrace_period,
             ftrace_bufsize=ftrace_bufsize,
+            op_type_include=op_type_include,
         )
 
     def _parse_cfg_json_exp_cfg(self, json_data: dict):
@@ -323,6 +325,7 @@ class ConfigContext:
         host_sys = exp_config.get('host_sys', [])
         sys_io = exp_config.get('sys_io', False)
         sys_interconnection = exp_config.get('sys_interconnection', False)
+        op_type_include = exp_config.get('op_type_include', None)
         ftrace = exp_config.get('ftrace', None)
         ftrace_period = _parse_ftrace_int(exp_config.get('ftrace_period', 0), 0, 86400, "ftrace_period")
         ftrace_bufsize = _parse_ftrace_int(exp_config.get('ftrace_bufsize', 0), 0, 4194304, "ftrace_bufsize")
@@ -347,7 +350,8 @@ class ConfigContext:
             sys_interconnection=sys_interconnection,
             ftrace=ftrace,
             ftrace_period=ftrace_period,
-            ftrace_bufsize=ftrace_bufsize
+            ftrace_bufsize=ftrace_bufsize,
+            op_type_include=op_type_include
         )
 
     def _parse_exp_cfg(self, json_data: dict):

@@ -76,6 +76,7 @@ struct NPUDeviceProp {
   int64_t cube_core_num = 0;
   int64_t vector_core_num = 0;
   int64_t L2_cache_size = 0;
+  int64_t npu_arch = -1;
   std::optional<int> major;
   std::optional<int> minor;
   std::optional<int> is_multi_gpu_board;
@@ -153,6 +154,7 @@ void RegisterNPUDeviceProperties(PyObject* module) {
       .def_readonly("cube_core_num", &NPUDeviceProp::cube_core_num)
       .def_readonly("vector_core_num", &NPUDeviceProp::vector_core_num)
       .def_readonly("L2_cache_size", &NPUDeviceProp::L2_cache_size)
+      .def_readonly("npu_arch", &NPUDeviceProp::npu_arch)
       .def_readonly("major", &NPUDeviceProp::major)
       .def_readonly("minor", &NPUDeviceProp::minor)
       .def_readonly("is_multi_gpu_board", &NPUDeviceProp::is_multi_gpu_board)
@@ -174,6 +176,7 @@ void RegisterNPUDeviceProperties(PyObject* module) {
                << prop.totalGlobalMem / (CHANGE_UNIT_SIZE * CHANGE_UNIT_SIZE)
                << "MB, cube_core_num=" << prop.cube_core_num
                << ", vector_core_num=" << prop.vector_core_num
+               << ", npu_arch=" << prop.npu_arch
                << ", uuid=" << uuid_to_string(prop.uuid.bytes)
                << ", L2_cache_size="
                << prop.L2_cache_size / (CHANGE_UNIT_SIZE * CHANGE_UNIT_SIZE)
@@ -212,6 +215,7 @@ void initDeviceProperty(int64_t deviceid) {
   int64_t cube_core_num;
   int64_t vector_core_num;
   int64_t L2_cache_size;
+  int64_t npu_arch = -1;
   aclrtUuid uuid;
 
   device_name = c10_npu::acl::AclrtGetSocName();
@@ -238,6 +242,18 @@ void initDeviceProperty(int64_t deviceid) {
           "Please upgrade the driver to the matching version.");
       NPU_CHECK_ERROR_WITHOUT_UCE(
           aclrtGetMemInfo(ACL_HBM_MEM, &device_free, &device_total));
+    }
+    aclError npu_arch_ret = c10_npu::acl::AclrtGetDeviceInfo(
+        static_cast<uint32_t>(deviceid), ACL_DEV_ATTR_NPU_ARCH, &npu_arch);
+    if (npu_arch_ret == ACL_SUCCESS) {
+      device_properties[deviceid].npu_arch = npu_arch;
+    } else if (
+        npu_arch_ret != ACL_ERROR_RT_PARAM_INVALID &&
+        npu_arch_ret != ACL_ERROR_RT_FEATURE_NOT_SUPPORT) {
+      TORCH_NPU_WARN_ONCE(
+          "AclrtGetDeviceInfo failed to get npu arch, error code is ",
+          npu_arch_ret,
+          ".");
     }
   } else {
     NPU_CHECK_ERROR_WITHOUT_UCE(
@@ -2011,6 +2027,14 @@ PyObject* THNPModule_npu_get_sync_debug_mode(PyObject* self, PyObject* noargs) {
   END_HANDLE_TH_ERRORS
 }
 
+PyObject* THNPModule_set_op_early_start(PyObject* self, PyObject* arg) {
+  HANDLE_TH_ERRORS
+  TORCH_CHECK(THPUtils_checkLong(arg), "enable must be an integer", PTA_ERROR(ErrCode::PARAM));
+  c10_npu::SetOpEarlyStart(THPUtils_unpackLong(arg));
+  Py_RETURN_NONE;
+  END_HANDLE_TH_ERRORS
+}
+
 PyObject* THNPModule_npu_set_task_queue_enable(PyObject* _unused, PyObject* arg) {
   HANDLE_TH_ERRORS
   TORCH_CHECK(
@@ -2845,6 +2869,7 @@ static struct PyMethodDef THNPModule_methods[] = {
      (PyCFunction)THNPModule_npu_set_task_queue_enable,
      METH_O,
      nullptr},
+    {"_set_op_early_start", (PyCFunction)THNPModule_set_op_early_start, METH_O, nullptr},
     {"_npu_get_task_queue_enable",
      (PyCFunction)THNPModule_npu_get_task_queue_enable,
      METH_NOARGS,

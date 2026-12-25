@@ -1,4 +1,5 @@
 import unittest
+import pickle
 import warnings
 from unittest.mock import patch
 
@@ -43,6 +44,41 @@ class TestExperimentalConfig(TestCase):
     def test_supported_export_type(self):
         export_type = supported_export_type()
         self.assertEqual(self.export_type, export_type)
+
+    def test_op_type_include_normalization_and_cpp_pickle(self):
+        config = _ExperimentalConfig(op_type_include=[" MatMul ", "", "Index", "MatMul"])
+        self.assertEqual(["MatMul", "Index"], config.op_type_include)
+        cpp_config = config()
+        self.assertEqual("MatMul,Index", cpp_config.__getstate__()[-1])
+        self.assertEqual("MatMul,Index", pickle.loads(pickle.dumps(cpp_config)).__getstate__()[-1])
+
+    def test_op_type_include_invalid_values(self):
+        for value in (None, "MatMul", 1, ["MatMul", 1]):
+            with self.subTest(value=value):
+                self.assertEqual([], _ExperimentalConfig(op_type_include=value).op_type_include)
+
+    def test_op_type_include_warns_once_for_invalid_types(self):
+        for value, expected in (("MatMul", "list type"), (["MatMul", 1], "str type")):
+            with self.subTest(value=value), patch("torch_npu.profiler.experimental_config.print_warn_msg") as warn:
+                self.assertEqual([], _ExperimentalConfig(op_type_include=value).op_type_include)
+                messages = [call.args[0] for call in warn.call_args_list if "op_type_include" in call.args[0]]
+                self.assertEqual(1, len(messages))
+                self.assertIn(expected, messages[0])
+
+    def test_op_type_include_drops_blank_entries_silently(self):
+        with patch("torch_npu.profiler.experimental_config.print_warn_msg") as warn:
+            config = _ExperimentalConfig(op_type_include=[" ", "", "\t"])
+        self.assertEqual([], config.op_type_include)
+        self.assertEqual("", config().__getstate__()[-1])
+        self.assertFalse(any("op_type_include" in call.args[0] for call in warn.call_args_list))
+
+    def test_cpp_experimental_config_accepts_older_pickle_states(self):
+        state = Cpp_ExperimentalConfig(op_type_include="MatMul").__getstate__()
+        for old_state in (state[:11], state[:-1]):
+            with self.subTest(state_length=len(old_state)):
+                restored = Cpp_ExperimentalConfig.__new__(Cpp_ExperimentalConfig)
+                restored.__setstate__(old_state)
+                self.assertEqual("", restored.__getstate__()[-1])
 
     def test_call_experimental_config(self):
         experimental_config = _ExperimentalConfig()

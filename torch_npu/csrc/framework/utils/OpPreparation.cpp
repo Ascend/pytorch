@@ -541,6 +541,7 @@ int OpPreparation::GetAclDataTypeItemSize(aclDataType acl_type)
         case ACL_FLOAT4_E2M1:
         case ACL_FLOAT4_E1M2:
         case ACL_INT4:
+        case ACL_HIFLOAT4:
             return 1;
         case ACL_FLOAT16:
         case ACL_INT16:
@@ -551,6 +552,7 @@ int OpPreparation::GetAclDataTypeItemSize(aclDataType acl_type)
         case ACL_INT32:
         case ACL_UINT32:
         case ACL_COMPLEX32:
+        case ACL_HIFLOAT4_SCALE:
             return 4;
         case ACL_INT64:
         case ACL_UINT64:
