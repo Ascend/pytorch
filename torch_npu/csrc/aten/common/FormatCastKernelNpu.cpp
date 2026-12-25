@@ -19,6 +19,7 @@ namespace native {
 
 static std::unordered_map<int, int> FORMAT_REAL_TO_FAKE {
     { ACL_FORMAT_FRACTAL_NZ_C0_32, ACL_FORMAT_FRACTAL_NZ_C0_16 },
+    { ACL_FORMAT_FRACTAL_NZ, ACL_FORMAT_FRACTAL_NZ },
     { ACL_FORMAT_ND, ACL_FORMAT_ND },
 };
 
@@ -120,8 +121,11 @@ std::tuple<bool, int64_t, c10::SmallVector<int64_t, SIZE>> MaybeUseAclnnNpuForma
             for (uint64_t i = 0; i < dstShapeSize; i++) {
                 outputShape.push_back(dstStorageShape[i]);
             }
+            const bool is_4bit_customtype =
+                customizeAcltype == aclDataType::ACL_FLOAT4_E2M1 ||
+                customizeAcltype == aclDataType::ACL_HIFLOAT4;
             if (srcAcltype == aclDataType::ACL_FLOAT4_E2M1 || srcAcltype == aclDataType::ACL_FLOAT4_E1M2 ||
-                srcAcltype == aclDataType::ACL_INT4) {
+                srcAcltype == aclDataType::ACL_INT4 || is_4bit_customtype) {
                 if (FORMAT_REAL_TO_FAKE.find(dstFormat) == FORMAT_REAL_TO_FAKE.end() || outputShape.empty()) {
                     delete[] dstStorageShape;
                     dstStorageShape = nullptr;
@@ -183,9 +187,12 @@ std::tuple<bool, int64_t, c10::SmallVector<int64_t, SIZE>> MaybeUseAclnnNpuForma
         // For 4-bit types: when customize_dtype=INT32 (8 packed int4, C0=8),
         // CANN already computes correct storage shape, skip halving.
         // Otherwise default C0=16: halve last dim and remap format.
+        const bool is_4bit_customtype =
+            customizeAcltype == aclDataType::ACL_FLOAT4_E2M1 ||
+            customizeAcltype == aclDataType::ACL_HIFLOAT4;
         if (customizeAcltype != aclDataType::ACL_INT32 &&
             (srcAcltype == aclDataType::ACL_FLOAT4_E2M1 || srcAcltype == aclDataType::ACL_FLOAT4_E1M2 ||
-             srcAcltype == aclDataType::ACL_INT4)) {
+             srcAcltype == aclDataType::ACL_INT4 || is_4bit_customtype)) {
             if (FORMAT_REAL_TO_FAKE.find(dstFormat) == FORMAT_REAL_TO_FAKE.end() || outputShape.empty()) {
                 delete[] dstStorageShape;
                 dstStorageShape = nullptr;

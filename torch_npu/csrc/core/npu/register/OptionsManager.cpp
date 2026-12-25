@@ -697,12 +697,20 @@ uint32_t OptionsManager::GetTaskQueueEnable()
 
     // Priority 3: environment variable fallback
     const static uint32_t task_queue_enable = []() -> uint32_t {
+        // Ascend960 and later default to direct launch (task queue off); earlier
+        // SoCs default to 1. Explicit TASK_QUEUE_ENABLE overrides the default.
+        const bool is_direct_launch_soc = c10_npu::GetSocVersion() >= c10_npu::SocVersion::Ascend960;
+        const uint32_t default_enable = is_direct_launch_soc ? 0 : 1;
+
         char* env_val = get_and_log_env("TASK_QUEUE_ENABLE");
-        int64_t task_queue_enable = (env_val != nullptr) ? strtol(env_val, nullptr, 10) : 1;
-        if (taskQueueEnableMode.find(task_queue_enable) == taskQueueEnableMode.end()) {
+        if (env_val == nullptr) {
+            return default_enable;
+        }
+        int64_t parsed_mode = strtol(env_val, nullptr, 10);
+        if (taskQueueEnableMode.find(parsed_mode) == taskQueueEnableMode.end()) {
             TORCH_CHECK(false, "TASK_QUEUE_ENABLE should be 0, 1 or 2", PTA_ERROR(ErrCode::VALUE));
         }
-        return static_cast<uint32_t>(task_queue_enable);
+        return static_cast<uint32_t>(parsed_mode);
     }();
     return task_queue_enable;
 }

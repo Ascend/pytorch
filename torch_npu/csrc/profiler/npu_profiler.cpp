@@ -368,7 +368,7 @@ void warmupNpuProfiler(const NpuProfilerConfig& config, const std::set<NpuActivi
       experimental_config.sys_io,
       experimental_config.sys_interconnection,
       experimental_config.ftrace,
-      experimental_config.ftrace_period, experimental_config.ftrace_bufsize};
+      experimental_config.ftrace_period, experimental_config.ftrace_bufsize, experimental_config.op_type_include};
   ProfilerMgr::GetInstance()->Warmup(npu_config, cpu_trace);
 }
 
@@ -414,7 +414,7 @@ void startNpuProfiler(
         experimental_config.sys_io,
         experimental_config.sys_interconnection,
       experimental_config.ftrace,
-      experimental_config.ftrace_period, experimental_config.ftrace_bufsize};
+      experimental_config.ftrace_period, experimental_config.ftrace_bufsize, experimental_config.op_type_include};
     ProfilerMgr::GetInstance()->Start(npu_config, cpu_trace);
     if (state->tracePython()) {
         python_tracer::call(python_tracer::Command::kStartAll);

@@ -40,7 +40,7 @@ PyObject* profiler_initExtension(PyObject* _unused, PyObject *unused)
 
     py::class_<ExperimentalConfig>(m, "_ExperimentalConfig")
         .def(py::init<std::string, std::string, bool, bool, bool, bool, std::vector<std::string>,
-             std::vector<std::string>, std::vector<std::string>, bool, bool, std::vector<std::string>, int, int>(),
+             std::vector<std::string>, std::vector<std::string>, bool, bool, std::vector<std::string>, int, int, std::string>(),
              py::arg("trace_level") = "Level0",
              py::arg("metrics") = "ACL_AICORE_NONE",
              py::arg("l2_cache") = false,
@@ -53,13 +53,14 @@ PyObject* profiler_initExtension(PyObject* _unused, PyObject *unused)
              py::arg("sys_io") = false,
              py::arg("sys_interconnection") = false,
              py::arg("ftrace") = std::vector<std::string>{},
-             py::arg("ftrace_period") = 0, py::arg("ftrace_bufsize") = 0
+             py::arg("ftrace_period") = 0, py::arg("ftrace_bufsize") = 0,
+             py::arg("op_type_include") = ""
         )
         .def(py::pickle(
             [](const ExperimentalConfig& p) {
                 return py::make_tuple(p.trace_level, p.metrics, p.l2_cache, p.record_op_args, p.msprof_tx, p.op_attr,
                                       p.host_sys, p.mstx_domain_include, p.mstx_domain_exclude, p.sys_io,
-                                      p.sys_interconnection, p.ftrace, p.ftrace_period, p.ftrace_bufsize);
+                                      p.sys_interconnection, p.ftrace, p.ftrace_period, p.ftrace_bufsize, p.op_type_include);
             },
             [](py::tuple t) {
                 const size_t minStateSize = static_cast<size_t>(ExperConfigType::SYS_INTERCONNECTION) + 1;
@@ -86,7 +87,8 @@ PyObject* profiler_initExtension(PyObject* _unused, PyObject *unused)
                     t[static_cast<size_t>(ExperConfigType::SYS_INTERCONNECTION)].cast<bool>(),
                     stateValue(static_cast<size_t>(ExperConfigType::FTRACE), std::vector<std::string>{}),
                     stateValue(static_cast<size_t>(ExperConfigType::FTRACE_PERIOD), 0),
-                    stateValue(static_cast<size_t>(ExperConfigType::FTRACE_BUFSIZE), 0)
+                    stateValue(static_cast<size_t>(ExperConfigType::FTRACE_BUFSIZE), 0),
+                    stateValue(static_cast<size_t>(ExperConfigType::OP_TYPE_INCLUDE), std::string{})
                 );
             }
         ));

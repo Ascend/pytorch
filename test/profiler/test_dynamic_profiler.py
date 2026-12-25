@@ -872,6 +872,25 @@ def _dyno_frame(configs):
     return head + sep + payload
 
 
+class TestOpTypeDynamicConfig(TestCase):
+    def test_json_op_type_include(self):
+        context = ConfigContext.__new__(ConfigContext)
+        context._parse_cfg_json_exp_cfg({"experimental_config": {
+            "op_type_include": [" MatMul ", "Index", "MatMul"]
+        }})
+        self.assertEqual(["MatMul", "Index"], context.experimental_config.op_type_include)
+
+    def test_dyno_op_type_include(self):
+        context = ConfigContext.__new__(ConfigContext)
+        context._parse_dyno_exp_cfg({"PROFILE_OP_TYPE_INCLUDE": "MatMul, Index, MatMul"})
+        self.assertEqual(["MatMul", "Index"], context.experimental_config.op_type_include)
+
+    def test_json_missing_op_type_include(self):
+        context = ConfigContext.__new__(ConfigContext)
+        context._parse_cfg_json_exp_cfg({"experimental_config": {"l2_cache": False}})
+        self.assertEqual([], context.experimental_config.op_type_include)
+
+
 class TestParseDynoConfigs(TestCase):
     SEP = "\x1e"
 

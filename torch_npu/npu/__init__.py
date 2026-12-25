@@ -139,6 +139,7 @@ __all__ = [
     "reset_accumulated_host_memory_stats",
     "reset_peak_host_memory_stats",
     "set_deterministic_level",
+    "set_op_early_start",
     "use_compatible_impl",
     "are_compatible_impl_enabled",
     "NpuGraphOpHandler",
@@ -695,6 +696,14 @@ def _sync_deterministic_level(level):
 def _get_deterministic_level():
     level = torch_npu._C._npu_get_deterministic_level()
     return _sync_deterministic_level(level)
+
+
+def set_op_early_start(enable):
+    """Enable (1) or disable (0) early operator start on supported devices.
+
+    Pending NPU stream work is drained before the setting is changed.
+    """
+    torch_npu._C._set_op_early_start(enable)
 
 
 def use_compatible_impl(is_enable):

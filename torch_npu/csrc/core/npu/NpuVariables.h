@@ -34,7 +34,8 @@ enum class SocVersion {
   Ascend910_9372,
   Ascend910_9362,
   Ascend910_9363,
-  Ascend950 = 260
+  Ascend950 = 260,
+  Ascend960 = 270,
 };
 
 void SetSocVersion(const char* const socVersion);

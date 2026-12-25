@@ -37,7 +37,9 @@ const std::string CustomDataTypeToString(int64_t dType)
             {DType::FLOAT6_E3M2, "torch_npu.float6_e3m2"},
             {DType::FLOAT6_E2M3, "torch_npu.float6_e2m3"},
             {DType::FLOAT4_E2M1, "torch_npu.float4_e2m1fn_x2"},
-            {DType::FLOAT4_E1M2, "torch_npu.float4_e1m2fn_x2"}};
+            {DType::FLOAT4_E1M2, "torch_npu.float4_e1m2fn_x2"},
+            {DType::HIFLOAT4, "torch_npu.hifloat4_x2"},
+            {DType::HIFLOAT4_SCALE, "torch_npu.hifloat4_scale"}};
 
     const auto iter = TYPE_TO_STRING_MAP.find(static_cast<DType>(dType));
     return iter != TYPE_TO_STRING_MAP.end() ? iter->second : "Unknown dtype";

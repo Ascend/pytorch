@@ -35,6 +35,8 @@ struct DTypeConstants {
     static const int float6_e2m3_value;
     static const int float4_e2m1fn_x2_value;
     static const int float4_e1m2fn_x2_value;
+    static const int hifloat4_x2_value;
+    static const int hifloat4_scale_value;
 };
 
 const int DTypeConstants::float32_value = static_cast<int>(DType::FLOAT);
@@ -64,6 +66,8 @@ const int DTypeConstants::float6_e3m2_value = static_cast<int>(DType::FLOAT6_E3M
 const int DTypeConstants::float6_e2m3_value = static_cast<int>(DType::FLOAT6_E2M3);
 const int DTypeConstants::float4_e2m1fn_x2_value = static_cast<int>(DType::FLOAT4_E2M1);
 const int DTypeConstants::float4_e1m2fn_x2_value = static_cast<int>(DType::FLOAT4_E1M2);
+const int DTypeConstants::hifloat4_x2_value = static_cast<int>(DType::HIFLOAT4);
+const int DTypeConstants::hifloat4_scale_value = static_cast<int>(DType::HIFLOAT4_SCALE);
 
 #ifndef BUILD_LIBTORCH
 PyObject* cd_initExtension(PyObject*, PyObject *)
@@ -102,7 +106,9 @@ PyObject* cd_initExtension(PyObject*, PyObject *)
         .def_readonly_static("float6_e3m2", &DTypeConstants::float6_e3m2_value)
         .def_readonly_static("float6_e2m3", &DTypeConstants::float6_e2m3_value)
         .def_readonly_static("float4_e2m1fn_x2", &DTypeConstants::float4_e2m1fn_x2_value)
-        .def_readonly_static("float4_e1m2fn_x2", &DTypeConstants::float4_e1m2fn_x2_value);
+        .def_readonly_static("float4_e1m2fn_x2", &DTypeConstants::float4_e1m2fn_x2_value)
+        .def_readonly_static("hifloat4_x2", &DTypeConstants::hifloat4_x2_value)
+        .def_readonly_static("hifloat4_scale", &DTypeConstants::hifloat4_scale_value);
 
     m.def("cast_to_fp8", &cast_to_fp8, "Cast to FP8", py::call_guard<py::gil_scoped_release>());
     m.def("cast_to_fp8_noalloc", &cast_to_fp8_noalloc, "Cast to FP8",
