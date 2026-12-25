@@ -28,7 +28,7 @@ class PathManager:
         cls._input_path_common_check(path)
 
         if os.path.isfile(path):
-            msg = "Invalid input path is a file path: {path}"
+            msg = f"Invalid input path is a file path: {path}"
             raise RuntimeError(msg + pta_error(ErrCode.PARAM))
 
     @classmethod
@@ -45,7 +45,7 @@ class PathManager:
         cls._input_path_common_check(path)
 
         if os.path.isdir(path):
-            msg = "Invalid input path is a directory path: {path}"
+            msg = f"Invalid input path is a directory path: {path}"
             raise RuntimeError(msg + pta_error(ErrCode.PARAM))
 
     @classmethod
