@@ -41,6 +41,12 @@ try:
 except ImportError:  # pragma: no cover
     PtDisabledMatcher = None
 
+# @runIfVersion 收集期过滤(同目录); 缺失时降级为不启用, 不影响既有流程
+try:
+    import version_mark_filter
+except ImportError:  # pragma: no cover
+    version_mark_filter = None
+
 
 # ==============================================================================
 # Category Configuration Loading
@@ -947,6 +953,25 @@ def main():
                 print(f"  WARNING: failed to load pt disabled DB "
                       f"{args.pt_disabled_tests}: {e}")
 
+    # @runIfVersion 收集期过滤: 按 torch.__version__ 剔除版本区间不含当前
+    # torch 版本的用例/文件(见 test/version_mark.py)。--torch-version 显式
+    # 指定优先; 缺省时自动 `import torch` 探测; 探测失败/解析失败则不启用。
+    target_version = None
+    if version_mark_filter is not None:
+        if getattr(args, "torch_version", None):
+            try:
+                target_version = version_mark_filter.parse_version_tuple(args.torch_version)
+            except ValueError as e:
+                print(f"  WARNING: invalid --torch-version {args.torch_version!r}: {e}, "
+                      f"version-mark filter disabled")
+        else:
+            target_version = version_mark_filter.detect_torch_version()
+        if target_version is not None:
+            print(f"  [version-mark] torch version: "
+                  f"{'.'.join(str(x) for x in target_version)} (runIfVersion filter enabled)")
+        else:
+            print("  WARNING: torch version unavailable, version-mark filter disabled")
+
     # Load categories from config (supports new "categories:" and legacy "whitelist:" formats)
     if case_paths_config:
         categories, exclude_list = load_categories_config(case_paths_config)
@@ -1005,6 +1030,13 @@ def main():
     total_cases = 0
     total_files = 0
     all_skipped = []
+    version_mark_stats = {
+        "torch_version": ".".join(str(x) for x in target_version) if target_version else None,
+        "files_dropped": 0,
+        "cases_dropped": 0,
+        "dropped_files": [],
+        "dropped_case_samples": [],
+    }
 
     for cat_name, cat_config in categories.items():
         print("\n" + "=" * 80)
@@ -1016,6 +1048,20 @@ def main():
         # Defensive filter: only collect test_*.py files
         files = [f for f in files if Path(f).name.startswith("test_") and f.endswith(".py")]
         print(f"Files for {cat_name}: {len(files)} (after test_*.py filter)")
+
+        # @runIfVersion 文件级过滤: 文件内所有装饰器区间都不含当前 torch 版本
+        # -> 整文件不收集(省一次 pytest --collect-only, 也不再进入分片)
+        if target_version is not None:
+            before_files = len(files)
+            files, vm_dropped_files = version_mark_filter.filter_files(
+                files, target_version, test_dir)
+            if vm_dropped_files:
+                version_mark_stats["files_dropped"] += len(vm_dropped_files)
+                version_mark_stats["dropped_files"].extend(
+                    d["file"] for d in vm_dropped_files)
+                print(f"  [version-mark] files {before_files} -> {len(files)} "
+                      f"(dropped {len(vm_dropped_files)}: all @runIfVersion out of "
+                      f"torch {version_mark_stats['torch_version']})")
 
         if not files:
             print(f"  No test files for category '{cat_name}', skipping.")
@@ -1035,6 +1081,20 @@ def main():
             args.parallel, hw_classification,
         )
         print(f"Total {cat_name} cases: {len(cases)}")
+
+        # @runIfVersion 用例级过滤(针对保留的混合文件): 类/方法装饰器区间
+        # 不含当前 torch 版本的 nodeid(含参数化变体)直接剔除
+        if target_version is not None:
+            before_cases = len(cases)
+            cases, vm_dropped_cases = version_mark_filter.filter_cases(
+                cases, target_version, test_dir)
+            if vm_dropped_cases:
+                version_mark_stats["cases_dropped"] += len(vm_dropped_cases)
+                version_mark_stats["dropped_case_samples"].extend(
+                    d["nodeid"] for d in vm_dropped_cases[:50])
+                all_skipped.extend(vm_dropped_cases)
+                print(f"  [version-mark] cases {before_cases} -> {len(cases)} "
+                      f"(dropped {len(vm_dropped_cases)} runIfVersion out-of-range cases)")
 
         cases, skipped = filter_skipped_cases(cases, skip_dict, method_skip)
         all_skipped.extend(skipped)
@@ -1135,6 +1195,22 @@ def main():
     skipped_file = output_dir / "skipped_cases.json"
     skipped_file.write_text(json.dumps(skipped_data, indent=2), encoding="utf-8")
     print(f"Skipped cases saved to {skipped_file} ({len(all_skipped)} cases)")
+
+    # @runIfVersion 过滤落盘(文件级剔除不会出现在 skipped_cases.json, 单独记录)
+    if target_version is not None:
+        vm_report = {
+            "torch_version": version_mark_stats["torch_version"],
+            "files_dropped": version_mark_stats["files_dropped"],
+            "cases_dropped": version_mark_stats["cases_dropped"],
+            "dropped_files": version_mark_stats["dropped_files"],
+            "dropped_case_samples": version_mark_stats["dropped_case_samples"][:50],
+        }
+        vm_report_file = output_dir / "version_mark_report.json"
+        vm_report_file.write_text(
+            json.dumps(vm_report, ensure_ascii=False, indent=2), encoding="utf-8")
+        print(f"Version-mark report saved to {vm_report_file} "
+              f"(files dropped: {vm_report['files_dropped']}, "
+              f"cases dropped: {vm_report['cases_dropped']})")
 
     # pt-db 命中统计(可选落盘, 供看板与漂移告警)
     pt_report = None
@@ -1276,6 +1352,17 @@ def parse_args():
         help="Path to disabled test methods JSON (legacy format). "
              "Method-level nodeids are matched by prefix (startswith) to "
              "cover all parametrized variants.",
+    )
+    parser.add_argument(
+        "--torch-version",
+        default=None,
+        help="Current torch version string (e.g. 2.16.0.dev20261130+cpu). "
+             "Used with the @runIfVersion collect-time filter "
+             "(test/version_mark.py semantics): files/classes/methods whose "
+             "declared version range does not contain this version are NOT "
+             "collected. When omitted, auto-detected via "
+             "`import torch; torch.__version__`. On detection/parse failure "
+             "the filter is disabled (collect behaves as before).",
     )
     parser.add_argument(
         "--pt-disabled-tests",
