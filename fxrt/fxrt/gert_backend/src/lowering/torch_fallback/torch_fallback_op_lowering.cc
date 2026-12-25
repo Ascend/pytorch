@@ -40,6 +40,7 @@ constexpr int kTorchFallbackPriority = 10000;
 // Matches EagerOpExecutionContext additional inputs plus the slots ExecuteCustomOp
 // used after them: allocator, stream, call, attached stream, graph id, node id, core num.
 constexpr size_t kCustomOpExtraInputs = 7U;
+constexpr size_t kExtraOutputs = static_cast<size_t>(gert::EagerOpExecutionContext::AdditionalOutputIndex::kNum);
 
 struct FallbackInputs {
   std::vector<TorchFallbackArgument> arguments;
@@ -436,6 +437,9 @@ FxNodeSpecPtr MakeFallbackLaunchDesc(const std::string &tag, const TorchFallback
           MakeNdTensorDesc(call.output_shapes[i], static_cast<ge::DataType>(call.output_dtypes[i])));
     }
   }
+  for (size_t extra = 0; extra < kExtraOutputs; ++extra) {
+    desc->AddOutputDesc(empty_td);
+  }
   if (call.shape_input_count != 0U) {
     (void)desc->SetAttr("fx_fallback_shape_input_begin", static_cast<int64_t>(call.tensor_count));
     (void)desc->SetAttr("fx_fallback_shape_input_count", static_cast<int64_t>(call.shape_input_count));
@@ -463,8 +467,8 @@ bool WireFallbackLaunchNodes(const FallbackLaunchInputs &inputs, fx_converter::N
     std::transform(outputs.begin(), outputs.end(), std::back_inserter(symbols),
                    [](const FallbackOutput &output) { return output.shape_symbol; });
   }
-  output_symbols->reserve(outputs.size());
-  for (size_t i = 0; i < outputs.size(); ++i) {
+  output_symbols->reserve(outputs.size() + kExtraOutputs);
+  for (size_t i = 0; i < outputs.size() + kExtraOutputs; ++i) {
     output_symbols->push_back((*context.sym_gen)++);
   }
   WireSymbols(launch, symbols, *output_symbols);

@@ -3,6 +3,7 @@
 #include "exe_graph/runtime/eager_op_execution_context.h"
 #include "exe_graph/runtime/extended_kernel_context.h"
 #include "exe_graph/runtime/tensor.h"
+#include "framework/runtime/custom_op_context_info.h"
 #include "exe_graph/fxrt_kernel_export.h"
 #include "lowering/torch_fallback/torch_fallback_runtime.h"
 
@@ -18,6 +19,18 @@ ge::graphStatus CreateFxTorchFallbackOutputs(gert::KernelContext *context) {
     return ge::GRAPH_FAILED;
   }
   const size_t count = extended->GetComputeNodeOutputNum();
+  using ExtraOutput = gert::EagerOpExecutionContext::AdditionalOutputIndex;
+  auto *info_chain = context->GetOutput(count + static_cast<size_t>(ExtraOutput::kContextInfo));
+  if (info_chain == nullptr) {
+    return ge::GRAPH_FAILED;
+  }
+  auto *info = new (std::nothrow) gert::CustomOpContextInfo();
+  if (info == nullptr) {
+    return ge::GRAPH_FAILED;
+  }
+  info->SetStaticModel(false);
+  info->SetAddressRefreshEnabled(false);
+  info_chain->SetWithDefaultDeleter(info);
   for (size_t index = 0U; index < count; ++index) {
     auto *chain = context->GetOutput(index);
     const auto *desc = extended->GetOutputDesc(index);
