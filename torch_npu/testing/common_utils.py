@@ -1,16 +1,15 @@
 from functools import wraps
 from itertools import product
+from statistics import mean as _mean
 from contextlib import contextmanager
 from typing import List
 
 import os
-import sys
 import unittest
 import json
 import stat
 import atexit
 import threading
-import tempfile
 import functools
 import numpy as np
 import torch
@@ -145,13 +144,13 @@ def check_operators_in_prof(expected_operators, prof, unexpected_operators=None)
         return print("torch profiling is empty, please check it")
     for prof_item in prof_key_averages:
         if prof_item.key.replace("cached_", "") in unexpected_operators:
-            # if unexpected oprators are called, pattern inferring in trans-contiguous is failed
+            # if unexpected operators are called, pattern inferring in trans-contiguous is failed
             return False
         elif prof_item.key.replace("cached_", "") in expected_operators:
-            # if expected oprator is called, empty it in expected_operators list
+            # if expected operator is called, empty it in expected_operators list
             expected_operators.remove(prof_item.key.replace("cached_", ""))
 
-    # if expected_operators list is empty, all oprators have been called
+    # if expected_operators list is empty, all operators have been called
     if not expected_operators:
         return True
     return False
@@ -202,6 +201,12 @@ class SupportedDevices:
                 device_name = torch_npu.npu.get_device_name(0)[:12]
             elif device_name.startswith("Ascend950"):
                 device_name = torch_npu.npu.get_device_name(0)[:9]
+            elif device_name.startswith("Ascend960"):
+                device_name = "Ascend960"
+            if device_name not in self.supported_devices and "Ascend960" in self.supported_devices:
+                properties = torch_npu.npu.get_device_properties(0)
+                if getattr(properties, "npu_arch", None) == 9201:
+                    device_name = "Ascend960"
             if device_name not in self.supported_devices:
                 reason = f"Only run on {repr(self.supported_devices)}, current device is {device_name}."
                 raise unittest.SkipTest(reason)
@@ -327,4 +332,4 @@ def get_cycles_per_ms() -> float:
     for _ in range(num):
         vals.append(measure())
     vals = sorted(vals)
-    return mean(vals[2 : num - 2])
+    return _mean(vals[2 : num - 2])

@@ -14,14 +14,15 @@ void restore(void* state) {
 }
 
 void runWithGilReleased(c10::function_ref<void()> fn) {
-  PyThreadState* state = nullptr;
-  if (PyGILState_Check()) {
-    state = PyEval_SaveThread();
-  }
+  struct GilRestoreGuard {
+    PyThreadState* state;
+    ~GilRestoreGuard() {
+      if (state != nullptr) {
+        PyEval_RestoreThread(state);
+      }
+    }
+  } guard{PyGILState_Check() ? PyEval_SaveThread() : nullptr};
   fn();
-  if (state != nullptr) {
-    PyEval_RestoreThread(state);
-  }
 }
 
 const c10_npu::impl::PythonGilHooks hooks{releaseIfHeld, restore, runWithGilReleased};

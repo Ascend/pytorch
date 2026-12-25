@@ -329,7 +329,7 @@ def set_task_queue_enable(mode):
         mode (int): Task queue mode.
 
         - ``0``: Disable task queue (synchronous execution path).
-        - ``1``: Level 1 optimization (default, suitable for training and debugging).
+        - ``1``: Level 1 optimization (suitable for training and debugging).
         - ``2``: Level 2 optimization (highest throughput, pure-inference only).
 
     .. warning::
@@ -340,8 +340,10 @@ def set_task_queue_enable(mode):
         NPU activity during the switch.
 
     .. note::
-        When ``ASCEND_LAUNCH_BLOCKING=1``, the effective mode is always ``0``
-        regardless of the dynamically-set value.
+        When ``ASCEND_LAUNCH_BLOCKING=1`` or ``ASCEND_RT_LAUNCH_BLOCKING=1``,
+        the effective mode is always ``0`` regardless of the dynamically-set value.
+        Without an explicit mode or environment setting, Ascend960 and later
+        default to ``0``; earlier SoCs default to ``1``.
     """
     if isinstance(mode, str):
         mode = int(mode)

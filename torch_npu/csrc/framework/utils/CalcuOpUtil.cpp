@@ -124,7 +124,9 @@ static std::unordered_map<const aclDataType, const at::ScalarType>
                                    {ACL_FLOAT6_E3M2, at::ScalarType::Byte},
                                    {ACL_FLOAT6_E2M3, at::ScalarType::Byte},
                                    {ACL_FLOAT4_E2M1, at::ScalarType::Float4_e2m1fn_x2},
-                                   {ACL_FLOAT4_E1M2, at::ScalarType::Byte}};
+                                   {ACL_FLOAT4_E1M2, at::ScalarType::Byte},
+                                   {ACL_HIFLOAT4, at::ScalarType::Byte},
+                                   {ACL_HIFLOAT4_SCALE, at::ScalarType::Float}};
 
 aclError AclrtMemcpyAsyncParamCheck(
     void *dst, size_t destMax, const void *src, size_t count, aclrtMemcpyKind kind, aclrtStream stream)

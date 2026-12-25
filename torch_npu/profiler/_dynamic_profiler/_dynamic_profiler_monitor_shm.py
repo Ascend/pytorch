@@ -48,7 +48,8 @@ class DynamicProfilerShareMemory:
             "sys_io": False,
             "sys_interconnection": False,
             "ftrace": [],
-            "ftrace_period": 0
+            "ftrace_period": 0,
+            "op_type_include": []
         }
     }
     DISTRIBUTED_LAUNCHERS = ("torchrun", "torch_npu_run", "vllm")

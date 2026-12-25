@@ -171,6 +171,24 @@ class NPUSHMEMSymmetricMemoryTest(MultiProcContinuousTest):
         self.assertEqual(shmem_matmul, matmul)
 
     @skipIfUnsupportMultiNPU(2)
+    def test_shmem_quant_matmul(self) -> None:
+        self._init_device()
+
+        group_name = dist.group.WORLD.group_name
+        symm_mem.enable_symm_mem_for_group(group_name)
+
+        x1 = torch.randint(-5, 5, (8192, 320), dtype=torch.int8, device=self.device)
+        x2 = torch.randint(-5, 5, (2560, 320), dtype=torch.int8, device=self.device)
+        scale = torch.randn(1, dtype=torch.float32, device=self.device)
+        expected = torch_npu.npu_quant_matmul(x1, x2.t(), scale, output_dtype=torch.bfloat16)
+
+        shmem_x2 = symm_mem.empty(x2.shape, dtype=x2.dtype, device=self.device)
+        shmem_x2.copy_(x2)
+        symm_mem.rendezvous(shmem_x2, group=group_name)
+        actual = torch_npu.npu_quant_matmul(x1, shmem_x2.t(), scale, output_dtype=torch.bfloat16)
+        self.assertEqual(actual, expected, atol=0, rtol=0)
+
+    @skipIfUnsupportMultiNPU(2)
     def test_shmem_put(self) -> None:
         self._init_device()
 

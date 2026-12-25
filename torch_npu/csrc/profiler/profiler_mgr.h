@@ -33,6 +33,7 @@ struct NpuTraceConfig {
   std::vector<std::string> ftrace;
   int ftrace_period;
   int ftrace_bufsize;
+  std::string op_type_include;
 };
 
 C10_NPU_API int8_t GetTraceLevel();
@@ -87,6 +88,7 @@ private:
     void WarmupMsProfiler(uint32_t *deviceIdList, uint32_t deviceNum, aclprofAicoreMetrics aicMetrics, uint64_t dataTypeConfig);
     uint64_t PrepareProfilerConfig(const NpuTraceConfig &npu_config);
     void PrepareProfilerDeviceSysConfig(const NpuTraceConfig &npu_config);
+    void PrepareProfilerOpTypeConfig(const std::string &op_type_include);
     void PrepareProfilerHostSysConfig(const std::vector<std::string> &host_sys);
     void PrepareProfilerHostFtraceConfig(const NpuTraceConfig &npu_config);
     aclprofAicoreMetrics PrepareProfilerAicMetrics(const NpuTraceConfig &npu_config);
@@ -106,6 +108,7 @@ private:
     std::vector<std::string> mstx_domain_exclude_;
     std::atomic<bool> enable_warmup_;
     std::atomic<int8_t> trace_level_;
+    std::string op_type_include_applied_;
     std::string path_;
     aclprofConfig *profConfig_;
     torch_npu::toolkit::profiler::DataDumper dataReceiver_;
