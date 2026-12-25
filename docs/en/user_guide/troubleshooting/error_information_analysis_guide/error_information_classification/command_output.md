@@ -28,7 +28,7 @@ Error codes are displayed in the command output in the following format:
 
 ## CANN Software Error Codes
 
-Because the scenario, use case, and fault cause vary, the printed error code information differs. Therefore, in the examples, the \[%s\] variable is used to replace the actual printed logs, and the actual logs replaced by \[%s\] are subject to the screen output. For details about CANN software error codes, see the "[Error Code Reference](https://gitcode.com/cann/docs/blob/9.2.0/docs/zh/troubleshooting/error_code_desc.md)" section in *CANN Fault Handling*.
+Because the scenario, use case, and fault cause vary, the printed error code information differs. Therefore, in the examples, the \[%s\] variable is used to replace the actual printed logs, and the actual logs replaced by \[%s\] are subject to the screen output. For details about CANN software error codes, see the "[Error Code Reference](https://gitcode.com/cann/docs/blob/9.2.0/docs/en/troubleshooting/error_code_desc.md)" section in *CANN Fault Handling*.
 
 For example, error code E10035 is represented in the manual as follows:
 

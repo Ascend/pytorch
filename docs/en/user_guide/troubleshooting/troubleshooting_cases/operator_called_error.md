@@ -33,4 +33,4 @@ An error is reported when calling an operator, and error code "ERR01100" is prin
 ## Solution
 
 1. Check whether the matching Kernels or ops package is installed.
-2. Check whether the input data types of the operator are supported. If not, use a supported data type. For details, see the "[Specification Introduction](https://gitcode.com/cann/docs/blob/9.2.0/docs/zh/ops-lib/ascendIR_spec_intro.md)" section in *CANN Operator Library*.
+2. Check whether the input data types of the operator are supported. If not, use a supported data type. For details, see the "[Specification Introduction](https://gitcode.com/cann/docs/blob/9.2.0/docs/en/ops-lib/ascendIR_spec_intro.md)" section in *CANN Operator Library*.

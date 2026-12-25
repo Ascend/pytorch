@@ -21,4 +21,4 @@ The reason is that the model calls an operator that is not yet supported on the 
 
 ## Solution
 
-If only an alarm is triggered without an error, no handling is required when performance improvement is not a concern. In other cases, use another replaceable and supported torch API instead. For details, refer to [Custom APIs](https://gitcode.com/Ascend/op-plugin/blob/master/docs/zh/custom_APIs/overview.md) or Native APIs.
+If only an alarm is triggered without an error, no handling is required when performance improvement is not a concern. In other cases, use another replaceable and supported torch API instead. For details, refer to [Custom APIs](https://gitcode.com/Ascend/op-plugin/blob/master/docs/en/custom_APIs/overview.md) or [Native APIs](../../../api/native_api/pytorch_2-13-0/overview.md).

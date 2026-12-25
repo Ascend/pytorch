@@ -17,7 +17,7 @@ Prototype:
 torch_npu.npu.NPUPluggableAllocator(path_to_so_file, alloc_fn_name, free_fn_name)
 ```
 
-Parameters
+Parameters:
 
 - `path_to_so_file`: (str) Path to the so file.
 - `alloc_fn_name`: (str) Memory allocation function name (must match the function name in the C/C++ file).

@@ -1,6 +1,6 @@
-# FAQ
+# FAQs
 
-## Inconsistent Memory Usage Results between the npu-smi info Command and the torch.npu.memory_allocated() and torch.npu.memory_reserved() APIs
+## Inconsistent Memory Usage Results Between the npu-smi info Command and the torch.npu.memory_allocated() and torch.npu.memory_reserved() APIs
 
 ### Problem Description
 

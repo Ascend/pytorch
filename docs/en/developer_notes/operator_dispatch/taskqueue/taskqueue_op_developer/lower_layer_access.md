@@ -146,11 +146,11 @@ at::Tensor ascendc_add_good(const at::Tensor &x, const at::Tensor &y)
 > }
 > ```
 
-For custom operator extension development methods, see: [Custom Operator C++ Extension Development Example](https://gitcode.com/Ascend/op-plugin/blob/master/examples/cpp_extension/README.md).
+For custom operator extension development methods, see: [Custom Operator C++ Extension Development Example](https://gitcode.com/Ascend/op-plugin/blob/master/examples/cpp_extension/README_en.md). When custom C++ extensions directly reference Python symbols exported by PyTorch, it is recommended to explicitly link `libtorch_python.so` in the extension's link configuration.
 
 ### Data Type Capture Examples
 
-#### Example 1: Basic Type Capture
+#### Example 1: Basic Type Capture <a id="example-1-basic-type-capture"></a>
 
 Basic types such as int, bool, and float can be directly captured by value. These types are small and have low copy costs. After value capture, the lambda has an independent copy.
 
@@ -170,7 +170,7 @@ auto acl_call = [=]() -> int {
 // ...
 ```
 
-#### Example 2: Tensor Type Capture
+#### Example 2: Tensor Type Capture <a id="example-2-tensor-type-capture"></a>
 
 It is generally not recommended to directly capture `at::Tensor` objects by value. Value capture increments the Tensor reference count, causing its lifecycle to be extended unexpectedly, and the underlying NPU memory cannot be released back to the NPU memory pool in time, which may cause **memory growth**.
 
@@ -189,7 +189,7 @@ auto acl_call = [=]() -> int {
 };
 ```
 
-#### Example 3: Custom Type Capture
+#### Example 3: Custom Type Capture <a id="example-3-custom-type-capture"></a>
 
 If there are many input parameters, it is recommended to define a custom data structure for encapsulation and use a **smart pointer** (`std::shared_ptr`) for value capture to manage the lifecycle:
 
@@ -239,7 +239,7 @@ If there are many input parameters, it is recommended to define a custom data st
 >
 > If the smart pointer stores a raw pointer to NPU Tensor memory (such as `data_ptr`), that memory is not managed by the smart pointer; its lifecycle is guaranteed by the NPU memory pool. After the Tensor is destroyed on the main thread, the memory pool marks it as reusable, but on the same stream, it is not reused by other operators until the lambda finishes execution.
 
-#### Example 4: Explicit Management Capture
+#### Example 4: Explicit Management Capture <a id="example-4-explicit-management-capture"></a>
 
 For `aclTensor` objects that need to be explicitly created and destroyed, the lifecycle must be manually managed inside the lambda. There are two specific ways:
 

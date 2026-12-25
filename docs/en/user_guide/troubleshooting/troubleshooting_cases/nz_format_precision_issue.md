@@ -2,7 +2,7 @@
 
 ## Symptom
 
-During network tuning, after the user enables [`torch.npu.config.allow_internal_format = True`](https://gitcode.com/Ascend/op-plugin/blob/master/docs/zh/custom_APIs/torch_npu-npu/%EF%BC%88beta%EF%BC%89torch_npu-npu-config-allow_internal_format.md), the model computation results show precision anomalies.
+During network tuning, after the user enables [`torch.npu.config.allow_internal_format = True`](https://gitcode.com/Ascend/op-plugin/blob/master/docs/en/custom_APIs/torch_npu-npu/%28beta%29torch_npu-npu-config-allow_internal_format.md), the model computation results show precision anomalies.
 
 ## Cause Analysis
 

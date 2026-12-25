@@ -23,4 +23,4 @@ An error occurs when the underlying interface is called during initialization, a
 
 ## Solution
 
-Handle the fault by referring to the "[Ideas for Locating Process Interruption Faults](https://gitcode.com/cann/docs/blob/9.2.0/docs/zh/troubleshooting/process_interrupt_analysis.md)" section in *CANN Fault Handling*.
+Handle the fault by referring to the "[Ideas for Locating Process Interruption Faults](https://gitcode.com/cann/docs/blob/9.2.0/docs/en/troubleshooting/process_interrupt_analysis.md)" section in *CANN Fault Handling*.

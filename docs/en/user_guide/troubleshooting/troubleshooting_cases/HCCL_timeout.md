@@ -21,4 +21,4 @@ One device exits abnormally, causing other devices to report an error after the 
 
 ## Solution
 
-Based on error code EI0002, handle the fault by referring to the "[Execution of a Communication Operation Times Out (EI0002)](https://gitcode.com/cann/hcomm/blob/9.2.0/docs/zh/error_codes/EI0002-Communication_Error_Timeout.md)" section in *HCCL Collection Communication Library User Guide*.
+Based on error code EI0002, handle the fault by referring to the "[Execution of a Communication Operation Times Out (EI0002)](https://gitcode.com/cann/hcomm/blob/9.2.0/docs/en/error_codes/EI0002-Communication_Error_Timeout.md)" section in *HCCL Collection Communication Library User Guide*.
