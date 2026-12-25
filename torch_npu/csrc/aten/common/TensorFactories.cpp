@@ -190,9 +190,21 @@ at::Tensor NPUNativeFunctions::empty(
     tensor.unsafeGetTensorImpl()->set_sizes_contiguous(size);
   }
   auto memory_format = memory_format_opt.value_or(c10::MemoryFormat::Contiguous);
+  // ChannelsLast and ChannelsLast3d only permute the strides: the storage byte
+  // size stays nelements * itemsize, empty_tensor_restride applies the layout
+  // (and rejects a mismatched rank with the upstream message), and the
+  // descriptor below records the resulting strides the same way empty_strided
+  // already does for arbitrary strides. Rejecting them here breaks every
+  // structured op whose TensorIterator takes FastSetupType::CHANNELS_LAST and
+  // allocates its output through at::empty(..., ChannelsLast): a 4D
+  // channels-last-contiguous NPU input made e.g. torch.lgamma raise instead of
+  // computing. Preserve is not a concrete layout and stays rejected.
   TORCH_CHECK(
-      memory_format == c10::MemoryFormat::Contiguous,
-      "Only c10::MemoryFormat::Contiguous is supported for creating a npu tensor",
+      memory_format == c10::MemoryFormat::Contiguous || memory_format == c10::MemoryFormat::ChannelsLast ||
+          memory_format == c10::MemoryFormat::ChannelsLast3d,
+      "Only c10::MemoryFormat::Contiguous, c10::MemoryFormat::ChannelsLast and "
+      "c10::MemoryFormat::ChannelsLast3d are supported for creating a npu tensor, but got ",
+      memory_format,
       OPS_ERROR(ErrCode::NOT_SUPPORT));
   tensor.unsafeGetTensorImpl()->empty_tensor_restride(memory_format);
   StorageDescHelper::SetDesc(tensor, size, tensor.strides());
