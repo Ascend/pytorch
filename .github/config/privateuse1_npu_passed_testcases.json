@@ -56016,7 +56016,6 @@
   "test/test_foreach.py::TestForeachDevicePRIVATEUSE1::test_unary_op_tensors_on_different_devices__foreach_log_npu_int8",
   "test/test_foreach.py::TestForeachDevicePRIVATEUSE1::test_unary_op_tensors_on_different_devices__foreach_log_npu_uint8",
   "test/test_foreach.py::TestForeachDevicePRIVATEUSE1::test_unary_op_tensors_on_different_devices__foreach_neg_npu_bfloat16",
-  "test/test_foreach.py::TestForeachDevicePRIVATEUSE1::test_unary_op_tensors_on_different_devices__foreach_neg_npu_bool",
   "test/test_foreach.py::TestForeachDevicePRIVATEUSE1::test_unary_op_tensors_on_different_devices__foreach_neg_npu_float16",
   "test/test_foreach.py::TestForeachDevicePRIVATEUSE1::test_unary_op_tensors_on_different_devices__foreach_neg_npu_float32",
   "test/test_foreach.py::TestForeachDevicePRIVATEUSE1::test_unary_op_tensors_on_different_devices__foreach_neg_npu_float64",
