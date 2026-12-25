@@ -6,7 +6,7 @@ BiSheng Compiler can be downloaded from the official Kunpeng Community website. 
 
 ## Installing BiSheng Compiler
 
-1. Decompress the BiSheng package.
+1. Decompress the BiSheng compiler software package.
 
     ```shell
     tar -xvf BiShengCompiler-4.1.0-aarch64-linux.tar.gz

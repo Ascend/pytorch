@@ -75,25 +75,42 @@
 
 </div>
 
+### <code><i>class</i></code> torch.distributed.tensor.parallel.SequenceParallel
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.tensor.parallel.SequenceParallel](https://docs.pytorch.org/docs/2.14/distributed.tensor.parallel.html#torch.distributed.tensor.parallel.SequenceParallel)
+
+**Support Status**:
+
+<!-- npu="910b" id22 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id22 -->
+<!-- npu="A3" id23 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id23 -->
+<!-- npu="950" id24 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id24 -->
+
+</div>
+
+<!-- npu="950" id27 -->
 ### <code><i>class</i></code> torch.distributed.tensor.parallel.PrepareModuleInput
 
 <div style="margin-left: 2em">
 
-**Native Documentation**: [torch.distributed.tensor.parallel.PrepareModuleInput](https://pytorch.org/docs/2.14/distributed.tensor.parallel.html#torch.distributed.tensor.parallel.PrepareModuleInput)
+**Native Documentation**: [torch.distributed.tensor.parallel.PrepareModuleInput](https://docs.pytorch.org/docs/2.14/distributed.tensor.parallel.html#torch.distributed.tensor.parallel.PrepareModuleInput)
 
 **Support Status**:
 
-<!-- npu="910b" id10 -->
-- <term>Atlas A2 training products</term>: Not Supported
-<!-- end id10 -->
-<!-- npu="A3" id11 -->
-- <term>Atlas A3 training products</term>: Not Supported
-<!-- end id11 -->
-<!-- npu="950" id12 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id12 -->
+<!-- npu="950" id26 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id26 -->
 
 </div>
+
+<!-- end id27 -->
 
 ### <code><i>class</i></code> torch.distributed.tensor.parallel.PrepareModuleOutput
 
@@ -109,9 +126,9 @@
 <!-- npu="A3" id14 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id14 -->
-<!-- npu="950" id15 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id15 -->
+<!-- npu="950" id25 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id25 -->
 
 </div>
 
@@ -133,7 +150,7 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id18 -->
 
-**Constraints & Notes**:
+**Constraints & Notes**: 
 
 - `input` only supports bf16, fp16, fp32, int64
 

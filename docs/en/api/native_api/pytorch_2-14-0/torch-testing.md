@@ -53,7 +53,7 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id6 -->
 
-**Constraints & Notes**: `input` only supports fp32, bool
+**Constraints & Notes**: `dtype` only supports `torch.float32` and `torch.bool`
 
 </div>
 
@@ -62,8 +62,6 @@
 <div style="margin-left: 2em">
 
 **Native Documentation**: [torch.testing.assert_allclose](https://pytorch.org/docs/2.14/testing.html#torch.testing.assert_allclose)
-
-**Version Notes**: This API has been deprecated; use `torch.testing.assert_close` instead.
 
 **Support Status**:
 
@@ -74,9 +72,9 @@
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id8 -->
 <!-- npu="950" id9 -->
-- <term>Ascend 950DT products</term>: Not Supported
+- <term>Ascend 950DT products</term>: Supported
 <!-- end id9 -->
 
-**Constraints & Notes**: `input` only supports fp32
+**Constraints & Notes**: Verified that the NPU Tensor inputs of `actual` and `expected` support float16, float32, bfloat16, int32, int64, and bool; float64 is not currently supported in unequal comparison scenarios.
 
 </div>

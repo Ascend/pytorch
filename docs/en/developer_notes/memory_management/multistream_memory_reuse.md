@@ -8,13 +8,13 @@ The logic of multi-stream reuse is to release memory on the communication stream
 
 The schematic diagram without multi-stream reuse enabled is shown in [Figure 1](#disabling-multi-stream-memory-reuse-schematic-diagram). When destructing tensor1 (free tensor1), the native PyTorch framework ensures that the memory of tensor1 is released only after the HCCL operator finishes using it. Therefore, after tensor1 is destructed (free tensor1), the memory is not immediately reclaimed by the memory pool. Instead, an Event3 record task is dispatched. Before the next memory allocation, the memory is only reclaimed into the memory pool after confirming that Event3 record is complete. In the diagram, malloc tensor2 cannot reuse the memory of tensor1 because the query for Event3 record completion has not yet finished, preventing the memory pool from reclaiming the memory of tensor1 in time.
 
-**Figure 1**  Schematic diagram without multi-stream memory reuse enabled  <a id="disabling-multi-stream-memory-reuse-schematic-diagram"></a>
-![](../../figures/disabling_multi_stream_memory_reuse.png)
+**Figure 1** Schematic diagram without multi-stream memory reuse enabled  <a id="disabling-multi-stream-memory-reuse-schematic-diagram"></a>
+![Memory release sequence without multi-stream memory reuse: after tensor1 is destructed, the memory is reclaimed only after Event3 record completes; malloc tensor2 cannot reuse it](../../figures/disabling_multi_stream_memory_reuse.png)
 
 The schematic diagram for enabling multi-stream memory reuse is shown in [Figure 2](#enabling-multi-stream-memory-reuse-schematic-diagram). After the Event1 wait task, the cross-stream dependency marker is also erased, eliminating the need to issue an Event3 record task. After tensor1 is destructed (free tensor1), the memory of tensor1 is directly reclaimed by the memory pool.
 
-**Figure 2**  Schematic diagram with multi-stream memory reuse enabled <a id="enabling-multi-stream-memory-reuse-schematic-diagram"></a>
-![](../../figures/enabling_multi_stream_memory_reuse.png)  
+**Figure 2** Schematic diagram with multi-stream memory reuse enabled <a id="enabling-multi-stream-memory-reuse-schematic-diagram"></a>
+![Memory release sequence with multi-stream memory reuse: after Event1 wait, the cross-stream dependency marker is erased, and after tensor1 is destructed, the memory is directly reclaimed by the memory pool](../../figures/enabling_multi_stream_memory_reuse.png)  
 
 ## Application Scenarios
 
@@ -43,4 +43,4 @@ export MULTI_STREAM_MEMORY_REUSE=0
 
 ## Constraints
 
-None
+When the default value `MULTI_STREAM_MEMORY_REUSE=2` is used, asynchronous collective communications that return a Work object must call `wait()`. For additional constraints when using a non-default stream, see [MULTI_STREAM_MEMORY_REUSE](../../api/environment_variable/memory_management/MULTI_STREAM_MEMORY_REUSE.md).

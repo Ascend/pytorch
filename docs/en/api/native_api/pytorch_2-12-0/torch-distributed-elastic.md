@@ -3,13 +3,16 @@
 > [!NOTE]
 >
 > - If an API has "Constraints & Notes", it means that the support level of the API on the Ascend NPU differs from the native version. Refer to the specific notes to ensure compatibility with the Ascend NPU platform.
-> - Some APIs exist in the [PyTorch Community Documentation](https://pytorch.org/docs/2.12/) but are not included in this support list. These APIs have not been verified yet. Use them with caution. We will continue the verification work and update the document upon completion.
+> - This support list is based on the [PyTorch Community Documentation](https://pytorch.org/docs/2.12/). Interfaces not listed in the community documentation are outside the scope of this list; APIs that exist in the community documentation but are not included in this list have not been verified. Use them with caution. We will update the document after verification is complete.
 > - Product support scope: This document only provides verified product information. Unverified products are temporarily excluded.
 > - The modules listed in this directory are consistent with the native documentation. For module-related notes, refer to the native documentation [LINK](https://docs.pytorch.org/docs/2.12/distributed.elastic.html).
 
 <div style="border:1px solid #d1d5da;margin:10px 0;padding:16px 20px;background-color:#f3f4f5;border-radius:.25rem">
 <div style="margin: 8px 0"><font size="5"><b>Contents</b></font></div>
 
+<!-- npu="910b,A3" id439 -->
+- [torchrun (Elastic Launch)](#torchrun-elastic-launch)
+<!-- end id439 -->
 - [Elastic Agent](#elastic-agent)
 - [Multiprocessing](#multiprocessing)
 - [Error Propagation](#error-propagation)
@@ -17,7 +20,9 @@
 - [Expiration Timers](#expiration-timers)
 - [Metrics](#metrics)
 - [Events](#events)
+<!-- npu="910b,A3" id428 -->
 - [Control Plane](#control-plane)
+<!-- end id428 -->
 
 </div>
 
@@ -27,6 +32,30 @@
 
 </div>
 
+<!-- npu="910b,A3" id440 -->
+## torchrun (Elastic Launch)
+
+### torch.distributed.run.main
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.run.main](https://pytorch.org/docs/2.12/elastic/generated/torch.distributed.run.main.html)
+
+**Support Status**:
+
+<!-- npu="910b" id436 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id436 -->
+<!-- npu="A3" id437 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id437 -->
+<!-- npu="950" id438 -->
+- <term>Ascend 950DT products</term>: Not Supported
+<!-- end id438 -->
+
+</div>
+
+<!-- end id440 -->
 ## Elastic Agent
 
 ### <code><i>class</i></code> torch.distributed.elastic.agent.server.ElasticAgent
@@ -47,6 +76,8 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id3 -->
 
+<a class="method_anchor" id="torch_distributed_elastic_agent_server_ElasticAgent_get_worker_group"></a>
+
 > <font size="3">get_worker_group()</font>
 
 <div style="margin-left: 2em">
@@ -66,6 +97,8 @@
 <!-- end id6 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributed_elastic_agent_server_ElasticAgent_run"></a>
 
 > <font size="3">run()</font>
 
@@ -107,6 +140,8 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id12 -->
 
+<a class="method_anchor" id="torch_distributed_elastic_agent_server_WorkerSpec_get_entrypoint_name"></a>
+
 > <font size="3">get_entrypoint_name()</font>
 
 <div style="margin-left: 2em">
@@ -146,6 +181,8 @@
 <!-- npu="950" id18 -->
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id18 -->
+
+<a class="method_anchor" id="torch_distributed_elastic_agent_server_WorkerState_is_running"></a>
 
 > <font size="3">is_running()</font>
 
@@ -247,6 +284,8 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id33 -->
 
+<a class="method_anchor" id="torch_distributed_elastic_agent_server_SimpleElasticAgent__assign_worker_ranks"></a>
+
 > <font size="3">_assign_worker_ranks()</font>
 
 <div style="margin-left: 2em">
@@ -266,6 +305,8 @@
 <!-- end id36 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributed_elastic_agent_server_SimpleElasticAgent__exit_barrier"></a>
 
 > <font size="3">_exit_barrier()</font>
 
@@ -287,6 +328,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributed_elastic_agent_server_SimpleElasticAgent__initialize_workers"></a>
+
 > <font size="3">_initialize_workers()</font>
 
 <div style="margin-left: 2em">
@@ -306,6 +349,8 @@
 <!-- end id42 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributed_elastic_agent_server_SimpleElasticAgent__monitor_workers"></a>
 
 > <font size="3">_monitor_workers()</font>
 
@@ -327,6 +372,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributed_elastic_agent_server_SimpleElasticAgent__rendezvous"></a>
+
 > <font size="3">_rendezvous()</font>
 
 <div style="margin-left: 2em">
@@ -346,6 +393,8 @@
 <!-- end id48 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributed_elastic_agent_server_SimpleElasticAgent__restart_workers"></a>
 
 > <font size="3">_restart_workers()</font>
 
@@ -367,6 +416,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributed_elastic_agent_server_SimpleElasticAgent__shutdown"></a>
+
 > <font size="3">_shutdown()</font>
 
 <div style="margin-left: 2em">
@@ -387,6 +438,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributed_elastic_agent_server_SimpleElasticAgent__start_workers"></a>
+
 > <font size="3">_start_workers()</font>
 
 <div style="margin-left: 2em">
@@ -406,6 +459,8 @@
 <!-- end id57 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributed_elastic_agent_server_SimpleElasticAgent__stop_workers"></a>
 
 > <font size="3">_stop_workers()</font>
 
@@ -449,6 +504,7 @@
 
 </div>
 
+<!-- npu="910b,A3" id360 -->
 ### torch.distributed.elastic.agent.server.health_check_server.create_healthcheck_server
 
 <div style="margin-left: 2em">
@@ -456,6 +512,7 @@
 **Native Documentation**: [torch.distributed.elastic.agent.server.health_check_server.create_healthcheck_server](https://pytorch.org/docs/2.12/elastic/agent.html#torch.distributed.elastic.agent.server.health_check_server.create_healthcheck_server)
 
 **Support Status**:
+<!-- end id360 -->
 
 <!-- npu="910b" id64 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -463,19 +520,23 @@
 <!-- npu="A3" id65 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id65 -->
-<!-- npu="950" id66 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id66 -->
 
+<!-- npu="910b,A3" id361 -->
 </div>
+<!-- end id361 -->
 
+<!-- npu="910b,A3" id430 -->
+<!-- npu="910b,A3" id362 -->
 ### <code><i>class</i></code> torch.distributed.elastic.agent.server.health_check_server.HealthCheckServer
+<!-- end id362 -->
 
 <div style="margin-left: 2em">
 
+<!-- npu="910b,A3" id363 -->
 **Native Documentation**: [torch.distributed.elastic.agent.server.health_check_server.HealthCheckServer](https://pytorch.org/docs/2.12/elastic/agent.html#torch.distributed.elastic.agent.server.health_check_server.HealthCheckServer)
 
 **Support Status**:
+<!-- end id363 -->
 
 <!-- npu="910b" id67 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -483,9 +544,9 @@
 <!-- npu="A3" id68 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id68 -->
-<!-- npu="950" id69 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id69 -->
+
+<!-- npu="910b,A3" id364 -->
+<a class="method_anchor" id="torch_distributed_elastic_agent_server_health_check_server_HealthCheckServer_start"></a>
 
 > <font size="3">start()</font>
 
@@ -494,6 +555,7 @@
 **Native Documentation**: [torch.distributed.elastic.agent.server.health_check_server.HealthCheckServer.start](https://pytorch.org/docs/2.12/elastic/agent.html#torch.distributed.elastic.agent.server.health_check_server.HealthCheckServer.start)
 
 **Support Status**:
+<!-- end id364 -->
 
 <!-- npu="910b" id70 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -501,11 +563,13 @@
 <!-- npu="A3" id71 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id71 -->
-<!-- npu="950" id72 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id72 -->
 
+<!-- npu="910b,A3" id365 -->
 </div>
+<!-- end id365 -->
+
+<!-- npu="910b,A3" id366 -->
+<a class="method_anchor" id="torch_distributed_elastic_agent_server_health_check_server_HealthCheckServer_stop"></a>
 
 > <font size="3">stop()</font>
 
@@ -514,6 +578,7 @@
 **Native Documentation**: [torch.distributed.elastic.agent.server.health_check_server.HealthCheckServer.stop](https://pytorch.org/docs/2.12/elastic/agent.html#torch.distributed.elastic.agent.server.health_check_server.HealthCheckServer.stop)
 
 **Support Status**:
+<!-- end id366 -->
 
 <!-- npu="910b" id73 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -521,13 +586,13 @@
 <!-- npu="A3" id74 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id74 -->
-<!-- npu="950" id75 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id75 -->
+
+<!-- npu="910b,A3" id367 -->
+</div>
+<!-- end id367 -->
 
 </div>
-
-</div>
+<!-- end id430 -->
 
 ## Multiprocessing
 
@@ -631,13 +696,18 @@
 
 </div>
 
+<!-- npu="910b,A3" id431 -->
+<!-- npu="910b,A3" id368 -->
 ### <code><i>class</i></code> torch.distributed.elastic.multiprocessing.api.DefaultLogsSpecs
+<!-- end id368 -->
 
 <div style="margin-left: 2em">
 
+<!-- npu="910b,A3" id369 -->
 **Native Documentation**: [torch.distributed.elastic.multiprocessing.api.DefaultLogsSpecs](https://pytorch.org/docs/2.12/elastic/multiprocessing.html#torch.distributed.elastic.multiprocessing.api.DefaultLogsSpecs)
 
 **Support Status**:
+<!-- end id369 -->
 
 <!-- npu="910b" id91 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -645,9 +715,9 @@
 <!-- npu="A3" id92 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id92 -->
-<!-- npu="950" id93 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id93 -->
+
+<!-- npu="910b,A3" id370 -->
+<a class="method_anchor" id="torch_distributed_elastic_multiprocessing_api_DefaultLogsSpecs_reify"></a>
 
 > <font size="3">reify()</font>
 
@@ -656,6 +726,7 @@
 **Native Documentation**: [torch.distributed.elastic.multiprocessing.api.DefaultLogsSpecs.reify](https://pytorch.org/docs/2.12/elastic/multiprocessing.html#torch.distributed.elastic.multiprocessing.api.DefaultLogsSpecs.reify)
 
 **Support Status**:
+<!-- end id370 -->
 
 <!-- npu="910b" id94 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -663,14 +734,15 @@
 <!-- npu="A3" id95 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id95 -->
-<!-- npu="950" id96 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id96 -->
+
+<!-- npu="910b,A3" id371 -->
+</div>
+<!-- end id371 -->
 
 </div>
+<!-- end id431 -->
 
-</div>
-
+<!-- npu="910b,A3" id372 -->
 ### <code><i>class</i></code> torch.distributed.elastic.multiprocessing.api.LogsDest
 
 <div style="margin-left: 2em">
@@ -678,6 +750,7 @@
 **Native Documentation**: [torch.distributed.elastic.multiprocessing.api.LogsDest](https://pytorch.org/docs/2.12/elastic/multiprocessing.html#torch.distributed.elastic.multiprocessing.api.LogsDest)
 
 **Support Status**:
+<!-- end id372 -->
 
 <!-- npu="910b" id97 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -685,19 +758,23 @@
 <!-- npu="A3" id98 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id98 -->
-<!-- npu="950" id99 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id99 -->
 
+<!-- npu="910b,A3" id373 -->
 </div>
+<!-- end id373 -->
 
+<!-- npu="910b,A3" id432 -->
+<!-- npu="910b,A3" id374 -->
 ### <code><i>class</i></code> torch.distributed.elastic.multiprocessing.api.LogsSpecs
+<!-- end id374 -->
 
 <div style="margin-left: 2em">
 
+<!-- npu="910b,A3" id375 -->
 **Native Documentation**: [torch.distributed.elastic.multiprocessing.api.LogsSpecs](https://pytorch.org/docs/2.12/elastic/multiprocessing.html#torch.distributed.elastic.multiprocessing.api.LogsSpecs)
 
 **Support Status**:
+<!-- end id375 -->
 
 <!-- npu="910b" id100 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -705,9 +782,9 @@
 <!-- npu="A3" id101 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id101 -->
-<!-- npu="950" id102 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id102 -->
+
+<!-- npu="910b,A3" id376 -->
+<a class="method_anchor" id="torch_distributed_elastic_multiprocessing_api_LogsSpecs_reify"></a>
 
 > <font size="3">reify()</font>
 
@@ -716,6 +793,7 @@
 **Native Documentation**: [torch.distributed.elastic.multiprocessing.api.LogsSpecs.reify](https://pytorch.org/docs/2.12/elastic/multiprocessing.html#torch.distributed.elastic.multiprocessing.api.LogsSpecs.reify)
 
 **Support Status**:
+<!-- end id376 -->
 
 <!-- npu="910b" id103 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -723,13 +801,13 @@
 <!-- npu="A3" id104 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id104 -->
-<!-- npu="950" id105 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id105 -->
+
+<!-- npu="910b,A3" id377 -->
+</div>
+<!-- end id377 -->
 
 </div>
-
-</div>
+<!-- end id432 -->
 
 ## Error Propagation
 
@@ -833,6 +911,8 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id120 -->
 
+<a class="method_anchor" id="torch_distributed_elastic_rendezvous_RendezvousParameters_get"></a>
+
 > <font size="3">get()</font>
 
 <div style="margin-left: 2em">
@@ -853,6 +933,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributed_elastic_rendezvous_RendezvousParameters_get_as_bool"></a>
+
 > <font size="3">get_as_bool()</font>
 
 <div style="margin-left: 2em">
@@ -872,6 +954,8 @@
 <!-- end id126 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributed_elastic_rendezvous_RendezvousParameters_get_as_int"></a>
 
 > <font size="3">get_as_int()</font>
 
@@ -915,6 +999,7 @@
 
 </div>
 
+<!-- npu="910b,A3" id378 -->
 ### <code><i>class</i></code> torch.distributed.elastic.rendezvous.api.RendezvousError
 
 <div style="margin-left: 2em">
@@ -922,6 +1007,7 @@
 **Native Documentation**: [torch.distributed.elastic.rendezvous.api.RendezvousError](https://pytorch.org/docs/2.12/elastic/rendezvous.html#torch.distributed.elastic.rendezvous.api.RendezvousError)
 
 **Support Status**:
+<!-- end id378 -->
 
 <!-- npu="910b" id133 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -929,12 +1015,12 @@
 <!-- npu="A3" id134 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id134 -->
-<!-- npu="950" id135 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id135 -->
 
+<!-- npu="910b,A3" id379 -->
 </div>
+<!-- end id379 -->
 
+<!-- npu="910b,A3" id380 -->
 ### <code><i>class</i></code> torch.distributed.elastic.rendezvous.api.RendezvousGracefulExitError
 
 <div style="margin-left: 2em">
@@ -942,6 +1028,7 @@
 **Native Documentation**: [torch.distributed.elastic.rendezvous.api.RendezvousGracefulExitError](https://pytorch.org/docs/2.12/elastic/rendezvous.html#torch.distributed.elastic.rendezvous.api.RendezvousGracefulExitError)
 
 **Support Status**:
+<!-- end id380 -->
 
 <!-- npu="910b" id136 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -949,11 +1036,10 @@
 <!-- npu="A3" id137 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id137 -->
-<!-- npu="950" id138 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id138 -->
 
+<!-- npu="910b,A3" id381 -->
 </div>
+<!-- end id381 -->
 
 ### torch.distributed.elastic.rendezvous.dynamic_rendezvous.create_handler
 
@@ -995,6 +1081,7 @@
 
 </div>
 
+<!-- npu="910b,A3" id382 -->
 ### torch.distributed.elastic.rendezvous.etcd_rendezvous_backend.create_backend
 
 <div style="margin-left: 2em">
@@ -1002,6 +1089,7 @@
 **Native Documentation**: [torch.distributed.elastic.rendezvous.etcd_rendezvous_backend.create_backend](https://pytorch.org/docs/2.12/elastic/rendezvous.html#torch.distributed.elastic.rendezvous.etcd_rendezvous_backend.create_backend)
 
 **Support Status**:
+<!-- end id382 -->
 
 <!-- npu="910b" id145 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -1009,12 +1097,12 @@
 <!-- npu="A3" id146 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id146 -->
-<!-- npu="950" id147 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id147 -->
 
+<!-- npu="910b,A3" id383 -->
 </div>
+<!-- end id383 -->
 
+<!-- npu="910b,A3" id384 -->
 ### <code><i>class</i></code> torch.distributed.elastic.rendezvous.etcd_rendezvous.EtcdRendezvousHandler
 
 <div style="margin-left: 2em">
@@ -1022,6 +1110,7 @@
 **Native Documentation**: [torch.distributed.elastic.rendezvous.etcd_rendezvous.EtcdRendezvousHandler](https://pytorch.org/docs/2.12/elastic/rendezvous.html#torch.distributed.elastic.rendezvous.etcd_rendezvous.EtcdRendezvousHandler)
 
 **Support Status**:
+<!-- end id384 -->
 
 <!-- npu="910b" id148 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -1029,19 +1118,23 @@
 <!-- npu="A3" id149 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id149 -->
-<!-- npu="950" id150 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id150 -->
 
+<!-- npu="910b,A3" id385 -->
 </div>
+<!-- end id385 -->
 
+<!-- npu="910b,A3" id433 -->
+<!-- npu="910b,A3" id386 -->
 ### <code><i>class</i></code> torch.distributed.elastic.rendezvous.etcd_store.EtcdStore
+<!-- end id386 -->
 
 <div style="margin-left: 2em">
 
+<!-- npu="910b,A3" id387 -->
 **Native Documentation**: [torch.distributed.elastic.rendezvous.etcd_store.EtcdStore](https://pytorch.org/docs/2.12/elastic/rendezvous.html#torch.distributed.elastic.rendezvous.etcd_store.EtcdStore)
 
 **Support Status**:
+<!-- end id387 -->
 
 <!-- npu="910b" id151 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -1049,9 +1142,9 @@
 <!-- npu="A3" id152 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id152 -->
-<!-- npu="950" id153 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id153 -->
+
+<!-- npu="910b,A3" id388 -->
+<a class="method_anchor" id="torch_distributed_elastic_rendezvous_etcd_store_EtcdStore_add"></a>
 
 > <font size="3">add()</font>
 
@@ -1060,6 +1153,7 @@
 **Native Documentation**: [torch.distributed.elastic.rendezvous.etcd_store.EtcdStore.add](https://pytorch.org/docs/2.12/elastic/rendezvous.html#torch.distributed.elastic.rendezvous.etcd_store.EtcdStore.add)
 
 **Support Status**:
+<!-- end id388 -->
 
 <!-- npu="910b" id154 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -1067,11 +1161,13 @@
 <!-- npu="A3" id155 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id155 -->
-<!-- npu="950" id156 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id156 -->
 
+<!-- npu="910b,A3" id389 -->
 </div>
+<!-- end id389 -->
+
+<!-- npu="910b,A3" id390 -->
+<a class="method_anchor" id="torch_distributed_elastic_rendezvous_etcd_store_EtcdStore_check"></a>
 
 > <font size="3">check()</font>
 
@@ -1080,6 +1176,7 @@
 **Native Documentation**: [torch.distributed.elastic.rendezvous.etcd_store.EtcdStore.check](https://pytorch.org/docs/2.12/elastic/rendezvous.html#torch.distributed.elastic.rendezvous.etcd_store.EtcdStore.check)
 
 **Support Status**:
+<!-- end id390 -->
 
 <!-- npu="910b" id157 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -1087,11 +1184,13 @@
 <!-- npu="A3" id158 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id158 -->
-<!-- npu="950" id159 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id159 -->
 
+<!-- npu="910b,A3" id391 -->
 </div>
+<!-- end id391 -->
+
+<!-- npu="910b,A3" id392 -->
+<a class="method_anchor" id="torch_distributed_elastic_rendezvous_etcd_store_EtcdStore_get"></a>
 
 > <font size="3">get()</font>
 
@@ -1100,6 +1199,7 @@
 **Native Documentation**: [torch.distributed.elastic.rendezvous.etcd_store.EtcdStore.get](https://pytorch.org/docs/2.12/elastic/rendezvous.html#torch.distributed.elastic.rendezvous.etcd_store.EtcdStore.get)
 
 **Support Status**:
+<!-- end id392 -->
 
 <!-- npu="910b" id160 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -1107,11 +1207,13 @@
 <!-- npu="A3" id161 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id161 -->
-<!-- npu="950" id162 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id162 -->
 
+<!-- npu="910b,A3" id393 -->
 </div>
+<!-- end id393 -->
+
+<!-- npu="910b,A3" id394 -->
+<a class="method_anchor" id="torch_distributed_elastic_rendezvous_etcd_store_EtcdStore_set"></a>
 
 > <font size="3">set()</font>
 
@@ -1120,6 +1222,7 @@
 **Native Documentation**: [torch.distributed.elastic.rendezvous.etcd_store.EtcdStore.set](https://pytorch.org/docs/2.12/elastic/rendezvous.html#torch.distributed.elastic.rendezvous.etcd_store.EtcdStore.set)
 
 **Support Status**:
+<!-- end id394 -->
 
 <!-- npu="910b" id163 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -1127,11 +1230,13 @@
 <!-- npu="A3" id164 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id164 -->
-<!-- npu="950" id165 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id165 -->
 
+<!-- npu="910b,A3" id395 -->
 </div>
+<!-- end id395 -->
+
+<!-- npu="910b,A3" id396 -->
+<a class="method_anchor" id="torch_distributed_elastic_rendezvous_etcd_store_EtcdStore_wait"></a>
 
 > <font size="3">wait()</font>
 
@@ -1140,6 +1245,7 @@
 **Native Documentation**: [torch.distributed.elastic.rendezvous.etcd_store.EtcdStore.wait](https://pytorch.org/docs/2.12/elastic/rendezvous.html#torch.distributed.elastic.rendezvous.etcd_store.EtcdStore.wait)
 
 **Support Status**:
+<!-- end id396 -->
 
 <!-- npu="910b" id166 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -1147,33 +1253,13 @@
 <!-- npu="A3" id167 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id167 -->
-<!-- npu="950" id168 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id168 -->
+
+<!-- npu="910b,A3" id397 -->
+</div>
+<!-- end id397 -->
 
 </div>
-
-</div>
-
-### <code><i>class</i></code> torch.distributed.elastic.rendezvous.etcd_server.EtcdServer
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.distributed.elastic.rendezvous.etcd_server.EtcdServer](https://pytorch.org/docs/2.12/elastic/rendezvous.html#torch.distributed.elastic.rendezvous.etcd_server.EtcdServer)
-
-**Support Status**:
-
-<!-- npu="910b" id169 -->
-- <term>Atlas A2 training products</term>: Not Supported
-<!-- end id169 -->
-<!-- npu="A3" id170 -->
-- <term>Atlas A3 training products</term>: Not Supported
-<!-- end id170 -->
-<!-- npu="950" id171 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id171 -->
-
-</div>
+<!-- end id433 -->
 
 ### <code><i>class</i></code> torch.distributed.elastic.rendezvous.RendezvousHandler
 
@@ -1192,6 +1278,8 @@
 <!-- npu="950" id174 -->
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id174 -->
+
+<a class="method_anchor" id="torch_distributed_elastic_rendezvous_RendezvousHandler_get_backend"></a>
 
 > <font size="3">get_backend()</font>
 
@@ -1213,6 +1301,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributed_elastic_rendezvous_RendezvousHandler_get_run_id"></a>
+
 > <font size="3">get_run_id()</font>
 
 <div style="margin-left: 2em">
@@ -1232,6 +1322,8 @@
 <!-- end id180 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributed_elastic_rendezvous_RendezvousHandler_is_closed"></a>
 
 > <font size="3">is_closed()</font>
 
@@ -1253,6 +1345,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributed_elastic_rendezvous_RendezvousHandler_next_rendezvous"></a>
+
 > <font size="3">next_rendezvous()</font>
 
 <div style="margin-left: 2em">
@@ -1272,6 +1366,8 @@
 <!-- end id186 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributed_elastic_rendezvous_RendezvousHandler_num_nodes_waiting"></a>
 
 > <font size="3">num_nodes_waiting()</font>
 
@@ -1293,6 +1389,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributed_elastic_rendezvous_RendezvousHandler_set_closed"></a>
+
 > <font size="3">set_closed()</font>
 
 <div style="margin-left: 2em">
@@ -1312,6 +1410,8 @@
 <!-- end id192 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributed_elastic_rendezvous_RendezvousHandler_shutdown"></a>
 
 > <font size="3">shutdown()</font>
 
@@ -1333,6 +1433,9 @@
 
 </div>
 
+<!-- npu="910b,A3" id398 -->
+<a class="method_anchor" id="torch_distributed_elastic_rendezvous_RendezvousHandler_use_agent_store"></a>
+
 > <font size="3">use_agent_store()</font>
 
 <div style="margin-left: 2em">
@@ -1340,6 +1443,7 @@
 **Native Documentation**: [torch.distributed.elastic.rendezvous.RendezvousHandler.use_agent_store](https://pytorch.org/docs/2.12/elastic/rendezvous.html#torch.distributed.elastic.rendezvous.RendezvousHandler.use_agent_store)
 
 **Support Status**:
+<!-- end id398 -->
 
 <!-- npu="910b" id196 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -1347,14 +1451,14 @@
 <!-- npu="A3" id197 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id197 -->
-<!-- npu="950" id198 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id198 -->
+
+<!-- npu="910b,A3" id399 -->
+</div>
+<!-- end id399 -->
 
 </div>
 
-</div>
-
+<!-- npu="910b,A3" id400 -->
 ### <code><i>class</i></code> torch.distributed.elastic.rendezvous.RendezvousInfo
 
 <div style="margin-left: 2em">
@@ -1362,6 +1466,7 @@
 **Native Documentation**: [torch.distributed.elastic.rendezvous.RendezvousInfo](https://pytorch.org/docs/2.12/elastic/rendezvous.html#torch.distributed.elastic.rendezvous.RendezvousInfo)
 
 **Support Status**:
+<!-- end id400 -->
 
 <!-- npu="910b" id199 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -1369,12 +1474,12 @@
 <!-- npu="A3" id200 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id200 -->
-<!-- npu="950" id201 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id201 -->
 
+<!-- npu="910b,A3" id401 -->
 </div>
+<!-- end id401 -->
 
+<!-- npu="910b,A3" id402 -->
 ### <code><i>class</i></code> torch.distributed.elastic.rendezvous.api.RendezvousClosedError
 
 <div style="margin-left: 2em">
@@ -1382,6 +1487,7 @@
 **Native Documentation**: [torch.distributed.elastic.rendezvous.api.RendezvousClosedError](https://pytorch.org/docs/2.12/elastic/rendezvous.html#torch.distributed.elastic.rendezvous.api.RendezvousClosedError)
 
 **Support Status**:
+<!-- end id402 -->
 
 <!-- npu="910b" id202 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -1389,12 +1495,12 @@
 <!-- npu="A3" id203 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id203 -->
-<!-- npu="950" id204 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id204 -->
 
+<!-- npu="910b,A3" id403 -->
 </div>
+<!-- end id403 -->
 
+<!-- npu="910b,A3" id404 -->
 ### <code><i>class</i></code> torch.distributed.elastic.rendezvous.api.RendezvousTimeoutError
 
 <div style="margin-left: 2em">
@@ -1402,6 +1508,7 @@
 **Native Documentation**: [torch.distributed.elastic.rendezvous.api.RendezvousTimeoutError](https://pytorch.org/docs/2.12/elastic/rendezvous.html#torch.distributed.elastic.rendezvous.api.RendezvousTimeoutError)
 
 **Support Status**:
+<!-- end id404 -->
 
 <!-- npu="910b" id205 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -1409,12 +1516,12 @@
 <!-- npu="A3" id206 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id206 -->
-<!-- npu="950" id207 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id207 -->
 
+<!-- npu="910b,A3" id405 -->
 </div>
+<!-- end id405 -->
 
+<!-- npu="910b,A3" id406 -->
 ### <code><i>class</i></code> torch.distributed.elastic.rendezvous.api.RendezvousConnectionError
 
 <div style="margin-left: 2em">
@@ -1422,6 +1529,7 @@
 **Native Documentation**: [torch.distributed.elastic.rendezvous.api.RendezvousConnectionError](https://pytorch.org/docs/2.12/elastic/rendezvous.html#torch.distributed.elastic.rendezvous.api.RendezvousConnectionError)
 
 **Support Status**:
+<!-- end id406 -->
 
 <!-- npu="910b" id208 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -1429,12 +1537,12 @@
 <!-- npu="A3" id209 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id209 -->
-<!-- npu="950" id210 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id210 -->
 
+<!-- npu="910b,A3" id407 -->
 </div>
+<!-- end id407 -->
 
+<!-- npu="910b,A3" id408 -->
 ### <code><i>class</i></code> torch.distributed.elastic.rendezvous.api.RendezvousStateError
 
 <div style="margin-left: 2em">
@@ -1442,6 +1550,7 @@
 **Native Documentation**: [torch.distributed.elastic.rendezvous.api.RendezvousStateError](https://pytorch.org/docs/2.12/elastic/rendezvous.html#torch.distributed.elastic.rendezvous.api.RendezvousStateError)
 
 **Support Status**:
+<!-- end id408 -->
 
 <!-- npu="910b" id211 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -1449,19 +1558,23 @@
 <!-- npu="A3" id212 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id212 -->
-<!-- npu="950" id213 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id213 -->
 
+<!-- npu="910b,A3" id409 -->
 </div>
+<!-- end id409 -->
 
+<!-- npu="910b,A3" id434 -->
+<!-- npu="910b,A3" id410 -->
 ### <code><i>class</i></code> torch.distributed.elastic.rendezvous.api.RendezvousStoreInfo
+<!-- end id410 -->
 
 <div style="margin-left: 2em">
 
+<!-- npu="910b,A3" id411 -->
 **Native Documentation**: [torch.distributed.elastic.rendezvous.api.RendezvousStoreInfo](https://pytorch.org/docs/2.12/elastic/rendezvous.html#torch.distributed.elastic.rendezvous.api.RendezvousStoreInfo)
 
 **Support Status**:
+<!-- end id411 -->
 
 <!-- npu="910b" id214 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -1469,9 +1582,9 @@
 <!-- npu="A3" id215 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id215 -->
-<!-- npu="950" id216 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id216 -->
+
+<!-- npu="910b,A3" id412 -->
+<a class="method_anchor" id="torch_distributed_elastic_rendezvous_api_RendezvousStoreInfo_build"></a>
 
 > <font size="3">build()</font>
 
@@ -1480,6 +1593,7 @@
 **Native Documentation**: [torch.distributed.elastic.rendezvous.api.RendezvousStoreInfo.build](https://pytorch.org/docs/2.12/elastic/rendezvous.html#torch.distributed.elastic.rendezvous.api.RendezvousStoreInfo.build)
 
 **Support Status**:
+<!-- end id412 -->
 
 <!-- npu="910b" id217 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -1487,13 +1601,13 @@
 <!-- npu="A3" id218 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id218 -->
-<!-- npu="950" id219 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id219 -->
+
+<!-- npu="910b,A3" id413 -->
+</div>
+<!-- end id413 -->
 
 </div>
-
-</div>
+<!-- end id434 -->
 
 ### <code><i>class</i></code> torch.distributed.elastic.rendezvous.dynamic_rendezvous.DynamicRendezvousHandler
 
@@ -1512,6 +1626,8 @@
 <!-- npu="950" id222 -->
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id222 -->
+
+<a class="method_anchor" id="torch_distributed_elastic_rendezvous_dynamic_rendezvous_DynamicRendezvousHandler_from_backend"></a>
 
 > <font size="3">from_backend()</font>
 
@@ -1553,6 +1669,8 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id228 -->
 
+<a class="method_anchor" id="torch_distributed_elastic_rendezvous_dynamic_rendezvous_RendezvousBackend_get_state"></a>
+
 > <font size="3">get_state()</font>
 
 <div style="margin-left: 2em">
@@ -1573,6 +1691,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributed_elastic_rendezvous_dynamic_rendezvous_RendezvousBackend_name"></a>
+
 > <font size="3">name()</font>
 
 <div style="margin-left: 2em">
@@ -1592,6 +1712,8 @@
 <!-- end id234 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributed_elastic_rendezvous_dynamic_rendezvous_RendezvousBackend_set_state"></a>
 
 > <font size="3">set_state()</font>
 
@@ -1633,6 +1755,8 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id240 -->
 
+<a class="method_anchor" id="torch_distributed_elastic_rendezvous_dynamic_rendezvous_RendezvousTimeout_close"></a>
+
 > <font size="3">close()</font>
 
 <div style="margin-left: 2em">
@@ -1652,6 +1776,8 @@
 <!-- end id243 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributed_elastic_rendezvous_dynamic_rendezvous_RendezvousTimeout_heartbeat"></a>
 
 > <font size="3">heartbeat()</font>
 
@@ -1673,6 +1799,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributed_elastic_rendezvous_dynamic_rendezvous_RendezvousTimeout_join"></a>
+
 > <font size="3">join()</font>
 
 <div style="margin-left: 2em">
@@ -1692,6 +1820,8 @@
 <!-- end id249 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributed_elastic_rendezvous_dynamic_rendezvous_RendezvousTimeout_last_call"></a>
 
 > <font size="3">last_call()</font>
 
@@ -1733,6 +1863,8 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id255 -->
 
+<a class="method_anchor" id="torch_distributed_elastic_rendezvous_c10d_rendezvous_backend_C10dRendezvousBackend_get_state"></a>
+
 > <font size="3">get_state()</font>
 
 <div style="margin-left: 2em">
@@ -1753,6 +1885,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributed_elastic_rendezvous_c10d_rendezvous_backend_C10dRendezvousBackend_name"></a>
+
 > <font size="3">name()</font>
 
 <div style="margin-left: 2em">
@@ -1772,6 +1906,8 @@
 <!-- end id261 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributed_elastic_rendezvous_c10d_rendezvous_backend_C10dRendezvousBackend_set_state"></a>
 
 > <font size="3">set_state()</font>
 
@@ -1795,13 +1931,18 @@
 
 </div>
 
+<!-- npu="910b,A3" id435 -->
+<!-- npu="910b,A3" id414 -->
 ### <code><i>class</i></code> torch.distributed.elastic.rendezvous.etcd_rendezvous_backend.EtcdRendezvousBackend
+<!-- end id414 -->
 
 <div style="margin-left: 2em">
 
+<!-- npu="910b,A3" id415 -->
 **Native Documentation**: [torch.distributed.elastic.rendezvous.etcd_rendezvous_backend.EtcdRendezvousBackend](https://pytorch.org/docs/2.12/elastic/rendezvous.html#torch.distributed.elastic.rendezvous.etcd_rendezvous_backend.EtcdRendezvousBackend)
 
 **Support Status**:
+<!-- end id415 -->
 
 <!-- npu="910b" id265 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -1809,9 +1950,9 @@
 <!-- npu="A3" id266 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id266 -->
-<!-- npu="950" id267 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id267 -->
+
+<!-- npu="910b,A3" id416 -->
+<a class="method_anchor" id="torch_distributed_elastic_rendezvous_etcd_rendezvous_backend_EtcdRendezvousBackend_get_state"></a>
 
 > <font size="3">get_state()</font>
 
@@ -1820,6 +1961,7 @@
 **Native Documentation**: [torch.distributed.elastic.rendezvous.etcd_rendezvous_backend.EtcdRendezvousBackend.get_state](https://pytorch.org/docs/2.12/elastic/rendezvous.html#torch.distributed.elastic.rendezvous.etcd_rendezvous_backend.EtcdRendezvousBackend.get_state)
 
 **Support Status**:
+<!-- end id416 -->
 
 <!-- npu="910b" id268 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -1827,11 +1969,13 @@
 <!-- npu="A3" id269 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id269 -->
-<!-- npu="950" id270 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id270 -->
 
+<!-- npu="910b,A3" id417 -->
 </div>
+<!-- end id417 -->
+
+<!-- npu="910b,A3" id418 -->
+<a class="method_anchor" id="torch_distributed_elastic_rendezvous_etcd_rendezvous_backend_EtcdRendezvousBackend_name"></a>
 
 > <font size="3">name()</font>
 
@@ -1840,6 +1984,7 @@
 **Native Documentation**: [torch.distributed.elastic.rendezvous.etcd_rendezvous_backend.EtcdRendezvousBackend.name](https://pytorch.org/docs/2.12/elastic/rendezvous.html#torch.distributed.elastic.rendezvous.etcd_rendezvous_backend.EtcdRendezvousBackend.name)
 
 **Support Status**:
+<!-- end id418 -->
 
 <!-- npu="910b" id271 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -1847,11 +1992,13 @@
 <!-- npu="A3" id272 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id272 -->
-<!-- npu="950" id273 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id273 -->
 
+<!-- npu="910b,A3" id419 -->
 </div>
+<!-- end id419 -->
+
+<!-- npu="910b,A3" id420 -->
+<a class="method_anchor" id="torch_distributed_elastic_rendezvous_etcd_rendezvous_backend_EtcdRendezvousBackend_set_state"></a>
 
 > <font size="3">set_state()</font>
 
@@ -1860,6 +2007,7 @@
 **Native Documentation**: [torch.distributed.elastic.rendezvous.etcd_rendezvous_backend.EtcdRendezvousBackend.set_state](https://pytorch.org/docs/2.12/elastic/rendezvous.html#torch.distributed.elastic.rendezvous.etcd_rendezvous_backend.EtcdRendezvousBackend.set_state)
 
 **Support Status**:
+<!-- end id420 -->
 
 <!-- npu="910b" id274 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -1867,13 +2015,13 @@
 <!-- npu="A3" id275 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id275 -->
-<!-- npu="950" id276 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id276 -->
+
+<!-- npu="910b,A3" id421 -->
+</div>
+<!-- end id421 -->
 
 </div>
-
-</div>
+<!-- end id435 -->
 
 ## Expiration Timers
 
@@ -2055,6 +2203,8 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id303 -->
 
+<a class="method_anchor" id="torch_distributed_elastic_timer_TimerServer_clear_timers"></a>
+
 > <font size="3">clear_timers()</font>
 
 <div style="margin-left: 2em">
@@ -2075,6 +2225,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributed_elastic_timer_TimerServer_get_expired_timers"></a>
+
 > <font size="3">get_expired_timers()</font>
 
 <div style="margin-left: 2em">
@@ -2094,6 +2246,8 @@
 <!-- end id309 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributed_elastic_timer_TimerServer_register_timers"></a>
 
 > <font size="3">register_timers()</font>
 
@@ -2135,6 +2289,8 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id315 -->
 
+<a class="method_anchor" id="torch_distributed_elastic_timer_TimerClient_acquire"></a>
+
 > <font size="3">acquire()</font>
 
 <div style="margin-left: 2em">
@@ -2154,6 +2310,8 @@
 <!-- end id318 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributed_elastic_timer_TimerClient_release"></a>
 
 > <font size="3">release()</font>
 
@@ -2179,6 +2337,7 @@
 
 ## Metrics
 
+<!-- npu="910b,A3" id422 -->
 ### <code><i>class</i></code> torch.distributed.elastic.metrics.api.MetricHandler
 
 <div style="margin-left: 2em">
@@ -2186,6 +2345,7 @@
 **Native Documentation**: [torch.distributed.elastic.metrics.api.MetricHandler](https://pytorch.org/docs/2.12/elastic/metrics.html#torch.distributed.elastic.metrics.api.MetricHandler)
 
 **Support Status**:
+<!-- end id422 -->
 
 <!-- npu="910b" id322 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -2193,11 +2353,10 @@
 <!-- npu="A3" id323 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id323 -->
-<!-- npu="950" id324 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id324 -->
 
+<!-- npu="910b,A3" id423 -->
 </div>
+<!-- end id423 -->
 
 ### <code><i>class</i></code> torch.distributed.elastic.metrics.api.ConsoleMetricHandler
 
@@ -2401,6 +2560,7 @@
 
 </div>
 
+<!-- npu="910b,A3" id424 -->
 ### torch.distributed.elastic.events.construct_and_record_rdzv_event
 
 <div style="margin-left: 2em">
@@ -2408,6 +2568,7 @@
 **Native Documentation**: [torch.distributed.elastic.events.construct_and_record_rdzv_event](https://pytorch.org/docs/2.12/elastic/events.html#torch.distributed.elastic.events.construct_and_record_rdzv_event)
 
 **Support Status**:
+<!-- end id424 -->
 
 <!-- npu="910b" id355 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -2415,14 +2576,15 @@
 <!-- npu="A3" id356 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id356 -->
-<!-- npu="950" id357 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id357 -->
 
+<!-- npu="910b,A3" id425 -->
 </div>
+<!-- end id425 -->
 
+<!-- npu="910b,A3" id429 -->
 ## Control Plane
 
+<!-- npu="910b,A3" id426 -->
 ### torch.distributed.elastic.control_plane.worker_main
 
 <div style="margin-left: 2em">
@@ -2430,6 +2592,7 @@
 **Native Documentation**: [torch.distributed.elastic.control_plane.worker_main](https://pytorch.org/docs/2.12/elastic/control_plane.html#torch.distributed.elastic.control_plane.worker_main)
 
 **Support Status**:
+<!-- end id426 -->
 
 <!-- npu="910b" id358 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -2437,8 +2600,8 @@
 <!-- npu="A3" id359 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id359 -->
-<!-- npu="950" id360 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id360 -->
 
+<!-- npu="910b,A3" id427 -->
 </div>
+<!-- end id427 -->
+<!-- end id429 -->

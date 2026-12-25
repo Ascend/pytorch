@@ -27,50 +27,6 @@
 
 </div>
 
-### torch._foreach_pow
-
-<div style="margin-left: 2em">
-
-**Support Status**:
-
-<!-- npu="910b" id4 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id4 -->
-<!-- npu="A3" id5 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id5 -->
-<!-- npu="950" id6 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id6 -->
-
-**Constraints & Notes**:
-
-- Supported: bf16, fp16, fp32, int32
-
-</div>
-
-### torch.\_foreach_pow\_
-
-<div style="margin-left: 2em">
-
-**Support Status**:
-
-<!-- npu="910b" id7 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id7 -->
-<!-- npu="A3" id8 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id8 -->
-<!-- npu="950" id9 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id9 -->
-
-**Constraints & Notes**:
-
-- Supported: bf16, fp16, fp32, int32
-
-</div>
-
 ### torch._foreach_tanh
 
 <div style="margin-left: 2em">
@@ -106,7 +62,7 @@
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id14 -->
 <!-- npu="950" id15 -->
-- <term>Ascend 950DT products</term>: Not Supported
+- <term>Ascend 950DT products</term>: Supported
 <!-- end id15 -->
 
 **Constraints & Notes**:
@@ -326,12 +282,13 @@
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id44 -->
 <!-- npu="950" id45 -->
-- <term>Ascend 950DT products</term>: Not Supported
+- <term>Ascend 950DT products</term>: Supported
 <!-- end id45 -->
 
 **Constraints & Notes**:
 
 - Supported: layouts with ScalingType of tensorwise, rowwise, and BlockWise1x128 in fp8 mode, and with ScalingType of BlockWise1x32 in mxfp8 mode. mxfp8 follows the requirements of [aclnnQuantMatmulV5](https://gitcode.com/cann/ops-nn/blob/master/matmul/quant_batch_matmul_v4/docs/aclnnQuantMatmulV5.md) (for details about scale_a and scale_b, see the constraints)
+- Supports mxfp4 mode: mat_a and mat_b must both be Float4_e2m1fn_x2 (mixing fp8 and fp4 is not supported), ScalingType must be BlockWise1x32, and scale_a and scale_b must be float8_e8m0fnu, complying with the requirements of [aclnnQuantMatmulV5](https://gitcode.com/cann/ops-nn/blob/master/matmul/quant_batch_matmul_v4/docs/aclnnQuantMatmulV5.md); in this mode, bias supports only None or float32, and its length is checked against the logical N
 - Only supports PyTorch 2.7.1 and later
 
 </div>
@@ -355,6 +312,7 @@
 **Constraints & Notes**:
 
 - Supported: layouts with ScalingType of tensorwise, rowwise, and BlockWise1x128 in fp8 mode, and with ScalingType of BlockWise1x32 in mxfp8 mode. mxfp8 follows the requirements of [aclnnQuantMatmulV5](https://gitcode.com/cann/ops-nn/blob/master/matmul/quant_batch_matmul_v4/docs/aclnnQuantMatmulV5.md) (swizzle_a and swizzle_b must be None; for details about scale_a and scale_b, see the constraints)
+- Supports mxfp4 mode: mat_a and mat_b must both be Float4_e2m1fn_x2 (mixing fp8 and fp4 is not supported), ScalingType must be BlockWise1x32, and scale_a and scale_b must be float8_e8m0fnu, complying with the requirements of [aclnnQuantMatmulV5](https://gitcode.com/cann/ops-nn/blob/master/matmul/quant_batch_matmul_v4/docs/aclnnQuantMatmulV5.md); in this mode, bias supports only None or float32, and its length is checked against the logical N
 - Only supports PyTorch 2.10.0 and later
 
 </div>
@@ -442,7 +400,7 @@
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id59 -->
 <!-- npu="950" id60 -->
-- <term>Ascend 950DT products</term>: Not Supported
+- <term>Ascend 950DT products</term>: Supported
 <!-- end id60 -->
 
 **Constraints & Notes**:
@@ -674,7 +632,7 @@
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id89 -->
 <!-- npu="950" id90 -->
-- <term>Ascend 950DT products</term>: Not Supported
+- <term>Ascend 950DT products</term>: Supported
 <!-- end id90 -->
 
 **Constraints & Notes**:
@@ -699,7 +657,7 @@
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id92 -->
 <!-- npu="950" id93 -->
-- <term>Ascend 950DT products</term>: Not Supported
+- <term>Ascend 950DT products</term>: Supported
 <!-- end id93 -->
 
 **Constraints & Notes**:
@@ -722,7 +680,7 @@
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id95 -->
 <!-- npu="950" id96 -->
-- <term>Ascend 950DT products</term>: Not Supported
+- <term>Ascend 950DT products</term>: Supported
 <!-- end id96 -->
 
 **Constraints & Notes**:
@@ -745,7 +703,7 @@
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id98 -->
 <!-- npu="950" id99 -->
-- <term>Ascend 950DT products</term>: Not Supported
+- <term>Ascend 950DT products</term>: Supported
 <!-- end id99 -->
 
 **Constraints & Notes**:
@@ -796,10 +754,6 @@
 - <term>Ascend 950DT products</term>: Not Supported
 <!-- end id105 -->
 
-**Constraints & Notes**:
-
-- -
-
 </div>
 
 ### torch.fx.passes.split_module.split_module
@@ -817,10 +771,6 @@
 <!-- npu="950" id108 -->
 - <term>Ascend 950DT products</term>: Not Supported
 <!-- end id108 -->
-
-**Constraints & Notes**:
-
-- -
 
 </div>
 

@@ -8,7 +8,7 @@
 
 LTO is a mature compilation optimization technology that has been widely adopted in the industry. It reduces call overhead through cross-file function inlining, eliminates redundant code via cross-file function specialization and constant propagation, and also enables cross-language optimization. These capabilities deliver considerable performance gains. From a top-down analysis perspective, LTO is effective for both front-end and back-end bottlenecks. LTO optimization is categorized into FullLTO and ThinLTO. ThinLTO is a more recent link-time optimization technique that offers better runtime performance than FullLTO, significantly reducing the time and memory consumption of link-time optimization.
 
-**Figure 1**  LTO optimization principle diagram  
+**Figure 1** LTO optimization principle diagram  
 <img src="../../../figures/comp_opt_intro_fig_01.png" height="465.5" width="399.8911">
 
 ## Compilation Technology: PGO Feedback Optimization
@@ -19,9 +19,9 @@ PGO (Profile-Guided Optimization) is a compiler optimization technology. It coll
 
 By applying the LTO and PGO compilation optimization technologies of the BiSheng compiler and compiling the three components, Python, PyTorch, and TorchNPU, you can effectively improve program performance.
 
-Due to the Pybind11 framework, compatibility conflicts may exist among the relevant compilation optimization packages. You can refer to the following table to choose partial or full compilation optimization for the packages. The subsequent compilation optimization guidance uses the BiSheng compiler as an example.
+Due to the pybind11 framework, compatibility conflicts may exist among the relevant compilation optimization packages. You can refer to the following table to choose partial or full compilation optimization for the packages. The subsequent compilation optimization guidance uses the BiSheng compiler as an example.
 
-**Table 1**  Compatibility combinations<a id="custom-anchor"></a>
+**Table 1** Compatibility combinations<a id="custom-anchor"></a>
 
 |Python|PyTorch|TorchNPU|Compatible|
 |--|--|--|--|

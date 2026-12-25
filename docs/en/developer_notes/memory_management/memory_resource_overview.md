@@ -14,7 +14,7 @@ The TorchNPU memory management system can be divided into the following three la
 
 The memory management features provided by TorchNPU itself are shown in the following table, covering scenarios such as memory allocation, memory optimization, memory monitoring, and inter-process sharing.
 
-**Table 1**  TorchNPU memory management features
+**Table 1** TorchNPU memory management features
 
 <table style="undefined;table-layout: fixed; width: 100%">
 <colgroup>
@@ -67,7 +67,7 @@ The memory management features provided by TorchNPU itself are shown in the foll
 
 Because TorchNPU inherits PyTorch's programming model and API system, PyTorch's native memory-related basic features can be used directly on the NPU without modifying code. The following table lists common native PyTorch memory features and their usage instructions on the NPU.
 
-**Table 2**  Native PyTorch memory features that can be directly reused on the NPU
+**Table 2** Native PyTorch memory features that can be directly reused on the NPU
 
 <table style="undefined;table-layout: fixed; width: 100%">
 <colgroup>
@@ -110,7 +110,7 @@ Because TorchNPU inherits PyTorch's programming model and API system, PyTorch's 
     <td rowspan="7">Memory optimization</td>
     <td>View operations</td>
     <td><code>tensor.view()</code>, <code>tensor.reshape()</code>, <code>tensor.permute()</code>, <code>tensor.transpose()</code>, etc.</td>
-    <td>View operations do not allocate new memory and share storage with the original tensor. They can be used directly on the NPU.</td>
+    <td>View operations (such as view, permute, and transpose) do not allocate new memory and share storage with the original tensor. They can be used directly on the NPU; reshape may copy data and allocate new memory when a view is not possible.</td>
     <td><a href="https://docs.pytorch.org/docs/stable/generated/torch.Tensor.view.html">torch.Tensor.view</a><br><a href="https://docs.pytorch.org/docs/stable/generated/torch.Tensor.reshape.html">torch.Tensor.reshape</a><br><a href="https://docs.pytorch.org/docs/stable/generated/torch.Tensor.permute.html">torch.Tensor.permute</a><br><a href="https://docs.pytorch.org/docs/stable/generated/torch.Tensor.transpose.html">torch.Tensor.transpose</a></td>
   </tr>
   <tr>
@@ -178,26 +178,26 @@ Because TorchNPU inherits PyTorch's programming model and API system, PyTorch's 
     <td rowspan="3">Memory management</td>
     <td>Memory pool (MemPool)</td>
     <td><code>torch.npu.MemPool()</code>, <code>torch.npu.use_mem_pool()</code></td>
-    <td>Supports users in creating and using independent memory pools, routing the memory allocation of specific tensors to a designated memory pool. Corresponds to <code>torch.cuda.MemPool()</code>.</td>
+    <td>Supports users in creating and using independent memory pools, routing the memory allocation of specific tensors to a designated memory pool, corresponding to <code>torch.cuda.MemPool()</code>.</td>
     <td><a href="https://docs.pytorch.org/docs/stable/generated/torch.cuda.memory.MemPool.html">MemPool</a><br><a href="https://docs.pytorch.org/docs/stable/cuda.html#torch.cuda.use_mem_pool">torch.cuda.use_mem_pool</a></td>
   </tr>
   <tr>
     <td>Per-process memory limit</td>
     <td><code>torch.npu.set_per_process_memory_fraction()</code>, <code>torch.npu.get_per_process_memory_fraction()</code></td>
-    <td>Sets/gets the maximum NPU memory fraction that the current process can occupy. Corresponds to <code>torch.cuda.set_per_process_memory_fraction()</code>.</td>
+    <td>Sets/gets the maximum NPU memory fraction that the current process can occupy, corresponding to <code>torch.cuda.set_per_process_memory_fraction()</code>.</td>
     <td><a href="https://docs.pytorch.org/docs/stable/generated/torch.cuda.memory.set_per_process_memory_fraction.html">set_per_process_memory_fraction</a><br><a href="https://docs.pytorch.org/docs/stable/generated/torch.cuda.memory.get_per_process_memory_fraction.html">get_per_process_memory_fraction</a></td>
   </tr>
   <tr>
     <td>Memory snapshot API</td>
     <td><code>torch.npu.memory._record_memory_history()</code>, <code>torch.npu.memory._dump_snapshot()</code>, <code>torch.npu.memory._snapshot()</code></td>
-    <td>Proactively records memory allocation history and exports snapshots for analysis. Corresponds to interfaces such as <code>torch.cuda.memory._record_memory_history()</code>.</td>
+    <td>Proactively records memory allocation history and exports snapshots for analysis, corresponding to interfaces such as <code>torch.cuda.memory._record_memory_history()</code>.</td>
     <td><a href="https://docs.pytorch.org/docs/stable/torch_cuda_memory.html#torch.cuda.memory._record_memory_history">_record_memory_history</a><br><a href="https://docs.pytorch.org/docs/stable/torch_cuda_memory.html#torch.cuda.memory._dump_snapshot">_dump_snapshot</a><br><a href="https://docs.pytorch.org/docs/stable/torch_cuda_memory.html#torch.cuda.memory._snapshot">_snapshot</a></td>
   </tr>
   <tr>
     <td rowspan="2">Debugging and analysis</td>
     <td>Memory visualization</td>
     <td><code>torch.npu.memory._save_segment_usage()</code>, <code>torch.npu.memory._save_memory_usage()</code></td>
-    <td>Generates an SVG flame graph of memory usage to intuitively show the memory allocation layout. Corresponds to the CUDA-side <code>_memory_viz</code> tool.</td>
+    <td>Generates an SVG flame graph of memory usage to intuitively show the memory allocation layout, corresponding to the CUDA-side <code>_memory_viz</code> tool.</td>
     <td><a href="https://github.com/pytorch/pytorch/blob/main/torch/cuda/_memory_viz.py">torch.cuda._memory_viz.segments / memory (SVG visualization source code)</a></td>
   </tr>
   <tr>

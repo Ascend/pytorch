@@ -25,7 +25,7 @@ If an exception occurs during application running, that is, "Segmentation fault"
     > [!NOTE]
     >
     > - The following commands require root permissions. Use sudo or switch to the root user in advance.
-    > - Ensure that the `{path_to_coredump}` directory has been created in advance; otherwise, the coredump file cannot be generated.
+    > - Ensure that the `{path_to_coredump}` directory has been created in advance; otherwise, the core dump file cannot be generated.
 
     ```bash
     # Temporarily modify the name of the generated core dump file
@@ -45,20 +45,20 @@ If an exception occurs during application running, that is, "Segmentation fault"
     > - By default, the core file configuration is not enabled, and no core dump file will be generated.
     > - In a container scenario, ensure that the path where the core dump file is generated is mounted outside the container, so that the file still exists after the container is destroyed.
 
-## Debugging the Core File with gdb
+## Debugging the Core File with GDB
 
-The gdb command-line debugging is mainly used for core dump scenarios. After the script is executed, a core dump file is generated in the current directory. Use gdb to debug the file and print the stack. The method is as follows:
+GDB command-line debugging is mainly used for core dump scenarios. After the script is executed, a core dump file is generated in the core dump file storage directory set above. Go to the corresponding directory or use the actual path, and use GDB to debug the file and print the stack. The method is as follows:
 
 1. Install GDB by referring to the [GDB official documentation](https://sourceware.org/gdb/).
 2. Debug the core dump file.
 
-    Run the following command to enter the gdb mode and debug the core dump file.
+    Run the following command to enter the GDB mode and debug the core dump file.
 
     ```bash
     gdb python3 core*.*    # Modify the core dump file name according to your own settings
     ```
 
-    After the command is executed, the gdb tool enters the interactive mode. You can run related commands to view the code where the exception occurs, the function, the file name, and the line number in the file, which facilitates problem locating.
+    After the command is executed, the GDB tool enters the interactive mode. You can run related commands to view the code where the exception occurs, the function, the file name, and the line number in the file, which facilitates problem locating.
 
     > [!NOTE]
     >
@@ -68,10 +68,10 @@ The gdb command-line debugging is mainly used for core dump scenarios. After the
 
     ```gdb
     (gdb) bt        # View the stack
-    (gdb) thread apply all bt     # View the stacks of all processes
+    (gdb) thread apply all bt     # View the stacks of all threads
     ```
 
     Locate the error position based on the function stack in the command output.
 
     **Figure 1**  Viewing the stack
-    ![](../../../figures/viewing_stack.png "Viewing the stack")
+    ![Function call stack output after gdb runs the bt and thread apply all bt commands, used to locate the error position](../../../figures/viewing_stack.png "Viewing the stack")

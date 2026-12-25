@@ -48,8 +48,6 @@
 
 **Native Documentation**: [torch.onnx.register_custom_op_symbolic](https://pytorch.org/docs/2.14/onnx.html#torch.onnx.register_custom_op_symbolic)
 
-**Version Notes**: This legacy TorchScript export helper API has been deprecated; use `torch.onnx.export` in the new export flow.
-
 **Support Status**:
 
 <!-- npu="910b" id4 -->
@@ -70,8 +68,6 @@
 
 **Native Documentation**: [torch.onnx.unregister_custom_op_symbolic](https://pytorch.org/docs/2.14/onnx.html#torch.onnx.unregister_custom_op_symbolic)
 
-**Version Notes**: This legacy TorchScript export helper API has been deprecated; use `torch.onnx.export` in the new export flow.
-
 **Support Status**:
 
 <!-- npu="910b" id7 -->
@@ -91,8 +87,6 @@
 <div style="margin-left: 2em">
 
 **Native Documentation**: [torch.onnx.select_model_mode_for_export](https://pytorch.org/docs/2.14/onnx.html#torch.onnx.select_model_mode_for_export)
-
-**Version Notes**: This API has been deprecated; set the model to training or inference mode before exporting.
 
 **Support Status**:
 
@@ -128,13 +122,17 @@
 
 </div>
 
+<!-- npu="910b,A3,950" id43 -->
 ### <code><i>class</i></code> torch.onnx.ONNXProgram
+<!-- end id43 -->
 
 <div style="margin-left: 2em">
 
+<!-- npu="910b,A3" id44 -->
 **Native Documentation**: [torch.onnx.ONNXProgram](https://pytorch.org/docs/2.14/onnx_export.html#torch.onnx.ONNXProgram)
 
 **Support Status**:
+<!-- end id44 -->
 
 <!-- npu="910b" id16 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -142,9 +140,8 @@
 <!-- npu="A3" id17 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id17 -->
-<!-- npu="950" id18 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id18 -->
+
+<a class="method_anchor" id="torch_onnx_ONNXProgram_apply_weights"></a>
 
 > <font size="3">apply_weights()</font>
 
@@ -166,6 +163,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_onnx_ONNXProgram_model_proto"></a>
+
 > <font size="3">model_proto()</font>
 
 <div style="margin-left: 2em">
@@ -185,6 +184,8 @@
 <!-- end id24 -->
 
 </div>
+
+<a class="method_anchor" id="torch_onnx_ONNXProgram_save"></a>
 
 > <font size="3">save()</font>
 
@@ -206,6 +207,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_onnx_ONNXProgram_initialize_inference_session"></a>
+
 > <font size="3">initialize_inference_session()</font>
 
 <div style="margin-left: 2em">
@@ -226,6 +229,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_onnx_ONNXProgram_release"></a>
+
 > <font size="3">release()</font>
 
 <div style="margin-left: 2em">
@@ -245,6 +250,8 @@
 <!-- end id39 -->
 
 </div>
+
+<a class="method_anchor" id="torch_onnx_ONNXProgram_optimize"></a>
 
 > <font size="3">optimize()</font>
 
@@ -305,5 +312,49 @@
 <!-- npu="950" id36 -->
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id36 -->
+
+</div>
+
+### <code><i>class</i></code> torch.onnx.verification.VerificationInfo
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.onnx.verification.VerificationInfo](https://pytorch.org/docs/2.14/onnx_verification.html#torch.onnx.verification.VerificationInfo)
+
+**Support Status**:
+
+<!-- npu="910b" id45 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id45 -->
+<!-- npu="A3" id46 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id46 -->
+<!-- npu="950" id47 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id47 -->
+
+<a class="method_anchor" id="torch_onnx_verification_VerificationInfo_from_tensors"></a>
+
+> <font size="3"><code><i>classmethod</i></code> from_tensors()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.onnx.verification.VerificationInfo.from_tensors](https://pytorch.org/docs/2.14/onnx_verification.html#torch.onnx.verification.VerificationInfo.from_tensors)
+
+**Support Status**:
+
+<!-- npu="910b" id48 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id48 -->
+<!-- npu="A3" id49 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id49 -->
+<!-- npu="950" id50 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id50 -->
+
+</div>
+
+**Constraints & Notes**: `from_tensors` copies the inputs to the CPU via `.cpu()` and then calculates the difference histogram; the input tensors can reside on the NPU, and the API itself does not guarantee that the difference calculation is executed on the NPU.
 
 </div>

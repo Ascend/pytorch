@@ -26,7 +26,7 @@
 
     > [!NOTE]
     > 
-    > Before compiling TorchNPU with BiSheng, first refer to [PyTorch Compilation Optimization](pytorch_compilation_optimization.md), recompile and install PyTorch with BiSheng, and then compile TorchNPU.
+    > Before compiling TorchNPU with the BiSheng compiler, first refer to [PyTorch Compilation Optimization](pytorch_compilation_optimization.md), recompile and install PyTorch with BiSheng, and then compile TorchNPU.
 
     - LTO optimization
         1. Configure compilation parameters and set environment variables.
@@ -48,11 +48,11 @@
         4. Install the whl package.
 
             ```shell
-            pip install torch_npu-*.whl --force-reinstall --no-deps
+            python3 -m pip install dist/torch_npu-*.whl --force-reinstall --no-deps
             ```
 
     - LTO+PGO Optimization
-        - First compilation (instrumentation compilation)
+        - First compilation (instrumentation compilation).
             - Configure compilation parameters and set environment variables.
 
                 ```shell
@@ -71,7 +71,7 @@
         - Install the whl package of TorchNPU after the first compilation by running the following command:
 
             ```shell
-            pip3 install /path/to/*.whl --force-reinstall --no-deps
+            python3 -m pip install dist/torch_npu-*.whl --force-reinstall --no-deps
             ```
 
             - Configure the `LLVM_PROFILE_FILE` environment variable to specify the file for generating profraw data.
@@ -93,20 +93,21 @@
             Run the following command:
 
             ```shell
-            llvm-profdata merge /path/to/profile -o default.profdata
+            llvm-profdata merge /path/to/profile -o /path/to/profile/default.profdata
             ```
 
             This command can merge all profraw files in the `/path/to/profile` directory. Profile data files are not affected by the machine environment and can be migrated to other machines for use.
 
-        - Secondary compilation (using profile data)
+        - Secondary compilation (using profile data).
 
-            Configure the profdata file: Copy the `default.profdata` file generated in the previous step to the TorchNPU directory. Name the profdata file `default.profdata`.
+            Keep the `default.profdata` generated in the previous step outside the source directory. Clean the previous build, and then copy it to the source root directory.
 
             Run the compilation command:
 
             ```shell
             cd torch_npu
             git clean -dfx
+            cp /path/to/profile/default.profdata ./default.profdata
             bash ci/build.sh --python=3.8 --enable_lto --enable_pgo=2
             ```
 

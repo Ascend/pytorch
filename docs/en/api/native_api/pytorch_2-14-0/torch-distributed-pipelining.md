@@ -22,6 +22,26 @@
 
 ## API Reference
 
+### <code><i>class</i></code> torch.distributed.pipelining.SplitPoint
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.pipelining.SplitPoint](https://pytorch.org/docs/2.14/distributed.pipelining.html#torch.distributed.pipelining.SplitPoint)
+
+**Support Status**:
+
+<!-- npu="910b" id49 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id49 -->
+<!-- npu="A3" id50 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id50 -->
+<!-- npu="950" id51 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id51 -->
+
+</div>
+
 ### torch.distributed.pipelining.pipeline
 
 <div style="margin-left: 2em">
@@ -79,6 +99,26 @@
 <!-- npu="950" id9 -->
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id9 -->
+
+</div>
+
+### <code><i>class</i></code> torch.distributed.pipelining.microbatch.TensorChunkSpec
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.pipelining.microbatch.TensorChunkSpec](https://pytorch.org/docs/2.14/distributed.pipelining.html#torch.distributed.pipelining.microbatch.TensorChunkSpec)
+
+**Support Status**:
+
+<!-- npu="910b" id52 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id52 -->
+<!-- npu="A3" id53 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id53 -->
+<!-- npu="950" id54 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id54 -->
 
 </div>
 
@@ -242,6 +282,43 @@
 
 </div>
 
+### <code><i>class</i></code> torch.distributed.pipelining.schedules.ScheduleInterleavedZeroBubble
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.pipelining.schedules.ScheduleInterleavedZeroBubble](https://pytorch.org/docs/2.14/distributed.pipelining.html#torch.distributed.pipelining.schedules.ScheduleInterleavedZeroBubble)
+
+**Support Status**:
+
+<!-- npu="910b" id46 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id46 -->
+<!-- npu="A3" id47 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id47 -->
+<!-- npu="950" id48 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id48 -->
+
+</div>
+
+<!-- npu="950" id56 -->
+### <code><i>class</i></code> torch.distributed.pipelining.schedules.ScheduleZBVZeroBubble
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.pipelining.schedules.ScheduleZBVZeroBubble](https://docs.pytorch.org/docs/2.14/distributed.pipelining.html#torch.distributed.pipelining.schedules.ScheduleZBVZeroBubble)
+
+**Support Status**:
+
+<!-- npu="950" id55 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id55 -->
+
+</div>
+
+<!-- end id56 -->
+
 ### <code><i>class</i></code> torch.distributed.pipelining.schedules.PipelineScheduleSingle
 
 <div style="margin-left: 2em">
@@ -259,6 +336,8 @@
 <!-- npu="950" id36 -->
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id36 -->
+
+<a class="method_anchor" id="torch_distributed_pipelining_schedules_PipelineScheduleSingle_step"></a>
 
 > <font size="3">step()</font>
 
@@ -300,6 +379,8 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id42 -->
 
+<a class="method_anchor" id="torch_distributed_pipelining_schedules_PipelineScheduleMulti_step"></a>
+
 > <font size="3">step()</font>
 
 <div style="margin-left: 2em">
@@ -319,65 +400,5 @@
 <!-- end id45 -->
 
 </div>
-
-</div>
-
-### <code><i>class</i></code> torch.distributed.pipelining.schedules.ScheduleInterleavedZeroBubble
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.distributed.pipelining.schedules.ScheduleInterleavedZeroBubble](https://pytorch.org/docs/2.14/distributed.pipelining.html#torch.distributed.pipelining.schedules.ScheduleInterleavedZeroBubble)
-
-**Support Status**:
-
-<!-- npu="910b" id46 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id46 -->
-<!-- npu="A3" id47 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id47 -->
-<!-- npu="950" id48 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id48 -->
-
-</div>
-
-### <code><i>class</i></code> torch.distributed.pipelining.SplitPoint
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.distributed.pipelining.SplitPoint](https://pytorch.org/docs/2.14/distributed.pipelining.html#torch.distributed.pipelining.SplitPoint)
-
-**Support Status**:
-
-<!-- npu="910b" id49 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id49 -->
-<!-- npu="A3" id50 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id50 -->
-<!-- npu="950" id51 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id51 -->
-
-</div>
-
-### <code><i>class</i></code> torch.distributed.pipelining.microbatch.TensorChunkSpec
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.distributed.pipelining.microbatch.TensorChunkSpec](https://pytorch.org/docs/2.14/distributed.pipelining.html#torch.distributed.pipelining.microbatch.TensorChunkSpec)
-
-**Support Status**:
-
-<!-- npu="910b" id52 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id52 -->
-<!-- npu="A3" id53 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id53 -->
-<!-- npu="950" id54 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id54 -->
 
 </div>

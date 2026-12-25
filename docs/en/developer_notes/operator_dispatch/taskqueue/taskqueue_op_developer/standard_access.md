@@ -7,7 +7,7 @@
 The workflow of `EXEC_NPU_CMD_EXT` is divided into four steps:
 
 1. **Obtain the stream**: The macro internally calls `c10_npu::getCurrentNPUStream().stream(false)` to obtain `aclrtStream` without triggering TaskQueue flushing. This process is managed by the macro, so developers do not need to call it manually.
-2. **Encapsulate the lambda**: The macro wraps the operator call and parameters into a `PROC_FUNC` (`std::function<int()>`) and captures the required variables by value.
+2. **Encapsulate the lambda**: The macro packages the operator call and parameters into a `PROC_FUNC` (`std::function<int()>`) and captures the required variables by value.
 3. **Enqueue and execute**: Submit to the TaskQueue through `OpCommand::RunOpApiV2`, and the operator dispatch thread calls the lambda to complete the Host API call.
 4. **Reclamation management**: The macro is responsible for the lifecycle management of captured variables, so developers do not need to worry about it.
 
@@ -40,4 +40,4 @@ at::Tensor custom_add(const at::Tensor &x, const at::Tensor &y)
 - The subsequent parameters `x`, `y`, and `z` are the inputs and outputs of the aclnn operator, which the macro captures by value into the lambda.
 - Based on the aclnn operator parameter list, the macro automatically converts `at::Tensor` to `aclTensor*`; developers do not need to perform type conversion manually.
 
-For custom operator adaptation development, see: [Adaptation Development and Invocation (Basic Example)](https://gitcode.com/Ascend/op-plugin/blob/master/examples/cpp_extension_base/README.md).
+For custom operator adaptation development, see: [Adaptation Development and Invocation (Basic Example)](https://gitcode.com/Ascend/op-plugin/blob/master/examples/cpp_extension_base/README_en.md).

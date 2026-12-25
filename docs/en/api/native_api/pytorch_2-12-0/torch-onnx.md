@@ -3,7 +3,7 @@
 > [!NOTE]
 >
 > - If an API has "Constraints & Notes", it means that the support level of the API on the Ascend NPU differs from the native version. Refer to the specific notes to ensure compatibility with the Ascend NPU platform.
-> - Some APIs exist in the [PyTorch Community Documentation](https://pytorch.org/docs/2.12/) but are not included in this support list. These APIs have not been verified yet. Use them with caution. We will continue the verification work and update the document upon completion.
+> - This support list is based on the [PyTorch Community Documentation](https://pytorch.org/docs/2.12/). Interfaces not listed in the community documentation are outside the scope of this list; APIs that exist in the community documentation but are not included in this list have not been verified. Use them with caution. We will update the document after verification is complete.
 > - Product support scope: This document only provides verified product information. Unverified products are temporarily excluded.
 > - The modules listed in this directory are consistent with the native documentation. For module-related notes, refer to the native documentation [LINK](https://pytorch.org/docs/2.12/onnx.html).
 
@@ -122,13 +122,17 @@
 
 </div>
 
+<!-- npu="910b,A3,950" id46 -->
 ### <code><i>class</i></code> torch.onnx.ONNXProgram
+<!-- end id46 -->
 
 <div style="margin-left: 2em">
 
+<!-- npu="910b,A3" id47 -->
 **Native Documentation**: [torch.onnx.ONNXProgram](https://pytorch.org/docs/2.12/onnx_export.html#torch.onnx.ONNXProgram)
 
 **Support Status**:
+<!-- end id47 -->
 
 <!-- npu="910b" id16 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -136,9 +140,8 @@
 <!-- npu="A3" id17 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id17 -->
-<!-- npu="950" id18 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id18 -->
+
+<a class="method_anchor" id="torch_onnx_ONNXProgram_apply_weights"></a>
 
 > <font size="3">apply_weights()</font>
 
@@ -160,6 +163,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_onnx_ONNXProgram_compute_values"></a>
+
 > <font size="3">compute_values()</font>
 
 <div style="margin-left: 2em">
@@ -175,10 +180,12 @@
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id38 -->
 <!-- npu="950" id39 -->
-- <term>Ascend 950DT</term>: Supported
+- <term>Ascend 950DT products</term>: Supported
 <!-- end id39 -->
 
 </div>
+
+<a class="method_anchor" id="torch_onnx_ONNXProgram_model_proto"></a>
 
 > <font size="3">model_proto()</font>
 
@@ -200,6 +207,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_onnx_ONNXProgram_save"></a>
+
 > <font size="3">save()</font>
 
 <div style="margin-left: 2em">
@@ -219,6 +228,8 @@
 <!-- end id27 -->
 
 </div>
+
+<a class="method_anchor" id="torch_onnx_ONNXProgram_initialize_inference_session"></a>
 
 > <font size="3">initialize_inference_session()</font>
 
@@ -240,6 +251,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_onnx_ONNXProgram_release"></a>
+
 > <font size="3">release()</font>
 
 <div style="margin-left: 2em">
@@ -248,17 +261,19 @@
 
 **Support Status**:
 
-<!-- npu="910b" id37 -->
+<!-- npu="910b" id43 -->
 - <term>Atlas A2 training products</term>: Supported
-<!-- end id37 -->
-<!-- npu="A3" id38 -->
+<!-- end id43 -->
+<!-- npu="A3" id44 -->
 - <term>Atlas A3 training products</term>: Supported
-<!-- end id38 -->
-<!-- npu="950" id39 -->
+<!-- end id44 -->
+<!-- npu="950" id45 -->
 - <term>Ascend 950DT products</term>: Supported
-<!-- end id39 -->
+<!-- end id45 -->
 
 </div>
+
+<a class="method_anchor" id="torch_onnx_ONNXProgram_optimize"></a>
 
 > <font size="3">optimize()</font>
 
@@ -319,5 +334,49 @@
 <!-- npu="950" id36 -->
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id36 -->
+
+</div>
+
+### <code><i>class</i></code> torch.onnx.verification.VerificationInfo
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.onnx.verification.VerificationInfo](https://pytorch.org/docs/2.12/onnx_verification.html#torch.onnx.verification.VerificationInfo)
+
+**Support Status**:
+
+<!-- npu="910b" id48 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id48 -->
+<!-- npu="A3" id49 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id49 -->
+<!-- npu="950" id50 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id50 -->
+
+<a class="method_anchor" id="torch_onnx_verification_VerificationInfo_from_tensors"></a>
+
+> <font size="3"><code><i>classmethod</i></code> from_tensors()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.onnx.verification.VerificationInfo.from_tensors](https://pytorch.org/docs/2.12/onnx_verification.html#torch.onnx.verification.VerificationInfo.from_tensors)
+
+**Support Status**:
+
+<!-- npu="910b" id51 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id51 -->
+<!-- npu="A3" id52 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id52 -->
+<!-- npu="950" id53 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id53 -->
+
+</div>
+
+**Constraints & Notes**: `from_tensors` copies the inputs to the CPU via `.cpu()` and then calculates the difference histogram; the input tensors can reside on the NPU, and the API itself does not guarantee that the difference calculation is executed on the NPU.
 
 </div>

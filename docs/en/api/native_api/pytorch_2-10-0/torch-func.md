@@ -3,7 +3,7 @@
 > [!NOTE]
 >
 > - If an API has "Constraints & Notes", it means that the support level of the API on the Ascend NPU differs from the native version. Refer to the specific notes to ensure compatibility with the Ascend NPU platform.
-> - Some APIs exist in the [PyTorch Community Documentation](https://pytorch.org/docs/2.10/) but are not included in this support list. These APIs have not been verified yet. Use them with caution. We will continue the verification work and update the document upon completion.
+> - This support list is based on the [PyTorch Community Documentation](https://pytorch.org/docs/2.10/). Interfaces not listed in the community documentation are outside the scope of this list; APIs that exist in the community documentation but are not included in this list have not been verified. Use them with caution. We will update the document after verification is complete.
 > - Product support scope: This document only provides verified product information. Unverified products are temporarily excluded.
 > - The modules listed in this directory are consistent with the native documentation. For module-related notes, refer to the native documentation [LINK](https://docs.pytorch.org/docs/2.10/func.api.html).
 
@@ -24,6 +24,46 @@
 
 ## Function Transforms
 
+### torch.func.vmap
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.func.vmap](https://pytorch.org/docs/2.10/generated/torch.func.vmap.html)
+
+**Support Status**:
+
+<!-- npu="910b" id22 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id22 -->
+<!-- npu="A3" id23 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id23 -->
+<!-- npu="950" id24 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id24 -->
+
+</div>
+
+### torch.func.grad
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.func.grad](https://pytorch.org/docs/2.10/generated/torch.func.grad.html)
+
+**Support Status**:
+
+<!-- npu="910b" id25 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id25 -->
+<!-- npu="A3" id26 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id26 -->
+<!-- npu="950" id27 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id27 -->
+
+</div>
+
 ### torch.func.grad_and_value
 
 <div style="margin-left: 2em">
@@ -41,6 +81,26 @@
 <!-- npu="950" id3 -->
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id3 -->
+
+</div>
+
+### torch.func.vjp
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.func.vjp](https://pytorch.org/docs/2.10/generated/torch.func.vjp.html)
+
+**Support Status**:
+
+<!-- npu="910b" id28 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id28 -->
+<!-- npu="A3" id29 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id29 -->
+<!-- npu="950" id30 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id30 -->
 
 </div>
 
@@ -161,66 +221,6 @@
 <!-- npu="950" id21 -->
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id21 -->
-
-</div>
-
-### torch.func.vmap
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.func.vmap](https://pytorch.org/docs/2.10/generated/torch.func.vmap.html)
-
-**Support Status**:
-
-<!-- npu="910b" id22 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id22 -->
-<!-- npu="A3" id23 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id23 -->
-<!-- npu="950" id24 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id24 -->
-
-</div>
-
-### torch.func.grad
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.func.grad](https://pytorch.org/docs/2.10/generated/torch.func.grad.html)
-
-**Support Status**:
-
-<!-- npu="910b" id25 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id25 -->
-<!-- npu="A3" id26 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id26 -->
-<!-- npu="950" id27 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id27 -->
-
-</div>
-
-### torch.func.vjp
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.func.vjp](https://pytorch.org/docs/2.10/generated/torch.func.vjp.html)
-
-**Support Status**:
-
-<!-- npu="910b" id28 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id28 -->
-<!-- npu="A3" id29 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id29 -->
-<!-- npu="950" id30 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id30 -->
 
 </div>
 

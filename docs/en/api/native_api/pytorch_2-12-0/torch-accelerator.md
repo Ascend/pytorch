@@ -3,7 +3,7 @@
 > [!NOTE]
 >
 > - If an API has "Constraints & Notes", it means that the support level of the API on the Ascend NPU differs from the native version. Refer to the specific notes to ensure compatibility with the Ascend NPU platform.
-> - Some APIs exist in the [PyTorch Community Documentation](https://pytorch.org/docs/2.12/) but are not included in this support list. These APIs have not been verified yet. Use them with caution. We will continue the verification work and update the document upon completion.
+> - This support list is based on the [PyTorch Community Documentation](https://pytorch.org/docs/2.12/). Interfaces not listed in the community documentation are outside the scope of this list; APIs that exist in the community documentation but are not included in this list have not been verified. Use them with caution. We will update the document after verification is complete.
 > - Product support scope: This document only provides verified product information. Unverified products are temporarily excluded.
 > - The modules listed in this directory are consistent with the native documentation. For module-related notes, refer to the native documentation [LINK](https://pytorch.org/docs/2.12/accelerator.html).
 
@@ -87,12 +87,13 @@
 <!-- npu="A3" id11 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id11 -->
-<!-- npu="950" id12 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id12 -->
+<!-- npu="950" id43 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id43 -->
 
 </div>
 
+<!-- npu="910b,A3" id39 -->
 ### torch.accelerator.set_device_idx
 
 <div style="margin-left: 2em">
@@ -100,6 +101,7 @@
 **Native Documentation**: [torch.accelerator.set_device_idx](https://pytorch.org/docs/2.12/generated/torch.accelerator.set_device_idx.html)
 
 **Support Status**:
+<!-- end id39 -->
 
 <!-- npu="910b" id13 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -107,11 +109,10 @@
 <!-- npu="A3" id14 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id14 -->
-<!-- npu="950" id15 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id15 -->
 
+<!-- npu="910b,A3" id40 -->
 </div>
+<!-- end id40 -->
 
 ### torch.accelerator.current_device_index
 
@@ -148,28 +149,8 @@
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id20 -->
 <!-- npu="950" id21 -->
-- <term>Ascend 950DT products</term>: Not Supported
+- <term>Ascend 950DT products</term>: Supported
 <!-- end id21 -->
-
-</div>
-
-### torch.accelerator.get_device_capability
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.accelerator.get_device_capability](https://pytorch.org/docs/2.12/generated/torch.accelerator.get_device_capability.html)
-
-**Support Status**:
-
-<!-- npu="910b" id22 -->
-- <term>Atlas A2 training products</term>: Not Supported
-<!-- end id22 -->
-<!-- npu="A3" id23 -->
-- <term>Atlas A3 training products</term>: Not Supported
-<!-- end id23 -->
-<!-- npu="950" id24 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id24 -->
 
 </div>
 

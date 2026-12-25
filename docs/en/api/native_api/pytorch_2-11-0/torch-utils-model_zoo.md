@@ -13,6 +13,7 @@
 
 </div>
 
+<!-- npu="910b,A3" id3 -->
 ### torch.utils.model_zoo.load_url
 
 <div style="margin-left: 2em">
@@ -20,6 +21,7 @@
 **Native Documentation**: [torch.utils.model_zoo.load_url](https://pytorch.org/docs/2.11/model_zoo.html#torch.utils.model_zoo.load_url)
 
 **Support Status**:
+<!-- end id3 -->
 
 <!-- npu="910b" id1 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -27,8 +29,7 @@
 <!-- npu="A3" id2 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id2 -->
-<!-- npu="950" id3 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id3 -->
 
+<!-- npu="910b,A3" id4 -->
 </div>
+<!-- end id4 -->

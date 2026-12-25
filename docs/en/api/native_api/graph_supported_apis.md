@@ -29,6 +29,7 @@ For the list of Ascend APIs that support graph mode, see [Table 1](#list-of-asce
 | Tensor.cumsum                                       |
 | Tensor.div                                          |
 | Tensor.eq                                           |
+| Tensor.exp                                          |
 | Tensor.exponential\_                                |
 | Tensor.fill\_                                       |
 | Tensor.gather                                       |
@@ -40,6 +41,7 @@ For the list of Ascend APIs that support graph mode, see [Table 1](#list-of-asce
 | Tensor.index\_put                                   |
 | Tensor.index\_select                                |
 | Tensor.le                                           |
+| Tensor.log                                          |
 | Tensor.log2                                         |
 | Tensor.logical\_and\_                               |
 | Tensor.logical\_not                                 |
@@ -62,6 +64,7 @@ For the list of Ascend APIs that support graph mode, see [Table 1](#list-of-asce
 | Tensor.repeat\_interleave                           |
 | Tensor.roll                                         |
 | Tensor.rsqrt                                        |
+| Tensor.scatter                                      |
 | Tensor.scatter\_                                    |
 | Tensor.scatter\_add                                 |
 | Tensor.sigmoid                                      |
@@ -213,5 +216,5 @@ Special Notes:
 <!-- end id4 -->
 
 <!-- npu="950" id5 -->
-- \* `torch.nn.functional.scaled_dot_product_attention`: On <term>Ascend 950DT products</term>, graph mode is not supported when the PyTorch version is 2.7.1, 2.9.0, 2.10.0, 2.11.0, 2.12.0, 2.13.0, or 2.14.0.
+- \* `torch.nn.functional.scaled_dot_product_attention`: On <term>Ascend 950DT products</term>, graph mode is not supported when the PyTorch version is 2.7.1, 2.9.0, 2.10.0, 2.11.0, 2.12.0, 2.13.0, 2.14.0, 2.15.0, or 2.16.0.
 <!-- end id5 -->

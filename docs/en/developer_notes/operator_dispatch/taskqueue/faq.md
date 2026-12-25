@@ -6,7 +6,7 @@
 
 When the TaskQueue environment variable is set to "1" or "2", asynchronous operations decouple the location where an error occurs from the call point of the main thread. When a Host API error occurs during execution on the operator dispatch thread, the Python call stack obtained by the main thread may not accurately reflect the error location, resulting in inaccurate call stack information.
 
-| Error Location | Is the GPU Error Stack Accurate? | Is the NPU Error Stack Accurate? (when the value is 1) |
+| Error Location | Is the GPU Error Stack Accurate? | Is the NPU Error Stack Accurate? (when `TASK_QUEUE_ENABLE` is `1` or `2`) |
 |------|------|------|
 | Python, Aten | Yes | Yes |
 | Host API | Yes | No |
@@ -44,7 +44,7 @@ Common Python interfaces are divided into two categories based on whether they t
 For latency-sensitive critical paths, avoid frequently calling interfaces that trigger queue flushing. If you must obtain `aclrtStream`, you can use the following methods:
 
 - Use `torch.npu._C._npu_getCurrentRawStreamNoWait`.
-- Use an explicit call to stream(false) to obtain aclrtStream without triggering TaskQueue flushing:
+- Use an explicit call to `stream(false)` to obtain `aclrtStream` without triggering TaskQueue flushing:
 
     ```cpp
     // Obtain aclrtStream via stream(false) without triggering TaskQueue clearing
@@ -90,6 +90,6 @@ For latency-sensitive critical paths, avoid frequently calling interfaces that t
 | `torch.npu._C._npu_getCurrentRawStreamNoWait` | Obtains the current aclrt stream (without waiting for queue flushing) |
 | `torch.npu.default_stream` | Obtains the default stream; returns an NPUStream object |
 | `torch.npu.Event.record` | Event recording |
-| `torch.npu.Event.query` | Does not flush the queue; if the event record has not completed dispatch, returns false immediately; otherwise, blocks and queries the runtime event status |
+| `torch.npu.Event.query` | Does not flush the queue; if the event record has not completed dispatch, returns false immediately; otherwise, blocks and queries the Runtime event status |
 | `torch.npu.Event.synchronize` | Event synchronization; does not flush the queue but blocks until the corresponding event record completes dispatch |
 | `torch.npu.graphs.graph.__exit__` | Ends aclgraph graph capture |

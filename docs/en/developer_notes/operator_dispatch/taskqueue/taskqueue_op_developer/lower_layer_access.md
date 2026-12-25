@@ -2,7 +2,7 @@
 
 ## Usage Guide
 
-This access method applies to non-aclnn scenarios such as Ascend C kernel launch. You need to manually manage the stream and lambda lifecycle to achieve finer performance control. The complete usage consists of three steps:
+This access method applies to non-aclnn scenarios such as Ascend C Kernel Launch. You need to manually manage the stream and lambda lifecycle to achieve finer performance control. The complete usage consists of three steps:
 
 1. Obtain the stream and process queue: First obtain the current NPUStream, and explicitly call `.stream(false)` to convert it to `aclrtStream` to obtain the CANN-layer handle.
 
@@ -59,7 +59,7 @@ This access method applies to non-aclnn scenarios such as Ascend C kernel launch
     | Data Type | Recommended Capture Method | Lifecycle Description |
     |---------|-------------|------------|
     | [Basic types](#example-1-basic-type-capture) | Value capture `[=]` | Copied to the lambda closure; lifecycle is safe |
-    | [Tensor types](#example-2-tensor-type-capture) | Pass a raw pointer (`data_ptr`) | Does not extend the tensor lifecycle; memory is guaranteed by the NPU memory pool |
+    | [Tensor types](#example-2-tensor-type-capture) | Pass a raw pointer (`data_ptr`) | Does not extend the Tensor lifecycle; memory is guaranteed by the NPU memory pool |
     | [Custom data](#example-3-custom-type-capture) | Value capture of a smart pointer (`std::shared_ptr`) | The smart pointer lifecycle extends to the end of the lambda and is automatically destroyed |
     | [Explicitly managed types](#example-4-explicit-management-capture) | Value capture of a pointer, manually released | Call interfaces such as `aclDestroyTensor` within the lambda |
 
@@ -89,7 +89,7 @@ This access method applies to non-aclnn scenarios such as Ascend C kernel launch
     The function signature of the `RunOpApiV2` interface is `RunOpApiV2(const string &op_name, const PROC_FUNC &func, bool sync = false)`. The parameter information is as follows:
     
     - `PROC_FUNC`: A type alias of `std::function<int()>`, i.e., the operator execution callback function passed by the user, returning an `int` error code (0 indicates success).
-    - `op_name`: The operator name (such as `Add`), used for `RECORD_FUNCTION`, `profiling`, and t`race` marking. If the length exceeds 99 bytes, it will be truncated.
+    - `op_name`: The operator name (such as `Add`), used for `RECORD_FUNCTION`, `profiling`, and `trace` marking. If the length exceeds 99 bytes, it will be truncated.
     - `func`: The operator execution callback. `RunOpApiV2` passes it by constant reference (to avoid copying).
     - `sync`: Whether to block and synchronize the current stream after operator dispatch. The default is `false`.
 
@@ -97,7 +97,7 @@ This access method applies to non-aclnn scenarios such as Ascend C kernel launch
 
 ### Complete Call Example
 
-Use `stream(false)` to obtain `aclrtStream` without flushing the TaskQueue, and enqueue the lambda correctly with `OpCommand::RunOpApiV2`. The kernel launch is encapsulated in the lambda, and correct enqueue and dequeue ensure the execution order, avoiding out-of-order execution with previous tasks.
+Use `stream(false)` to obtain `aclrtStream` without flushing the TaskQueue, and enqueue the lambda correctly with `OpCommand::RunOpApiV2`. The Kernel Launch is encapsulated in the lambda, and correct enqueue and dequeue ensure the execution order, avoiding out-of-order execution with previous tasks.
 
 ```cpp
 at::Tensor ascendc_add_good(const at::Tensor &x, const at::Tensor &y)
@@ -146,7 +146,7 @@ at::Tensor ascendc_add_good(const at::Tensor &x, const at::Tensor &y)
 > }
 > ```
 
-For custom operator extension development methods, see: [Custom Operator C++ Extension Development Example](https://gitcode.com/Ascend/op-plugin/blob/master/examples/cpp_extension/README.md).
+For custom operator extension development methods, see: [Custom Operator C++ Extension Development Example](https://gitcode.com/Ascend/op-plugin/blob/master/examples/cpp_extension/README_en.md). When a custom C++ extension directly references Python symbols of PyTorch, it is recommended to explicitly link `libtorch_python.so` in the extension's link configuration.
 
 ### Data Type Capture Examples
 

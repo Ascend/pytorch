@@ -4,8 +4,8 @@
 
 Inter-process communication (IPC) enables direct access to device memory between processes without explicit data copying. This feature is developed based on the [community IPC feature](https://docs.pytorch.org/docs/2.8/multiprocessing.html) and supports the usage patterns of the community IPC feature. The overall workflow is as follows:
 
-1. The sender encapsulates the memory information of the tensor or storage into a handle, packages it together with necessary information such as `storage_size` and `storage_offset`, as well as a reconstruction function, and returns the package for the receiver to reconstruct.
-2. After obtaining the above information, the cross-process receiver uses the reconstruction function and parameters such as the handle to restore the original tensor or storage object.
+1. The sender encapsulates the memory information of the Tensor or storage into a handle, packages it together with necessary information such as `storage_size` and `storage_offset`, as well as a reconstruction function, and returns the package for the receiver to reconstruct.
+2. After obtaining the above information, the cross-process receiver uses the reconstruction function and parameters such as the handle to restore the original Tensor or storage object.
 
 ## Application Scenarios
 
@@ -101,8 +101,7 @@ Choose one of the following methods based on your actual situation:
 
 ## Constraints
 
-This feature is only supported on Ascend HDK 25.3.RC1 or later and CANN 8.3.RC1 or later.
-
+- This feature is only supported on Ascend HDK 25.3.RC1 or later and CANN 8.3.RC1 or later.
 <!-- npu="950" id1 -->
-<term>Ascend 950DT products</term> do not yet support memory sharing (IPC).
+- <term>Ascend 950DT products</term> do not yet support memory sharing (IPC).
 <!-- end id1 -->

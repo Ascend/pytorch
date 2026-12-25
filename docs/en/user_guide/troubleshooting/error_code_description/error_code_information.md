@@ -18,7 +18,7 @@ Check if the input parameters are as expected.
 
 ## ERR\*\*002
 
-This error code indicates a parameter type error. "\*\*" indicates different modules. ERR01002 indicates an incorrect parameter type on the OPS operator side, and ERR04002 indicates an incorrect parameter type in the profiling module.
+This error code indicates a parameter type error. "\*\*" indicates different modules. ERR01002 indicates an incorrect parameter type on the OPS operator side, and ERR04002 indicates an incorrect parameter type in the PROF module.
 
 **Symptom**
 
@@ -112,7 +112,7 @@ Some features are not supported.
 
 **Solution**
 
-According to the error information, use other similar functions instead, or submit an issue to request for support at  [https://gitcode.com/Ascend/pytorch/issues](https://gitcode.com/Ascend/pytorch/issues).
+According to the error information, use other similar functions instead, or submit an issue to request for support at [https://gitcode.com/Ascend/pytorch/issues](https://gitcode.com/Ascend/pytorch/issues).
 
 ## ERR\*\*008
 
@@ -190,7 +190,7 @@ This error code indicates a permission error. "\*\*" indicates different modules
 
 **Symptom**
 
-\[%s\]. ERR00012 PTA permission error.
+\[%s\] ERR00012 PTA permission error.
 
 **Possible Cause**
 
@@ -225,7 +225,7 @@ This error code indicates an HCCL interface invocation error. "\*\*" indicates d
 
 **Symptom**
 
-\[%s\] ERR02200 DIST call hccl api failed.
+\[%s\] ERR02200 DIST call HCCL API failed.
 
 **Possible Cause**
 
@@ -244,7 +244,7 @@ This error code indicates a GE interface invocation error. "\*\*" indicates diff
 
 **Symptom**
 
-\[%s\] ERR00300 PTA call ge api failed.
+\[%s\] ERR00300 PTA call GE API failed.
 
 **Possible Cause**
 
@@ -254,7 +254,7 @@ Calling the GE API returns some errors.
 
 Check CANN-related errors in logs and find the CANN Error Code.
 
-> [!NOTE]  
+> [!NOTE]
 > For details about the errors related to the CANN software, see *[CANN Fault Handling](https://www.hiascend.com/document/detail/en/CANNCommunityEdition/910/maintenref/troubleshooting/troubleshooting_0001.html)*.
 
 ## ERR\*\*999

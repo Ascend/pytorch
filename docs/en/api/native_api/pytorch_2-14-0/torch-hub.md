@@ -42,6 +42,7 @@
 
 </div>
 
+<!-- npu="910b,A3" id22 -->
 ### torch.hub.help
 
 <div style="margin-left: 2em">
@@ -49,6 +50,7 @@
 **Native Documentation**: [torch.hub.help](https://pytorch.org/docs/2.14/hub.html#torch.hub.help)
 
 **Support Status**:
+<!-- end id22 -->
 
 <!-- npu="910b" id4 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -56,11 +58,10 @@
 <!-- npu="A3" id5 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id5 -->
-<!-- npu="950" id6 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id6 -->
 
+<!-- npu="910b,A3" id23 -->
 </div>
+<!-- end id23 -->
 
 ### torch.hub.load
 

@@ -8,7 +8,7 @@ When exceptions or errors occur while the user is building models, running infer
 
 > [!NOTE]
 >
-> Generally, ERR\*\*005 indicates an internal error. You can submit an issue on the [Ascend Community](https://gitcode.com/Ascend/pytorch/issues) for help.
+> Generally, ERR\*\*005 indicates an internal error. Submit an issue on the [Ascend Community](https://gitcode.com/Ascend/pytorch/issues) for help.
 > The error code information described in this topic has been fully displayed when an error is printed on the screen, including possible causes, solutions, and so on. Therefore, this topic only lists the related content for reference.
 
 Due to different scenarios, test cases, and fault causes, the printed error code information differs. Therefore, in this topic, \\[%s\\] variables are used to replace the actual printed logs, and the actual logs prevail.
@@ -34,10 +34,10 @@ The following is an example of an actual error reported on the user interface. T
 |Error Code Meaning|Example: PTA invalid type.|
 
 **Figure 1**  Meanings of the fields <a id="field-descriptions"></a>  
-![](../../../figures/description_each_field.png)
+![Diagram of the 8-character error code structure, marking the character positions of the ERR error class, the two-digit error module, and the three-digit error type fields](../../../figures/description_each_field.png)
 
 **Figure 2**  Meaning of Field 2 <a id="field-2-meaning"></a>  
 ![](../../../figures/meaning_field_2.png)
 
 **Figure 3**  Meaning of Field 3 <a id="field-3-meaning"></a>  
-![](../../../figures/meaning_field_3.png)
+![Diagram showing the mapping between the three-digit values of the error type field and the corresponding error type names](../../../figures/meaning_field_3.png)

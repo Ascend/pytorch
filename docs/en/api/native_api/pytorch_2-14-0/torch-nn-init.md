@@ -183,8 +183,6 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id24 -->
 
-**Constraints & Notes**: `tensor` only supports fp32
-
 </div>
 
 ### torch.nn.init.xavier_uniform_
@@ -290,7 +288,7 @@
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id38 -->
 <!-- npu="950" id39 -->
-- <term>Ascend 950DT products</term>: Not Supported
+- <term>Ascend 950DT products</term>: Supported
 <!-- end id39 -->
 
 </div>
@@ -317,6 +315,7 @@
 
 </div>
 
+<!-- npu="910b,A3" id45 -->
 ### torch.nn.init.sparse_
 
 <div style="margin-left: 2em">
@@ -324,6 +323,7 @@
 **Native Documentation**: [torch.nn.init.sparse_](https://pytorch.org/docs/2.14/nn.init.html#torch.nn.init.sparse_)
 
 **Support Status**:
+<!-- end id45 -->
 
 <!-- npu="910b" id43 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -331,10 +331,9 @@
 <!-- npu="A3" id44 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id44 -->
-<!-- npu="950" id45 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id45 -->
 
+<!-- npu="910b,A3" id46 -->
 **Constraints & Notes**: `tensor` only supports fp32
 
 </div>
+<!-- end id46 -->

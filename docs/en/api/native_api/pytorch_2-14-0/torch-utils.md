@@ -11,6 +11,7 @@
 <div style="margin: 8px 0"><font size="5"><b>Contents</b></font></div>
 
 - [torch.utils.backend_registration](#torchutilsbackend_registration)
+- [torch.utils.hipify.hipify_python](#torchutilshipifyhipify_python)
 
 </div>
 
@@ -20,45 +21,25 @@
 
 </div>
 
-### torch.utils.get_cpp_backtrace
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.utils.get_cpp_backtrace](https://pytorch.org/docs/2.14/generated/torch.utils.get_cpp_backtrace.html)
-
-**Support Status**:
-
-<!-- npu="910b" id1 -->
-- <term>Atlas A2 training products</term>: Not Supported
-<!-- end id1 -->
-<!-- npu="A3" id2 -->
-- <term>Atlas A3 training products</term>: Not Supported
-<!-- end id2 -->
-<!-- npu="950" id3 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id3 -->
-
-</div>
-
 ## torch.utils.backend_registration
 
-### torch.utils.generate_methods_for_privateuse1_backend
+### torch.utils.swap_tensors
 
 <div style="margin-left: 2em">
 
-**Native Documentation**: [torch.utils.backend_registration.generate_methods_for_privateuse1_backend](https://pytorch.org/docs/2.14/generated/torch.utils.backend_registration.generate_methods_for_privateuse1_backend.html)
+**Native Documentation**: [torch.utils.swap_tensors](https://docs.pytorch.org/docs/2.14/generated/torch.utils.swap_tensors.html#torch.utils.swap_tensors)
 
 **Support Status**:
 
-<!-- npu="910b" id4 -->
-- <term>Atlas A2 training products</term>: Not Supported
-<!-- end id4 -->
-<!-- npu="A3" id5 -->
-- <term>Atlas A3 training products</term>: Not Supported
-<!-- end id5 -->
-<!-- npu="950" id6 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id6 -->
+<!-- npu="910b" id10 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id10 -->
+<!-- npu="A3" id11 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id11 -->
+<!-- npu="950" id12 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id12 -->
 
 </div>
 
@@ -79,5 +60,67 @@
 <!-- npu="950" id9 -->
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id9 -->
+
+</div>
+
+### torch.utils.get_cpp_backtrace
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.utils.get_cpp_backtrace](https://pytorch.org/docs/2.14/generated/torch.utils.get_cpp_backtrace.html)
+
+**Support Status**:
+
+<!-- npu="910b" id16 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id16 -->
+<!-- npu="A3" id17 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id17 -->
+<!-- npu="950" id18 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id18 -->
+
+</div>
+
+### torch.utils.set\_module
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.utils.set\_module](https://docs.pytorch.org/docs/2.14/generated/torch.utils.set_module.html#torch.utils.set_module)
+
+**Support Status**:
+
+<!-- npu="910b" id13 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id13 -->
+<!-- npu="A3" id14 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id14 -->
+<!-- npu="950" id15 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id15 -->
+
+</div>
+
+## torch.utils.hipify.hipify_python
+
+### torch.utils.hipify.hipify_python.hipify
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.utils.hipify.hipify_python.hipify](https://pytorch.org/docs/2.14/generated/torch.utils.hipify.hipify_python.hipify.html#torch.utils.hipify.hipify_python.hipify)
+
+**Support Status**:
+
+<!-- npu="910b" id19 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id19 -->
+<!-- npu="A3" id20 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id20 -->
+<!-- npu="950" id21 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id21 -->
 
 </div>

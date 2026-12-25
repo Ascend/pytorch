@@ -3,7 +3,7 @@
 > [!NOTE]
 >
 > - If an API has "Constraints & Notes", it means that the support level of the API on the Ascend NPU differs from the native version. Refer to the specific notes to ensure compatibility with the Ascend NPU platform.
-> - Some APIs exist in the [PyTorch Community Documentation](https://pytorch.org/docs/2.10/) but are not included in this support list. These APIs have not been verified yet. Use them with caution. We will continue the verification work and update the document upon completion.
+> - This support list is based on the [PyTorch Community Documentation](https://pytorch.org/docs/2.10/). Interfaces not listed in the community documentation are outside the scope of this list; APIs that exist in the community documentation but are not included in this list have not been verified. Use them with caution. We will update the document after verification is complete.
 > - Product support scope: This document only provides verified product information. Unverified products are temporarily excluded.
 > - The modules listed in this directory are consistent with the native documentation. For module-related notes, refer to the native documentation [LINK](https://pytorch.org/docs/2.10/export.html).
 
@@ -22,23 +22,125 @@
 
 ## API Reference
 
-### <code><i>class</i></code> torch.export.ExportBackwardSignature
+### <code><i>class</i></code> torch.export.dynamic_shapes.Dim
 
 <div style="margin-left: 2em">
 
-**Native Documentation**: [torch.export.ExportBackwardSignature](https://docs.pytorch.org/docs/2.10/user_guide/torch_compiler/export/api_reference.html#torch.export.graph_signature.ExportBackwardSignature)
+**Native Documentation**: [torch.export.dynamic_shapes.Dim](https://pytorch.org/docs/2.10/user_guide/torch_compiler/export/api_reference.html#torch.export.dynamic_shapes.Dim)
 
 **Support Status**:
 
-<!-- npu="910b" id1 -->
-- <term>Atlas A2 training products</term>: Not Supported
-<!-- end id1 -->
-<!-- npu="A3" id2 -->
-- <term>Atlas A3 training products</term>: Not Supported
-<!-- end id2 -->
-<!-- npu="950" id3 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id3 -->
+<!-- npu="910b" id112 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id112 -->
+<!-- npu="A3" id113 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id113 -->
+<!-- npu="950" id114 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id114 -->
+
+</div>
+
+### <code><i>class</i></code> torch.export.dynamic_shapes.ShapesCollection
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.export.dynamic_shapes.ShapesCollection](https://pytorch.org/docs/2.10/user_guide/torch_compiler/export/api_reference.html#torch.export.dynamic_shapes.ShapesCollection)
+
+**Support Status**:
+
+<!-- npu="910b" id115 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id115 -->
+<!-- npu="A3" id116 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id116 -->
+<!-- npu="950" id117 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id117 -->
+
+<a class="method_anchor" id="torch_export_dynamic_shapes_ShapesCollection_dynamic_shapes"></a>
+
+> <font size="3">dynamic_shapes()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.export.dynamic_shapes.ShapesCollection.dynamic_shapes](https://pytorch.org/docs/2.10/user_guide/torch_compiler/export/api_reference.html#torch.export.dynamic_shapes.ShapesCollection.dynamic_shapes)
+
+**Support Status**:
+
+<!-- npu="910b" id118 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id118 -->
+<!-- npu="A3" id119 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id119 -->
+<!-- npu="950" id120 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id120 -->
+
+</div>
+
+</div>
+
+### torch.export.dynamic_shapes.refine_dynamic_shapes_from_suggested_fixes
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.export.dynamic_shapes.refine_dynamic_shapes_from_suggested_fixes](https://pytorch.org/docs/2.10/user_guide/torch_compiler/export/api_reference.html#torch.export.dynamic_shapes.refine_dynamic_shapes_from_suggested_fixes)
+
+**Support Status**:
+
+<!-- npu="910b" id121 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id121 -->
+<!-- npu="A3" id122 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id122 -->
+<!-- npu="950" id123 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id123 -->
+
+</div>
+
+### <code><i>class</i></code> torch.export.graph_signature.CustomObjArgument
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.export.graph_signature.CustomObjArgument](https://pytorch.org/docs/2.10/user_guide/torch_compiler/export/api_reference.html#torch.export.graph_signature.CustomObjArgument)
+
+**Support Status**:
+
+<!-- npu="910b" id124 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id124 -->
+<!-- npu="A3" id125 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id125 -->
+<!-- npu="950" id126 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id126 -->
+
+</div>
+
+### <code><i>class</i></code> torch.export.graph_signature.ExportBackwardSignature
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.export.graph_signature.ExportBackwardSignature](https://docs.pytorch.org/docs/2.10/user_guide/torch_compiler/export/api_reference.html#torch.export.graph_signature.ExportBackwardSignature)
+
+**Support Status**:
+
+<!-- npu="910b" id91 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id91 -->
+<!-- npu="A3" id92 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id92 -->
+<!-- npu="950" id93 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id93 -->
 
 </div>
 
@@ -150,15 +252,17 @@
 
 **Support Status**:
 
-<!-- npu="910b" id31 -->
+<!-- npu="910b" id85 -->
 - <term>Atlas A2 training products</term>: Supported
-<!-- end id31 -->
-<!-- npu="A3" id32 -->
+<!-- end id85 -->
+<!-- npu="A3" id86 -->
 - <term>Atlas A3 training products</term>: Supported
-<!-- end id32 -->
-<!-- npu="950" id33 -->
+<!-- end id86 -->
+<!-- npu="950" id87 -->
 - <term>Ascend 950DT products</term>: Supported
-<!-- end id33 -->
+<!-- end id87 -->
+
+<a class="method_anchor" id="torch_export_decomp_utils_CustomDecompTable_copy"></a>
 
 > <font size="3">copy()</font>
 
@@ -180,6 +284,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_export_decomp_utils_CustomDecompTable_items"></a>
+
 > <font size="3">items()</font>
 
 <div style="margin-left: 2em">
@@ -199,6 +305,8 @@
 <!-- end id39 -->
 
 </div>
+
+<a class="method_anchor" id="torch_export_decomp_utils_CustomDecompTable_keys"></a>
 
 > <font size="3">keys()</font>
 
@@ -220,6 +328,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_export_decomp_utils_CustomDecompTable_materialize"></a>
+
 > <font size="3">materialize()</font>
 
 <div style="margin-left: 2em">
@@ -239,6 +349,8 @@
 <!-- end id45 -->
 
 </div>
+
+<a class="method_anchor" id="torch_export_decomp_utils_CustomDecompTable_pop"></a>
 
 > <font size="3">pop()</font>
 
@@ -260,6 +372,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_export_decomp_utils_CustomDecompTable_update"></a>
+
 > <font size="3">update()</font>
 
 <div style="margin-left: 2em">
@@ -277,6 +391,70 @@
 <!-- npu="950" id51 -->
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id51 -->
+
+</div>
+
+</div>
+
+### <code><i>class</i></code> torch.export.graph_signature.ExportGraphSignature
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.export.graph_signature.ExportGraphSignature](https://pytorch.org/docs/2.10/user_guide/torch_compiler/export/api_reference.html#torch.export.graph_signature.ExportGraphSignature)
+
+**Support Status**:
+
+<!-- npu="910b" id127 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id127 -->
+<!-- npu="A3" id128 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id128 -->
+<!-- npu="950" id129 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id129 -->
+
+<a class="method_anchor" id="torch_export_graph_signature_ExportGraphSignature_get_replace_hook"></a>
+
+> <font size="3">get_replace_hook()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.export.graph_signature.ExportGraphSignature.get_replace_hook](https://pytorch.org/docs/2.10/user_guide/torch_compiler/export/api_reference.html#torch.export.graph_signature.ExportGraphSignature.get_replace_hook)
+
+**Support Status**:
+
+<!-- npu="910b" id130 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id130 -->
+<!-- npu="A3" id131 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id131 -->
+<!-- npu="950" id132 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id132 -->
+
+</div>
+
+<a class="method_anchor" id="torch_export_graph_signature_ExportGraphSignature_replace_all_uses"></a>
+
+> <font size="3">replace_all_uses()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.export.graph_signature.ExportGraphSignature.replace_all_uses](https://pytorch.org/docs/2.10/user_guide/torch_compiler/export/api_reference.html#torch.export.graph_signature.ExportGraphSignature.replace_all_uses)
+
+**Support Status**:
+
+<!-- npu="910b" id133 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id133 -->
+<!-- npu="A3" id134 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id134 -->
+<!-- npu="950" id135 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id135 -->
 
 </div>
 
@@ -451,14 +629,38 @@
 **Support Status**:
 
 <!-- npu="910b" id16 -->
-- <term>Atlas A2 training products</term>: Not Supported
+- <term>Atlas A2 training products</term>: Supported
 <!-- end id16 -->
 <!-- npu="A3" id17 -->
-- <term>Atlas A3 training products</term>: Not Supported
+- <term>Atlas A3 training products</term>: Supported
 <!-- end id17 -->
 <!-- npu="950" id18 -->
-- <term>Ascend 950DT products</term>: Not Supported
+- <term>Ascend 950DT products</term>: Supported
 <!-- end id18 -->
+
+<a class="method_anchor" id="torch_export_ExportedProgram_buffers"></a>
+
+> <font size="3">buffers()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.export.ExportedProgram.buffers](https://docs.pytorch.org/docs/2.10/user_guide/torch_compiler/export/api_reference.html#torch.export.ExportedProgram.buffers)
+
+**Support Status**:
+
+<!-- npu="910b" id106 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id106 -->
+<!-- npu="A3" id107 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id107 -->
+<!-- npu="950" id108 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id108 -->
+
+</div>
+
+<a class="method_anchor" id="torch_export_ExportedProgram_module"></a>
 
 > <font size="3">module()</font>
 
@@ -469,36 +671,104 @@
 **Support Status**:
 
 <!-- npu="910b" id19 -->
-- <term>Atlas A2 training products</term>: Not Supported
+- <term>Atlas A2 training products</term>: Supported
 <!-- end id19 -->
 <!-- npu="A3" id20 -->
-- <term>Atlas A3 training products</term>: Not Supported
+- <term>Atlas A3 training products</term>: Supported
 <!-- end id20 -->
 <!-- npu="950" id21 -->
-- <term>Ascend 950DT products</term>: Not Supported
+- <term>Ascend 950DT products</term>: Supported
 <!-- end id21 -->
 
 </div>
 
-</div>
+<a class="method_anchor" id="torch_export_ExportedProgram_named_buffers"></a>
 
-### <code><i>class</i></code> torch.export.ExportGraphSignature
+> <font size="3">named_buffers()</font>
 
 <div style="margin-left: 2em">
 
-**Native Documentation**: [torch.export.ExportGraphSignature](https://docs.pytorch.org/docs/2.10/user_guide/torch_compiler/export/api_reference.html#torch.export.graph_signature.ExportGraphSignature)
+**Native Documentation**: [torch.export.ExportedProgram.named_buffers](https://docs.pytorch.org/docs/2.10/user_guide/torch_compiler/export/api_reference.html#torch.export.ExportedProgram.named_buffers)
 
 **Support Status**:
 
-<!-- npu="910b" id22 -->
-- <term>Atlas A2 training products</term>: Not Supported
-<!-- end id22 -->
-<!-- npu="A3" id23 -->
-- <term>Atlas A3 training products</term>: Not Supported
-<!-- end id23 -->
-<!-- npu="950" id24 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id24 -->
+<!-- npu="910b" id109 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id109 -->
+<!-- npu="A3" id110 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id110 -->
+<!-- npu="950" id111 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id111 -->
+
+</div>
+
+<a class="method_anchor" id="torch_export_ExportedProgram_named_parameters"></a>
+
+> <font size="3">named_parameters()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.export.ExportedProgram.named_parameters](https://docs.pytorch.org/docs/2.10/user_guide/torch_compiler/export/api_reference.html#torch.export.ExportedProgram.named_parameters)
+
+**Support Status**:
+
+<!-- npu="910b" id97 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id97 -->
+<!-- npu="A3" id98 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id98 -->
+<!-- npu="950" id99 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id99 -->
+
+</div>
+
+<a class="method_anchor" id="torch_export_ExportedProgram_parameters"></a>
+
+> <font size="3">parameters()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.export.ExportedProgram.parameters](https://docs.pytorch.org/docs/2.10/user_guide/torch_compiler/export/api_reference.html#torch.export.ExportedProgram.parameters)
+
+**Support Status**:
+
+<!-- npu="910b" id100 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id100 -->
+<!-- npu="A3" id101 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id101 -->
+<!-- npu="950" id102 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id102 -->
+
+</div>
+
+<a class="method_anchor" id="torch_export_ExportedProgram_run_decompositions"></a>
+
+> <font size="3">run_decompositions()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.export.ExportedProgram.run_decompositions](https://docs.pytorch.org/docs/2.10/user_guide/torch_compiler/export/api_reference.html#torch.export.ExportedProgram.run_decompositions)
+
+**Support Status**:
+
+<!-- npu="910b" id103 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id103 -->
+<!-- npu="A3" id104 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id104 -->
+<!-- npu="950" id105 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id105 -->
+
+</div>
 
 </div>
 
@@ -530,15 +800,17 @@
 
 **Support Status**:
 
-<!-- npu="910b" id28 -->
+<!-- npu="910b" id88 -->
 - <term>Atlas A2 training products</term>: Supported
-<!-- end id28 -->
-<!-- npu="A3" id29 -->
+<!-- end id88 -->
+<!-- npu="A3" id89 -->
 - <term>Atlas A3 training products</term>: Supported
-<!-- end id29 -->
-<!-- npu="950" id30 -->
+<!-- end id89 -->
+<!-- npu="950" id90 -->
 - <term>Ascend 950DT products</term>: Supported
-<!-- end id30 -->
+<!-- end id90 -->
+
+<a class="method_anchor" id="torch_export_unflatten_FlatArgsAdapter_adapt"></a>
 
 > <font size="3">adapt()</font>
 
@@ -570,15 +842,15 @@
 
 **Support Status**:
 
-<!-- npu="910b" id34 -->
+<!-- npu="910b" id76 -->
 - <term>Atlas A2 training products</term>: Supported
-<!-- end id34 -->
-<!-- npu="A3" id35 -->
+<!-- end id76 -->
+<!-- npu="A3" id77 -->
 - <term>Atlas A3 training products</term>: Supported
-<!-- end id35 -->
-<!-- npu="950" id36 -->
+<!-- end id77 -->
+<!-- npu="950" id78 -->
 - <term>Ascend 950DT products</term>: Supported
-<!-- end id36 -->
+<!-- end id78 -->
 
 </div>
 
@@ -590,15 +862,15 @@
 
 **Support Status**:
 
-<!-- npu="910b" id37 -->
+<!-- npu="910b" id79 -->
 - <term>Atlas A2 training products</term>: Supported
-<!-- end id37 -->
-<!-- npu="A3" id38 -->
+<!-- end id79 -->
+<!-- npu="A3" id80 -->
 - <term>Atlas A3 training products</term>: Supported
-<!-- end id38 -->
-<!-- npu="950" id39 -->
+<!-- end id80 -->
+<!-- npu="950" id81 -->
 - <term>Ascend 950DT products</term>: Supported
-<!-- end id39 -->
+<!-- end id81 -->
 
 </div>
 
@@ -610,14 +882,34 @@
 
 **Support Status**:
 
-<!-- npu="910b" id40 -->
+<!-- npu="910b" id82 -->
 - <term>Atlas A2 training products</term>: Supported
-<!-- end id40 -->
-<!-- npu="A3" id41 -->
+<!-- end id82 -->
+<!-- npu="A3" id83 -->
 - <term>Atlas A3 training products</term>: Supported
-<!-- end id41 -->
-<!-- npu="950" id42 -->
+<!-- end id83 -->
+<!-- npu="950" id84 -->
 - <term>Ascend 950DT products</term>: Supported
-<!-- end id42 -->
+<!-- end id84 -->
+
+</div>
+
+### torch.export.exported_program.default_decompositions
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.export.exported_program.default_decompositions](https://docs.pytorch.org/docs/2.10/user_guide/torch_compiler/export/api_reference.html#torch.export.exported_program.default_decompositions)
+
+**Support Status**:
+
+<!-- npu="910b" id94 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id94 -->
+<!-- npu="A3" id95 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id95 -->
+<!-- npu="950" id96 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id96 -->
 
 </div>

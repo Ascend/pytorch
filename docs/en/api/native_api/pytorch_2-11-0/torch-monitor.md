@@ -3,7 +3,7 @@
 > [!NOTE]
 >
 > - If an API has "Constraints & Notes", it means that the support level of the API on the Ascend NPU differs from the native version. Refer to the specific notes to ensure compatibility with the Ascend NPU platform.
-> - Some APIs exist in the [PyTorch Community Documentation](https://pytorch.org/docs/2.11/) but are not included in this support list. These APIs have not been verified yet. Use them with caution. We will continue the verification work and update the document upon completion.
+> - This support list is based on the [PyTorch Community Documentation](https://pytorch.org/docs/2.11/). Interfaces not listed in the community documentation are outside the scope of this list; APIs that exist in the community documentation but are not included in this list have not been verified. Use them with caution. We will update the document after verification is complete.
 > - Product support scope: This document only provides verified product information. Unverified products are temporarily excluded.
 > - The modules listed in this directory are consistent with the native documentation. For module-related notes, refer to the native documentation [LINK](https://pytorch.org/docs/2.11/monitor.html).
 
@@ -39,6 +39,8 @@
 <!-- npu="950" id3 -->
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id3 -->
+
+<a class="method_anchor" id="torch_monitor_Aggregation_name"></a>
 
 > <font size="3">name()</font>
 
@@ -80,6 +82,8 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id9 -->
 
+<a class="method_anchor" id="torch_monitor_Stat___init__"></a>
+
 > <font size="3">\_\_init\_\_()</font>
 
 <div style="margin-left: 2em">
@@ -99,6 +103,8 @@
 <!-- end id12 -->
 
 </div>
+
+<a class="method_anchor" id="torch_monitor_Stat_add"></a>
 
 > <font size="3">add()</font>
 
@@ -120,6 +126,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_monitor_Stat_count"></a>
+
 > <font size="3">count()</font>
 
 <div style="margin-left: 2em">
@@ -140,6 +148,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_monitor_Stat_get"></a>
+
 > <font size="3">get()</font>
 
 <div style="margin-left: 2em">
@@ -159,6 +169,8 @@
 <!-- end id21 -->
 
 </div>
+
+<a class="method_anchor" id="torch_monitor_Stat_name"></a>
 
 > <font size="3">name()</font>
 
@@ -182,6 +194,26 @@
 
 </div>
 
+### torch.monitor.data_value_t
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.monitor.data_value_t](https://pytorch.org/docs/2.11/monitor.html#torch.monitor.data_value_t)
+
+**Support Status**:
+
+<!-- npu="910b" id58 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id58 -->
+<!-- npu="A3" id59 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id59 -->
+<!-- npu="950" id60 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id60 -->
+
+</div>
+
 ### <code><i>class</i></code> torch.monitor.Event
 
 <div style="margin-left: 2em">
@@ -199,6 +231,8 @@
 <!-- npu="950" id27 -->
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id27 -->
+
+<a class="method_anchor" id="torch_monitor_Event___init__"></a>
 
 > <font size="3">\_\_init\_\_()</font>
 
@@ -220,6 +254,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_monitor_Event_data"></a>
+
 > <font size="3">data()</font>
 
 <div style="margin-left: 2em">
@@ -240,6 +276,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_monitor_Event_name"></a>
+
 > <font size="3">name()</font>
 
 <div style="margin-left: 2em">
@@ -259,6 +297,8 @@
 <!-- end id36 -->
 
 </div>
+
+<a class="method_anchor" id="torch_monitor_Event_timestamp"></a>
 
 > <font size="3">timestamp()</font>
 
@@ -380,6 +420,8 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id54 -->
 
+<a class="method_anchor" id="torch_monitor_TensorboardEventHandler___init__"></a>
+
 > <font size="3">\_\_init\_\_()</font>
 
 <div style="margin-left: 2em">
@@ -399,25 +441,5 @@
 <!-- end id57 -->
 
 </div>
-
-</div>
-
-### torch.monitor.data_value_t
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.monitor.data_value_t](https://pytorch.org/docs/2.11/monitor.html#torch.monitor.data_value_t)
-
-**Support Status**:
-
-<!-- npu="910b" id58 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id58 -->
-<!-- npu="A3" id59 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id59 -->
-<!-- npu="950" id60 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id60 -->
 
 </div>

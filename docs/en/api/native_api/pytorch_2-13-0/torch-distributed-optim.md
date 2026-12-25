@@ -3,53 +3,13 @@
 > [!NOTE]
 >
 > - If an API has "Constraints & Notes", it means that the support level of the API on the Ascend NPU differs from the native version. Refer to the specific notes to ensure compatibility with the Ascend NPU platform.
-> - Some APIs exist in the [PyTorch Community Documentation](https://pytorch.org/docs/2.13/) but are not included in this support list. These APIs have not been verified yet. Use them with caution. We will continue the verification work and update the document upon completion.
+> - The scope of this support list is subject to the [PyTorch Community Documentation](https://pytorch.org/docs/2.13/). APIs not listed in the community documentation are outside the scope of this list. APIs that exist in the community documentation but are not included in this list have not been verified yet. Use them with caution. We will update the document after verification is complete.
 > - Product support scope: This document only provides verified product information. Unverified products are temporarily excluded.
 > - The modules listed in this directory are consistent with the native documentation. For module-related notes, refer to the native documentation [LINK](https://pytorch.org/docs/2.13/distributed.optim.html).
 
 <div style="display:none;">
 
 ## &#8203;torch.distributed.optim
-
-</div>
-
-### <code><i>class</i></code> torch.distributed.optim.DistributedOptimizer
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.distributed.optim.DistributedOptimizer](https://pytorch.org/docs/2.13/distributed.optim.html#torch.distributed.optim.DistributedOptimizer)
-
-**Support Status**:
-
-<!-- npu="910b" id1 -->
-- <term>Atlas A2 training products</term>: Not Supported
-<!-- end id1 -->
-<!-- npu="A3" id2 -->
-- <term>Atlas A3 training products</term>: Not Supported
-<!-- end id2 -->
-<!-- npu="950" id3 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id3 -->
-
-> <font size="3">step()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.distributed.optim.DistributedOptimizer.step](https://pytorch.org/docs/2.13/distributed.optim.html#torch.distributed.optim.DistributedOptimizer.step)
-
-**Support Status**:
-
-<!-- npu="910b" id4 -->
-- <term>Atlas A2 training products</term>: Not Supported
-<!-- end id4 -->
-<!-- npu="A3" id5 -->
-- <term>Atlas A3 training products</term>: Not Supported
-<!-- end id5 -->
-<!-- npu="950" id6 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id6 -->
-
-</div>
 
 </div>
 
@@ -71,6 +31,8 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id9 -->
 
+<a class="method_anchor" id="torch_distributed_optim_PostLocalSGDOptimizer_load_state_dict"></a>
+
 > <font size="3">load_state_dict()</font>
 
 <div style="margin-left: 2em">
@@ -91,6 +53,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributed_optim_PostLocalSGDOptimizer_state_dict"></a>
+
 > <font size="3">state_dict()</font>
 
 <div style="margin-left: 2em">
@@ -110,6 +74,8 @@
 <!-- end id15 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributed_optim_PostLocalSGDOptimizer_step"></a>
 
 > <font size="3">step()</font>
 
@@ -153,8 +119,9 @@
 
 **Constraints & Notes**:
 
-- The supported input type is a `torch.nn.Optimizer` object
 - Does not support NPU fused optimizer objects.
+
+<a class="method_anchor" id="torch_distributed_optim_ZeroRedundancyOptimizer_add_param_group"></a>
 
 > <font size="3">add_param_group()</font>
 
@@ -176,6 +143,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributed_optim_ZeroRedundancyOptimizer_consolidate_state_dict"></a>
+
 > <font size="3">consolidate_state_dict()</font>
 
 <div style="margin-left: 2em">
@@ -196,6 +165,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributed_optim_ZeroRedundancyOptimizer_join_device"></a>
+
 > <font size="3">join_device()</font>
 
 <div style="margin-left: 2em">
@@ -210,11 +181,13 @@
 <!-- npu="A3" id29 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id29 -->
-<!-- npu="950" id30 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id30 -->
+<!-- npu="950" id55 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id55 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributed_optim_ZeroRedundancyOptimizer_join_hook"></a>
 
 > <font size="3">join_hook()</font>
 
@@ -230,11 +203,13 @@
 <!-- npu="A3" id32 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id32 -->
-<!-- npu="950" id33 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id33 -->
+<!-- npu="950" id56 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id56 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributed_optim_ZeroRedundancyOptimizer_join_process_group"></a>
 
 > <font size="3">join_process_group()</font>
 
@@ -250,11 +225,13 @@
 <!-- npu="A3" id35 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id35 -->
-<!-- npu="950" id36 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id36 -->
+<!-- npu="950" id57 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id57 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributed_optim_ZeroRedundancyOptimizer_load_state_dict"></a>
 
 > <font size="3">load_state_dict()</font>
 
@@ -270,11 +247,13 @@
 <!-- npu="A3" id38 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id38 -->
-<!-- npu="950" id39 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id39 -->
+<!-- npu="950" id58 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id58 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributed_optim_ZeroRedundancyOptimizer_state_dict"></a>
 
 > <font size="3">state_dict()</font>
 
@@ -296,6 +275,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributed_optim_ZeroRedundancyOptimizer_step"></a>
+
 > <font size="3">step()</font>
 
 <div style="margin-left: 2em">
@@ -310,9 +291,9 @@
 <!-- npu="A3" id44 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id44 -->
-<!-- npu="950" id45 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id45 -->
+<!-- npu="950" id59 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id59 -->
 
 </div>
 

@@ -6,7 +6,7 @@ Feature value detection, fully named "online feature value detection during trai
 
 The detection principle and process are as follows:
 
-1. During training, collect the tensors that need to be detected and compute their feature values.
+1. During training, collect the Tensors that need to be detected and compute their feature values.
 2. An asynchronous thread receives the feature values and performs anomaly detection.
 3. Use "**cooldown suppression**" to determine whether a new gradient anomaly has occurred. If so, print "A grad-norm spike may happen" once.
 
@@ -40,9 +40,9 @@ Use the `NPU_ASD_CONFIG` environment variable to enable or disable feature value
 - `strikes_num`: positive integer, minimum value 1, default value 3. Limit on the number of anomalies in the three-strikes-and-out rule. Configure it as needed.
 - `strikes_window`: Positive integer, with a minimum value of 1 and a default value of 480, in minutes. The time window for the three strikes and out mechanism. Configure as needed.
 - `checksum_cooldown`: positive integer, minimum value 1, default value 180, unit: minute. Cooldown time window of the checksum linkage. Configure it as needed.
-- `upper_thresh1`: positive integer, minimum value 3, default value 1000000. Level-1 threshold. A feature value exceeding the absolute threshold is considered a gradient anomaly. The default detection threshold does not need to be configured. If you need to modify the threshold, you can do so by configuring the environment variable.
+- `upper_thresh1`: positive integer, minimum value 3, default value 1000000. Level-1 threshold. A feature value exceeding this level-1 threshold is considered a gradient anomaly. The default detection threshold does not need to be configured. If you need to modify the threshold, you can do so through this environment variable.
 - `upper_thresh2`: positive integer, minimum value 3, default value 100. Level-2 threshold. A feature value exceeding the level-2 threshold is considered a suspected anomaly and is not updated to the historical mean. The default detection threshold does not need to be configured. If you need to modify the threshold, you can do so through this environment variable.
-- `grad_sample_interval`: Positive integer, with a minimum value of 1 and a default value of 3. The gradient detection interval, indicating that one gradient is detected for every given number of gradients. A smaller configuration yields a higher detection rate, but performance degradation becomes more severe and may exceed 2%.
+- `grad_sample_interval`: Positive integer, with a minimum value of 1 and a default value of 3. The gradient detection interval, indicating that one gradient is detected for every given number of gradients. A smaller interval means more frequent detection, and the performance overhead may be larger.
 
 For details on using this environment variable, see the "[NPU\_ASD\_CONFIG](../../api/environment_variable/eigenvalue_detection/NPU_ASD_CONFIG.md)" section in Environment Variables.
 

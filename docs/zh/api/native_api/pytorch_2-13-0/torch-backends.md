@@ -514,12 +514,12 @@
 <!-- npu="910b" id305 -->
 - <term>Atlas A2训练系列产品</term>：不支持
 <!-- end id305 -->
-<!-- npu="A3" id102 -->
+<!-- npu="A3" id307 -->
 - <term>Atlas A3训练系列产品</term>：不支持
-<!-- end id102 -->
-<!-- npu="950" id103 -->
+<!-- end id307 -->
+<!-- npu="950" id308 -->
 - <term>Ascend 950DT系列产品</term>：不支持
-<!-- end id103 -->
+<!-- end id308 -->
 
 </div>
 

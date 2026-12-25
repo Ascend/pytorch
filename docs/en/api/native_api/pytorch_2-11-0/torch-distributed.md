@@ -3,7 +3,7 @@
 > [!NOTE]
 >
 > - If an API has "Constraints & Notes", it means that the support level of the API on the Ascend NPU differs from the native version. Refer to the specific notes to ensure compatibility with the Ascend NPU platform.
-> - Some APIs exist in the [PyTorch Community Documentation](https://pytorch.org/docs/2.11/) but are not included in this support list. These APIs have not been verified yet. Use them with caution. We will continue the verification work and update the document upon completion.
+> - The scope of this support list is based on the [PyTorch Community Documentation](https://pytorch.org/docs/2.11/). APIs not listed in the community documentation are outside the scope of this list. APIs that exist in the community documentation but are not included in this list have not been verified yet. Use them with caution. We will update the document upon completion of verification.
 > - Product support scope: This document only provides verified product information. Unverified products are temporarily excluded.
 > - The modules listed in this directory are consistent with the native documentation. For module-related notes, refer to the native documentation [LINK](https://pytorch.org/docs/2.11/distributed.html).
 
@@ -43,9 +43,90 @@
 <!-- npu="A3" id2 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id2 -->
-<!-- npu="950" id3 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id3 -->
+<!-- npu="950" id330 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id330 -->
+
+</div>
+
+### torch.distributed.init_process_group
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.init_process_group](https://pytorch.org/docs/2.11/distributed.html#torch.distributed.init_process_group)
+
+**Support Status**:
+
+<!-- npu="910b" id19 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id19 -->
+<!-- npu="A3" id20 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id20 -->
+<!-- npu="950" id21 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id21 -->
+
+**Constraints & Notes**: When the `pg_options` parameter is passed with the type `torch_npu._C._distributed_c10d.ProcessGroupHCCL.Options()`, the HCCL communicator buffer size can be controlled by configuring the `hccl_config` attribute of this variable. For a specific example, refer to the `hccl_buffer_size` configuration description in [Configuring HCCL Communicator Parameters Through pg_options](../../../developer_notes/distributed/parameter_configuration/setting_HCCL_communicator_parameter.md). The custom communication group name of the HCCL communicator can be set through the `group_name` field of the `hccl_config` variable. The value must be a string with a length not exceeding 32.
+
+</div>
+
+<!-- npu="950" id342 -->
+### torch.distributed.device\_mesh.init\_device\_mesh
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.device\_mesh.init\_device\_mesh](https://docs.pytorch.org/docs/2.11/distributed.html#torch.distributed.device_mesh.init_device_mesh)
+
+**Support Status**:
+
+<!-- npu="950" id341 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id341 -->
+
+</div>
+
+<!-- end id342 -->
+
+### torch.distributed.is_initialized
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.is_initialized](https://pytorch.org/docs/2.11/distributed.html#torch.distributed.is_initialized)
+
+**Support Status**:
+
+<!-- npu="910b" id22 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id22 -->
+<!-- npu="A3" id23 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id23 -->
+<!-- npu="950" id331 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id331 -->
+
+</div>
+
+### <code><i>class</i></code> torch.distributed.ProcessGroupNCCL
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.ProcessGroupNCCL](https://pytorch.org/docs/2.11/distributed.html)
+
+**Support Status**:
+
+<!-- npu="910b" id10 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id10 -->
+<!-- npu="A3" id11 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id11 -->
+<!-- npu="950" id12 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id12 -->
+
+**Constraints & Notes**: This interface is supported only after `torch_npu.contrib.transfer_to_npu` is called. After the call, the NCCL process group interfaces are mapped to `ProcessGroupHCCL`, and the actual communication is performed by HCCL. If `torch_npu.contrib.transfer_to_npu` is not called, this interface is not supported.
 
 </div>
 
@@ -89,28 +170,6 @@
 
 </div>
 
-### <code><i>class</i></code> torch.distributed.ProcessGroupNCCL
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.distributed.ProcessGroupNCCL](https://pytorch.org/docs/2.11/distributed.html)
-
-**Support Status**:
-
-<!-- npu="910b" id10 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id10 -->
-<!-- npu="A3" id11 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id11 -->
-<!-- npu="950" id12 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id12 -->
-
-**Constraints & Notes**: This interface is supported only after calling `torch_npu.contrib.transfer_to_npu`. After the call, the NCCL process group interface is mapped to `ProcessGroupHCCL`, and the actual communication is performed by HCCL; when `torch_npu.contrib.transfer_to_npu` is not called, this interface is not supported.
-
-</div>
-
 ### torch.distributed.is_gloo_available
 
 <div style="margin-left: 2em">
@@ -130,6 +189,58 @@
 <!-- end id15 -->
 
 </div>
+
+<!-- npu="950" id344 -->
+
+<!-- npu="950" id346 -->
+### torch.distributed.distributed\_c10d.is\_xccl\_available
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.distributed\_c10d.is\_xccl\_available](https://docs.pytorch.org/docs/2.11/distributed.html#torch.distributed.distributed_c10d.is_xccl_available)
+
+**Support Status**:
+
+<!-- npu="950" id345 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id345 -->
+
+</div>
+
+<!-- end id346 -->
+
+### torch.distributed.distributed\_c10d.destroy\_process\_group
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.distributed\_c10d.destroy\_process\_group](https://docs.pytorch.org/docs/2.11/distributed.html#torch.distributed.distributed_c10d.destroy_process_group)
+
+**Support Status**:
+
+<!-- npu="950" id343 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id343 -->
+
+</div>
+
+<!-- end id344 -->
+
+<!-- npu="950" id348 -->
+### torch.distributed.distributed\_c10d.is\_backend\_available
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.distributed\_c10d.is\_backend\_available](https://docs.pytorch.org/docs/2.11/distributed.html#torch.distributed.distributed_c10d.is_backend_available)
+
+**Support Status**:
+
+<!-- npu="950" id347 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id347 -->
+
+</div>
+
+<!-- end id348 -->
 
 ### torch.distributed.distributed_c10d.is_ucc_available
 
@@ -168,48 +279,6 @@
 <!-- npu="950" id18 -->
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id18 -->
-
-</div>
-
-### torch.distributed.init_process_group
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.distributed.init_process_group](https://pytorch.org/docs/2.11/distributed.html#torch.distributed.init_process_group)
-
-**Support Status**:
-
-<!-- npu="910b" id19 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id19 -->
-<!-- npu="A3" id20 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id20 -->
-<!-- npu="950" id21 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id21 -->
-
-**Constraints & Notes**: When the `pg_options` parameter is passed a value of type `torch_npu._C._distributed_c10d.ProcessGroupHCCL.Options()`, you can control the HCCL communicator buffer size by configuring the `hccl_config` attribute of this variable. For specific examples, refer to the `hccl_buffer_size` configuration description in [Configuring HCCL communicator parameters through pg_options](../../../developer_notes/distributed/parameter_configuration/setting_HCCL_communicator_parameter.md). You can set a custom name for the communication group of the HCCL communicator through the `group_name` field of the `hccl_config` variable, whose value must be a string of no more than 32 characters.
-
-</div>
-
-### torch.distributed.is_initialized
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.distributed.is_initialized](https://pytorch.org/docs/2.11/distributed.html#torch.distributed.is_initialized)
-
-**Support Status**:
-
-<!-- npu="910b" id22 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id22 -->
-<!-- npu="A3" id23 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id23 -->
-<!-- npu="950" id24 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id24 -->
 
 </div>
 
@@ -289,9 +358,11 @@
 <!-- npu="A3" id35 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id35 -->
-<!-- npu="950" id36 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id36 -->
+<!-- npu="950" id353 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id353 -->
+
+<a class="method_anchor" id="torch_distributed_Backend_register_backend"></a>
 
 > <font size="3">register_backend()</font>
 
@@ -307,15 +378,37 @@
 <!-- npu="A3" id38 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id38 -->
-<!-- npu="950" id39 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id39 -->
+<!-- npu="950" id354 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id354 -->
 
 </div>
 
 </div>
 
 ## Groups
+
+### torch.distributed.new_group
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.new_group](https://pytorch.org/docs/2.11/distributed.html#torch.distributed.new_group)
+
+**Support Status**:
+
+<!-- npu="910b" id49 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id49 -->
+<!-- npu="A3" id50 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id50 -->
+<!-- npu="950" id51 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id51 -->
+
+**Constraints & Notes**: When the `pg_options` parameter is passed with the type `torch_npu._C._distributed_c10d.ProcessGroupHCCL.Options()`, the HCCL communicator buffer size can be controlled by configuring the `hccl_config` attribute of this variable. For a specific example, refer to the `hccl_buffer_size` configuration description in [Configuring HCCL Communicator Parameters Through pg_options](../../../developer_notes/distributed/parameter_configuration/setting_HCCL_communicator_parameter.md). The custom communication group name of the HCCL communicator can be set through the `group_name` field of the `hccl_config` variable. The value must be a string with a length not exceeding 32.
+
+</div>
 
 ### torch.distributed.get_group_rank
 
@@ -377,28 +470,6 @@
 
 </div>
 
-### torch.distributed.new_group
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.distributed.new_group](https://pytorch.org/docs/2.11/distributed.html#torch.distributed.new_group)
-
-**Support Status**:
-
-<!-- npu="910b" id49 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id49 -->
-<!-- npu="A3" id50 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id50 -->
-<!-- npu="950" id51 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id51 -->
-
-**Constraints & Notes**: When the `pg_options` parameter is passed a value of type `torch_npu._C._distributed_c10d.ProcessGroupHCCL.Options()`, you can control the HCCL communicator buffer size by configuring the `hccl_config` attribute of this variable. For specific examples, refer to the `hccl_buffer_size` configuration description in [Configuring HCCL communicator parameters through pg_options](../../../developer_notes/distributed/parameter_configuration/setting_HCCL_communicator_parameter.md). You can set a custom name for the communication group of the HCCL communicator through the `group_name` field of the `hccl_config` variable, whose value must be a string of no more than 32 characters.
-
-</div>
-
 ## DeviceMesh
 
 ### <code><i>class</i></code> torch.distributed.device_mesh.DeviceMesh
@@ -418,6 +489,8 @@
 <!-- npu="950" id54 -->
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id54 -->
+
+<a class="method_anchor" id="torch_distributed_device_mesh_DeviceMesh_from_group"></a>
 
 > <font size="3">from_group()</font>
 
@@ -439,6 +512,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributed_device_mesh_DeviceMesh_get_all_groups"></a>
+
 > <font size="3">get_all_groups()</font>
 
 <div style="margin-left: 2em">
@@ -458,6 +533,8 @@
 <!-- end id60 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributed_device_mesh_DeviceMesh_get_coordinate"></a>
 
 > <font size="3">get_coordinate()</font>
 
@@ -479,6 +556,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributed_device_mesh_DeviceMesh_get_group"></a>
+
 > <font size="3">get_group()</font>
 
 <div style="margin-left: 2em">
@@ -499,6 +578,8 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributed_device_mesh_DeviceMesh_get_local_rank"></a>
+
 > <font size="3">get_local_rank()</font>
 
 <div style="margin-left: 2em">
@@ -518,6 +599,8 @@
 <!-- end id69 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributed_device_mesh_DeviceMesh_get_rank"></a>
 
 > <font size="3">get_rank()</font>
 
@@ -543,50 +626,6 @@
 
 ## Point-to-point communication
 
-### torch.distributed.batch_isend_irecv
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.distributed.batch_isend_irecv](https://pytorch.org/docs/2.11/distributed.html#torch.distributed.batch_isend_irecv)
-
-**Support Status**:
-
-<!-- npu="910b" id73 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id73 -->
-<!-- npu="A3" id74 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id74 -->
-<!-- npu="950" id75 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id75 -->
-
-**Constraints & Notes**: `p2p_op_list` only supports bf16, fp16, fp32, fp64, uint8, int8, int16, int32, int64, bool
-
-</div>
-
-### <code><i>class</i></code> torch.distributed.P2POp
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.distributed.P2POp](https://pytorch.org/docs/2.11/distributed.html#torch.distributed.P2POp)
-
-**Support Status**:
-
-<!-- npu="910b" id76 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id76 -->
-<!-- npu="A3" id77 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id77 -->
-<!-- npu="950" id78 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id78 -->
-
-**Constraints & Notes**: `tensor` only supports bf16, fp16, fp32, fp64, uint8, int8, int16, int32, int64, bool
-
-</div>
-
 ### torch.distributed.send
 
 <div style="margin-left: 2em">
@@ -605,7 +644,10 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id81 -->
 
-**Constraints & Notes**: `tensor` only supports bf16, fp16, fp32, fp64, uint8, int8, int16, int32, int64, bool
+**Constraints & Notes**:
+
+- For <term>Atlas A2 training products</term> and <term>Atlas A3 training products</term>, `tensor` only supports bf16, fp16, fp32, fp64, uint8, int8, int16, int32, int64, and bool.
+- For <term>Ascend 950DT products</term>, `tensor` supports bf16, fp16, fp32, fp64, uint8, int8, int16, int32, int64, bool, and `float8_e8m0fnu`.
 
 </div>
 
@@ -627,7 +669,10 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id84 -->
 
-**Constraints & Notes**: `tensor` only supports bf16, fp16, fp32, fp64, uint8, int8, int16, int32, int64, bool
+**Constraints & Notes**:
+
+- For <term>Atlas A2 training products</term> and <term>Atlas A3 training products</term>, `tensor` only supports bf16, fp16, fp32, fp64, uint8, int8, int16, int32, int64, and bool.
+- For <term>Ascend 950DT products</term>, `tensor` supports bf16, fp16, fp32, fp64, uint8, int8, int16, int32, int64, bool, and `float8_e8m0fnu`.
 
 </div>
 
@@ -649,7 +694,10 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id87 -->
 
-**Constraints & Notes**: `tensor` only supports bf16, fp16, fp32, fp64, uint8, int8, int16, int32, int64, bool
+**Constraints & Notes**:
+
+- For <term>Atlas A2 training products</term> and <term>Atlas A3 training products</term>, `tensor` only supports bf16, fp16, fp32, fp64, uint8, int8, int16, int32, int64, and bool.
+- For <term>Ascend 950DT products</term>, `tensor` supports bf16, fp16, fp32, fp64, uint8, int8, int16, int32, int64, bool, and `float8_e8m0fnu`.
 
 </div>
 
@@ -671,11 +719,198 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id90 -->
 
-**Constraints & Notes**: `tensor` only supports bf16, fp16, fp32, fp64, uint8, int8, int16, int32, int64, bool
+**Constraints & Notes**:
+
+- For <term>Atlas A2 training products</term> and <term>Atlas A3 training products</term>, `tensor` only supports bf16, fp16, fp32, fp64, uint8, int8, int16, int32, int64, and bool.
+- For <term>Ascend 950DT products</term>, `tensor` supports bf16, fp16, fp32, fp64, uint8, int8, int16, int32, int64, bool, and `float8_e8m0fnu`.
+
+</div>
+
+### torch.distributed.send_object_list
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.send_object_list](https://docs.pytorch.org/docs/2.11/distributed.html#torch.distributed.send_object_list)
+
+**Support Status**:
+
+<!-- npu="910b" id295 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id295 -->
+<!-- npu="A3" id296 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id296 -->
+<!-- npu="950" id297 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id297 -->
+
+</div>
+
+### torch.distributed.batch_isend_irecv
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.batch_isend_irecv](https://pytorch.org/docs/2.11/distributed.html#torch.distributed.batch_isend_irecv)
+
+**Support Status**:
+
+<!-- npu="910b" id73 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id73 -->
+<!-- npu="A3" id74 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id74 -->
+<!-- npu="950" id75 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id75 -->
+
+**Constraints & Notes**:
+
+- For <term>Atlas A2 training products</term> and <term>Atlas A3 training products</term>, the communication tensors in `p2p_op_list` only support bf16, fp16, fp32, fp64, uint8, int8, int16, int32, int64, and bool.
+- For <term>Ascend 950DT products</term>, the communication tensors in `p2p_op_list` support bf16, fp16, fp32, fp64, uint8, int8, int16, int32, int64, bool, and `float8_e8m0fnu`.
+
+</div>
+
+### <code><i>class</i></code> torch.distributed.P2POp
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.P2POp](https://pytorch.org/docs/2.11/distributed.html#torch.distributed.P2POp)
+
+**Support Status**:
+
+<!-- npu="910b" id76 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id76 -->
+<!-- npu="A3" id77 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id77 -->
+<!-- npu="950" id78 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id78 -->
+
+**Constraints & Notes**:
+
+- For <term>Atlas A2 training products</term> and <term>Atlas A3 training products</term>, `tensor` only supports bf16, fp16, fp32, fp64, uint8, int8, int16, int32, int64, and bool.
+- For <term>Ascend 950DT products</term>, `tensor` supports bf16, fp16, fp32, fp64, uint8, int8, int16, int32, int64, bool, and `float8_e8m0fnu`.
 
 </div>
 
 ## Collective functions
+
+### torch.distributed.broadcast
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.broadcast](https://pytorch.org/docs/2.11/distributed.html#torch.distributed.broadcast)
+
+**Support Status**:
+
+<!-- npu="910b" id110 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id110 -->
+<!-- npu="A3" id111 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id111 -->
+<!-- npu="950" id112 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id112 -->
+
+**Constraints & Notes**:
+
+- For <term>Atlas A2 training products</term> and <term>Atlas A3 training products</term>, `tensor` only supports bf16, fp16, fp32, fp64, uint8, int8, int16, int32, int64, and bool.
+- For <term>Ascend 950DT products</term>, `tensor` supports bf16, fp16, fp32, fp64, uint8, int8, int16, int32, int64, bool, and `float8_e8m0fnu`.
+
+</div>
+
+### torch.distributed.broadcast_object_list
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.broadcast_object_list](https://pytorch.org/docs/2.11/distributed.html#torch.distributed.broadcast_object_list)
+
+**Support Status**:
+
+<!-- npu="910b" id113 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id113 -->
+<!-- npu="A3" id114 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id114 -->
+<!-- npu="950" id115 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id115 -->
+
+</div>
+
+### torch.distributed.all_reduce
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.all_reduce](https://pytorch.org/docs/2.11/distributed.html#torch.distributed.all_reduce)
+
+**Support Status**:
+
+<!-- npu="910b" id140 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id140 -->
+<!-- npu="A3" id141 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id141 -->
+<!-- npu="950" id142 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id142 -->
+
+**Constraints & Notes**: `tensor` only supports bf16, fp16, fp32, int32, int64, bool
+
+</div>
+
+### torch.distributed.reduce
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.reduce](https://pytorch.org/docs/2.11/distributed.html#torch.distributed.reduce)
+
+**Support Status**:
+
+<!-- npu="910b" id116 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id116 -->
+<!-- npu="A3" id117 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id117 -->
+<!-- npu="950" id118 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id118 -->
+
+**Constraints & Notes**: `tensor` only supports bf16, fp16, fp32, uint8, int8, int32, int64, bool
+
+</div>
+
+### torch.distributed.all_gather
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.all_gather](https://pytorch.org/docs/2.11/distributed.html#torch.distributed.all_gather)
+
+**Support Status**:
+
+<!-- npu="910b" id119 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id119 -->
+<!-- npu="A3" id120 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id120 -->
+<!-- npu="950" id121 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id121 -->
+
+**Constraints & Notes**:
+
+- For <term>Atlas A2 training products</term> and <term>Atlas A3 training products</term>, `tensor` only supports bf16, fp16, fp32, int8, int32, and bool.
+- For <term>Ascend 950DT products</term>, `tensor` supports bf16, fp16, fp32, int8, int32, bool, and `float8_e8m0fnu`.
+
+</div>
 
 ### torch.distributed.all_gather_into_tensor
 
@@ -697,8 +932,135 @@
 
 **Constraints & Notes**:
 
-- `output_tensor` only supports bf16, fp16, fp32, int8, int32, bool
+- For <term>Atlas A2 training products</term> and <term>Atlas A3 training products</term>, `output_tensor` only supports bf16, fp16, fp32, int8, int32, and bool.
+- For <term>Ascend 950DT products</term>, `output_tensor` supports bf16, fp16, fp32, int8, int32, bool, and `float8_e8m0fnu`.
 - `world_size` does not support 3, 5, 6, 7
+
+</div>
+
+### torch.distributed.all_gather_object
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.all_gather_object](https://pytorch.org/docs/2.11/distributed.html#torch.distributed.all_gather_object)
+
+**Support Status**:
+
+<!-- npu="910b" id122 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id122 -->
+<!-- npu="A3" id123 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id123 -->
+<!-- npu="950" id124 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id124 -->
+
+</div>
+
+### torch.distributed.gather
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.gather](https://pytorch.org/docs/2.11/distributed.html#torch.distributed.gather)
+
+**Support Status**:
+
+<!-- npu="910b" id125 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id125 -->
+<!-- npu="A3" id126 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id126 -->
+<!-- npu="950" id127 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id127 -->
+
+**Constraints & Notes**:
+
+- For <term>Atlas A2 training products</term> and <term>Atlas A3 training products</term>, `tensor` only supports bf16, fp16, fp32, int8, int32, and bool.
+- For <term>Ascend 950DT products</term>, `tensor` supports bf16, fp16, fp32, int8, int32, bool, and `float8_e8m0fnu`.
+- By setting `torch_npu.npu.use_compatible_impl(True)`, `torch.distributed.gather` switches to be consistent with the native implementation, for example:
+
+  ```python
+  import torch_npu
+  torch_npu.npu.use_compatible_impl(True)
+  ```
+
+</div>
+
+### torch.distributed.gather_object
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.gather_object](https://pytorch.org/docs/2.11/distributed.html#torch.distributed.gather_object)
+
+**Support Status**:
+
+<!-- npu="910b" id128 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id128 -->
+<!-- npu="A3" id129 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id129 -->
+<!-- npu="950" id130 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id130 -->
+
+**Constraints & Notes**: The supported input type is a Python object.
+
+</div>
+
+### torch.distributed.scatter
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.scatter](https://pytorch.org/docs/2.11/distributed.html#torch.distributed.scatter)
+
+**Support Status**:
+
+<!-- npu="910b" id131 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id131 -->
+<!-- npu="A3" id132 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id132 -->
+<!-- npu="950" id133 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id133 -->
+
+**Constraints & Notes**:
+
+- For <term>Atlas A2 training products</term> and <term>Atlas A3 training products</term>, `tensor` only supports bf16, fp16, fp32, fp64, uint8, int8, int16, int32, int64, and bool.
+- For <term>Ascend 950DT products</term>, `tensor` supports bf16, fp16, fp32, fp64, uint8, int8, int16, int32, int64, bool, and `float8_e8m0fnu`.
+- By setting `torch_npu.npu.use_compatible_impl(True)`, `torch.distributed.scatter` switches to be consistent with the native implementation, for example:
+
+  ```python
+  import torch_npu
+  torch_npu.npu.use_compatible_impl(True)
+  ```
+
+</div>
+
+### torch.distributed.scatter_object_list
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.scatter_object_list](https://pytorch.org/docs/2.11/distributed.html#torch.distributed.scatter_object_list)
+
+**Support Status**:
+
+<!-- npu="910b" id134 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id134 -->
+<!-- npu="A3" id135 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id135 -->
+<!-- npu="950" id136 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id136 -->
+
+**Constraints & Notes**: The `dtype` parameter is not involved.
 
 </div>
 
@@ -771,7 +1133,10 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id103 -->
 
-**Constraints & Notes**: `input` only supports fp32
+**Constraints & Notes**:
+
+- For <term>Atlas A2 training products</term> and <term>Atlas A3 training products</term>, `input` only supports fp32.
+- For <term>Ascend 950DT products</term>, `input` supports fp32 and `float8_e8m0fnu`.
 
 </div>
 
@@ -795,289 +1160,14 @@
 
 **Constraints & Notes**:
 
-- `input_tensor_list` only supports fp32
+- For <term>Atlas A2 training products</term> and <term>Atlas A3 training products</term>, the tensors in `input_tensor_list` only support fp32.
+- For <term>Ascend 950DT products</term>, the tensors in `input_tensor_list` support fp32 and `float8_e8m0fnu`.
 - By setting `torch_npu.npu.use_compatible_impl(True)`, `torch.distributed.all_to_all` switches to be consistent with the native implementation, for example:
 
   ```python
   import torch_npu
   torch_npu.npu.use_compatible_impl(True)
   ```
-
-</div>
-
-### torch.distributed.reduce_op
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.distributed.reduce_op](https://pytorch.org/docs/2.11/distributed.html#torch.distributed.reduce_op)
-
-**Support Status**:
-
-<!-- npu="910b" id107 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id107 -->
-<!-- npu="A3" id108 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id108 -->
-<!-- npu="950" id109 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id109 -->
-
-**Constraints & Notes**: `input` only supports bf16, fp16, fp32, uint8, int8, int32, int64
-
-</div>
-
-### torch.distributed.broadcast
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.distributed.broadcast](https://pytorch.org/docs/2.11/distributed.html#torch.distributed.broadcast)
-
-**Support Status**:
-
-<!-- npu="910b" id110 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id110 -->
-<!-- npu="A3" id111 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id111 -->
-<!-- npu="950" id112 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id112 -->
-
-**Constraints & Notes**: `tensor` only supports bf16, fp16, fp32, fp64, uint8, int8, int16, int32, int64, bool
-
-</div>
-
-### torch.distributed.broadcast_object_list
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.distributed.broadcast_object_list](https://pytorch.org/docs/2.11/distributed.html#torch.distributed.broadcast_object_list)
-
-**Support Status**:
-
-<!-- npu="910b" id113 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id113 -->
-<!-- npu="A3" id114 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id114 -->
-<!-- npu="950" id115 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id115 -->
-
-</div>
-
-### torch.distributed.reduce
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.distributed.reduce](https://pytorch.org/docs/2.11/distributed.html#torch.distributed.reduce)
-
-**Support Status**:
-
-<!-- npu="910b" id116 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id116 -->
-<!-- npu="A3" id117 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id117 -->
-<!-- npu="950" id118 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id118 -->
-
-**Constraints & Notes**: `tensor` only supports bf16, fp16, fp32, uint8, int8, int32, int64, bool
-
-</div>
-
-### torch.distributed.all_gather
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.distributed.all_gather](https://pytorch.org/docs/2.11/distributed.html#torch.distributed.all_gather)
-
-**Support Status**:
-
-<!-- npu="910b" id119 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id119 -->
-<!-- npu="A3" id120 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id120 -->
-<!-- npu="950" id121 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id121 -->
-
-**Constraints & Notes**: `tensor` only supports bf16, fp16, fp32, int8, int32, bool
-
-</div>
-
-### torch.distributed.all_gather_object
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.distributed.all_gather_object](https://pytorch.org/docs/2.11/distributed.html#torch.distributed.all_gather_object)
-
-**Support Status**:
-
-<!-- npu="910b" id122 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id122 -->
-<!-- npu="A3" id123 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id123 -->
-<!-- npu="950" id124 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id124 -->
-
-</div>
-
-### torch.distributed.gather
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.distributed.gather](https://pytorch.org/docs/2.11/distributed.html#torch.distributed.gather)
-
-**Support Status**:
-
-<!-- npu="910b" id125 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id125 -->
-<!-- npu="A3" id126 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id126 -->
-<!-- npu="950" id127 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id127 -->
-
-**Constraints & Notes**:
-
-- `tensor` only supports bf16, fp16, fp32, int8, int32, bool
-- By setting `torch_npu.npu.use_compatible_impl(True)`, `torch.distributed.gather` switches to be consistent with the native implementation, for example:
-
-  ```python
-  import torch_npu
-  torch_npu.npu.use_compatible_impl(True)
-  ```
-
-</div>
-
-### torch.distributed.gather_object
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.distributed.gather_object](https://pytorch.org/docs/2.11/distributed.html#torch.distributed.gather_object)
-
-**Support Status**:
-
-<!-- npu="910b" id128 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id128 -->
-<!-- npu="A3" id129 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id129 -->
-<!-- npu="950" id130 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id130 -->
-
-**Constraints & Notes**: The supported input type is a Python object.
-
-</div>
-
-### torch.distributed.scatter
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.distributed.scatter](https://pytorch.org/docs/2.11/distributed.html#torch.distributed.scatter)
-
-**Support Status**:
-
-<!-- npu="910b" id131 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id131 -->
-<!-- npu="A3" id132 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id132 -->
-<!-- npu="950" id133 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id133 -->
-
-**Constraints & Notes**:
-
-- `tensor` only supports bf16, fp16, fp32, fp64, uint8, int8, int16, int32, int64, bool
-- By setting `torch_npu.npu.use_compatible_impl(True)`, `torch.distributed.scatter` switches to be consistent with the native implementation, for example:
-
-  ```python
-  import torch_npu
-  torch_npu.npu.use_compatible_impl(True)
-  ```
-
-</div>
-
-### torch.distributed.scatter_object_list
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.distributed.scatter_object_list](https://pytorch.org/docs/2.11/distributed.html#torch.distributed.scatter_object_list)
-
-**Support Status**:
-
-<!-- npu="910b" id134 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id134 -->
-<!-- npu="A3" id135 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id135 -->
-<!-- npu="950" id136 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id136 -->
-
-**Constraints & Notes**: The `dtype` parameter is not involved.
-
-</div>
-
-### <code><i>class</i></code> torch.distributed.ReduceOp
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.distributed.ReduceOp](https://pytorch.org/docs/2.11/distributed.html#torch.distributed.ReduceOp)
-
-**Support Status**:
-
-<!-- npu="910b" id137 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id137 -->
-<!-- npu="A3" id138 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id138 -->
-<!-- npu="950" id139 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id139 -->
-
-**Constraints & Notes**: `input` only supports bf16, fp16, fp32, uint8, int8, int32, int64, bool
-
-</div>
-
-### torch.distributed.all_reduce
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.distributed.all_reduce](https://pytorch.org/docs/2.11/distributed.html#torch.distributed.all_reduce)
-
-**Support Status**:
-
-<!-- npu="910b" id140 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id140 -->
-<!-- npu="A3" id141 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id141 -->
-<!-- npu="950" id142 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id142 -->
-
-**Constraints & Notes**: `tensor` only supports bf16, fp16, fp32, int32, int64, bool
 
 </div>
 
@@ -1121,6 +1211,262 @@
 
 </div>
 
+### <code><i>class</i></code> torch.distributed.Work
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.Work](https://docs.pytorch.org/docs/2.11/distributed.html#torch.distributed.Work)
+
+**Support Status**:
+
+<!-- npu="910b" id298 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id298 -->
+<!-- npu="A3" id299 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id299 -->
+<!-- npu="950" id300 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id300 -->
+
+<a class="method_anchor" id="torch_distributed_Work_boxed"></a>
+
+> <font size="3">boxed()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.Work.boxed](https://docs.pytorch.org/docs/2.11/distributed.html#torch.distributed.Work.boxed)
+
+**Support Status**:
+
+<!-- npu="910b" id301 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id301 -->
+<!-- npu="A3" id302 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id302 -->
+<!-- npu="950" id303 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id303 -->
+
+</div>
+
+<a class="method_anchor" id="torch_distributed_Work_exception"></a>
+
+> <font size="3">exception()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.Work.exception](https://docs.pytorch.org/docs/2.11/distributed.html#torch.distributed.Work.exception)
+
+**Support Status**:
+
+<!-- npu="910b" id304 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id304 -->
+<!-- npu="A3" id305 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id305 -->
+<!-- npu="950" id306 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id306 -->
+
+</div>
+
+<a class="method_anchor" id="torch_distributed_Work_get_future"></a>
+
+> <font size="3">get_future()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.Work.get_future](https://docs.pytorch.org/docs/2.11/distributed.html#torch.distributed.Work.get_future)
+
+**Support Status**:
+
+<!-- npu="910b" id307 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id307 -->
+<!-- npu="A3" id308 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id308 -->
+<!-- npu="950" id309 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id309 -->
+
+</div>
+
+<!-- npu="950" id350 -->
+<a class="method_anchor" id="torch_distributed_Work_get_future_result"></a>
+
+> <font size="3">get_future_result()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.Work.get\_future\_result](https://docs.pytorch.org/docs/2.11/distributed.html#torch.distributed.Work.get_future_result)
+
+**Support Status**:
+
+<!-- npu="950" id349 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id349 -->
+
+</div>
+
+<!-- end id350 -->
+
+<a class="method_anchor" id="torch_distributed_Work_is_completed"></a>
+
+> <font size="3">is_completed()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.Work.is_completed](https://docs.pytorch.org/docs/2.11/distributed.html#torch.distributed.Work.is_completed)
+
+**Support Status**:
+
+<!-- npu="910b" id310 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id310 -->
+<!-- npu="A3" id311 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id311 -->
+<!-- npu="950" id312 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id312 -->
+
+</div>
+
+<!-- npu="950" id352 -->
+<a class="method_anchor" id="torch_distributed_Work_result"></a>
+
+> <font size="3">result()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.Work.result](https://docs.pytorch.org/docs/2.11/distributed.html#torch.distributed.Work.result)
+
+**Support Status**:
+
+<!-- npu="950" id351 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id351 -->
+
+</div>
+
+<!-- end id352 -->
+
+<a class="method_anchor" id="torch_distributed_Work_source_rank"></a>
+
+> <font size="3">source_rank()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.Work.source_rank](https://docs.pytorch.org/docs/2.11/distributed.html#torch.distributed.Work.source_rank)
+
+**Support Status**:
+
+<!-- npu="910b" id313 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id313 -->
+<!-- npu="A3" id314 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id314 -->
+<!-- npu="950" id315 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id315 -->
+
+</div>
+
+<a class="method_anchor" id="torch_distributed_Work_synchronize"></a>
+
+> <font size="3">synchronize()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.Work.synchronize](https://docs.pytorch.org/docs/2.11/distributed.html#torch.distributed.Work.synchronize)
+
+**Support Status**:
+
+<!-- npu="910b" id316 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id316 -->
+<!-- npu="A3" id317 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id317 -->
+<!-- npu="950" id318 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id318 -->
+
+</div>
+
+<a class="method_anchor" id="torch_distributed_Work_wait"></a>
+
+> <font size="3">wait()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.Work.wait](https://docs.pytorch.org/docs/2.11/distributed.html#torch.distributed.Work.wait)
+
+**Support Status**:
+
+<!-- npu="910b" id319 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id319 -->
+<!-- npu="A3" id320 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id320 -->
+<!-- npu="950" id321 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id321 -->
+
+</div>
+
+</div>
+
+### <code><i>class</i></code> torch.distributed.ReduceOp
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.ReduceOp](https://pytorch.org/docs/2.11/distributed.html#torch.distributed.ReduceOp)
+
+**Support Status**:
+
+<!-- npu="910b" id137 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id137 -->
+<!-- npu="A3" id138 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id138 -->
+<!-- npu="950" id139 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id139 -->
+
+**Constraints & Notes**: `input` only supports bf16, fp16, fp32, uint8, int8, int32, int64, bool
+
+</div>
+
+### torch.distributed.reduce_op
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.reduce_op](https://pytorch.org/docs/2.11/distributed.html#torch.distributed.reduce_op)
+
+**Support Status**:
+
+<!-- npu="910b" id107 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id107 -->
+<!-- npu="A3" id108 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id108 -->
+<!-- npu="950" id109 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id109 -->
+
+**Constraints & Notes**: `input` only supports bf16, fp16, fp32, uint8, int8, int32, int64
+
+</div>
+
 ## Distributed Key-Value Store
 
 ### <code><i>class</i></code> torch.distributed.PrefixStore
@@ -1137,9 +1483,10 @@
 <!-- npu="A3" id150 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id150 -->
-<!-- npu="950" id151 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id151 -->
+<!-- npu="950" id332 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id332 -->
+<a class="method_anchor" id="torch_distributed_PrefixStore___init__"></a>
 
 > <font size="3">\_\_init\_\_()</font>
 
@@ -1155,11 +1502,14 @@
 <!-- npu="A3" id153 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id153 -->
-<!-- npu="950" id154 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id154 -->
-
+<!-- npu="950" id333 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id333 -->
 </div>
+<!-- npu="910b,A3" id326 -->
+
+<!-- end id326 -->
+<a class="method_anchor" id="torch_distributed_PrefixStore_underlying_store"></a>
 
 > <font size="3">underlying_store()</font>
 
@@ -1175,10 +1525,9 @@
 <!-- npu="A3" id156 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id156 -->
-<!-- npu="950" id157 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id157 -->
-
+<!-- npu="950" id334 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id334 -->
 </div>
 
 </div>
@@ -1201,6 +1550,9 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id160 -->
 
+<!-- npu="910b,A3" id262 -->
+<a class="method_anchor" id="torch_distributed_Store___init__"></a>
+
 > <font size="3">\_\_init\_\_()</font>
 
 <div style="margin-left: 2em">
@@ -1208,6 +1560,7 @@
 **Native Documentation**: [torch.distributed.Store.\_\_init\_\_](https://pytorch.org/docs/2.11/distributed.html#torch.distributed.Store.__init__)
 
 **Support Status**:
+<!-- end id262 -->
 
 <!-- npu="910b" id161 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -1215,51 +1568,12 @@
 <!-- npu="A3" id162 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id162 -->
-<!-- npu="950" id163 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id163 -->
 
+<!-- npu="910b,A3" id263 -->
 </div>
+<!-- end id263 -->
 
-> <font size="3">set()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.distributed.Store.set](https://pytorch.org/docs/2.11/distributed.html#torch.distributed.Store.set)
-
-**Support Status**:
-
-<!-- npu="910b" id164 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id164 -->
-<!-- npu="A3" id165 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id165 -->
-<!-- npu="950" id166 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id166 -->
-
-</div>
-
-> <font size="3">get()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.distributed.Store.get](https://pytorch.org/docs/2.11/distributed.html#torch.distributed.Store.get)
-
-**Support Status**:
-
-<!-- npu="910b" id167 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id167 -->
-<!-- npu="A3" id168 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id168 -->
-<!-- npu="950" id169 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id169 -->
-
-</div>
+<a class="method_anchor" id="torch_distributed_Store_add"></a>
 
 > <font size="3">add()</font>
 
@@ -1281,6 +1595,54 @@
 
 </div>
 
+<!-- npu="910b,A3" id264 -->
+<a class="method_anchor" id="torch_distributed_Store_append"></a>
+
+> <font size="3">append()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.Store.append](https://pytorch.org/docs/2.11/distributed.html#torch.distributed.Store.append)
+
+**Support Status**:
+<!-- end id264 -->
+
+<!-- npu="910b" id188 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id188 -->
+<!-- npu="A3" id189 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id189 -->
+
+<!-- npu="910b,A3" id265 -->
+</div>
+<!-- end id265 -->
+
+<!-- npu="910b,A3" id266 -->
+<a class="method_anchor" id="torch_distributed_Store_check"></a>
+
+> <font size="3">check()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.Store.check](https://pytorch.org/docs/2.11/distributed.html#torch.distributed.Store.check)
+
+**Support Status**:
+<!-- end id266 -->
+
+<!-- npu="910b" id191 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id191 -->
+<!-- npu="A3" id192 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id192 -->
+
+<!-- npu="910b,A3" id267 -->
+</div>
+<!-- end id267 -->
+
+<a class="method_anchor" id="torch_distributed_Store_compare_set"></a>
+
 > <font size="3">compare_set()</font>
 
 <div style="margin-left: 2em">
@@ -1301,45 +1663,7 @@
 
 </div>
 
-> <font size="3">wait()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.distributed.Store.wait](https://pytorch.org/docs/2.11/distributed.html#torch.distributed.Store.wait)
-
-**Support Status**:
-
-<!-- npu="910b" id176 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id176 -->
-<!-- npu="A3" id177 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id177 -->
-<!-- npu="950" id178 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id178 -->
-
-</div>
-
-> <font size="3">num_keys()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.distributed.Store.num_keys](https://pytorch.org/docs/2.11/distributed.html#torch.distributed.Store.num_keys)
-
-**Support Status**:
-
-<!-- npu="910b" id179 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id179 -->
-<!-- npu="A3" id180 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id180 -->
-<!-- npu="950" id181 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id181 -->
-
-</div>
+<a class="method_anchor" id="torch_distributed_Store_delete_key"></a>
 
 > <font size="3">delete_key()</font>
 
@@ -1361,6 +1685,143 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributed_Store_get"></a>
+
+> <font size="3">get()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.Store.get](https://pytorch.org/docs/2.11/distributed.html#torch.distributed.Store.get)
+
+**Support Status**:
+
+<!-- npu="910b" id167 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id167 -->
+<!-- npu="A3" id168 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id168 -->
+<!-- npu="950" id169 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id169 -->
+
+</div>
+
+<!-- npu="910b,A3" id268 -->
+<a class="method_anchor" id="torch_distributed_Store_has_extended_api"></a>
+
+> <font size="3">has_extended_api()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.Store.has_extended_api](https://pytorch.org/docs/2.11/distributed.html#torch.distributed.Store.has_extended_api)
+
+**Support Status**:
+<!-- end id268 -->
+
+<!-- npu="910b" id194 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id194 -->
+<!-- npu="A3" id195 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id195 -->
+
+<!-- npu="910b,A3" id269 -->
+</div>
+<!-- end id269 -->
+
+<!-- npu="910b,A3" id272 -->
+<a class="method_anchor" id="torch_distributed_Store_multi_get"></a>
+
+> <font size="3">multi_get()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.Store.multi_get](https://pytorch.org/docs/2.11/distributed.html#torch.distributed.Store.multi_get)
+
+**Support Status**:
+<!-- end id272 -->
+
+<!-- npu="910b" id200 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id200 -->
+<!-- npu="A3" id201 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id201 -->
+
+<!-- npu="910b,A3" id273 -->
+</div>
+<!-- end id273 -->
+
+<!-- npu="910b,A3" id270 -->
+<a class="method_anchor" id="torch_distributed_Store_multi_set"></a>
+
+> <font size="3">multi_set()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.Store.multi_set](https://pytorch.org/docs/2.11/distributed.html#torch.distributed.Store.multi_set)
+
+**Support Status**:
+<!-- end id270 -->
+
+<!-- npu="910b" id197 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id197 -->
+<!-- npu="A3" id198 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id198 -->
+
+<!-- npu="910b,A3" id271 -->
+</div>
+<!-- end id271 -->
+
+<a class="method_anchor" id="torch_distributed_Store_num_keys"></a>
+
+> <font size="3">num_keys()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.Store.num_keys](https://pytorch.org/docs/2.11/distributed.html#torch.distributed.Store.num_keys)
+
+**Support Status**:
+
+<!-- npu="910b" id179 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id179 -->
+<!-- npu="A3" id180 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id180 -->
+<!-- npu="950" id181 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id181 -->
+
+</div>
+
+<a class="method_anchor" id="torch_distributed_Store_set"></a>
+
+> <font size="3">set()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.Store.set](https://pytorch.org/docs/2.11/distributed.html#torch.distributed.Store.set)
+
+**Support Status**:
+
+<!-- npu="910b" id164 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id164 -->
+<!-- npu="A3" id165 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id165 -->
+<!-- npu="950" id166 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id166 -->
+
+</div>
+
+<a class="method_anchor" id="torch_distributed_Store_set_timeout"></a>
+
 > <font size="3">set_timeout()</font>
 
 <div style="margin-left: 2em">
@@ -1381,105 +1842,8 @@
 
 </div>
 
-> <font size="3">append()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.distributed.Store.append](https://pytorch.org/docs/2.11/distributed.html#torch.distributed.Store.append)
-
-**Support Status**:
-
-<!-- npu="910b" id188 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id188 -->
-<!-- npu="A3" id189 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id189 -->
-<!-- npu="950" id190 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id190 -->
-
-</div>
-
-> <font size="3">check()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.distributed.Store.check](https://pytorch.org/docs/2.11/distributed.html#torch.distributed.Store.check)
-
-**Support Status**:
-
-<!-- npu="910b" id191 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id191 -->
-<!-- npu="A3" id192 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id192 -->
-<!-- npu="950" id193 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id193 -->
-
-</div>
-
-> <font size="3">has_extended_api()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.distributed.Store.has_extended_api](https://pytorch.org/docs/2.11/distributed.html#torch.distributed.Store.has_extended_api)
-
-**Support Status**:
-
-<!-- npu="910b" id194 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id194 -->
-<!-- npu="A3" id195 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id195 -->
-<!-- npu="950" id196 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id196 -->
-
-</div>
-
-> <font size="3">multi_set()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.distributed.Store.multi_set](https://pytorch.org/docs/2.11/distributed.html#torch.distributed.Store.multi_set)
-
-**Support Status**:
-
-<!-- npu="910b" id197 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id197 -->
-<!-- npu="A3" id198 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id198 -->
-<!-- npu="950" id199 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id199 -->
-
-</div>
-
-> <font size="3">multi_get()</font>
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.distributed.Store.multi_get](https://pytorch.org/docs/2.11/distributed.html#torch.distributed.Store.multi_get)
-
-**Support Status**:
-
-<!-- npu="910b" id200 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id200 -->
-<!-- npu="A3" id201 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id201 -->
-<!-- npu="950" id202 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id202 -->
-
-</div>
+<!-- npu="910b,A3" id274 -->
+<a class="method_anchor" id="torch_distributed_Store_timeout"></a>
 
 > <font size="3">timeout()</font>
 
@@ -1488,6 +1852,7 @@
 **Native Documentation**: [torch.distributed.Store.timeout](https://pytorch.org/docs/2.11/distributed.html#torch.distributed.Store.timeout)
 
 **Support Status**:
+<!-- end id274 -->
 
 <!-- npu="910b" id203 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -1495,9 +1860,30 @@
 <!-- npu="A3" id204 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id204 -->
-<!-- npu="950" id205 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id205 -->
+
+<!-- npu="910b,A3" id275 -->
+</div>
+<!-- end id275 -->
+
+<a class="method_anchor" id="torch_distributed_Store_wait"></a>
+
+> <font size="3">wait()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.Store.wait](https://pytorch.org/docs/2.11/distributed.html#torch.distributed.Store.wait)
+
+**Support Status**:
+
+<!-- npu="910b" id176 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id176 -->
+<!-- npu="A3" id177 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id177 -->
+<!-- npu="950" id178 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id178 -->
 
 </div>
 
@@ -1521,6 +1907,8 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id208 -->
 
+<a class="method_anchor" id="torch_distributed_TCPStore___init__"></a>
+
 > <font size="3">\_\_init\_\_()</font>
 
 <div style="margin-left: 2em">
@@ -1535,11 +1923,13 @@
 <!-- npu="A3" id210 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id210 -->
-<!-- npu="950" id211 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id211 -->
+<!-- npu="950" id335 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id335 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributed_TCPStore_host"></a>
 
 > <font size="3">host()</font>
 
@@ -1555,11 +1945,13 @@
 <!-- npu="A3" id213 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id213 -->
-<!-- npu="950" id214 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id214 -->
+<!-- npu="950" id336 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id336 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributed_TCPStore_libuvBackend"></a>
 
 > <font size="3">libuvBackend()</font>
 
@@ -1575,11 +1967,13 @@
 <!-- npu="A3" id216 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id216 -->
-<!-- npu="950" id217 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id217 -->
+<!-- npu="950" id337 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id337 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributed_TCPStore_port"></a>
 
 > <font size="3">port()</font>
 
@@ -1595,21 +1989,26 @@
 <!-- npu="A3" id219 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id219 -->
-<!-- npu="950" id220 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id220 -->
+<!-- npu="950" id338 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id338 -->
 
 </div>
 
 </div>
 
+<!-- npu="910b,A3" id294 -->
+<!-- npu="910b,A3" id284 -->
 ### <code><i>class</i></code> torch.distributed.HashStore
+<!-- end id284 -->
 
 <div style="margin-left: 2em">
 
+<!-- npu="910b,A3" id285 -->
 **Native Documentation**: [torch.distributed.HashStore](https://pytorch.org/docs/2.11/distributed.html#torch.distributed.HashStore)
 
 **Support Status**:
+<!-- end id285 -->
 
 <!-- npu="910b" id221 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -1617,9 +2016,9 @@
 <!-- npu="A3" id222 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id222 -->
-<!-- npu="950" id223 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id223 -->
+
+<!-- npu="910b,A3" id286 -->
+<a class="method_anchor" id="torch_distributed_HashStore___init__"></a>
 
 > <font size="3">\_\_init\_\_()</font>
 
@@ -1628,6 +2027,7 @@
 **Native Documentation**: [torch.distributed.HashStore.\_\_init\_\_](https://pytorch.org/docs/2.11/distributed.html#torch.distributed.HashStore.__init__)
 
 **Support Status**:
+<!-- end id286 -->
 
 <!-- npu="910b" id224 -->
 - <term>Atlas A2 training products</term>: Supported
@@ -1635,13 +2035,13 @@
 <!-- npu="A3" id225 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id225 -->
-<!-- npu="950" id226 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id226 -->
+
+<!-- npu="910b,A3" id287 -->
+</div>
+<!-- end id287 -->
 
 </div>
-
-</div>
+<!-- end id294 -->
 
 ### <code><i>class</i></code> torch.distributed.FileStore
 
@@ -1661,6 +2061,8 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id229 -->
 
+<a class="method_anchor" id="torch_distributed_FileStore___init__"></a>
+
 > <font size="3">\_\_init\_\_()</font>
 
 <div style="margin-left: 2em">
@@ -1675,11 +2077,13 @@
 <!-- npu="A3" id231 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id231 -->
-<!-- npu="950" id232 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id232 -->
+<!-- npu="950" id339 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id339 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributed_FileStore_path"></a>
 
 > <font size="3">path()</font>
 
@@ -1695,9 +2099,9 @@
 <!-- npu="A3" id234 -->
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id234 -->
-<!-- npu="950" id235 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id235 -->
+<!-- npu="950" id340 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id340 -->
 
 </div>
 
@@ -1720,7 +2124,7 @@
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id243 -->
 <!-- npu="950" id244 -->
-- <term>Ascend 950DT</term>: Supported
+- <term>Ascend 950DT products</term>: Supported
 <!-- end id244 -->
 
 </div>

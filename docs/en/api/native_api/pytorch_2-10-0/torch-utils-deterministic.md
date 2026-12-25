@@ -5,7 +5,7 @@
 > - If an API has "Constraints & Notes", it means that the support level of the API on the Ascend NPU differs from the native version. Refer to the specific notes to ensure compatibility with the Ascend NPU platform.
 > - Some APIs exist in the [PyTorch Community Documentation](https://pytorch.org/docs/2.10/) but are not included in this support list. These APIs have not been verified yet. Use them with caution. We will continue the verification work and update the document upon completion.
 > - Product support scope: This document only provides verified product information. Unverified products are temporarily excluded.
-> - The modules listed in this directory are consistent with the native documentation. For module-related notes, refer to the native documentation [LINK](https://pytorch.org/docs/2.10/deterministic.html).
+> - The modules listed in this directory are consistent with the native documentation. For module-related notes, refer to the native documentation [torch.utils.deterministic](https://pytorch.org/docs/2.10/deterministic.html).
 
 <div style="display:none;">
 
@@ -31,6 +31,6 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id3 -->
 
-**Constraints & Notes**: The default value of `torch.utils.deterministic.fill_uninitialized_memory` is True. After `torch.use_deterministic_algorithms` is set to enable determinism, PyTorch fills uninitialized memory, while TorchNPU does not fill it by default. To enable the filling, manually set `torch.utils.deterministic.fill_uninitialized_memory` to True.
+**Constraints & Notes**: `torch.utils.deterministic.fill_uninitialized_memory` reads the native PyTorch setting, whose default value is `True`. After deterministic algorithms are enabled via `torch.use_deterministic_algorithms`, PyTorch fills uninitialized memory by default, while TorchNPU does not. To enable filling on the NPU, explicitly set `torch.utils.deterministic.fill_uninitialized_memory` to `True` to synchronize the settings on both sides.
 
 </div>

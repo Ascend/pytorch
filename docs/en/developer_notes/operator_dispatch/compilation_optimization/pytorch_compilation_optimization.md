@@ -35,8 +35,10 @@ Take PyTorch 2.7.1 as an example for compilation optimization.
         1. Configure compilation parameters and set environment variables.
 
             ```shell
+            # Enable ThinLTO for C and C++ and specify the LLD linker.
             export CMAKE_C_FLAGS="-flto=thin -fuse-ld=lld"
             export CMAKE_CXX_FLAGS="-flto=thin -fuse-ld=lld"
+            # Select the Clang toolchain and disable XNNPACK in this build example.
             export CC=clang
             export CXX=clang++
             export USE_XNNPACK=0
@@ -108,9 +110,9 @@ Take PyTorch 2.7.1 as an example for compilation optimization.
 
                 > [!NOTE]
                 > 
-                > PyTorch compiled with BiSheng must be used with TorchNPU compiled with BiSheng. For other compatibility information, see [Table 1](compilation_optimization_introduction.md#custom-anchor).
+                > PyTorch compiled with BiSheng must be used with torch_npu compiled with BiSheng. For other compatibility information, see [Table 1](compilation_optimization_introduction.md#custom-anchor).
 
-            - After the model finishes running and the program stops, a profraw format file is generated in the directory specified during the first compilation. You can also configure the `LLVM_PROFILE_FILE` environment variable on the running machine to specify where the profraw file is generated. In the reference command, `%m` allows online merging of profile data, and changing it to `%p` records data by PID.
+            - After the model finishes running and the program stops, a profraw format file is generated in the directory specified during the first compilation, and you can also configure the `LLVM_PROFILE_FILE` environment variable on the running machine to specify where the profraw file is generated. In the reference command, `%m` allows online merging of profile data, and changing it to `%p` records data by PID.
 
                 Reference command:
 
@@ -123,7 +125,7 @@ Take PyTorch 2.7.1 as an example for compilation optimization.
             Run the following command:
 
             ```shell
-            llvm-profdata merge /path/to/profile -o default.profdata
+            llvm-profdata merge /path/to/profile -o /path/to/profile/default.profdata
             ```
 
             This command can merge all profraw files in the `/path/to/profile` directory. Profile data files are not affected by the machine environment and can be migrated to other machines for use.

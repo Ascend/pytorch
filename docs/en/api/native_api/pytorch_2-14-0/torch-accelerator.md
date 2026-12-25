@@ -106,8 +106,6 @@
 
 **Native Documentation**: [torch.accelerator.set_device_idx](https://pytorch.org/docs/2.14/generated/torch.accelerator.set_device_idx.html)
 
-**Version Notes**: This API has been deprecated; use `torch.accelerator.set_device_index` instead.
-
 **Support Status**:
 
 <!-- npu="910b" id13 -->
@@ -148,8 +146,6 @@
 
 **Native Documentation**: [torch.accelerator.current_device_idx](https://pytorch.org/docs/2.14/generated/torch.accelerator.current_device_idx.html)
 
-**Version Notes**: This API has been deprecated; use `torch.accelerator.current_device_index` instead.
-
 **Support Status**:
 
 <!-- npu="910b" id19 -->
@@ -161,26 +157,6 @@
 <!-- npu="950" id21 -->
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id21 -->
-
-</div>
-
-### torch.accelerator.get_device_capability
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.accelerator.get_device_capability](https://pytorch.org/docs/2.14/generated/torch.accelerator.get_device_capability.html)
-
-**Support Status**:
-
-<!-- npu="910b" id22 -->
-- <term>Atlas A2 training products</term>: Not Supported
-<!-- end id22 -->
-<!-- npu="A3" id23 -->
-- <term>Atlas A3 training products</term>: Not Supported
-<!-- end id23 -->
-<!-- npu="950" id24 -->
-- <term>Ascend 950DT products</term>: Not Supported
-<!-- end id24 -->
 
 </div>
 

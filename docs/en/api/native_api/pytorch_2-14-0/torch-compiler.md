@@ -73,23 +73,23 @@
 
 </div>
 
-### torch.compiler.set_stance
+### torch.compiler.substitute_in_graph
 
 <div style="margin-left: 2em">
 
-**Native Documentation**: [torch.compiler.set_stance](https://pytorch.org/docs/2.14/generated/torch.compiler.set_stance.html)
+**Native Documentation**: [torch.compiler.substitute_in_graph](https://pytorch.org/docs/2.14/generated/torch.compiler.substitute_in_graph.html)
 
 **Support Status**:
 
-<!-- npu="910b" id10 -->
+<!-- npu="910b" id31 -->
 - <term>Atlas A2 training products</term>: Supported
-<!-- end id10 -->
-<!-- npu="A3" id11 -->
+<!-- end id31 -->
+<!-- npu="A3" id32 -->
 - <term>Atlas A3 training products</term>: Supported
-<!-- end id11 -->
-<!-- npu="950" id12 -->
+<!-- end id32 -->
+<!-- npu="950" id33 -->
 - <term>Ascend 950DT products</term>: Supported
-<!-- end id12 -->
+<!-- end id33 -->
 
 </div>
 
@@ -150,5 +150,85 @@
 <!-- npu="950" id21 -->
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id21 -->
+
+</div>
+
+### torch.compiler.set_stance
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.compiler.set_stance](https://pytorch.org/docs/2.14/generated/torch.compiler.set_stance.html)
+
+**Support Status**:
+
+<!-- npu="910b" id10 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id10 -->
+<!-- npu="A3" id11 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id11 -->
+<!-- npu="950" id12 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id12 -->
+
+</div>
+
+### torch.compiler.cudagraph_mark_step_begin
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.compiler.cudagraph_mark_step_begin](https://docs.pytorch.org/docs/2.14/generated/torch.compiler.cudagraph_mark_step_begin.html#torch.compiler.cudagraph_mark_step_begin)
+
+**Support Status**:
+
+<!-- npu="910b" id22 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id22 -->
+<!-- npu="A3" id23 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id23 -->
+<!-- npu="950" id24 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id24 -->
+
+</div>
+
+### torch.compiler.is_compiling
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.compiler.is_compiling](https://docs.pytorch.org/docs/2.14/generated/torch.compiler.is_compiling.html#torch.compiler.is_compiling)
+
+**Support Status**:
+
+<!-- npu="910b" id28 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id28 -->
+<!-- npu="A3" id29 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id29 -->
+<!-- npu="950" id30 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id30 -->
+
+</div>
+
+### torch.compiler.is_dynamo_compiling
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.compiler.is_dynamo_compiling](https://docs.pytorch.org/docs/2.14/generated/torch.compiler.is_dynamo_compiling.html#torch.compiler.is_dynamo_compiling)
+
+**Support Status**:
+
+<!-- npu="910b" id25 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id25 -->
+<!-- npu="A3" id26 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id26 -->
+<!-- npu="950" id27 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id27 -->
 
 </div>

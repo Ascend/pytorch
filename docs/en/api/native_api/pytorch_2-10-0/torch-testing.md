@@ -3,7 +3,7 @@
 > [!NOTE]
 >
 > - If an API has "Constraints & Notes", it means that the support level of the API on the Ascend NPU differs from the native version. Refer to the specific notes to ensure compatibility with the Ascend NPU platform.
-> - Some APIs exist in the [PyTorch Community Documentation](https://pytorch.org/docs/2.10/) but are not included in this support list. These APIs have not been verified yet. Use them with caution. We will continue the verification work and update the document upon completion.
+> - This support list is based on the [PyTorch Community Documentation](https://pytorch.org/docs/2.10/). Interfaces not listed in the community documentation are outside the scope of this list; APIs that exist in the community documentation but are not included in this list have not been verified. Use them with caution. We will update the document after verification is complete.
 > - Product support scope: This document only provides verified product information. Unverified products are temporarily excluded.
 > - The modules listed in this directory are consistent with the native documentation. For module-related notes, refer to the native documentation [LINK](https://pytorch.org/docs/2.10/testing.html).
 
@@ -31,7 +31,7 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id3 -->
 
-**Constraints & Notes**: `input` only supports fp32
+**Constraints & Notes**: The NPU tensors `actual` and `expected` to be compared support fp32.
 
 </div>
 
@@ -53,7 +53,7 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id6 -->
 
-**Constraints & Notes**: `input` only supports fp32, bool
+**Constraints & Notes**: The `dtype` of the generated NPU tensors supports fp32 and bool.
 
 </div>
 
@@ -62,8 +62,6 @@
 <div style="margin-left: 2em">
 
 **Native Documentation**: [torch.testing.assert_allclose](https://pytorch.org/docs/2.10/testing.html#torch.testing.assert_allclose)
-
-**Version Notes**: This API has been deprecated. Use `torch.testing.assert_close` instead.
 
 **Support Status**:
 
@@ -74,9 +72,9 @@
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id8 -->
 <!-- npu="950" id9 -->
-- <term>Ascend 950DT products</term>: Not Supported
+- <term>Ascend 950DT products</term>: Supported
 <!-- end id9 -->
 
-**Constraints & Notes**: `input` only supports fp32
+**Constraints & Notes**: Verified NPU Tensor inputs for `actual` and `expected` support fp16, fp32, bf16, int32, int64, and bool; fp64 is not supported for the time being in unequal comparison scenarios.
 
 </div>

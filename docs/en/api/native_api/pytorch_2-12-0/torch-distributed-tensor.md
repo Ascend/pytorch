@@ -3,7 +3,7 @@
 > [!NOTE]
 >
 > - If an API has "Constraints & Notes", it means that the support level of the API on the Ascend NPU differs from the native version. Refer to the specific notes to ensure compatibility with the Ascend NPU platform.
-> - Some APIs exist in the [PyTorch Community Documentation](https://pytorch.org/docs/2.12/) but are not included in this support list. These APIs have not been verified yet. Use them with caution. We will continue the verification work and update the document upon completion.
+> - This support list is based on the [PyTorch Community Documentation](https://pytorch.org/docs/2.12/). Interfaces not listed in the community documentation are outside the scope of this list; APIs that exist in the community documentation but are not included in this list have not been verified. Use them with caution. We will update the document after verification is complete.
 > - Product support scope: This document only provides verified product information. Unverified products are temporarily excluded.
 > - The modules listed in this directory are consistent with the native documentation. For module-related notes, refer to the native documentation [LINK](https://pytorch.org/docs/2.12/distributed.tensor.html).
 
@@ -12,6 +12,7 @@
 
 - [PyTorch DTensor (Distributed Tensor)](#pytorch-dtensor-distributed-tensor)
 - [Different ways to create a DTensor](#different-ways-to-create-a-dtensor)
+- [Debugging](#debugging)
 - [Experimental Features](#experimental-features)
 
 </div>
@@ -44,6 +45,8 @@
 
 **Constraints & Notes**: `input` only supports bf16, fp16, fp32, fp64, uint8, int8, int16, int32, int64, bool, complex64, complex128
 
+<a class="method_anchor" id="torch_distributed_tensor_DTensor_from_local"></a>
+
 > <font size="3">from_local()</font>
 
 <div style="margin-left: 2em">
@@ -66,6 +69,30 @@
 
 </div>
 
+<a class="method_anchor" id="torch_distributed_tensor_DTensor_full_tensor"></a>
+
+> <font size="3">full_tensor()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.tensor.DTensor.full_tensor](https://docs.pytorch.org/docs/2.12/distributed.tensor.html#torch.distributed.tensor.DTensor.full_tensor)
+
+**Support Status**:
+
+<!-- npu="910b" id37 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id37 -->
+<!-- npu="A3" id38 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id38 -->
+<!-- npu="950" id39 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id39 -->
+
+</div>
+
+<a class="method_anchor" id="torch_distributed_tensor_DTensor_redistribute"></a>
+
 > <font size="3">redistribute()</font>
 
 <div style="margin-left: 2em">
@@ -87,6 +114,73 @@
 **Constraints & Notes**: `input` only supports bf16, fp16, fp32, fp64, uint8, int8, int32, int64, bool
 
 </div>
+
+<a class="method_anchor" id="torch_distributed_tensor_DTensor_to_local"></a>
+
+> <font size="3">to_local()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.tensor.DTensor.to_local](https://docs.pytorch.org/docs/2.12/distributed.tensor.html#torch.distributed.tensor.DTensor.to_local)
+
+**Support Status**:
+
+<!-- npu="910b" id40 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id40 -->
+<!-- npu="A3" id41 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id41 -->
+<!-- npu="950" id42 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id42 -->
+
+</div>
+
+<a class="method_anchor" id="torch_distributed_tensor_DTensor_device_mesh"></a>
+
+> <font size="3">device_mesh</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.tensor.DTensor.device_mesh](https://pytorch.org/docs/2.12/distributed.tensor.html#torch.distributed.tensor.DTensor.device_mesh)
+
+**Support Status**:
+
+<!-- npu="910b" id2021 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id2021 -->
+<!-- npu="A3" id2022 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id2022 -->
+<!-- npu="950" id2023 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id2023 -->
+
+</div>
+
+<!-- npu="910b,A3" id46 -->
+<a class="method_anchor" id="torch_distributed_tensor_DTensor_placements"></a>
+
+> <font size="3">placements</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.tensor.DTensor.placements](https://docs.pytorch.org/docs/2.12/distributed.tensor.html#torch.distributed.tensor.DTensor.placements)
+
+**Support Status**:
+<!-- end id46 -->
+
+<!-- npu="910b" id43 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id43 -->
+<!-- npu="A3" id44 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id44 -->
+
+<!-- npu="910b,A3" id47 -->
+</div>
+<!-- end id47 -->
 
 </div>
 
@@ -112,7 +206,7 @@
 
 </div>
 
-### torch.distributed.tensor.placement_types._StridedShard
+### <code><i>class</i></code> torch.distributed.tensor.placement_types._StridedShard
 
 <div style="margin-left: 2em">
 
@@ -134,6 +228,69 @@
 
 </div>
 
+### <code><i>class</i></code> torch.distributed.tensor.placement_types.Replicate
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.tensor.placement_types.Replicate](https://docs.pytorch.org/docs/2.12/distributed.tensor.html#torch.distributed.tensor.placement_types.Replicate)
+
+**Support Status**:
+
+<!-- npu="910b" id34 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id34 -->
+<!-- npu="A3" id35 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id35 -->
+<!-- npu="950" id36 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id36 -->
+
+</div>
+
+### <code><i>class</i></code> torch.distributed.tensor.placement\_types.Partial
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.tensor.placement\_types.Partial](https://docs.pytorch.org/docs/2.12/distributed.tensor.html#torch.distributed.tensor.placement_types.Partial)
+
+**Support Status**:
+
+<!-- npu="910b" id2018 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id2018 -->
+<!-- npu="A3" id2019 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id2019 -->
+<!-- npu="950" id2020 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id2020 -->
+
+<a class="method_anchor" id="torch_distributed_tensor_placement_types_Partial_reduce_op"></a>
+
+> <font size="3">reduce_op</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.tensor.placement_types.Partial.reduce_op](https://pytorch.org/docs/2.12/distributed.tensor.html#torch.distributed.tensor.placement_types.Partial)
+
+**Support Status**:
+
+<!-- npu="910b" id2012 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id2012 -->
+<!-- npu="A3" id2013 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id2013 -->
+<!-- npu="950" id2014 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id2014 -->
+
+</div>
+
+</div>
+
+
 ### <code><i>class</i></code> torch.distributed.tensor.placement_types.Placement
 
 <div style="margin-left: 2em">
@@ -151,6 +308,30 @@
 <!-- npu="950" id18 -->
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id18 -->
+
+<a class="method_anchor" id="torch_distributed_tensor_placement_types_Placement_is_partial"></a>
+
+> <font size="3">is_partial()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.tensor.placement_types.Placement.is_partial](https://pytorch.org/docs/2.12/distributed.tensor.html#torch.distributed.tensor.placement_types.Placement.is_partial)
+
+**Support Status**:
+
+<!-- npu="910b" id2024 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id2024 -->
+<!-- npu="A3" id2025 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id2025 -->
+<!-- npu="950" id2026 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id2026 -->
+
+</div>
+
+<a class="method_anchor" id="torch_distributed_tensor_placement_types_Placement_is_replicate"></a>
 
 > <font size="3">is_replicate()</font>
 
@@ -171,6 +352,10 @@
 <!-- end id21 -->
 
 </div>
+
+<a class="method_anchor" id="torch_distributed_tensor_placement_types_Placement_is_shard"></a>
+
+> <font size="3">is_shard()</font>
 
 <div style="margin-left: 2em">
 
@@ -194,57 +379,11 @@
 
 ## Different ways to create a DTensor
 
-### torch.distributed.tensor.distribute_module
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.distributed.tensor.distribute_module](https://pytorch.org/docs/2.12/distributed.tensor.html#torch.distributed.tensor.distribute_module)
-
-**Support Status**:
-
-<!-- npu="910b" id22 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id22 -->
-<!-- npu="A3" id23 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id23 -->
-<!-- npu="950" id24 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id24 -->
-
-**Constraints & Notes**: `input` only supports bf16, fp16, fp32
-
-</div>
-
 ### torch.distributed.tensor.distribute_tensor
 
 <div style="margin-left: 2em">
 
 **Native Documentation**: [torch.distributed.tensor.distribute_tensor](https://pytorch.org/docs/2.12/distributed.tensor.html#torch.distributed.tensor.distribute_tensor)
-
-**Support Status**:
-
-<!-- npu="910b" id25 -->
-- <term>Atlas A2 training products</term>: Supported
-<!-- end id25 -->
-<!-- npu="A3" id26 -->
-- <term>Atlas A3 training products</term>: Supported
-<!-- end id26 -->
-<!-- npu="950" id27 -->
-- <term>Ascend 950DT products</term>: Supported
-<!-- end id27 -->
-
-**Constraints & Notes**: `tensor` only supports bf16, fp16, fp32, fp64, uint8, int8, int32, int64, bool
-
-</div>
-
-## Experimental Features
-
-### torch.distributed.tensor.experimental.context_parallel
-
-<div style="margin-left: 2em">
-
-**Native Documentation**: [torch.distributed.tensor.experimental.context_parallel](https://pytorch.org/docs/2.12/distributed.tensor.html#torch.distributed.tensor.experimental.context_parallel)
 
 **Support Status**:
 
@@ -258,6 +397,227 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id30 -->
 
-**Constraints & Notes**: Only supports the NPU fused SDPA path; `q`/`k`/`v` only supports the BNSD layout; does not support `pse`, `padding_mask`, `prefix`, `actual_seq_qlen`, `actual_seq_kvlen`, `sink`, or any non-causal attention mask; causal attention is required when load balance is enabled; compiling to a computation graph via `torch.compile` is not supported.
+**Constraints & Notes**: `tensor` only supports bf16, fp16, fp32, fp64, uint8, int8, int32, int64, bool
+
+</div>
+
+### torch.distributed.tensor.distribute_module
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.tensor.distribute_module](https://pytorch.org/docs/2.12/distributed.tensor.html#torch.distributed.tensor.distribute_module)
+
+**Support Status**:
+
+<!-- npu="910b" id25 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id25 -->
+<!-- npu="A3" id26 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id26 -->
+<!-- npu="950" id27 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id27 -->
+
+**Constraints & Notes**: `input` only supports bf16, fp16, fp32
+
+</div>
+
+## Debugging
+
+### Debugging Tools
+
+#### <code><i>class</i></code> torch.distributed.tensor.debug.CommDebugMode
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.tensor.debug.CommDebugMode](https://pytorch.org/docs/2.12/distributed.tensor.html#torch.distributed.tensor.debug.CommDebugMode)
+
+**Support Status**:
+
+<!-- npu="910b" id22 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id22 -->
+<!-- npu="A3" id23 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id23 -->
+<!-- npu="950" id24 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id24 -->
+
+<a class="method_anchor" id="torch_distributed_tensor_debug_CommDebugMode_generate_comm_debug_tracing_table"></a>
+
+> <font size="3">generate_comm_debug_tracing_table()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.tensor.debug.CommDebugMode.generate_comm_debug_tracing_table](https://docs.pytorch.org/docs/2.12/distributed.tensor.html#torch.distributed.tensor.debug.CommDebugMode.generate_comm_debug_tracing_table)
+
+**Support Status**:
+
+<!-- npu="910b" id2006 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id2006 -->
+<!-- npu="A3" id2007 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id2007 -->
+<!-- npu="950" id2008 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id2008 -->
+
+</div>
+
+<a class="method_anchor" id="torch_distributed_tensor_debug_CommDebugMode_generate_json_dump"></a>
+
+> <font size="3">generate_json_dump()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.tensor.debug.CommDebugMode.generate_json_dump](https://docs.pytorch.org/docs/2.12/distributed.tensor.html#torch.distributed.tensor.debug.CommDebugMode.generate_json_dump)
+
+**Support Status**:
+
+<!-- npu="910b" id50 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id50 -->
+<!-- npu="A3" id51 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id51 -->
+<!-- npu="950" id52 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id52 -->
+
+</div>
+<a class="method_anchor" id="torch_distributed_tensor_debug_CommDebugMode_get_comm_counts"></a>
+
+> <font size="3">get_comm_counts()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.tensor.debug.CommDebugMode.get_comm_counts](https://pytorch.org/docs/2.12/distributed.tensor.html#torch.distributed.tensor.debug.CommDebugMode.get_comm_counts)
+
+**Support Status**:
+
+<!-- npu="910b" id55 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id55 -->
+<!-- npu="A3" id56 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id56 -->
+<!-- npu="950" id57 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id57 -->
+
+</div>
+
+<a class="method_anchor" id="torch_distributed_tensor_debug_CommDebugMode_get_total_counts"></a>
+
+> <font size="3">get_total_counts()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.tensor.debug.CommDebugMode.get_total_counts](https://pytorch.org/docs/2.12/distributed.tensor.html#torch.distributed.tensor.debug.CommDebugMode.get_total_counts)
+
+**Support Status**:
+
+<!-- npu="910b" id58 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id58 -->
+<!-- npu="A3" id59 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id59 -->
+<!-- npu="950" id60 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id60 -->
+
+</div>
+
+<a class="method_anchor" id="torch_distributed_tensor_debug_CommDebugMode_log_comm_debug_tracing_table_to_file"></a>
+
+> <font size="3">log_comm_debug_tracing_table_to_file()</font>
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.tensor.debug.CommDebugMode.log_comm_debug_tracing_table_to_file](https://docs.pytorch.org/docs/2.12/distributed.tensor.html#torch.distributed.tensor.debug.CommDebugMode.log_comm_debug_tracing_table_to_file)
+
+**Support Status**:
+
+<!-- npu="910b" id2009 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id2009 -->
+<!-- npu="A3" id2010 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id2010 -->
+<!-- npu="950" id2011 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id2011 -->
+
+</div>
+
+</div>
+
+## Experimental Features
+
+### torch.distributed.tensor.experimental.context_parallel
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.tensor.experimental.context_parallel](https://pytorch.org/docs/2.12/distributed.tensor.html#torch.distributed.tensor.experimental.context_parallel)
+
+**Support Status**:
+
+<!-- npu="910b" id45 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id45 -->
+<!-- npu="A3" id48 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id48 -->
+<!-- npu="950" id49 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id49 -->
+
+**Constraints & Notes**: Only the NPU fused SDPA path is supported; `q`/`k`/`v` only support the BNSD layout; `pse`, `padding_mask`, `prefix`, `actual_seq_qlen`, `actual_seq_kvlen`, `sink`, and any non-causal attention mask are not currently supported; causal attention is required when load balance is enabled; compiling into a compute graph through `torch.compile` is not currently supported.
+
+</div>
+
+### torch.distributed.tensor.experimental.local_map
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.tensor.experimental.local_map](https://pytorch.org/docs/2.12/distributed.tensor.html#torch.distributed.tensor.experimental.local_map)
+
+**Support Status**:
+
+<!-- npu="910b" id2015 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id2015 -->
+<!-- npu="A3" id2016 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id2016 -->
+<!-- npu="950" id2017 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id2017 -->
+
+**Constraints & Notes**: Experimental API. It provides a wrapper for converting between local shards (`torch.Tensor`) and DTensor, and does not involve specific operator implementations. Its sharding/redistribution semantics are consistent with the community.
+
+</div>
+
+### torch.distributed.tensor.experimental.register_sharding
+
+<div style="margin-left: 2em">
+
+**Native Documentation**: [torch.distributed.tensor.experimental.register_sharding](https://docs.pytorch.org/docs/2.12/distributed.tensor.html#torch.distributed.tensor.experimental.register_sharding)
+
+**Support Status**:
+
+<!-- npu="910b" id2003 -->
+- <term>Atlas A2 training products</term>: Supported
+<!-- end id2003 -->
+<!-- npu="A3" id2004 -->
+- <term>Atlas A3 training products</term>: Supported
+<!-- end id2004 -->
+<!-- npu="950" id2005 -->
+- <term>Ascend 950DT products</term>: Supported
+<!-- end id2005 -->
 
 </div>

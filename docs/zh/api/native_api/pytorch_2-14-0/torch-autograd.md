@@ -1192,9 +1192,9 @@
 
 **产品支持情况**：
 
-<!-- npu="910b" id533 -->
+<!-- npu="910b" id624 -->
 - <term>Atlas A2训练系列产品</term>：支持
-<!-- end id533 -->
+<!-- end id624 -->
 <!-- npu="A3" id534 -->
 - <term>Atlas A3训练系列产品</term>：支持
 <!-- end id534 -->

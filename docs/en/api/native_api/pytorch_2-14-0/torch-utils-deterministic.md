@@ -3,7 +3,7 @@
 > [!NOTE]
 >
 > - If an API has "Constraints & Notes", it means that the support level of the API on the Ascend NPU differs from the native version. Refer to the specific notes to ensure compatibility with the Ascend NPU platform.
-> - Some APIs exist in the [PyTorch Community Documentation](https://pytorch.org/docs/2.14/) but are not included in this support list. These APIs have not been verified yet. Use them with caution. We will continue the verification work and update the document upon completion.
+> - The scope of this support list is based on the [PyTorch Native Documentation](https://pytorch.org/docs/2.14/). APIs not listed in the native documentation are not covered by this list. APIs that exist in the native documentation but are not included in this list have not been verified yet; use them with caution. We will update the document once verification is complete.
 > - Product support scope: This document only provides verified product information. Unverified products are temporarily excluded.
 > - The modules listed in this directory are consistent with the native documentation. For module-related notes, refer to the native documentation [LINK](https://pytorch.org/docs/2.14/deterministic.html).
 
@@ -31,6 +31,6 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id3 -->
 
-**Constraints & Notes**: The default value of `torch.utils.deterministic.fill_uninitialized_memory` is True. After `torch.use_deterministic_algorithms` enables determinism, PyTorch fills uninitialized memory, while TorchNPU does not fill it by default. To make the filling take effect, you need to manually set `torch.utils.deterministic.fill_uninitialized_memory` to True
+**Constraints & Notes**: When reading `torch.utils.deterministic.fill_uninitialized_memory`, the default value in PyTorch is True, but the device filling switch of TorchNPU is disabled by default. To enable filling on NPU, call `torch.use_deterministic_algorithms(True)` and explicitly set `torch.utils.deterministic.fill_uninitialized_memory = True`.
 
 </div>
