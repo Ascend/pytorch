@@ -2044,6 +2044,23 @@ def _register_value_only_max_min_dim_lowerings():
 
         overwrite_lowering(op, _lowering, type_promotion_kind=None)
 
+# Argument names whose int64 dtype represents element indices/coordinates,
+# not full-width data values subject to 32-bit value truncation. Guarding on
+# them would hijack fp32/fp16 data ops whose index arg is PyTorch's default
+# int64 back to eager (e.g. index/scatter: 38.8x regression).
+_PRECISION_GUARD_INDEX_ARG_NAMES = frozenset({"index", "indices"})
+
+
+def _precision_guard_index_arg_positions(op):
+    schema = getattr(op, "_schema", None)
+    if schema is None:
+        return frozenset()
+    return frozenset(
+        idx
+        for idx, arg in enumerate(schema.arguments)
+        if arg.name in _PRECISION_GUARD_INDEX_ARG_NAMES
+    )
+
 
 def _extract_conv_args(args, kwargs, expected_len):
     names = (
@@ -2246,7 +2263,13 @@ def _register_convolution_bias_routing():
 
 
 def _register_precision_fallbacks():
-    """Guard full-width values after fallback and dtype routing registration."""
+    """Guard full-width values after fallback and dtype routing registration.
+
+    index/indices arguments (positional by schema, or keyword) are element
+    coordinates, not full-width data values; skip them so an fp32/fp16 data op
+    with int64 indices is not wrongly routed to eager (38.8x index/scatter
+    regression).
+    """
     for op, upstream in list(lowerings.items()):
         if not isinstance(op, torch._ops.OpOverload):
             continue
@@ -2265,9 +2288,20 @@ def _register_precision_fallbacks():
         ):
             continue
         native = fallback_handler(op, add_to_fallback_set=False)
+        skip_pos = _precision_guard_index_arg_positions(op)
 
-        def guarded(*args, _upstream=upstream, _native=native, **kwargs):
-            for arg in tree_leaves((args, kwargs)):
+        def guarded(*args, _upstream=upstream, _native=native, _skip_pos=skip_pos, **kwargs):
+            check_args = (
+                tuple(a for idx, a in enumerate(args) if idx not in _skip_pos)
+                if _skip_pos
+                else args
+            )
+            check_kwargs = (
+                {k: v for k, v in kwargs.items() if k not in _PRECISION_GUARD_INDEX_ARG_NAMES}
+                if _skip_pos
+                else kwargs
+            )
+            for arg in tree_leaves((check_args, check_kwargs)):
                 dtype = arg if isinstance(arg, torch.dtype) else None
                 if hasattr(arg, "get_dtype"):
                     dtype = arg.get_dtype()
