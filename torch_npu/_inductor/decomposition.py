@@ -365,6 +365,7 @@ def _register_triton_decompositions():
         aten.native_layer_norm_backward,
         aten.upsample_bilinear2d,
         aten.slice_backward,
+        aten.select_backward,           # Avoid narrow select_scatter kernels for real/imaginary gradients.
         *(
             [aten.embedding_dense_backward]
             if not allow_embedding_dense_backward_lowering
