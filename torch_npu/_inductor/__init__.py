@@ -429,7 +429,7 @@ def _apply_npu_cpp_march_default() -> None:
 
 
 def _load_backend():
-    from ..utils._dynamo import _InductorNpuRegistry
+    from ..utils._dynamo import _InductorNpuRegistry, has_triton
     from .lowering_patch import restore_inductor_baseline
 
     backend = _get_backend()
@@ -449,6 +449,13 @@ def _load_backend():
 
     loader = _BACKEND_LOADERS.get(backend, _load_triton_backend)
     loader()
+    if (
+        backend == "triton_experimental"
+        or _InductorNpuRegistry._loaded_backend == "triton_experimental"
+    ) and has_triton():
+        from .runtime.triton_heuristics import _patch_triton_compile_result_metadata
+
+        _patch_triton_compile_result_metadata(enabled=backend == "triton_experimental")
     from .fx_passes.overlap_scheduling import patch_overlap_scheduling
 
     patch_overlap_scheduling()

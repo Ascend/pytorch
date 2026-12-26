@@ -309,6 +309,55 @@ def is_namedtuple_isinstance(obj):
         callable(obj._asdict)
     )
 
+
+# The triton-ascend C launcher requires a dict and reads ``kernel_name``
+# unconditionally (``launcher_runtime.cpp``); ``tensor_kinds`` is optional
+# profiling metadata, so only the required key gates normalization.
+_NPU_LAUNCHER_REQUIRED_PACKED_METADATA_FIELDS = ("kernel_name",)
+
+
+def _normalize_npu_packed_metadata(binary):
+    """Normalize a KernelMetadata namedtuple to the dict the NPU launcher reads."""
+    pm = getattr(binary, "packed_metadata", None)
+    if is_namedtuple_isinstance(pm):
+        binary.packed_metadata = pm._asdict()
+
+
+def _is_npu_compile_result_for_launcher(compile_result):
+    """Whether this compile result targets an NPU Triton kernel/launcher."""
+    compile_meta = getattr(compile_result, "compile_meta", None)
+    if isinstance(compile_meta, dict):
+        device_type = compile_meta.get("device_type")
+        if device_type is not None:
+            return device_type == "npu"
+    kernel = getattr(compile_result, "kernel", None)
+    metadata = getattr(kernel, "metadata", None)
+    target = getattr(metadata, "target", None)
+    backend = getattr(target, "backend", None)
+    if backend is not None:
+        return backend == "npu"
+    return False
+
+
+def _has_triton_ascend_packed_metadata_schema(pm):
+    if not is_namedtuple_isinstance(pm):
+        return False
+    fields = getattr(pm, "_fields", ()) or ()
+    return all(
+        name in fields for name in _NPU_LAUNCHER_REQUIRED_PACKED_METADATA_FIELDS
+    )
+
+
+def _normalize_npu_compile_result_packed_metadata(compile_result):
+    if not _is_npu_compile_result_for_launcher(compile_result):
+        return False
+    kernel = getattr(compile_result, "kernel", None)
+    pm = getattr(kernel, "packed_metadata", None)
+    if not _has_triton_ascend_packed_metadata_schema(pm):
+        return False
+    _normalize_npu_packed_metadata(kernel)
+    return True
+
 class GridExprNpu(GridExpr):
     @staticmethod
     def from_meta_and_set_numel(
@@ -3370,6 +3419,38 @@ def cached_autotune(
 
 def patch_triton_heuristics_cached_autotune():
     torch._inductor.runtime.triton_heuristics.cached_autotune = cached_autotune
+
+
+def _patch_triton_compile_result_metadata(enabled=True):
+    """Enable or restore the TE launcher metadata patch on backend switches.
+
+    The NPU-specific launchers already normalize packed metadata. TE template
+    kernels deserialized by the upstream ``CachingAutotuner`` (for example,
+    the multi-kernel compile-time autotune block) still reach the base
+    ``TritonCompileResult.make_launcher``. The triton-ascend
+    C launcher indexes packed metadata as a dict (it reads ``kernel_name``),
+    so a namedtuple left by ``__setstate__`` fails. Scope the normalization to
+    an actual NPU kernel/launcher carrying that required field; non-NPU results
+    pass through untouched.
+    """
+    import torch._inductor.runtime.triton_heuristics as upstream_th
+
+    cls = upstream_th.TritonCompileResult
+    orig = cls.make_launcher
+    if not enabled:
+        if getattr(orig, "_npu_normalizes_packed_metadata", False):
+            cls.make_launcher = orig.__wrapped__
+        return
+    if getattr(orig, "_npu_normalizes_packed_metadata", False):
+        return
+
+    @functools.wraps(orig)
+    def make_launcher(self):
+        _normalize_npu_compile_result_packed_metadata(self)
+        return orig(self)
+
+    make_launcher._npu_normalizes_packed_metadata = True
+    cls.make_launcher = make_launcher
 
 def brutal_prune_tiling_configs_if_fast_run(configs, inductor_meta) -> List[Config]:
     import os

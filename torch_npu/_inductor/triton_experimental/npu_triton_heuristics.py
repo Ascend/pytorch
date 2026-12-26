@@ -310,9 +310,15 @@ class NPUTritonCompileResult(TritonCompileResult):
             binary.shared if hasattr(binary, "shared") else binary.metadata.shared
         )
 
-        pm = getattr(binary, "packed_metadata", None)
-        if pm is not None and not isinstance(pm, dict) and hasattr(pm, "_asdict"):
-            binary.packed_metadata = pm._asdict()
+        # Keep a single normalization implementation for both launcher entry
+        # points. The shared helper's namedtuple check is the guard the
+        # launcher contract above is stated against, so this site must not
+        # carry a second, looser duck-typed guard of its own.
+        from torch_npu._inductor.runtime.triton_heuristics import (
+            _normalize_npu_packed_metadata,
+        )
+
+        _normalize_npu_packed_metadata(binary)
 
         # triton-ascend >= 3.6 (vendored core >= 3.5.0) moved launch hooks off the
         # CompiledKernel class attribute onto knobs.runtime.* (HookChain). IS_TRITON_36_PLUS's
