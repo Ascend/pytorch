@@ -4105,6 +4105,21 @@ class NPUTritonKernel(TritonKernel):
             str(s).startswith(("tmp", "indirect")) for s in free
         )
 
+    @property
+    def _npu_emitting_load(self):
+        """True while ``load`` is emitting a load for this kernel.
+
+        ``_npu_capture_prepared_load_index`` is bookkeeping: it opens a window
+        in which ``indexing`` stashes the prepared ``IndexingOptions`` for the
+        caller to read back. That window is opened and closed exactly around a
+        load emission, which makes it the authoritative marker for "we are
+        inside a load" as well. Read it through this name wherever the
+        question being asked is about the load emission rather than about the
+        capture, so that narrowing the capture window cannot silently change
+        emitted code.
+        """
+        return getattr(self, "_npu_capture_prepared_load_index", False)
+
     def load(self, name: str, index: sympy.Expr):
         restore_other = False
         saved_other = None
@@ -4142,6 +4157,8 @@ class NPUTritonKernel(TritonKernel):
                     saved_other = self._load_other
                     self._load_other = 0
                     restore_other = True
+        # Opening the capture window is also what marks "load() is emitting a
+        # load right now"; see ``_npu_emitting_load``.
         self._npu_capture_prepared_load_index = True
         self._npu_prepared_load_index = None
         self._npu_prepared_load_options = None
@@ -6192,20 +6209,30 @@ class NPUTritonKernel(TritonKernel):
         if override_mask:
             return result
 
-        # Scalar (integer-index) load broadcast: keep both the emitted shape and CSE
-        # shape rank-one.  PyTorch 2.13 represents a constant index in a rank-N
-        # kernel with an all-singleton expand shape (for example [1, 1]).  In a
-        # linearized reduction the R tile itself is rank-one, so carrying that
-        # synthetic outer singleton into CSE turns scalar + [R0_BLOCK] into
-        # [1, R0_BLOCK], which cannot later be broadcast back to [R0_BLOCK].
-        # Explicit copy_shape requests are left untouched.
+        # Keep an unmasked scalar load scalar until it meets its consumer.
+        # Linearize can change register rank after indexing (folding axes,
+        # collapsing X trees or declining R-tree promotion). A scalar can
+        # splat directly to the consumer's actual tile without predicting it.
+        # Masked loads still need upstream's broadcast-and-where sequence.
+        # Preserve the existing rank-one contract for other constant indices.
+        # The all-singleton branch below checks every range tree including
+        # reductions, while `_npu_kernel_is_degenerate` mirrors the
+        # constant-override predicate: it ignores reduction trees and accepts
+        # rank 0. The inverted guard therefore deliberately keeps degenerate
+        # kernels on the pre-existing rank-one path rather than changing that
+        # contract here.
         expand_str = result.expand_str
         expand_shape = result.expand_shape
-        # Degenerate kernels: honest 0-d; a rank-one CSE shape misreports it (#5020).
         if is_sympy_integer_like(index) and copy_shape is None:
             if all(
                 V.graph.sizevars.statically_known_equals(tree.numel, 1)
                 for tree in self.range_trees
+            ) or (
+                getattr(self, "inside_reduction", False)
+                and self._npu_emitting_load
+                and not result.mask_vars
+                and self._load_mask is None
+                and not _npu_kernel_is_degenerate(self)
             ):
                 expand_str = ""
                 expand_shape = ()
