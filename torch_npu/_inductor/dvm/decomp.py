@@ -36,6 +36,11 @@ dvm_decomp = [
 
 decomps_to_exclude_npu = [
     *dvm_decomp,
+    aten.lerp.Scalar,
+    aten.lerp.Tensor,
+    aten.round.decimals,
+    aten.reflection_pad1d_backward,
+    aten.reflection_pad3d_backward,
     aten._batch_norm_no_update,
     aten._batch_norm_with_update,
     aten._batch_norm_with_update_functional,
@@ -88,6 +93,9 @@ decomps_to_exclude_npu_950 = [
     aten.native_layer_norm,
     aten.native_layer_norm_backward,
 ]
+
+if is_ascend950:
+    dvm_decomp.append(aten.lerp.Scalar)  # A2/A3 eager round the weight to the input dtype.
 
 cia_decomps_to_exclude_npu = [
     aten.silu_backward.default,
@@ -353,6 +361,12 @@ def gelu_backward(grad: torch.Tensor, self: torch.Tensor, approximate: str = "no
     return _gelu_backward(grad, self, approximate, erf_fn)
 
 
+@pw_cast_for_opmath
+def lerp_scalar(start: Tensor, end: Tensor, weight: float) -> Tensor:
+    return inductor_decomp._lerp_scalar(start, end, weight)
+
+
+@compute_only_pw_cast_for_opmath
 def npu__softmax_backward_data(
     grad_output: torch.Tensor,
     output: torch.Tensor,
@@ -361,8 +375,10 @@ def npu__softmax_backward_data(
 ) -> torch.Tensor:
     new_grad_output = grad_output * output
     sum_new_grad = torch.sum(new_grad_output, dim=dim, keepdim=True)
-    grad_input = new_grad_output - output * sum_new_grad
-    # grad_input = inductor_prims.fma(-output, sum_new_grad, new_grad_output)
+    if is_ascend950:
+        grad_input = inductor_prims.fma(-output, sum_new_grad, new_grad_output)
+    else:
+        grad_input = new_grad_output - output * sum_new_grad
 
     # CPU kernel doesn't respect input_dtype, but following check doesn't work for meta tensor
     # if grad_output.device == torch.device("cpu"):
@@ -390,6 +406,7 @@ dvm_decompositions = {
     aten.native_layer_norm.default: native_layer_norm,
     aten.native_layer_norm_backward.default: native_layer_norm_backward,
     aten._softmax_backward_data.default: npu__softmax_backward_data,
+    aten.lerp.Scalar: lerp_scalar,
     aten.erf.default: erf,
     aten.sigmoid.default: sigmoid,
     aten.silu.default: silu,
