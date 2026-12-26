@@ -178,3 +178,35 @@ def log1p(x):
     delta = tl.where(u - u == 0.0, delta, 0.0)
     result = tl.log(u) + delta / tl.where(u == 0.0, 1.0, u)
     return tl.where(x == 0.0, x, result)
+
+
+@triton.jit
+def randint64(seed, offset, low, high):
+    # Signed-i64 randint for SoCs without u64 div/rem (910B family), bound
+    # only through NPUTritonKernelOverrides on those SoCs. Bitwise-equal to
+    # the upstream u64 implementation on the whole span domain
+    # 0 < high - low <= 2**64 - 1: the draw decomposes as r = 2*q0 + b with
+    # q0 in [0, 2**63) and b in {0, 1}. A narrow span (0 < high - low <
+    # 2**63) takes a single signed i64 modulo of q0 and re-injects the bit
+    # b with one conditional correction: (2*m + b) mod s == 2*m + b - s iff
+    # 2*m + b >= s, m = q0 % s. A wide span (high - low >= 2**63, the i64
+    # difference wraps negative) resolves in the bitcast domain, where i64
+    # and u64 agree on subtraction, comparison and wraparound. No u64
+    # div/rem/compare and no i64 overflow on any path; dynamic bounds
+    # sample exactly like static ones and no span ever leaves the triton
+    # route. The integer semantics are locked by the pure-Python mirror
+    # test in test_rng_randint64_signed_modulo.py.
+    r0, r1, _r2, _r3 = tl.randint4x(seed, offset)
+    r = r0.to(tl.uint64) | (r1.to(tl.uint64) << 32)
+    r_i64 = r.to(tl.int64, bitcast=True)
+    q0 = (r >> 1).to(tl.int64)          # [0, 2**63 - 1]
+    b = r_i64 & 1                       # bit 0 of the draw: {0, 1}
+    s_i64 = (high - low).to(tl.int64)   # wraps negative iff span >= 2**63
+    is_narrow = s_i64 > 0
+    s_safe = tl.where(is_narrow, s_i64, 1)
+    m = q0 % s_safe                     # 0 <= m < s_safe
+    sub = (s_safe - m) - b              # 0 <= sub <= s_safe, no overflow
+    rem_narrow = tl.where(m >= sub, m - sub, m + m + b)
+    rem_wide = tl.where((r_i64 < 0) & (r_i64 >= s_i64), r_i64 - s_i64,
+                        r_i64)
+    return tl.where(is_narrow, rem_narrow, rem_wide) + low

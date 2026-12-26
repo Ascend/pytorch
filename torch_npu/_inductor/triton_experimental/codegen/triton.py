@@ -2814,6 +2814,17 @@ class NPUTritonKernelOverrides(TritonKernelOverrides):
         return f"npu_triton_helpers.maximum({a}, {b})"
 
     @staticmethod
+    def randint64(seed, offset, low, high):
+        # u64 div/rem is out of spec on memory-based targets (910B family):
+        # those route to the vendor signed-i64 helper, bitwise-equal to the
+        # upstream u64 implementation on the whole span domain
+        # 0 < high - low <= 2**64 - 1 (no u64 div/rem/compare, exact for
+        # dynamic bounds too). A5 keeps the upstream implementation.
+        if device_props.is_a5():
+            return f"triton_helpers.randint64({seed}, {offset}, {low}, {high})"
+        return f"npu_triton_helpers.randint64({seed}, {offset}, {low}, {high})"
+
+    @staticmethod
     def lt(a, b):
         return f"npu_triton_helpers.lt({a}, {b})"
 
@@ -12153,6 +12164,10 @@ def {combine_name}(in_ptr0, out_ptr0, xnumel, r0_numel, XBLOCK : tl.constexpr, R
         for node in node_schedule:
             if node is DisableReduction or node is EnableReduction:
                 continue
+            # randint64 sampling is exact on every span for both SoC
+            # routes (the vendor signed-i64 helper is bitwise-equal to the
+            # upstream u64 implementation), so no span that eager accepts
+            # needs to be diverted away from triton codegen.
             if any(
                 fx_node.target in rng_i64_exempt_ops
                 or (
