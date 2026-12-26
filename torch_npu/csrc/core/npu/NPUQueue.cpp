@@ -624,7 +624,7 @@ void Repository::Enqueue(void* cur_paras) {
   ThrowDeviceError(current_status, cur_paras);
 
   if (current_status == RepoStatus::CAN_EXIT) {
-    ASCEND_LOGE(
+    ASCEND_LOGW(
         "Inner error happened with CAN_EXIT status, detail: %s",
         repo_error.c_str());
   }
@@ -663,14 +663,14 @@ void Repository::Enqueue(void* cur_paras) {
       auto cur_paras =
           static_cast<at_npu::native::ExecuteParasOpApi*>(queueParam->paramVal);
       auto op_name = cur_paras->opType;
-      ASCEND_LOGE(
+      ASCEND_LOGW(
           "Task queue thread is exit, can't call Enqueue() for executing and op name is=%s.",
           op_name);
     } else if (type == c10_npu::queue::EXECUTE_OPAPI_V2) {
       auto cur_paras = static_cast<at_npu::native::ExecuteParasOpApiV2*>(
           queueParam->paramVal);
       auto op_name = cur_paras->opName;
-      ASCEND_LOGE(
+      ASCEND_LOGW(
           "Task queue thread is exit, can't call Enqueue() for executing and op name is=%s.",
           op_name->c_str());
     } else if (type == c10_npu::queue::COMPILE_AND_EXECUTE) {
