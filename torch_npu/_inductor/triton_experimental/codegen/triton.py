@@ -36,6 +36,7 @@ from torch._inductor.codegen.common import (
     ArgName,
     ConstexprArg,
     CSEVariable,
+    DeferredLine,
     SizeArg,
 )
 from torch._inductor.codegen.multi_kernel import MultiKernel
@@ -62,6 +63,7 @@ from torch._inductor.codegen.triton import (
     is_welford_reduction,
     log,
     maybe_upcast_float32,
+    should_unwrap_unspec_arg,
     texpr,
     triton_acc_type,
 )
@@ -86,6 +88,14 @@ try:
 except ImportError:
     def _materialize_trunc_to_float_expr(expr, dtype):
         return expr
+try:
+    from torch._inductor.codegen.triton import _simplify_index_with_mask_axioms
+except ImportError:
+    _simplify_index_with_mask_axioms = None
+_SUPPORTS_REDUCTION_INVARIANT_INDEXING = (
+    "allow_reduction_invariant_indexing"
+    in inspect.signature(TritonKernel.indexing).parameters
+)
 from torch._inductor.codegen.wrapper import SymbolicCallArg
 from torch._inductor.runtime.hints import DeviceProperties, ReductionHint
 from torch._inductor.utils import (
@@ -2465,6 +2475,7 @@ class NPUTritonCSEVariable(TritonCSEVariable):
         # variable can never wrongly drop a guard.
         self._npu_shape_op = None
         self._npu_load_index = None
+        self._npu_masked_scalar_load = False
         self._npu_dense_broadcast_shape = None
         self._npu_reduction_shape = None
         self._npu_pad = _PAD_TOP
@@ -2571,12 +2582,7 @@ def _npu_wide_int_constant(value):
     from torch._inductor.codegen.simd import constant_repr
 
     ndim = V.kernel.triton_tensor_ndim()
-    all_singleton = all(
-        tree.numel == 1
-        for tree in V.kernel.range_trees
-        if not tree.is_reduction and tree.tensor_dim is not None
-    )
-    shape = [] if (ndim == 0 or all_singleton) else [1] * ndim
+    shape = [] if _npu_kernel_is_degenerate(V.kernel) else [1] * ndim
     if value > 2**63 - 1:
         # Beyond signed int64 the value only fits tl.uint64; emit the unsigned
         # type so the constant is not silently wrapped by tl.int64.
@@ -2638,15 +2644,65 @@ def _npu_constant_index_assert_shape(var_shape, orig_ndim, real_ndim):
     return shape
 
 
+def _npu_numel_is_one(numel):
+    """Is ``numel`` one, as far as the shape environment can tell?
+
+    ``numel == 1`` on a sympy expression is a structural comparison: a symbol
+    that ShapeEnv has already proven equal to one still compares False. Ask
+    sizevars for symbolic expressions so the predicate stays guard-aware
+    instead of silently treating a provably-unit symbolic axis as non-unit.
+    Literal integers (both 1 and non-1) are answered without touching sizevars,
+    so the common path avoids graph/sizevars overhead.
+    """
+    if isinstance(numel, (int, sympy.Integer)):
+        return int(numel) == 1
+    if numel == 1:
+        return True
+    sizevars = getattr(V.graph, "sizevars", None)
+    if sizevars is None:
+        return False
+    return sizevars.statically_known_equals(numel, 1)
+
+
 def _npu_kernel_is_degenerate(kernel):
     # Mirrors the constant override's degeneracy predicate.
     if kernel.triton_tensor_ndim() == 0:
         return True
     return all(
-        tree.numel == 1
+        _npu_numel_is_one(tree.numel)
         for tree in kernel.range_trees
-        if not tree.is_reduction and tree.tensor_dim is not None
+        if not tree.is_reduction and getattr(tree, "tensor_dim", 0) is not None
     )
+
+
+def _npu_format_masked_load_other(other_value, dtype: torch.dtype) -> str:
+    """Format ``other`` for a masked constant-index ``tl.load``.
+
+    Uses explicit ``is not None`` checks so falsy values (``False``, ``0``,
+    ``0.0``) keep their requested fill instead of falling back to defaults.
+    When ``other_value`` is ``None``, returns the zero literal matching
+    ``dtype``.
+    """
+    if other_value is None:
+        if dtype.is_floating_point:
+            return "0.0"
+        if dtype == torch.bool:
+            return "False"
+        return "0"
+    if dtype == torch.bool and isinstance(other_value, (bool, int, float)):
+        return constant_repr(bool(other_value))
+    if dtype.is_floating_point and isinstance(other_value, (bool, int)):
+        return constant_repr(float(other_value))
+    if not dtype.is_floating_point and dtype != torch.bool:
+        if isinstance(other_value, bool):
+            return constant_repr(int(other_value))
+        if (
+            isinstance(other_value, float)
+            and math.isfinite(other_value)
+            and other_value == int(other_value)
+        ):
+            return constant_repr(int(other_value))
+    return constant_repr(other_value)
 
 
 def _npu_masked_scalar_load_shape(var_shape, reduction_shape):
@@ -2831,12 +2887,7 @@ class NPUTritonKernelOverrides(TritonKernelOverrides):
 
         # Degenerate non-linearized kernels also need a scalar constant: a [1]
         # block value cannot be stored through a scalar pointer on Triton-Ascend.
-        ndim = V.kernel.triton_tensor_ndim()
-        if ndim == 0 or all(
-            tree.numel == 1
-            for tree in V.kernel.range_trees
-            if not tree.is_reduction and tree.tensor_dim is not None
-        ):
+        if _npu_kernel_is_degenerate(V.kernel):
             return V.kernel.cse.generate(
                 V.kernel.compute,
                 TritonOverrides.constant(value, dtype),
@@ -4120,6 +4171,139 @@ class NPUTritonKernel(TritonKernel):
         """
         return getattr(self, "_npu_capture_prepared_load_index", False)
 
+    def _npu_load_degenerate_masked_constant(
+        self, name: str, index: sympy.Expr
+    ):
+        """Emit a masked constant-index ``tl.load`` directly in degenerate kernels.
+
+        Upstream ``TritonKernel.load`` emits an unmasked ``tl.load(ptr + (c))``
+        for constant indices and only masks via ``tl.where`` inside
+        ``if append_broadcast:``.  When a degenerate kernel clears
+        ``expand_str``, emitting the unmasked load before ``tl.where`` still
+        reads out-of-bounds constant offsets (e.g. ``-1`` / ``1`` from unrolled
+        ``F.pad``).
+
+        Emit a masked ``tl.load`` at the source instead:
+        - Scalar mask (shape ``()``): ``tl.load(ptr + (c), mask, other=...)``
+          with CSE shape ``()``.
+        - Vector mask (non-empty or unknown shape): broadcast the constant
+          offset to the mask's shape via ``tl.full(mask.shape, c, idx_dtype)``
+          so Triton pointer and mask shapes match, preserving the broadcast
+          CSE shape and ``_npu_masked_scalar_load`` marker for shape asserts.
+        """
+        if (
+            not self._npu_linearize
+            or not _npu_kernel_is_degenerate(self)
+            or should_unwrap_unspec_arg(name)
+            or self._load_mask is None
+        ):
+            return None
+
+        simplified_index = index
+        if (
+            _simplify_index_with_mask_axioms is not None
+            and getattr(config.triton, "mask_aware_index_simplification", False)
+            and isinstance(self._load_mask, TritonCSEVariable)
+            and self._load_mask.mask_axioms
+        ):
+            simplified_index = _simplify_index_with_mask_axioms(
+                simplified_index, self.var_ranges(), self._load_mask.mask_axioms
+            )
+        if hasattr(self, "_reuse_load_index_basis"):
+            simplified_index = self._reuse_load_index_basis(name, simplified_index)
+        if not is_sympy_integer_like(simplified_index):
+            return None
+
+        indexing_kwargs: Dict[str, Any] = {"block_ptr": True}
+        if _SUPPORTS_REDUCTION_INVARIANT_INDEXING:
+            indexing_kwargs["allow_reduction_invariant_indexing"] = True
+        indexing = self.indexing(simplified_index, **indexing_kwargs)
+        if (
+            not isinstance(indexing, IndexingOptions)
+            or indexing.expand_str
+            or not indexing.mask_vars
+        ):
+            return None
+
+        var = self.args.input(name)
+        load_counts = self._load_counts
+        load_counts[name] += 1
+        if hasattr(self, "_record_negative_offset"):
+            self._record_negative_offset(name, indexing.index)
+        for method_name in (
+            "_reject_if_template_host_tma",
+            "_discard_host_tma_descriptor",
+        ):
+            fn = getattr(self, method_name, None)
+            if fn is not None:
+                fn(var)
+        if hasattr(self, "_host_tma_non_materializable"):
+            self._host_tma_non_materializable.add(var)
+
+        dtype = V.graph.get_dtype(name)
+        other_val = _npu_format_masked_load_other(self._load_other, dtype)
+        mask_str = indexing.mask_str
+        mask_shape = self._broadcast_shape_with_masks((), indexing.mask_vars)
+
+        if mask_shape == ():
+            ptr_expr = f"{var} + ({simplified_index})"
+            result_shape = ()
+            is_vector_mask = False
+        else:
+            idx_int = int(simplified_index)
+            idx_dtype = (
+                "tl.int32" if -(2**31) <= idx_int <= 2**31 - 1 else "tl.int64"
+            )
+            shape_base = mask_str if mask_str.isidentifier() else f"({mask_str})"
+            ptr_expr = (
+                f"{var} + (tl.full({shape_base}.shape, {simplified_index}, {idx_dtype}))"
+            )
+            result_shape = mask_shape
+            is_vector_mask = True
+
+        line = f"tl.load({ptr_expr}, {mask_str}, other={other_val})"
+        if (
+            dtype in (torch.float16, torch.bfloat16)
+            and config.triton.codegen_upcast_to_fp32
+        ):
+            line += ".to(tl.float32)"
+            dtype = torch.float32
+        if dtype == torch.bool and torch.version.hip is None:
+            line += ".to(tl.int1)"
+            dtype = torch.bool
+
+        load_buffer = self.get_load_buffer(indexing)
+        if (
+            name in self.cse.invalidated_stores
+            and V.graph.get_current_device_or_throw().type != "cpu"
+        ):
+            load_buffer.writeline(DeferredLine(name, "tl.debug_barrier()"))
+        if hasattr(self, "_handle_pdl_before_access"):
+            self._handle_pdl_before_access(load_buffer, name)
+        result_var = self.cse.generate(
+            load_buffer, line, dtype=dtype, shape=result_shape
+        )
+        if hasattr(self, "_handle_pdl_after_load"):
+            self._handle_pdl_after_load(load_buffer, result_var)
+        if result_var.use_count > 1:
+            load_counts[name] -= 1
+        if not isinstance(result_var, TritonCSEVariable):
+            raise AssertionError(
+                f"expected TritonCSEVariable, got {type(result_var)}"
+            )
+        result_var.mask_vars = indexing.mask_vars
+        if not self.inside_reduction or load_buffer is self.body:
+            self.outside_loop_vars.add(result_var)
+        if is_vector_mask and isinstance(result_var, NPUTritonCSEVariable):
+            result_var._npu_masked_scalar_load = True
+        if (
+            not self._load_other
+            and hasattr(self, "_is_zero_in_autotune_block")
+            and self._is_zero_in_autotune_block(name)
+        ):
+            result_var.zero_in_autotune_block = True
+        return result_var
+
     def load(self, name: str, index: sympy.Expr):
         restore_other = False
         saved_other = None
@@ -4172,7 +4356,9 @@ class NPUTritonKernel(TritonKernel):
         prev_in_scalar_load = getattr(self, "_npu_in_scalar_load", False)
         try:
             self._npu_in_scalar_load = True
-            result_var = super().load(name, index)
+            result_var = self._npu_load_degenerate_masked_constant(name, index)
+            if result_var is None:
+                result_var = super().load(name, index)
             if hoist_pre_group:
                 # Verify no non-reduction range masks were attached; revert if so.
                 has_non_r_mask = any(
@@ -6061,7 +6247,7 @@ class NPUTritonKernel(TritonKernel):
         if self._npu_linearize and getattr(self, '_linearize_applied', False):
             ndim = 0
             for tree in self.range_trees:
-                if tree.tensor_dim is not None:
+                if getattr(tree, "tensor_dim", 0) is not None:
                     if not tree.is_reduction:
                         _scalar_odo = getattr(tree, '_npu_scalar_odometer', None) or set()
                         count = 0
@@ -6078,7 +6264,10 @@ class NPUTritonKernel(TritonKernel):
                         slots = promoted.get(tree.prefix)
                         ndim += len(slots) if slots else 1
             return ndim
-        return sum(int(tree.tensor_dim is not None) for tree in self.range_trees)
+        return sum(
+            int(getattr(tree, "tensor_dim", 0) is not None)
+            for tree in self.range_trees
+        )
 
     def dense_size_str(self):
         if self._npu_linearize:
@@ -6209,30 +6398,25 @@ class NPUTritonKernel(TritonKernel):
         if override_mask:
             return result
 
-        # Keep an unmasked scalar load scalar until it meets its consumer.
-        # Linearize can change register rank after indexing (folding axes,
-        # collapsing X trees or declining R-tree promotion). A scalar can
-        # splat directly to the consumer's actual tile without predicting it.
-        # Masked loads still need upstream's broadcast-and-where sequence.
-        # Preserve the existing rank-one contract for other constant indices.
-        # The all-singleton branch below checks every range tree including
-        # reductions, while `_npu_kernel_is_degenerate` mirrors the
-        # constant-override predicate: it ignores reduction trees and accepts
-        # rank 0. The inverted guard therefore deliberately keeps degenerate
-        # kernels on the pre-existing rank-one path rather than changing that
-        # contract here.
+        # Keep an unmasked scalar load scalar until it meets its consumer, and
+        # keep constant-index loads honest 0-d in degenerate kernels (#5020):
+        # - Degenerate kernels (all non-reduction trees provably unit via
+        #   _npu_numel_is_one, or rank 0) match the constant-override predicate
+        #   so pointwise-unit / non-unit-reduction kernels do not emit a
+        #   rank-one broadcast that contradicts the 0-d shape record.
+        # - Inside a reduction load, unmasked scalar loads stay 0-d so they
+        #   splat directly to the consumer's actual tile after linearize.
+        # - Other constant indices (including masked loads in non-degenerate
+        #   kernels) keep the rank-one "[1]" contract so upstream load() enters
+        #   its broadcast-and-where sequence.
         expand_str = result.expand_str
         expand_shape = result.expand_shape
         if is_sympy_integer_like(index) and copy_shape is None:
-            if all(
-                V.graph.sizevars.statically_known_equals(tree.numel, 1)
-                for tree in self.range_trees
-            ) or (
+            if _npu_kernel_is_degenerate(self) or (
                 getattr(self, "inside_reduction", False)
                 and self._npu_emitting_load
                 and not result.mask_vars
                 and self._load_mask is None
-                and not _npu_kernel_is_degenerate(self)
             ):
                 expand_str = ""
                 expand_shape = ()
@@ -7517,27 +7701,6 @@ class NPUTritonKernel(TritonKernel):
             code.splice(self.codegen_kernel_benchmark(num_gb))
 
         src = code.getvalue()
-        # Strip degenerate broadcast_to that creates a block [1] from a scalar.
-        # When xnumel=1, upstream emits "tmpN = tl.broadcast_to(tmpM, [1])" for
-        # constant-index loads, but the store pointer is scalar — causing
-        # "Value argument cannot be block type" errors on NPU triton.
-        # Replace each occurrence by propagating the inner variable.
-        # Strip only in degenerate kernels; elsewhere [1] broadcasts are legitimate.
-        if _npu_kernel_is_degenerate(self):
-            marker = "tl.broadcast_to("
-            suffix = ", [1])"
-            while marker in src and suffix in src:
-                idx = src.find(marker)
-                end = src.find(suffix, idx)
-                if end == -1:
-                    break
-                inner = src[idx + len(marker):end]
-                # Only strip if inner is a simple variable name (no nested parens)
-                if inner.isidentifier():
-                    full_expr = marker + inner + suffix
-                    src = src.replace(full_expr, inner, 1)
-                else:
-                    break
         # NPU has no warps — debug_barrier is unnecessary
         lines = src.split("\n")
         src = "\n".join(line for line in lines if "tl.debug_barrier()" not in line)
@@ -11702,7 +11865,7 @@ def {combine_name}(in_ptr0, out_ptr0, xnumel, r0_numel, XBLOCK : tl.constexpr, R
                     slots = final_slots.get(tree.prefix)
                     if not slots:
                         # A scalar output tree has no register axis after linearization.
-                        if not tree.is_reduction and tree.numel == 1:
+                        if not tree.is_reduction and _npu_numel_is_one(tree.numel):
                             continue
                         return None
                     for slot in slots:
@@ -11748,9 +11911,11 @@ def {combine_name}(in_ptr0, out_ptr0, xnumel, r0_numel, XBLOCK : tl.constexpr, R
                         shape = index_shape(index)
                         if (
                             shape == ()
-                            and not _npu_kernel_is_degenerate(kernel)
-                            and var.shape is not None
-                            and tuple(var.shape) != ()
+                            and (
+                                not _npu_kernel_is_degenerate(kernel)
+                                or getattr(var, "_npu_masked_scalar_load", False)
+                            )
+                            and (var.shape is None or tuple(var.shape) != ())
                         ):
                             # codegen_kernel strips scalar broadcasts only for
                             # degenerate kernels. Use the same predicate here so
@@ -11758,8 +11923,12 @@ def {combine_name}(in_ptr0, out_ptr0, xnumel, r0_numel, XBLOCK : tl.constexpr, R
                             # NOTE: a None out of this helper is fail-open
                             # (assertion dropped), unlike the promoted_rtree
                             # branch below; see _npu_masked_scalar_load_shape.
-                            shape = _npu_masked_scalar_load_shape(
-                                var.shape, reduction_shape
+                            shape = (
+                                None
+                                if var.shape is None
+                                else _npu_masked_scalar_load_shape(
+                                    var.shape, reduction_shape
+                                )
                             )
                         elif promoted_rtree and shape is not None:
                             # Partial indices understate the broadcast load's
