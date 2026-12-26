@@ -1,7 +1,6 @@
 #include "torch_npu/csrc/profiler/mspti_activity_profiler.h"
+#include "torch_npu/csrc/profiler/mspti_correlation_context.h"
 
-#include <ATen/record_function.h>
-#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cerrno>
@@ -24,6 +23,9 @@
 
 namespace torch_npu {
 namespace profiler {
+namespace detail {
+std::atomic<uint64_t> msptiCorrelationEpoch{0};
+} // namespace detail
 namespace {
 
 constexpr size_t kBufferSize = 8 * 1024 * 1024; // 8 MiB
@@ -34,12 +36,15 @@ msptiSubscriberHandle g_subscriber = nullptr;
 
 std::unordered_map<uint64_t, uint64_t> g_externalByCorrelation;
 
+// Native MSPTI tokens are unique across sessions, independently of Kineto IDs.
 struct LaunchSite {
+  uint64_t cpuId = 0;
   int64_t timestamp_ns = 0;
   int64_t processId = 0;
   int64_t threadId = 0;
 };
 std::unordered_map<uint64_t, LaunchSite> g_launchSites;
+uint64_t g_nextNativeToken = 0; // guarded by g_mtx; never reset on stop/start
 
 // Approximate, per-session cap on retained MSPTI-owned records (not process RSS).
 // String allocations, hash-map node/bucket overhead and vector spare capacity
@@ -56,10 +61,9 @@ bool g_warnedDeviceBufferCap = false;
 
 // The owner remains valid until its trace is processed or the object is
 // destroyed. Only callbacks delivered before the final flush is closed may
-// retain records. Both fields are protected by g_mtx.
+// retain records. The owner and receive gate are protected by g_mtx.
 MsptiActivityProfiler* g_sessionOwner = nullptr;
 bool g_acceptRecords = false;
-uint64_t g_sessionEpoch = 0; // Distinguish overlapping callback completions across cycles.
 
 // Drop both elements and backing allocations, unlike container::clear().
 // Must be called while holding g_mtx.
@@ -102,10 +106,27 @@ void warnDeviceBufferCapOnce() {
       kDeviceBufferSizeEnv);
 }
 
-at::CallbackHandle g_recordFunctionHandle = 0;
-std::atomic<uint64_t> g_pushCount{0};
-std::atomic<uint64_t> g_popCount{0};
-bool g_sessionActive = false;
+// Direct CANN launches use the producer's native correlation stack.
+// Queued launches also capture the producer's logical scope and restore it on
+// the consumer's independent native stack.
+struct ProducerCorrelationScope {
+  uint64_t token = 0;
+  uint64_t epoch = 0;
+  uint64_t nativeHandle = 0;
+};
+thread_local std::vector<ProducerCorrelationScope> g_producerCorrelationStack;
+bool g_sessionActive = false; // guarded by g_mtx
+
+// Only the thread that owns a native Push can Pop it. Late scopes may outlive
+// profiling, and Kineto may no longer dispatch their matching Pop. Retire
+// them on this thread before admitting its first scope in a newer epoch.
+void retireStaleProducerScopes(uint64_t epoch) {
+  while (!g_producerCorrelationStack.empty() && g_producerCorrelationStack.back().epoch != epoch) {
+    const auto scope = g_producerCorrelationStack.back();
+    g_producerCorrelationStack.pop_back();
+    ReleaseMsptiNativeCorrelationScope(scope.nativeHandle);
+  }
+}
 
 int64_t g_corrCounter = 1LL << 30; // 1,073,741,824  (< 2^32 - 1)
 
@@ -217,11 +238,19 @@ void bufferCompleted(uint8_t* buffer, size_t /*size*/, size_t validSize) {
         auto* x = reinterpret_cast<msptiActivityExternalCorrelation*>(record);
         // MSPTI activity records may be packed: copy the fields before
         // passing them to std::unordered_map APIs that take references.
+        if (x->externalKind != MSPTI_EXTERNAL_CORRELATION_KIND_CUSTOM0) {
+          break;
+        }
         const uint64_t correlationId = x->correlationId;
         const uint64_t externalId = x->externalId;
         auto it = g_externalByCorrelation.find(correlationId);
         if (it != g_externalByCorrelation.end()) {
-          it->second = externalId; // An overwrite consumes no new entry.
+          // Conflicting reports cannot identify a unique CPU launch.
+          // Do not let an old token overwrite a valid new-session token
+          // (or vice versa). Keep the ambiguity until the trace is cleared.
+          if (it->second != externalId) {
+            it->second = 0;
+          }
         } else if (wouldExceedDeviceBufferCap(sizeof(std::pair<const uint64_t, uint64_t>))) {
           ++g_droppedCorrelationRecords;
           warnDeviceBufferCapOnce();
@@ -238,91 +267,22 @@ void bufferCompleted(uint8_t* buffer, size_t /*size*/, size_t validSize) {
   ::free(buffer);
 }
 
-struct CorrelationContext : public at::ObserverContext {
-  explicit CorrelationContext(uint64_t identifier) : id(identifier) {}
-  uint64_t id;
-};
-
-void registerCorrelationCallback() {
-  if (g_recordFunctionHandle != 0) {
-    return;
-  }
-  g_recordFunctionHandle = at::addGlobalCallback(
-      at::RecordFunctionCallback(
-          [](const at::RecordFunction& fn) -> std::unique_ptr<at::ObserverContext> {
-            uint64_t epoch = 0;
-            {
-              std::lock_guard<std::mutex> lk(g_mtx);
-              if (!g_sessionActive) {
-                return nullptr;
-              }
-              epoch = g_sessionEpoch;
-            }
-            const uint64_t id = static_cast<uint64_t>(fn.handle());
-            if (!at_npu::native::MsptiActivityPushExternalCorrelationId(MSPTI_EXTERNAL_CORRELATION_KIND_CUSTOM0, id)) {
-              return nullptr;
-            }
-            g_pushCount.fetch_add(1, std::memory_order_relaxed);
-            {
-              std::lock_guard<std::mutex> lk(g_mtx);
-              // A callback may pass the first check before stop(), then
-              // finish after stop() or even after a new profiling cycle starts.
-              // Keep its push/pop paired without retaining stale metadata.
-              if (g_sessionActive && g_sessionEpoch == epoch) {
-                auto it = g_launchSites.find(id);
-                if (it != g_launchSites.end()) {
-                  it->second = LaunchSite{
-                      static_cast<int64_t>(torch_npu::toolkit::profiler::Utils::GetClockTime()),
-                      static_cast<int64_t>(torch_npu::toolkit::profiler::Utils::GetPid()),
-                      static_cast<int64_t>(torch_npu::toolkit::profiler::Utils::GetTid())};
-                } else if (wouldExceedDeviceBufferCap(sizeof(std::pair<const uint64_t, LaunchSite>))) {
-                  ++g_droppedCorrelationRecords;
-                  warnDeviceBufferCapOnce();
-                } else {
-                  g_launchSites.emplace(
-                      id,
-                      LaunchSite{
-                          static_cast<int64_t>(torch_npu::toolkit::profiler::Utils::GetClockTime()),
-                          static_cast<int64_t>(torch_npu::toolkit::profiler::Utils::GetPid()),
-                          static_cast<int64_t>(torch_npu::toolkit::profiler::Utils::GetTid())});
-                  g_retainedBytes += sizeof(std::pair<const uint64_t, LaunchSite>);
-                }
-              }
-            }
-            return std::make_unique<CorrelationContext>(id);
-          },
-          [](const at::RecordFunction&, at::ObserverContext* ctx) {
-            auto* correlation = static_cast<CorrelationContext*>(ctx);
-            if (correlation == nullptr) {
-              return; // nothing was pushed for this operation
-            }
-            uint64_t popped = 0;
-            if (at_npu::native::MsptiActivityPopExternalCorrelationId(
-                    MSPTI_EXTERNAL_CORRELATION_KIND_CUSTOM0, &popped)) {
-              g_popCount.fetch_add(1, std::memory_order_relaxed);
-              if (popped != correlation->id) {
-                // The stack is per thread, so this can only happen if
-                // something else pushes onto the same correlation kind.
-                ASCEND_LOGW(
-                    "mspti external correlation stack out of step: popped %llu, expected %llu",
-                    static_cast<unsigned long long>(popped),
-                    static_cast<unsigned long long>(correlation->id));
-              }
-            }
-          })
-          .needsInputs(false)
-          .needsOutputs(false)
-          .needsIds(true));
-}
-
-void removeCorrelationCallback() {
-  if (g_recordFunctionHandle != 0) {
-    at::removeCallback(g_recordFunctionHandle);
-    g_recordFunctionHandle = 0;
-  }
-}
-
 } // namespace
+
+MsptiCorrelationSnapshot CurrentMsptiCorrelationSnapshot() {
+  const uint64_t epoch = detail::msptiCorrelationEpoch.load(std::memory_order_acquire);
+  if ((epoch & 1U) == 0) {
+    return {}; // profiler inactive: do not access TLS in the hot path
+  }
+  if (!g_producerCorrelationStack.empty() && g_producerCorrelationStack.back().epoch == epoch) {
+    return {g_producerCorrelationStack.back().token, epoch};
+  }
+  return {};
+}
+
+bool IsMsptiCorrelationEpochActive(uint64_t epoch) {
+  return (epoch & 1U) != 0 && detail::msptiCorrelationEpoch.load(std::memory_order_acquire) == epoch;
+}
 
 MsptiActivityProfiler::~MsptiActivityProfiler() {
   // A session can be abandoned without a matching processTrace() (e.g., an
@@ -335,7 +295,10 @@ MsptiActivityProfiler::~MsptiActivityProfiler() {
   if (g_sessionOwner == this) {
     g_sessionOwner = nullptr;
     g_acceptRecords = false;
-    g_sessionActive = false;
+    if (g_sessionActive) {
+      g_sessionActive = false;
+      detail::msptiCorrelationEpoch.fetch_add(1, std::memory_order_release); // odd -> even
+    }
     releaseRetainedRecordsLocked();
   }
 }
@@ -396,8 +359,8 @@ void MsptiActivityProfiler::start() {
     std::lock_guard<std::mutex> lk(g_mtx);
     g_acceptRecords = true;
   }
-  // Teardown remains possible if enabling activities or installing the
-  // RecordFunction callback fails partway through start().
+  // Teardown remains possible if enabling activities fails partway
+  // through start().
   status_ = libkineto::TraceStatus::RECORDING;
   for (auto k : computeEnabledKinds(activities_)) {
     if (!at_npu::native::MsptiActivityEnable(k)) {
@@ -406,12 +369,15 @@ void MsptiActivityProfiler::start() {
   }
   {
     std::lock_guard<std::mutex> lk(g_mtx);
-    ++g_sessionEpoch;
-    g_sessionActive = true;
+    if (!g_sessionActive) {
+      const auto epoch = detail::msptiCorrelationEpoch.fetch_add(1, std::memory_order_release) + 1; // even -> odd
+      sessionEpoch_.store(epoch, std::memory_order_release);
+      g_sessionActive = true;
+    }
   }
-  g_pushCount.store(0, std::memory_order_relaxed);
-  g_popCount.store(0, std::memory_order_relaxed);
-  registerCorrelationCallback();
+  // This thread may still carry scopes from an earlier recording. Other
+  // producers retire their stale scopes lazily, on their own threads.
+  retireStaleProducerScopes(sessionEpoch_.load(std::memory_order_acquire));
 }
 
 void MsptiActivityProfiler::stop() {
@@ -422,19 +388,18 @@ void MsptiActivityProfiler::stop() {
   }
   {
     std::lock_guard<std::mutex> lk(g_mtx);
-    g_sessionActive = false;
+    if (g_sessionOwner != this) {
+      status_ = libkineto::TraceStatus::PROCESSING;
+      return;
+    }
+    if (g_sessionActive) {
+      g_sessionActive = false;
+      detail::msptiCorrelationEpoch.fetch_add(1, std::memory_order_release); // odd -> even
+    }
   }
-  // Removed before the drain, so no push arrives while the session is tearing
-  // down.
-  removeCorrelationCallback();
-  const uint64_t pushes = g_pushCount.load(std::memory_order_relaxed);
-  const uint64_t pops = g_popCount.load(std::memory_order_relaxed);
-  if (pushes != pops) {
-    ASCEND_LOGW(
-        "mspti external correlation unbalanced: %llu pushes, %llu pops",
-        static_cast<unsigned long long>(pushes),
-        static_cast<unsigned long long>(pops));
-  }
+  // Do not wait for arbitrary producer scopes or queue callbacks here. An
+  // admitted old token can be pushed or popped after this point, but cannot
+  // resolve to a CPU operation in a later recording.
 
   constexpr auto kDrainInterval = std::chrono::milliseconds(25);
   constexpr int kRequiredEmptyStreak = 3;
@@ -495,6 +460,62 @@ void MsptiActivityProfiler::stop() {
   status_ = libkineto::TraceStatus::PROCESSING;
 }
 
+void MsptiActivityProfiler::pushCorrelationId(uint64_t id) {
+  uint64_t epoch = 0;
+  uint64_t token = 0;
+  {
+    // Allocate a unique native token and register its CPU ID under the same
+    // lock as the session admission/close gate. Never hold this lock across a
+    // native Push/Pop or a CANN invocation.
+    std::lock_guard<std::mutex> lk(g_mtx);
+    if (g_sessionOwner != this || !g_sessionActive) {
+      // An inactive Push may still be paired with a Pop. Preserve any
+      // outstanding scope from this session rather than popping it early.
+      const auto previousEpoch = sessionEpoch_.load(std::memory_order_acquire);
+      if (previousEpoch != 0 && !g_producerCorrelationStack.empty() &&
+          g_producerCorrelationStack.back().epoch == previousEpoch) {
+        g_producerCorrelationStack.push_back(ProducerCorrelationScope{0, previousEpoch, 0});
+      }
+      return;
+    }
+    epoch = detail::msptiCorrelationEpoch.load(std::memory_order_relaxed);
+    if (g_nextNativeToken != std::numeric_limits<uint64_t>::max()) {
+      token = ++g_nextNativeToken;
+    }
+    if (token != 0 && !wouldExceedDeviceBufferCap(sizeof(std::pair<const uint64_t, LaunchSite>))) {
+      g_launchSites.emplace(
+          token,
+          LaunchSite{
+              id,
+              static_cast<int64_t>(torch_npu::toolkit::profiler::Utils::GetClockTime()),
+              static_cast<int64_t>(torch_npu::toolkit::profiler::Utils::GetPid()),
+              static_cast<int64_t>(torch_npu::toolkit::profiler::Utils::GetTid())});
+      g_retainedBytes += sizeof(std::pair<const uint64_t, LaunchSite>);
+    } else {
+      ++g_droppedCorrelationRecords;
+      warnDeviceBufferCapOnce();
+    }
+  }
+
+  retireStaleProducerScopes(epoch);
+  // Native stacks are thread-local. Even if stop/start occurs before Push
+  // returns, this token cannot match an entry in the new session.
+  g_producerCorrelationStack.push_back(ProducerCorrelationScope{token, epoch, 0});
+  g_producerCorrelationStack.back().nativeHandle = PushMsptiNativeCorrelationToken(token);
+}
+
+void MsptiActivityProfiler::popCorrelationId() {
+  // A late Pop may be delivered after stop(), but a different profiler
+  // instance (including one reusing the same address) must not remove it.
+  if (g_producerCorrelationStack.empty() ||
+      g_producerCorrelationStack.back().epoch != sessionEpoch_.load(std::memory_order_acquire)) {
+    return;
+  }
+  const auto scope = g_producerCorrelationStack.back();
+  g_producerCorrelationStack.pop_back();
+  ReleaseMsptiNativeCorrelationScope(scope.nativeHandle);
+}
+
 std::vector<std::string> MsptiActivityProfiler::errors() {
   return errors_;
 }
@@ -526,7 +547,7 @@ void MsptiActivityProfiler::processTraceImpl(libkineto::ActivityLogger& logger, 
   size_t emitted = 0;
   size_t dropped = 0;
   size_t linked = 0;
-  std::set<int64_t> startedFlows;
+  std::set<uint64_t> startedFlows;
 
   for (const auto& e : g_events) {
     if (haveWindow && (e.end_ns < startTime || e.start_ns > endTime)) {
@@ -542,37 +563,38 @@ void MsptiActivityProfiler::processTraceImpl(libkineto::ActivityLogger& logger, 
     act.device = static_cast<int32_t>(e.device);
     act.resource = static_cast<int32_t>(e.resource);
 
-    // Link the kernel back to the operation that launched it. kineto turns
-    // flow.type / flow.id / flow.start into the ph:"s" and ph:"f" pairs a
-    // trace viewer draws as arrows, so setting those three fields is enough.
-    int64_t externalId = e.externalId;
-    if (externalId == 0 && e.msptiCorrelation != 0) {
+    // Only tokens registered in this recording can produce a CPU-NPU flow.
+    // Old scopes and records that outlive stop/start remain unlinked, even
+    // when Kineto reuses a CPU ID. Export the original Kineto ID, not the
+    // internal MSPTI token.
+    uint64_t token = static_cast<uint64_t>(e.externalId);
+    if (token == 0 && e.msptiCorrelation != 0) {
       auto found = g_externalByCorrelation.find(static_cast<uint64_t>(e.msptiCorrelation));
       if (found != g_externalByCorrelation.end()) {
-        externalId = static_cast<int64_t>(found->second);
+        token = found->second;
       }
     }
-    if (externalId != 0) {
-      act.flow.id = static_cast<uint32_t>(externalId);
+    const auto site = g_launchSites.find(token);
+    if (site != g_launchSites.end() && site->second.cpuId != 0) {
+      const auto cpuId = site->second.cpuId;
+      act.flow.id = static_cast<uint32_t>(cpuId);
       act.flow.type = libkineto::kLinkAsyncCpuGpu;
       act.flow.start = 0;
       ++linked;
 
-      auto site = g_launchSites.find(static_cast<uint64_t>(externalId));
-      if (site != g_launchSites.end() && startedFlows.find(externalId) == startedFlows.end()) {
+      if (startedFlows.insert(cpuId).second) {
         libkineto::GenericTraceActivity tail;
         tail.activityType = libkineto::ActivityType::PRIVATEUSE1_RUNTIME;
         tail.activityName = e.name;
         tail.startTime = e.start_ns;
         tail.endTime = e.start_ns;
-        tail.id = static_cast<int32_t>(externalId);
+        tail.id = static_cast<int32_t>(cpuId);
         tail.device = static_cast<int32_t>(site->second.processId);
         tail.resource = static_cast<int32_t>(site->second.threadId);
-        tail.flow.id = static_cast<uint32_t>(externalId);
+        tail.flow.id = static_cast<uint32_t>(cpuId);
         tail.flow.type = libkineto::kLinkAsyncCpuGpu;
         tail.flow.start = 1;
         tail.log(logger);
-        startedFlows.insert(externalId);
       }
     }
 

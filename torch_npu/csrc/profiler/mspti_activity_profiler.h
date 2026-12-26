@@ -1,6 +1,8 @@
 #pragma once
 // MSPTI-specific NPU activity-profiler backend.
 
+#include <atomic>
+#include <cstdint>
 #include <memory>
 #include <set>
 #include <string>
@@ -49,11 +51,14 @@ class MsptiActivityProfiler : public NPUActivityProfiler {
   std::vector<libkineto::ResourceInfo> getResourceInfos() override;
   // Invoked by bufferCompleted() while g_mtx is held.
   void noteDeviceAndLane(int64_t device, int64_t resource);
+  void pushCorrelationId(uint64_t id) override;
+  void popCorrelationId() override;
   std::unique_ptr<libkineto::CpuTraceBuffer> getTraceBuffer() override;
 
  private:
   void processTraceImpl(libkineto::ActivityLogger& logger, int64_t startTime, int64_t endTime);
 
+  std::atomic<uint64_t> sessionEpoch_{0};
   std::set<libkineto::ActivityType> activities_;
   std::vector<std::string> errors_;
   int64_t device_ = 0;

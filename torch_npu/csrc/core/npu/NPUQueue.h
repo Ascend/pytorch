@@ -1,13 +1,20 @@
 #pragma once
 
+#include <atomic>
+#include <cstddef>
+#include <cstdint>
+#include <memory>
 #include <string>
 #include <thread>
 #include <mutex>
-#include <atomic>
 
 #include <c10/core/Device.h>
 #include "torch_npu/csrc/logging/LogContext.h"
 #include <acl/acl_op.h>
+
+#ifndef BUILD_LIBTORCH
+#include "torch_npu/csrc/core/npu/QueueExecutionContext.h"
+#endif
 
 namespace c10_npu {
 
@@ -29,8 +36,9 @@ inline std::shared_ptr<npu_logging::Logger>& GetQueueLogger() {
   } while (0);
 
 struct sring_idx {
-  bool working = false;
-  volatile unsigned int idx = 0;
+  std::atomic<bool> working{false};
+  // Publish the slot's contents (or its completed consumption) with release.
+  std::atomic<unsigned int> idx{0};
 };
 
 enum RepoStatus {
@@ -50,6 +58,8 @@ enum RepoStatus {
 
 // c10::SmallVector max size
 const int N = 32;
+// Keep in sync with the ring buffer used by Repository.
+constexpr size_t kQueueCapacity = 4096;
 // When task queue is empty, poll the read queue for at most 1ms till more tasks
 // sent in. In terms of time granularity, executing query
 // function--IsEmptyQueue() for 200000 times is equal to 1ms.
@@ -77,7 +87,7 @@ class ReleaseQueue {
   };
 
   inline bool IsEmptyQueue() {
-    return read_idx.idx == write_idx.idx;
+    return read_idx.idx.load(std::memory_order_acquire) == write_idx.idx.load(std::memory_order_acquire);
   };
   bool IsFullQueue() const;
   bool WriteToReleaseQueue(void* cur_paras);
@@ -146,28 +156,39 @@ class Repository : public NPUQueueBase {
  private:
   void ReleaseResource();
   inline bool IsEmptyQueue() {
-    return read_idx.idx == write_idx.idx;
+    return read_idx.idx.load(std::memory_order_acquire) == write_idx.idx.load(std::memory_order_acquire);
   };
   bool IsFullQueue() const;
   void SetWriteWorking(bool isWorking) {
-    write_idx.working = isWorking;
+    write_idx.working.store(isWorking, std::memory_order_relaxed);
   };
   void SetReadWorking(bool isWorking) {
-    read_idx.working = isWorking;
+    read_idx.working.store(isWorking, std::memory_order_relaxed);
   };
   bool IsWriteWorking() const {
-    return write_idx.working;
+    return write_idx.working.load(std::memory_order_relaxed);
   };
   bool IsReadWorking() const {
-    return read_idx.working;
+    return read_idx.working.load(std::memory_order_relaxed);
   };
   bool WriteQueue(void* cur_paras);
   bool ReadQueue();
+#ifndef BUILD_LIBTORCH
+  // Caller holds mu_enqueue; the consumer has released the last occupied slot.
+  void ReleaseQueueContextStorageIfIdle();
+#endif
   void CheckDeviceError(int ret, std::string& err_msg);
   void ThrowDeviceError(RepoStatus current_status, void* cur_paras);
 
  private:
   void* data = nullptr;
+#ifndef BUILD_LIBTORCH
+  // Optional context storage outside QueueParas to preserve the callback ABI.
+  // Allocate on the first correlated operation. Reclaim only while inactive
+  // and empty, with mu_enqueue held (or after the consumer is joined).
+  std::unique_ptr<QueueExecutionContext[]> queue_context_storage_;
+  std::atomic<QueueExecutionContext*> queue_context_slots_{nullptr};
+#endif
   std::thread consumer;
   int efd_read;
   int efd_write;
@@ -180,7 +201,7 @@ class Repository : public NPUQueueBase {
   sring_idx read_idx;
   sring_idx write_idx;
   std::atomic<RepoStatus> repo_status;
-  bool need_empty = false;
+  std::atomic<bool> need_empty{false};
   bool initialized = false;
   std::mutex mu_empty;
   // In theory, this is not necessary.

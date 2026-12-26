@@ -1,4 +1,7 @@
 #include "torch_npu/csrc/core/npu/NPUQueue.h"
+#ifndef BUILD_LIBTORCH
+#include "torch_npu/csrc/profiler/mspti_correlation_context.h"
+#endif
 #include "torch_npu/csrc/core/npu/NPUStream.h"
 #include "torch_npu/csrc/core/npu/npu_log.h"
 #include "torch_npu/csrc/core/npu/NPUAffinityController.h"
@@ -14,6 +17,7 @@
 #include "torch_npu/csrc/core/npu/PythonGilBridge.h"
 
 #include <ATen/record_function.h>
+#include <mutex>
 #include <unistd.h>
 #include <sstream>
 #include <system_error>
@@ -153,7 +157,6 @@ NPUCallBackRegisterBuilder::NPUCallBackRegisterBuilder(
 // a large amount of device memory is occupied at the same time;
 // if the capacity is too small, and the main thread is fast enough,
 // it does not make full use of concurrent design capabilities.
-static constexpr size_t kQueueCapacity = 4096;
 static std::string repo_error;
 static std::string acl_error;
 
@@ -225,8 +228,8 @@ NPUStatus Repository::MakeSureQueueEmpty(bool check_error) {
   TORCH_NPU_QUEUE_LOGD(
       "MakeSureQueueEmpty: start, device = %d, write_idx = %u, read_idx = %u, status = %d",
       device_idx,
-      write_idx.idx,
-      read_idx.idx,
+      write_idx.idx.load(std::memory_order_relaxed),
+      read_idx.idx.load(std::memory_order_relaxed),
       GetStatus());
   std::string error_msg;
   std::string runtime_error;
@@ -252,21 +255,21 @@ NPUStatus Repository::MakeSureQueueEmpty(bool check_error) {
     uint64_t u = 1;
     while (!IsEmptyQueue()) {
       std::lock_guard<std::mutex> lock(mu_empty);
-      need_empty = true;
-      __sync_synchronize();
+      need_empty.store(true, std::memory_order_relaxed);
+      std::atomic_thread_fence(std::memory_order_seq_cst);
       if (!IsEmptyQueue()) { // double-check, very important idea
         TORCH_NPU_QUEUE_LOGI(
             "MakeSureQueueEmpty: wait for efd_empty, device = %d, write_idx = %u, read_idx = %u, status = %d",
             device_idx,
-            write_idx.idx,
-            read_idx.idx,
+            write_idx.idx.load(std::memory_order_relaxed),
+            read_idx.idx.load(std::memory_order_relaxed),
             GetStatus());
         s = eventfd_read(efd_empty, &u);
         TORCH_NPU_QUEUE_LOGI(
             "MakeSureQueueEmpty: wait for efd_empty end, device = %d, write_idx = %u, read_idx = %u, status = %d, s = %d",
             device_idx,
-            write_idx.idx,
-            read_idx.idx,
+            write_idx.idx.load(std::memory_order_relaxed),
+            read_idx.idx.load(std::memory_order_relaxed),
             GetStatus(),
             s);
         if (s != 0) {
@@ -281,7 +284,7 @@ NPUStatus Repository::MakeSureQueueEmpty(bool check_error) {
           return NPU_STATUS_INTERNAL_ERROR;
         }
       }
-      need_empty = false;
+      need_empty.store(false, std::memory_order_relaxed);
     }
   }
 
@@ -344,12 +347,23 @@ NPUStatus Repository::MakeSureQueueEmpty(bool check_error) {
   TORCH_NPU_QUEUE_LOGD(
       "MakeSureQueueEmpty: clearing successful, device = %d, write_idx = %u, read_idx = %u, status = %d",
       device_idx,
-      write_idx.idx,
-      read_idx.idx,
+      write_idx.idx.load(std::memory_order_relaxed),
+      read_idx.idx.load(std::memory_order_relaxed),
       GetStatus());
 
   return NPU_STATUS_SUCCESS;
 }
+
+#ifndef BUILD_LIBTORCH
+void Repository::ReleaseQueueContextStorageIfIdle() {
+  // mu_enqueue prevents new publications. An acquire observation of the
+  // empty ring means the consumer has finished accessing its last context.
+  if (queue_context_storage_ && !torch_npu::profiler::IsMsptiCorrelationSessionActive() && IsEmptyQueue()) {
+    queue_context_slots_.store(nullptr, std::memory_order_release);
+    queue_context_storage_.reset();
+  }
+}
+#endif
 
 bool Repository::WriteQueue(void* cur_paras) {
   std::lock_guard<std::mutex> lock(mu_enqueue);
@@ -361,24 +375,45 @@ bool Repository::WriteQueue(void* cur_paras) {
     TORCH_NPU_QUEUE_LOGI(
         "WriteQueue: taskqueue is full, device = %d, write_idx = %u, read_idx = %u, status = %d",
         device_idx,
-        write_idx.idx,
-        read_idx.idx,
+        write_idx.idx.load(std::memory_order_relaxed),
+        read_idx.idx.load(std::memory_order_relaxed),
         GetStatus());
     return false;
   }
 
-  __sync_synchronize();
-  manager().Copy(data, write_idx.idx, cur_paras);
-  __sync_synchronize();
+  const auto writeIndex = write_idx.idx.load(std::memory_order_relaxed);
+#ifndef BUILD_LIBTORCH
+  const bool profiling = torch_npu::profiler::IsMsptiCorrelationSessionActive();
+  if (profiling) {
+    const auto context = torch_npu::profiler::CaptureQueueExecutionContext();
+    // mu_enqueue serializes producers. Publish new storage before the
+    // release-store of write_idx.
+    if (context.token != 0 && !queue_context_storage_) {
+      queue_context_storage_ = std::make_unique<QueueExecutionContext[]>(kQueueCapacity);
+      queue_context_slots_.store(queue_context_storage_.get(), std::memory_order_release);
+    }
+    // Clear uncorrelated slots during an active recording too, including
+    // wraparound within that same epoch.
+    if (queue_context_storage_) {
+      queue_context_storage_[writeIndex] = context;
+    }
+  } else if (queue_context_storage_) {
+    // No context write for inactive tasks. Any old slot belongs to an older
+    // epoch and is rejected by the consumer, even across a restart.
+    ReleaseQueueContextStorageIfIdle();
+  }
+#endif
+  manager().Copy(data, writeIndex, cur_paras);
 
   TORCH_NPU_QUEUE_LOGD(
       "WriteQueue: write success, %s, device = %d, write_idx = %u, read_idx = %u, status = %d",
       get_func_error_msg(cur_paras).c_str(),
       device_idx,
-      write_idx.idx,
-      read_idx.idx,
+      writeIndex,
+      read_idx.idx.load(std::memory_order_relaxed),
       GetStatus());
-  write_idx.idx = (write_idx.idx + 1) & (kQueueCapacity - 1);
+  // Publish both QueueParas and QueueExecutionContext after they are written.
+  write_idx.idx.store((writeIndex + 1) & (kQueueCapacity - 1), std::memory_order_release);
   return true;
 }
 
@@ -441,35 +476,51 @@ bool Repository::ReadQueue() {
     }
   }
 
-  __sync_synchronize();
+  const auto readIndex = read_idx.idx.load(std::memory_order_relaxed);
 #ifndef BUILD_LIBTORCH
-  at_npu::native::NpuUtils::ProfReportMarkDataToNpuProfiler(2, data, read_idx.idx);
-  auto ret = manager().Call(data, read_idx.idx);
-  at_npu::native::NpuUtils::ProfReportMarkDataToNpuProfiler(3, data, read_idx.idx);
+  at_npu::native::NpuUtils::ProfReportMarkDataToNpuProfiler(2, data, readIndex);
+#endif
+  int ret = 0;
+#ifndef BUILD_LIBTORCH
+  auto* contextSlots = queue_context_slots_.load(std::memory_order_acquire);
+  if (contextSlots != nullptr && torch_npu::profiler::IsMsptiCorrelationSessionActive() &&
+      contextSlots[readIndex].token != 0) {
+    // Restore only a potentially active correlation. The scope validates
+    // the epoch again before its native Push.
+    torch_npu::profiler::ScopedQueueExecutionContext scope(contextSlots[readIndex]);
+    ret = manager().Call(data, readIndex);
+  } else {
+    ret = manager().Call(data, readIndex);
+  }
 #else
-  auto ret = manager().Call(data, read_idx.idx);
+  // The standalone C++ build does not compile or link the MSPTI profiler.
+  ret = manager().Call(data, readIndex);
+#endif
+#ifndef BUILD_LIBTORCH
+  at_npu::native::NpuUtils::ProfReportMarkDataToNpuProfiler(3, data, readIndex);
 #endif
   if (ret != 0) {
-    repo_error = get_func_error_msg(manager().getCurrentParams(data, read_idx.idx));
+    repo_error = get_func_error_msg(manager().getCurrentParams(data, readIndex));
     ASCEND_LOGE(
         "---Thread---%llu: device = %d, write_idx = %u, read_idx = %u, status = %d, ret = %d",
         std::this_thread::get_id(),
         device_idx,
-        write_idx.idx,
-        read_idx.idx,
+        write_idx.idx.load(std::memory_order_relaxed),
+        read_idx.idx.load(std::memory_order_relaxed),
         GetStatus(),
         ret);
     TORCH_NPU_QUEUE_LOGI(
         "ReadQueue: read failed, %s, device = %d, write_idx = %u, read_idx = %u, status = %d, ret = %d",
         repo_error.c_str(),
         device_idx,
-        write_idx.idx,
-        read_idx.idx,
+        write_idx.idx.load(std::memory_order_relaxed),
+        read_idx.idx.load(std::memory_order_relaxed),
         GetStatus(),
         ret);
     while (!IsEmptyQueue()) { // ignore other tasks
-      manager().Release(data, read_idx.idx, releaseQueue);
-      read_idx.idx = (read_idx.idx + 1) & (kQueueCapacity - 1);
+      const auto discardIndex = read_idx.idx.load(std::memory_order_relaxed);
+      manager().Release(data, discardIndex, releaseQueue);
+      read_idx.idx.store((discardIndex + 1) & (kQueueCapacity - 1), std::memory_order_release);
     }
     std::string err_msg;
     CheckDeviceError(ret, err_msg);
@@ -491,8 +542,8 @@ bool Repository::ReadQueue() {
       ASCEND_LOGI(
           "ReadQueue: SynchronizeDevice with FORCE STOP, device = %d, write_idx = %u, read_idx = %u, status = %d, ret = %d, acl_ret = %d",
           device_idx,
-          write_idx.idx,
-          read_idx.idx,
+          write_idx.idx.load(std::memory_order_relaxed),
+          read_idx.idx.load(std::memory_order_relaxed),
           GetStatus(),
           ret,
           acl_ret);
@@ -500,17 +551,17 @@ bool Repository::ReadQueue() {
     return false;
   }
 
-  manager().Release(data, read_idx.idx, releaseQueue);
-  __sync_synchronize();
+  manager().Release(data, readIndex, releaseQueue);
 
   TORCH_NPU_QUEUE_LOGD(
       "ReadQueue: read success, %s, device = %d, write_idx = %u, read_idx = %u, status = %d",
-      get_func_error_msg(manager().getCurrentParams(data, read_idx.idx)).c_str(),
+      get_func_error_msg(manager().getCurrentParams(data, readIndex)).c_str(),
       device_idx,
-      write_idx.idx,
-      read_idx.idx,
+      write_idx.idx.load(std::memory_order_relaxed),
+      read_idx.idx.load(std::memory_order_relaxed),
       GetStatus());
-  read_idx.idx = (read_idx.idx + 1) & (kQueueCapacity - 1);
+  // Allow the producer to reuse this slot only after all accesses are complete.
+  read_idx.idx.store((readIndex + 1) & (kQueueCapacity - 1), std::memory_order_release);
 
   if (GetStatus() == RepoStatus::STOP_EXIT) {
     // The "stop_device" function will first set the "FORCE STOP" state, and
@@ -525,8 +576,8 @@ bool Repository::ReadQueue() {
     ASCEND_LOGI(
         "ReadQueue: SynchronizeDevice with FORCE STOP, device = %d, write_idx = %u, read_idx = %u, status = %d, ret = %d, acl_ret = %d",
         device_idx,
-        write_idx.idx,
-        read_idx.idx,
+        write_idx.idx.load(std::memory_order_relaxed),
+        read_idx.idx.load(std::memory_order_relaxed),
         GetStatus(),
         ret,
         acl_ret);
@@ -564,8 +615,8 @@ void Repository::Enqueue(void* cur_paras) {
       "Enqueue: start, %s, device = %d, write_idx = %u, read_idx = %u, status = %d",
       get_func_error_msg(cur_paras).c_str(),
       device_idx,
-      write_idx.idx,
-      read_idx.idx,
+      write_idx.idx.load(std::memory_order_relaxed),
+      read_idx.idx.load(std::memory_order_relaxed),
       GetStatus());
 
   const RepoStatus current_status = GetStatus();
@@ -649,13 +700,13 @@ void Repository::Enqueue(void* cur_paras) {
     ret = WriteQueue(cur_paras);
     if (ret == false) {
       SetWriteWorking(false);
-      __sync_synchronize();
+      std::atomic_thread_fence(std::memory_order_seq_cst);
       if (IsFullQueue()) {
         TORCH_NPU_QUEUE_LOGI(
             "Enqueue: taskqueue is full, wait for efd_write, device = %d, write_idx = %u, read_idx = %u, status = %d",
             device_idx,
-            write_idx.idx,
-            read_idx.idx,
+            write_idx.idx.load(std::memory_order_relaxed),
+            read_idx.idx.load(std::memory_order_relaxed),
             GetStatus());
         // double check the current thread hold a Gil lock
         // and release the GIL to TE op compiler in case the acl thread
@@ -677,8 +728,8 @@ void Repository::Enqueue(void* cur_paras) {
         TORCH_NPU_QUEUE_LOGI(
             "Enqueue: taskqueue is full, wait for efd_write end, device = %d, write_idx = %u, read_idx = %u, status = %d, s = %d",
             device_idx,
-            write_idx.idx,
-            read_idx.idx,
+            write_idx.idx.load(std::memory_order_relaxed),
+            read_idx.idx.load(std::memory_order_relaxed),
             GetStatus(),
             s);
         if (s != 0) {
@@ -692,7 +743,7 @@ void Repository::Enqueue(void* cur_paras) {
       }
       continue;
     }
-    __sync_synchronize();
+    std::atomic_thread_fence(std::memory_order_seq_cst);
     while (!IsReadWorking()) {
       s = eventfd_write(efd_read, u);
       if (s != 0) {
@@ -742,21 +793,33 @@ void Repository::Dequeue() {
         continue;
       }
 
+#ifndef BUILD_LIBTORCH
+      // The consumer is about to wait for work. Try to reclaim retired
+      // storage without waiting for a producer (which may be waiting for
+      // this consumer). The helper rechecks both session state and emptiness.
+      if (queue_context_slots_.load(std::memory_order_acquire) != nullptr &&
+          !torch_npu::profiler::IsMsptiCorrelationSessionActive()) {
+        std::unique_lock<std::mutex> lock(mu_enqueue, std::try_to_lock);
+        if (lock.owns_lock()) {
+          ReleaseQueueContextStorageIfIdle();
+        }
+      }
+#endif
       SetReadWorking(false);
-      __sync_synchronize();
+      std::atomic_thread_fence(std::memory_order_seq_cst);
       if (IsEmptyQueue()) {
         TORCH_NPU_QUEUE_LOGI(
             "Dequeue: taskqueue is empty, wait for efd_read, device = %d, write_idx = %u, read_idx = %u, status = %d",
             device_idx,
-            write_idx.idx,
-            read_idx.idx,
+            write_idx.idx.load(std::memory_order_relaxed),
+            read_idx.idx.load(std::memory_order_relaxed),
             GetStatus());
         s = eventfd_read(efd_read, &u);
         TORCH_NPU_QUEUE_LOGI(
             "Dequeue: taskqueue is empty, wait for efd_read end, device = %d, write_idx = %u, read_idx = %u, status = %d, s = %d",
             device_idx,
-            write_idx.idx,
-            read_idx.idx,
+            write_idx.idx.load(std::memory_order_relaxed),
+            read_idx.idx.load(std::memory_order_relaxed),
             GetStatus(),
             s);
         if (s != 0) {
@@ -770,8 +833,8 @@ void Repository::Dequeue() {
       }
       continue;
     }
-    __sync_synchronize();
-    notify_empty = need_empty && IsEmptyQueue(); // need_empty && (ret == false || IsEmptyQueue());
+    std::atomic_thread_fence(std::memory_order_seq_cst);
+    notify_empty = need_empty.load(std::memory_order_relaxed) && IsEmptyQueue();
     while (notify_empty) {
       s = eventfd_write(efd_empty, u);
       if (s != 0) {
@@ -783,7 +846,7 @@ void Repository::Dequeue() {
       }
       break;
     }
-    __sync_synchronize();
+    std::atomic_thread_fence(std::memory_order_seq_cst);
     while (!IsWriteWorking()) {
       s = eventfd_write(efd_write, u);
       if (s != 0) {
@@ -816,8 +879,8 @@ void Repository::ReleaseResource() {
 }
 
 void Repository::ClearQueue() {
-  read_idx.idx = write_idx.idx;
-  __sync_synchronize();
+  // Consumer-side discard: acquire the last published write position.
+  read_idx.idx.store(write_idx.idx.load(std::memory_order_acquire), std::memory_order_release);
   eventfd_write(efd_empty, 1);
   eventfd_write(efd_write, 1);
 }
@@ -845,7 +908,8 @@ Repository::~Repository() {
 }
 
 bool Repository::IsFullQueue() const {
-  return ((write_idx.idx + 1) & (kQueueCapacity - 1)) == read_idx.idx;
+  return ((write_idx.idx.load(std::memory_order_relaxed) + 1) & (kQueueCapacity - 1)) ==
+      read_idx.idx.load(std::memory_order_acquire);
 }
 
 bool Repository::CheckInit() const {
@@ -890,9 +954,10 @@ std::string Repository::GetPara() {
   if (IsEmptyQueue()) {
     return "EmptyQueue";
   }
-  __sync_synchronize();
-  std::string repo_para = get_func_error_msg(manager().getCurrentParams(data, read_idx.idx));
-  __sync_synchronize();
+  std::atomic_thread_fence(std::memory_order_seq_cst);
+  const auto readIndex = read_idx.idx.load(std::memory_order_acquire);
+  std::string repo_para = get_func_error_msg(manager().getCurrentParams(data, readIndex));
+  std::atomic_thread_fence(std::memory_order_seq_cst);
   return repo_para;
 }
 
@@ -901,11 +966,9 @@ bool ReleaseQueue::WriteToReleaseQueue(void* cur_paras) {
   if (IsFullQueue()) {
     return false;
   }
-  __sync_synchronize();
-  releaseManager().CopyRealseParam(data, write_idx.idx, cur_paras);
-
-  __sync_synchronize();
-  write_idx.idx = (write_idx.idx + 1) & (kReleaseQueueCapacity - 1);
+  const auto writeIndex = write_idx.idx.load(std::memory_order_relaxed);
+  releaseManager().CopyRealseParam(data, writeIndex, cur_paras);
+  write_idx.idx.store((writeIndex + 1) & (kReleaseQueueCapacity - 1), std::memory_order_release);
   return true;
 }
 
@@ -934,11 +997,9 @@ bool ReleaseQueue::ReadFromReleaseQueue() {
     return false;
   }
 
-  __sync_synchronize();
-  releaseManager().ReleaseParam(data, read_idx.idx);
-
-  __sync_synchronize();
-  read_idx.idx = (read_idx.idx + 1) & (kReleaseQueueCapacity - 1);
+  const auto readIndex = read_idx.idx.load(std::memory_order_relaxed);
+  releaseManager().ReleaseParam(data, readIndex);
+  read_idx.idx.store((readIndex + 1) & (kReleaseQueueCapacity - 1), std::memory_order_release);
 
   return true;
 }
@@ -1041,7 +1102,8 @@ ReleaseQueue::~ReleaseQueue() {
 }
 
 bool ReleaseQueue::IsFullQueue() const {
-  return ((write_idx.idx + 1) % kReleaseQueueCapacity) == read_idx.idx;
+  return ((write_idx.idx.load(std::memory_order_relaxed) + 1) % kReleaseQueueCapacity) ==
+      read_idx.idx.load(std::memory_order_acquire);
 }
 
 RepoStatus ReleaseQueue::GetStatus() const {
