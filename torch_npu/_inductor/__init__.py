@@ -355,6 +355,7 @@ def _load_triton_backend():
     patch_count_bytes()
 
     torch._inductor.config.comprehensive_padding = False
+    torch._inductor.config.layout_optimization = False
 
     _fasta_autotune = os.environ.get("FASTAUTOTUNE", "0") == "1"
     _fasta_autotune_method = os.getenv("AUTOTUNE_METHOD", "Expert")
