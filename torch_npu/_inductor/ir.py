@@ -6,7 +6,7 @@ from sympy import Integer
 
 from torch._inductor import config
 from torch._inductor.codegen.common import BackendFeature
-from torch._inductor.ir import Reduction, ReductionHint, sympy_product
+from torch._inductor.ir import REDUCTION_COMBINE_FN, Reduction, ReductionHint, sympy_product
 from torch._inductor.virtualized import V
 
 def reduction_split_factor(reduction_ranges):
@@ -22,6 +22,15 @@ def reduction_split_factor(reduction_ranges):
     if not ranges:
         return 1
     return min(ranges)
+
+
+def _is_in_npu_split_range(hint, numel_hint, reduction_numel_hint):
+    if hint == ReductionHint.INNER:
+        return 1 <= numel_hint <= 8 and reduction_numel_hint >= 262_144
+    if hint == ReductionHint.OUTER:
+        return 2 <= numel_hint <= 128 and reduction_numel_hint >= 8_192
+    return False
+
 
 def num_splits(
     device,
@@ -61,7 +70,6 @@ def num_splits(
     reduction_numel_hint = V.graph.sizevars.optimization_hint(reduction_numel)
     numel_hint = V.graph.sizevars.optimization_hint(sympy_product(ranges))
     if not (_is_static(reduction_numel_hint) and _is_static(numel_hint)):
-        # We don't support unbacked symints
         return ReductionHint.DEFAULT, 1
 
     if reduction_type == "scan" and device.type == "npu":
@@ -85,6 +93,34 @@ def num_splits(
         and config.split_reductions
     )
 
+    hint = ReductionHint.INNER if numel_hint == 1 else ReductionHint.DEFAULT
+    if (
+        device.type == "npu"
+        and _orig_num_splits is not None
+        and os.getenv("TORCHINDUCTOR_NPU_BACKEND", "default") == "default"
+        and numel_hint > 0
+        and reduction_numel_hint > 1
+        and reduction_type in REDUCTION_COMBINE_FN
+    ):
+        hint, split = _orig_num_splits(
+            device,
+            dst_dtype,
+            src_dtype,
+            inner_fn,
+            ranges,
+            reduction_ranges,
+            reduction_type,
+            reduction_numel,
+            input_node,
+        )
+        if (
+            should_split
+            and len(reduction_ranges) == 1
+            and _is_in_npu_split_range(hint, numel_hint, reduction_numel_hint)
+            and 1 <= split < reduction_numel_hint
+        ):
+            return hint, split
+
     if should_split:
         inner_reduction_splits = reduction_split_factor
     else:
@@ -101,7 +137,7 @@ def num_splits(
         # (e.g. [n, 1024] -> reduction_ranges == [n, 1024]).
         num_dynamic_reduction = sum(1 for r in reduction_ranges if not _is_static(r))
         if num_dynamic_reduction == 1:
-            return ReductionHint.INNER, 1
+            return hint, 1
         if (
             reduction_type in ("max", "min")
             and device.type == "npu"
@@ -118,8 +154,8 @@ def num_splits(
             if npu_config.rsplit_outer:
                 return ReductionHint.INNER, 1024
         split = inner_reduction_splits(reduction_ranges)
-        return ReductionHint.INNER, split
-    return ReductionHint.DEFAULT, 1
+        return hint, split
+    return hint, 1
 
 _orig_num_splits = None
 
