@@ -16,6 +16,7 @@ from torch.testing._internal.common_utils import TestCase, run_tests, IS_JETSON,
 from torch._utils_internal import get_file_path_2
 import torch_npu
 import torch_npu.testing
+from torch_npu.distributed._transport._compat import _missing_torch_transport
 
 
 temp_filter = {
@@ -800,8 +801,17 @@ class TestPublicBindings(TestCase):
             "torch_npu._inductor.dependencies",
         }
 
+        missing_transport = _missing_torch_transport()
+        missing_stream_transport = _missing_torch_transport(stream=True)
         errors = []
         for mod, excep_type in failures:
+            if excep_type is ImportError or excep_type is ModuleNotFoundError:
+                if missing_transport and (mod == "torch_npu.distributed._transport.hixl"
+                                          or mod.startswith("torch_npu.distributed._transport.hixl.")):
+                    continue
+                if missing_stream_transport and mod == "torch_npu.distributed._transport.hixl._npu_stream":
+                    continue
+
             if mod in public_allowlist:
                 continue
 

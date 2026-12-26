@@ -885,6 +885,9 @@ setup(
             'hccl = torch_npu._init.registry.distributed:register_distributed_backend_for_npu',
             'lccl = torch_npu._init.registry.distributed:register_distributed_backend_for_npu',
         ],
+        'torch.distributed.transports': [
+            'hixl = torch_npu.distributed._transport.hixl:HIXLTransport',
+        ],
         'torch_dynamo_backends': [
             'npu = torch_npu.dynamo:_npu_backend_entrypoint',
             'npugraph_ex = torch_npu.dynamo:_npugraph_ex_backend_entrypoint',
