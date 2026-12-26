@@ -313,18 +313,21 @@ def _split_kernels(source):
 
 
 class TestScalarBlockLoadShape(TestCase):
-    """Guards for the constant-index scalar-load provenance, both directions.
+    """Guards for the constant-index scalar-load provenance across all regimes.
 
-    A 0-dim operand is loaded at a constant index and, in a NON-degenerate
-    kernel, upstream's load() reassigns result_var to
-    `tl.broadcast_to(tmp, expand_shape)`, so the value it returns -- and every
-    consumer, e.g. `.to(tl.float32)` -- has rank >= 1 while reconstructing the
-    shape from the index alone yields (). Asserting `len(var.shape) == 0`
-    against that value fails to compile, so the reconstruction keeps upstream's
-    expected shape for exactly this provenance.
-
-    In a DEGENERATE kernel the [1] broadcast is stripped from the final source,
-    so () stays correct there and rank-0 assertions must still be emitted.
+    A 0-dim operand is loaded at a constant index:
+      1. In a NON-degenerate kernel WITHOUT load masks, NPUTritonKernel.indexing
+         keeps the load 0-d (`expand_str=""`, `expand_shape=()`), so its scalar
+         consumers (e.g. `.to(tl.float32)`) remain 0-d and are asserted at
+         rank 0 without emitting a synthetic `[1]` broadcast.
+      2. In a NON-degenerate kernel WITH load masks (`_load_mask`), `indexing`
+         keeps `expand_str="[1]"` / `expand_shape=(1,)` so upstream's `load()`
+         emits `tl.broadcast_to(..., [1])` + `tl.where(mask, ...)` at the mask's
+         tile rank (`>= 1`). Reconstructing from the constant index alone would
+         yield `()`, so `_npu_masked_scalar_load_shape` preserves the masked
+         value's real rank (`>= 1`) for it and its consumers.
+      3. In a DEGENERATE kernel, any `[1]` broadcast is stripped from the final
+         source, so `()` stays correct there and rank-0 assertions are emitted.
     """
 
     @torch._inductor.config.patch({
@@ -333,14 +336,9 @@ class TestScalarBlockLoadShape(TestCase):
         "test_configs.runtime_triton_shape_assert": True,
         "test_configs.runtime_triton_dtype_assert": True,
     })
-    def test_scalar_cast_consumer_not_asserted_rank0(self, device):
-        """Non-degenerate kernel: a broadcast scalar load feeding a dtype cast
-        must be asserted at its real rank, never rank 0.
-
-        The cast is created EXPLICITLY (a float16 0-dim operand converted to
-        float32) rather than left to dtype promotion: a same-dtype graph emits
-        no convert node at all, which would make this guard vacuous. This is
-        the provenance KLDiv's fp16 backward hit, reproduced without KLDiv.
+    def test_unmasked_scalar_cast_consumer_asserted_rank0(self, device):
+        """Non-degenerate kernel: an unmasked constant-index scalar load stays
+        0-d through an explicit dtype cast and emits no `[1]` broadcast wrap.
         """
         scalar = torch.tensor(2.5, device=device, dtype=torch.float16)
         vec = torch.linspace(-1.0, 1.0, 8, device=device, dtype=torch.float32).requires_grad_()
@@ -354,43 +352,123 @@ class TestScalarBlockLoadShape(TestCase):
         self.assertEqual(actual, expected)
         self.assertEqual(actual_grads, expected_grads, atol=0, rtol=0)
 
-        # tmpN names are per-kernel, and `source` concatenates the forward and
-        # backward wrappers, so every check below is scoped to ONE kernel body.
-        # Without that scoping a backward broadcast (e.g. tmp3) collides with a
-        # legitimately rank-0 tmp3 in the forward kernel.
         kernels = _split_kernels(source)
         self.assertTrue(kernels, f"no triton kernels in generated source:\n{source[:3000]}")
         checked = 0
         found_broadcast = False
         for kname, body in kernels:
+            self.assertNotRegex(
+                body,
+                r"tl\.broadcast_to\([^,]+,\s*\[1\]\)",
+                f"{kname}: unexpected [1] scalar broadcast wrap:\n{body[:3000]}",
+            )
             broadcasts = re.findall(r"(tmp\d+) = tl\.broadcast_to\((tmp\d+), \[[^\]]+\]\)", body)
             if broadcasts:
                 found_broadcast = True
+            for bcast_var, _src in broadcasts:
+                self.assertNotIn(
+                    f"tl.static_assert(len({bcast_var}.shape) == 0)", body,
+                    f"{kname}: broadcast {bcast_var} asserted rank 0",
+                )
+            if "xnumel = 8" not in body:
+                continue
+            scalar_loads = re.findall(
+                r"(tmp\d+) = tl\.load\((?:in_ptr|in_out_ptr)\d+ \+ \(0\)\)(?:\.to\([^)]+\))?",
+                body,
+            )
+            for load_var in scalar_loads:
+                for consumer in re.findall(rf"(tmp\d+) = {re.escape(load_var)}\.to\(", body):
+                    self.assertIn(
+                        f"tl.static_assert(len({consumer}.shape) == 0)",
+                        body,
+                        f"{kname}: cast consumer {consumer} of {load_var} missing "
+                        f"rank-0 shape assertion:\n{body[:3000]}",
+                    )
+                    checked += 1
+        self.assertTrue(
+            found_broadcast,
+            f"expected a reduction broadcast in some kernel:\n{source[:3000]}",
+        )
+        self.assertTrue(
+            checked,
+            "no dtype-cast consumer of an unmasked 0-d scalar load was generated "
+            f"in the non-degenerate kernel; the guard would be vacuous:\n{source[:3000]}",
+        )
+
+    @torch._inductor.config.patch({
+        "force_disable_caches": True,
+        "implicit_fallbacks": False,
+        "test_configs.runtime_triton_shape_assert": True,
+        "test_configs.runtime_triton_dtype_assert": True,
+    })
+    def test_scalar_cast_consumer_not_asserted_rank0(self, device):
+        """Non-degenerate kernel: a masked broadcast scalar load feeding an
+        explicit dtype cast must be asserted at its real rank, never rank 0.
+
+        `slice_scatter` evaluates `s.expand(4).to(torch.float32)` under
+        `ops.masked`, so the constant-index load of `s` carries `_load_mask`,
+        keeps `expand_str="[1]"`, and returns `tl.where(mask, bcast, 0.0)` at
+        the mask's tile rank before the explicit `.to(tl.float32)` consumer.
+        """
+        scalar = torch.tensor(2.5, device=device, dtype=torch.float16)
+        vec = torch.linspace(-1.0, 1.0, 8, device=device, dtype=torch.float32).requires_grad_()
+
+        def fn(v, s):
+            return torch.slice_scatter(
+                v, s.expand(4).to(torch.float32), dim=0, start=2, end=6
+            )
+
+        expected = fn(vec, scalar)
+        expected_grads = torch.autograd.grad(expected.sum(), (vec,))
+        actual, actual_grads, source = _compile_fwd_bwd(fn, (vec, scalar), (vec,))
+        self.assertEqual(actual, expected)
+        self.assertEqual(actual_grads, expected_grads, atol=0, rtol=0)
+
+        # tmpN names are per-kernel, and `source` concatenates the forward and
+        # backward wrappers, so every check below is scoped to ONE kernel body.
+        kernels = _split_kernels(source)
+        self.assertTrue(kernels, f"no triton kernels in generated source:\n{source[:3000]}")
+        checked = 0
+        found_masked_broadcast = False
+        for kname, body in kernels:
+            broadcasts = re.findall(r"(tmp\d+) = tl\.broadcast_to\((tmp\d+), \[[^\]]+\]\)", body)
             for bcast_var, _loaded in broadcasts:
                 self.assertNotIn(
                     f"tl.static_assert(len({bcast_var}.shape) == 0)", body,
                     f"{kname}: broadcast {bcast_var} asserted rank 0",
                 )
-                for consumer in re.findall(rf"(tmp\d+) = {re.escape(bcast_var)}\.to\(", body):
+                masked_vars = re.findall(
+                    rf"(tmp\d+) = (?:tl|npu_triton_helpers)\.where\([^,]+, {re.escape(bcast_var)}, [^\n]+\)",
+                    body,
+                )
+                if masked_vars:
+                    found_masked_broadcast = True
+                for masked_var in masked_vars:
                     self.assertNotIn(
-                        f"tl.static_assert(len({consumer}.shape) == 0)", body,
-                        f"{kname}: cast consumer {consumer} of {bcast_var} asserted rank 0",
+                        f"tl.static_assert(len({masked_var}.shape) == 0)", body,
+                        f"{kname}: masked scalar load {masked_var} asserted rank 0",
                     )
-                    self.assertRegex(
-                        body,
-                        rf"tl\.static_assert\(\(?len\({consumer}\.shape\) == [1-9]",
-                        f"{kname}: cast consumer {consumer} of {bcast_var} carries no "
-                        f"rank>=1 shape assertion:\n{body[:3000]}",
-                    )
-                    checked += 1
+                for src_var in (bcast_var, *masked_vars):
+                    for consumer in re.findall(rf"(tmp\d+) = {re.escape(src_var)}\.to\(", body):
+                        self.assertNotIn(
+                            f"tl.static_assert(len({consumer}.shape) == 0)", body,
+                            f"{kname}: cast consumer {consumer} of {src_var} asserted rank 0",
+                        )
+                        self.assertRegex(
+                            body,
+                            rf"tl\.static_assert\(\(?len\({consumer}\.shape\) == [1-9]",
+                            f"{kname}: cast consumer {consumer} of {src_var} carries no "
+                            f"rank>=1 shape assertion:\n{body[:3000]}",
+                        )
+                        checked += 1
         self.assertTrue(
-            found_broadcast,
-            f"expected a broadcast scalar load in some kernel:\n{source[:3000]}",
+            found_masked_broadcast,
+            f"expected a masked broadcast scalar load in some kernel:\n{source[:3000]}",
         )
         self.assertTrue(
             checked,
-            f"no dtype-cast consumer of a broadcast scalar load was generated in any "
-            f"kernel; the guard would be vacuous:\n{source[:3000]}",
+            "no dtype-cast consumer of a masked broadcast scalar load was generated "
+            f"in any kernel; the guard would be vacuous:\n{source[:3000]}",
         )
 
     @dtypes(torch.float32)

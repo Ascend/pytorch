@@ -4152,7 +4152,9 @@ class NPUTritonKernel(TritonKernel):
             saved_loads_buf = self.loads
             pre_hoist_len = len(self._npu_pre_group_loads._lines)
             self.loads = self._npu_pre_group_loads
+        prev_in_scalar_load = getattr(self, "_npu_in_scalar_load", False)
         try:
+            self._npu_in_scalar_load = True
             result_var = super().load(name, index)
             if hoist_pre_group:
                 # Verify no non-reduction range masks were attached; revert if so.
@@ -4187,6 +4189,7 @@ class NPUTritonKernel(TritonKernel):
         finally:
             if saved_loads_buf is not None:
                 self.loads = saved_loads_buf
+            self._npu_in_scalar_load = prev_in_scalar_load
             self._npu_capture_prepared_load_index = False
             self._npu_prepared_load_index = None
             self._npu_prepared_load_options = None
@@ -4819,6 +4822,7 @@ class NPUTritonKernel(TritonKernel):
         # set by reduction() for the duration of one upstream call, None
         # otherwise.  The writeline proxy and create_cse_var read it.
         self._npu_acc_emission = None
+        self._npu_in_scalar_load: bool = False
         super().__init__(*args, **kwargs)
         # Accumulator inits and resize slices are born here (the upstream
         # giant reduction method writes them inline, no method-level hook),
@@ -6296,6 +6300,21 @@ class NPUTritonKernel(TritonKernel):
             new_mask_vars.add(self._load_mask)
 
         self.filter_masks(new_mask_vars)
+
+        # Unmasked constant-index scalar loads stay 0-d so intermediate ops/casts
+        # and multi-dim reduction broadcasts never carry a synthetic [1] block
+        # rank; masked scalar loads keep "[1]" so upstream load() still enters
+        # its append_broadcast + tl.where(mask, ...) branch.
+        if (
+            getattr(self, "_npu_in_scalar_load", False)
+            and is_sympy_integer_like(index)
+            and copy_shape is None
+            and not new_mask_vars
+            and expand_shape == (1,)
+            and expand_str == "[1]"
+        ):
+            expand_str = ""
+            expand_shape = ()
 
         # When _load_mask references axes the pointer index doesn't (constant_pad_nd emits
         # ``tmp = x0 < c`` but a load indexes only x1), tl.load broadcasts the mask and any
