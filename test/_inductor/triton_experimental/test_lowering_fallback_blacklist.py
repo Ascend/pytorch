@@ -441,9 +441,11 @@ class TestLoweringFallbackBlacklist(TestCase):
                      torch.ops._c10d_functional.all_reduce_.default,
                      torch.ops._c10d_functional.reduce_scatter_tensor_coalesced.default,
                      torch.ops._c10d_functional.wait_tensor.default,
-                     aten.hypot.default, aten.contiguous.default, aten.mul_.Scalar)),
+                     aten.hypot.default, aten.contiguous.default, aten.mul_.Scalar,
+                     # released by batch B11 (with !50750's int64 bitwise exemption)
+                     aten.bitwise_left_shift.Tensor, prims.bitwise_xor.default)),
             (True, (aten.embedding.default, aten.cumprod.default, aten.frexp.Tensor,
-                    aten.frexp.Tensor_out, aten.bitwise_left_shift.Tensor, prims.bitwise_xor.default,
+                    aten.frexp.Tensor_out,
                     prims.inductor_seed.default, prims.inductor_seeds.default,
                     prims.inductor_random.default, aten.add_.Tensor, aten.mul_.Tensor,
                     aten.randn_like.default, aten._unsafe_index_put.default)),

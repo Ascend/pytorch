@@ -138,9 +138,6 @@ LOWERING_FALLBACK_NAMES = frozenset(
         "aten.__ilshift__.Tensor",
         "aten.__irshift__",
         "aten.__ixor__",
-        "aten.__lshift__.Tensor",
-        "aten.__lshift__.int",
-        "aten.__rshift__",
         "aten._adaptive_avg_pool2d.default",
         "aten._adaptive_avg_pool2d.out",
         "aten._adaptive_avg_pool2d_backward.out",
@@ -238,12 +235,8 @@ LOWERING_FALLBACK_NAMES = frozenset(
         "aten.bernoulli.p",
         "aten.bernoulli_.Tensor",
         "aten.bernoulli_.float",
-        "aten.bitwise_left_shift.Tensor",
-        "aten.bitwise_left_shift_.Tensor",
         "aten.bitwise_left_shift_.Tensor_Scalar",
         "aten.bitwise_not_.default",
-        "aten.bitwise_right_shift",
-        "aten.bitwise_xor",
         "aten.bucketize.Tensor",
         "aten.cholesky_inverse.out",
         "aten.cholesky_solve.out",
@@ -452,10 +445,6 @@ LOWERING_FALLBACK_NAMES = frozenset(
         "prims.atan2.default",
         "prims.bessel_j0.default",
         "prims.bessel_j1.default",
-        # restored 2026-12-04 (rmch P1): prims.bitwise_xor removed without the
-        # i64 exemption truncates high bits; waits for !50750 prims.bitwise_*
-        # exemption before releasing.
-        "prims.bitwise_xor",
         "prims.ceil.default",
         "prims.digamma.default",
         "prims.div.default",

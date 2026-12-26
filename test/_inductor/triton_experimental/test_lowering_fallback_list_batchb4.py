@@ -3,11 +3,13 @@
 """Blacklist-slim regression for batch B4.
 
 Removes 17 entries (11 bitwise + 6 pooling) from ``LOWERING_FALLBACK_NAMES``
-and keeps 18 sibling/restored entries blacklisted (bitwise i64-truncation wait
-for !50750, TE multi-axis max_with_index codegen defects — report: 等修复 /
-#6295 / compile-failure / perf). Adds 5 full-overload precision guards to
+and keeps 10 sibling/restored entries blacklisted (#50168 in-place i64
+truncation, adaptive_max_pool2d/avg_pool2d compile/perf, TE multi-axis
+max_with_index codegen defects). Adds 5 full-overload precision guards to
 ``LOWERING_PRECISION_FALLBACK_NAMES`` so the released bitwise tensor overloads
-stay lossless on full-width int64.
+stay lossless on full-width int64. The 8 #6295-blocked bitwise entries B4
+originally kept were released by batch B11 once !50750's int64 exemption
+landed (see test_lowering_fallback_list_batchb11.py).
 
 Run:  python test/_inductor/triton_experimental/test_lowering_fallback_list_batchb4.py
 """
@@ -47,22 +49,19 @@ REMOVED = frozenset({
 # only the exact overloads above are released, adjacent family members keep
 # their fallback entries).
 RETAINED = frozenset({
-    # restored this revision (report: 等修复 - i64 truncation / #6295 / compile
-    # failure / perf; kept blacklisted until the TE lowering bugs are fixed)
+    # #50168 (i64 truncation, in-place functionalization twin) still open:
+    # these stay blacklisted until the in-place i64 demotion is fixed.
     "aten.__ilshift__.Tensor", "aten.__irshift__", "aten.__ixor__",
-    "aten.__lshift__.Tensor", "aten.__lshift__.int", "aten.__rshift__",
-    "aten.adaptive_max_pool2d", "aten.avg_pool2d",
-    "aten.bitwise_left_shift.Tensor", "aten.bitwise_left_shift_.Tensor",
     "aten.bitwise_left_shift_.Tensor_Scalar",
-    "aten.bitwise_right_shift", "aten.bitwise_xor",
+    # compile failure after removal (upstream adaptive_max_pool2d shape check)
+    # / profiler regression (avg_pool2d 3x): kept until those are addressed.
+    "aten.adaptive_max_pool2d", "aten.avg_pool2d",
     # restored 2026-12-04 (rmch P0/P1): TE multi-axis max_with_index codegen
     # defects make the forward pool-with-indices removals 258x-532x slower with
     # corrupted output indices (negative -111 -> backward OOB), and the
-    # fractional pools mismatch eager (max_diff 3413/2411); prims.bitwise_xor
-    # truncates high-bit int64 until !50750's prims.bitwise_* exemption lands.
+    # fractional pools mismatch eager (max_diff 3413/2411).
     "aten.max_pool2d_with_indices", "aten.max_pool3d_with_indices",
     "aten.fractional_max_pool2d", "aten.fractional_max_pool3d",
-    "prims.bitwise_xor",
     # aligned 2026-12-04: the __and__/__or__/__lshift__.Scalar_out and
     # bitwise_left_shift.Tensor_Scalar_out siblings removed by batch B6, and the
     # pooling backward entries removed by batch B10; dropped here so the
