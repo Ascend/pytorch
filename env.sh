@@ -21,7 +21,7 @@ export LD_LIBRARY_PATH=${LD_LIBRARY_PATH}:/usr/local/openblas/lib
 export LD_LIBRARY_PATH=${LD_LIBRARY_PATH}:/usr/local/lib/
 export LD_LIBRARY_PATH=${LD_LIBRARY_PATH}:/usr/lib64/
 export LD_LIBRARY_PATH=${LD_LIBRARY_PATH}:/usr/lib/
-export LD_LIBRARY_PATH=${LD_LIBRARY_PATH}:/usr/lib/aarch64_64-linux-gnu
+export LD_LIBRARY_PATH=${LD_LIBRARY_PATH}:/usr/lib/aarch64-linux-gnu
 
 # 配置自定义环境变量
 export HCCL_WHITELIST_DISABLE=1

@@ -788,7 +788,7 @@ manylinux_tags = [
     "manylinux_2_31_aarch64",
     "manylinux_2_34_x86_64",
     "manylinux_2_34_aarch64",
-    "manylinux_2_35_x86_64"
+    "manylinux_2_35_x86_64",
     "manylinux_2_35_aarch64",
 ]
 is_manylinux = os.environ.get("AUDITWHEEL_PLAT", None) in manylinux_tags

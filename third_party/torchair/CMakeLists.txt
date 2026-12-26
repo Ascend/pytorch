@@ -1,11 +1,11 @@
 cmake_minimum_required(VERSION 3.18 FATAL_ERROR)
 
 if(NOT DEFINED TORCHAIR_TARGET_PYTHON)
-  message(FATAL_ERROR, "torchair target python path is not defined")
+  message(FATAL_ERROR "torchair target python path is not defined")
 endif()
 
 if(NOT DEFINED TORCHAIR_INSTALL_PREFIX)
-  message(FATAL_ERROR, "torchair install prefix is not defined")
+  message(FATAL_ERROR "torchair install prefix is not defined")
 endif()
 
 set(TORCHAIR_BASE ${CMAKE_CURRENT_LIST_DIR}/torchair)
