@@ -1231,13 +1231,34 @@ def fold_redundant_ops(graph: torch.fx.Graph):
     eliminate_dead_code(graph, changed, fold_redundant_ops.__name__)
 
 
+def _collect_output_feeding_nodes(graph):
+    output_node = list(graph.nodes)[-1]
+    if output_node.op != "output":
+        return set()
+    reachable = set()
+    stack = list(output_node.all_input_nodes)
+    while stack:
+        cur = stack.pop()
+        if cur in reachable:
+            continue
+        reachable.add(cur)
+        for inp in cur.all_input_nodes:
+            if inp not in reachable:
+                stack.append(inp)
+    return reachable
+
+
 @register_custom_pass(PassType.PRE)
 def dtype_optimal_pass(graph: torch.fx.Graph) -> None:
     """Narrow unnecessary int64 to int32: if the values of torch.arange or to(int64)
     fit safely in int32, downgrade the dtype to cut memory traffic and compute cost."""
+    output_feeders = _collect_output_feeding_nodes(graph)
     cast_dtype_limit = [torch.float32, torch.int32, torch.bool, torch.int16, torch.int8]
     changed = False
     for node in list(graph.nodes):  # use list to avoid mutating while iterating
+        # filter out the output node
+        if node in output_feeders:
+            continue
         if (
             node.op == "call_function"
             and node.target == torch.arange
