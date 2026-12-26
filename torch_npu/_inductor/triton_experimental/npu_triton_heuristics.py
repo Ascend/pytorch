@@ -1015,7 +1015,10 @@ class NPUCachingAutotuner(CachingAutotuner):
         We rebuild Configs from one of the failed configs as a template — that
         preserves backend compile options riding the Config.extra_options slot
         (``auto_blockify_size``) — but override the *_BLOCK kwargs with powers
-        of two in [1, 256].
+        of two in [1, 4096]: mid-range tiles rescue kernels whose
+        candidate budget was sized by pointer width (fp16 buffers, fp32
+        compute), where every primary candidate exceeds UB and only small
+        tiles used to survive.
         Reduction R*_BLOCK kwargs are left untouched (UB overflow is dominated
         by the pointwise tile; reduction tiles are sized differently).
         """
@@ -1039,7 +1042,15 @@ class NPUCachingAutotuner(CachingAutotuner):
                 if isinstance(hint, int) and hint > 0:
                     size_hint_for_key[k] = hint
 
-        small_blocks = [1, 2, 4, 8, 16, 32, 64, 128, 256]
+        sweep_ceiling = 4096 if len(block_keys) == 1 else 256
+        # rmch 12-25: applying the same ceiling to every axis of a multi-axis
+        # kernel builds (512,512)..(4096,4096) tiles that are guaranteed
+        # UB-overflow candidates and only burn failed compiles. The mid-range
+        # rescue targets 1D pointwise tiles; multi-axis fallbacks keep the
+        # 256 per-axis ceiling (block product still reaches 65536).
+        small_blocks = [b for b in
+                        (1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096)
+                        if b <= sweep_ceiling]
 
         def _cap(key, val):
             hint = size_hint_for_key.get(key)
