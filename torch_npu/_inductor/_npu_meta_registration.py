@@ -584,3 +584,44 @@ def _npu_fix_qr_fallback_layouts():
 
 _npu_fix_generator_state_fallback()
 _npu_fix_qr_fallback_layouts()
+
+
+@register_meta_npu(
+    aten.native_layer_norm_backward.default,
+    avoid_fallback_flag=True,
+)
+def meta_native_layer_norm_backward_npu(
+    grad_out,
+    input,
+    normalized_shape,
+    mean,
+    rstd,
+    weight,
+    bias,
+    output_mask,
+):
+    if device_hint(input) == "npu":
+        # The NPU backward operator returns contiguous gradient tensors even
+        # when the input is a non-contiguous channels-last view.
+        grad_input = (
+            torch.empty(input.shape, dtype=input.dtype, device=input.device)
+            if output_mask[0]
+            else None
+        )
+        grad_weight = (
+            torch.empty(normalized_shape, dtype=weight.dtype, device=input.device)
+            if output_mask[1] and weight is not None
+            else None
+        )
+        grad_bias = (
+            torch.empty(normalized_shape, dtype=bias.dtype, device=input.device)
+            if output_mask[2] and bias is not None
+            else None
+        )
+        return grad_input, grad_weight, grad_bias
+
+    from torch._decomp.decompositions import native_layer_norm_backward
+
+    return native_layer_norm_backward(
+        grad_out, input, normalized_shape, mean, rstd, weight, bias, output_mask
+    )

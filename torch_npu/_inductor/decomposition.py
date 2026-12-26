@@ -13,7 +13,6 @@ from torch._inductor.utils import _use_autotune_backend, sympy_product
 from torch._prims_common.wrappers import out_wrapper  # noqa: F401
 import torch.nn.functional as F
 from . import config as npu_config
-from .lowering_common import run_once
 
 
 aten = torch.ops.aten
@@ -361,6 +360,10 @@ def _register_triton_decompositions():
         aten.erfc,                      # register decomposition
         aten.native_layer_norm,
         aten.repeat_interleave.Tensor,  # perf issue
+        aten.log_softmax,
+        aten._log_softmax,
+        aten.native_layer_norm_backward,
+        aten.upsample_bilinear2d,
         aten.slice_backward,
         *(
             [aten.embedding_dense_backward]
@@ -467,6 +470,22 @@ def _register_triton_decompositions():
 
 
     _register_npu_triton_decompositions()
+    # Avoid prims.fma in _softmax_backward_data (default backend falls back prims.fma
+    # to unfused aclnnMul + aclnnAdd).
+    _override_softmax_backward_decomp_no_fma()
+    # Prevent AOTAutograd/ProxyTensor from eagerly decomposing upsample_bilinear2d
+    # before Inductor sees it: removing it from DECOMPOSITION_OVERLOAD_OP alone is
+    # not enough because upsample_bilinear2d.{vec,default} register implicit Python
+    # kernels on DispatchKey.Autograd / CompositeImplicitAutograd (op.py_kernels).
+    # Only disable upsample_bilinear2d here (not upsample_nearest{1,2,3}d, whose
+    # C++ CompositeImplicitAutograd .vec kernels specialize dynamic batch dims via
+    # guard_int when their Python py_kernels are popped), then forward .vec to
+    # .default so the op reaches Inductor intact and falls back to aclnn
+    # ResizeBilinearV2 / ResizeBilinearV2Grad.
+    disable_implicit_decomposition(
+        ('aten.upsample_bilinear2d.vec', 'aten.upsample_bilinear2d.default')
+    )
+    _register_upsample_bilinear2d_vec_dispatcher()
 
 def _register_mlir_dvm_decompositions():
     # Import anir config lazily here only: this module is imported by every NPU
@@ -788,22 +807,33 @@ def _register_mlir_dvm_decompositions():
 _te_python_dispatcher_lib = None
 
 
-@run_once
-def disable_implicit_decomposition():
+_DEFAULT_IMPLICIT_DECOMP_DISABLE_OPS = (
+    'aten.upsample_nearest1d.vec', 'aten.upsample_nearest1d.default',
+    'aten.upsample_nearest2d.vec', 'aten.upsample_nearest2d.default',
+    'aten.upsample_nearest3d.vec', 'aten.upsample_nearest3d.default',
+    'aten.upsample_bilinear2d.vec', 'aten.upsample_bilinear2d.default',
+)
+_DISABLED_IMPLICIT_DECOMP_OPS = set()
+
+
+def disable_implicit_decomposition(disable_aten_ops=None):
     '''
     Disable implicit decomposition of some aten ops to avoid poor performance.
     '''
-    disable_aten_ops = [
-        'aten.upsample_nearest1d.vec', 'aten.upsample_nearest1d.default',
-        'aten.upsample_nearest2d.vec', 'aten.upsample_nearest2d.default',
-        'aten.upsample_nearest3d.vec', 'aten.upsample_nearest3d.default',
-        'aten.upsample_bilinear2d.vec', 'aten.upsample_bilinear2d.default',
-    ]
+    target_ops = (
+        set(_DEFAULT_IMPLICIT_DECOMP_DISABLE_OPS)
+        if disable_aten_ops is None
+        else set(disable_aten_ops)
+    )
+    pending_ops = target_ops - _DISABLED_IMPLICIT_DECOMP_OPS
+    if not pending_ops:
+        return
 
     for op_override in decomposition_table.keys():
-        if str(op_override) in disable_aten_ops:
+        if str(op_override) in pending_ops:
             op_override.py_kernels.pop(DispatchKey.Autograd, None)
             op_override.py_kernels.pop(DispatchKey.CompositeImplicitAutograd, None)
+    _DISABLED_IMPLICIT_DECOMP_OPS.update(pending_ops)
 
 
 def _override_matmul_should_fold_for_npu():
