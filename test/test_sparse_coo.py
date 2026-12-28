@@ -502,7 +502,7 @@ class TestSparseCoo(TestCase):
         self.assertRtolEqual(res_npu._values(), res_cpu._values())
 
     @SupportedDevices(['Ascend910B'])
-    def test_sparse_sum(self):
+    def test_sparse_sum_coalesced_dim(self):
         sparse_coo_npu, sparse_coo_cpu = self._create_sparse_coo_coalesced_tensor(torch.float)
         res_cpu = sparse_coo_cpu.sum([0])
         res_npu = sparse_coo_npu.sum([0])

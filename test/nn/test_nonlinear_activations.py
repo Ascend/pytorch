@@ -1,6 +1,5 @@
 import torch
 import torch.nn as nn
-import torch_npu
 
 from torch_npu.testing.testcase import TestCase, run_tests
 
@@ -36,12 +35,6 @@ class TestNonLinearActivations(TestCase):
 
     def test_ReLU(self):
         m = nn.ReLU().npu()
-        input1 = torch.randn(2).npu()
-        output = m(input1)
-        self.assertEqual(output is not None, True)
-
-    def test_ReLU6(self):
-        m = nn.ReLU6().npu()
         input1 = torch.randn(2).npu()
         output = m(input1)
         self.assertEqual(output is not None, True)

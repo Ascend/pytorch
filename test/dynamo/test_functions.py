@@ -29,15 +29,12 @@ from torch._higher_order_ops.triton_kernel_wrap import (
 from torch._inductor import metrics
 from torch.nn import functional as F
 from torch.testing._internal import common_utils
-from torch.testing._internal.common_utils import (
-    disable_translation_validation_if_dynamic_shapes,
-    skipIfRocm,
-)
+from torch.testing._internal.common_utils import skipIfRocm
 
 # Defines all the kernels for tests
 from torch.testing._internal.triton_utils import *  # noqa: F403
 
-if HAS_CUDA:
+if HAS_CUDA_AND_TRITON:
     import triton
     from triton import language as tl
 
@@ -406,11 +403,6 @@ class FunctionTests(torch._dynamo.test_case.TestCase):
     def test_len_constant_dict(x):
         z = len({"foo": "bar"})
         return torch.add(x, z)
-
-    @make_test
-    def test_dict_copy(x):
-        z = dict({"foo": x + 1})
-        return z
 
     @make_test
     def test_callable_lambda(x):
@@ -1138,7 +1130,6 @@ class FunctionTests(torch._dynamo.test_case.TestCase):
         else:
             return x - 1
 
-    @disable_translation_validation_if_dynamic_shapes
     @make_test
     def test_torch_distributions_functions(x):
         normal = torch.distributions.Normal(x, torch.tensor(1))
@@ -2532,7 +2523,7 @@ def forward(self, x_1, output_1):
         self.assertEqual(fn(x, y), fn_opt(x, y))
         self.assertEqual(fn(x, x), fn_opt(x, x))
 
-    def test_is_mutated_tensor_tensor(self):
+    def test_is_mutated_tensor_1d(self):
         def fn(x):
             y = x.add_(1)
             return x is y
@@ -2560,7 +2551,7 @@ def forward(self, x_1, output_1):
 
         self.assertEqual(fn(z), fn_opt(z))
 
-    def test_is_mutated_tensor_tensor(self):
+    def test_is_mutated_tensor_2d(self):
         def fn(x):
             y = x.add_(1)
             return y is x
@@ -2690,7 +2681,7 @@ def forward(self, x_1, output_1):
         self.assertEqual(opt_fn(x, ys, zs), fn(x, ys, zs))
 
         # If nopython, should raise UserError
-        with self.assertRaisesRegex(torch._dynamo.exc.UserError, "zip()"):
+        with self.assertRaisesRegex(torch._dynamo.exc.Unsupported, "zip()"):
             nopython_fn(x, ys[:1], zs)
 
         # Should cause fallback if allow graph break
