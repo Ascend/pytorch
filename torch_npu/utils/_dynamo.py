@@ -158,6 +158,88 @@ class _NpuBackendScope(_NpuBackendEnvScope):
         return self
 
 
+_npu_te_pending_registrations = 0
+
+# Chain hop count from the Dynamo callback down to the compile wrapper
+# (CatchErrorsWrapper -> ConvertFrame -> WrapBackendDebug -> wrapper); a few
+# spare hops keep this working if upstream inserts another layer.
+_NPU_CALLBACK_CHAIN_DEPTH = 8
+
+
+def _npu_resolve_compile_wrapper(callback):
+    """The ``_TorchCompileInductorWrapper`` a Dynamo callback compiles with.
+
+    Dynamo documents ``_torchdynamo_orig_backend`` as the chain down to the
+    original backend (see torch/_dynamo/convert_frame.py); walk it instead of
+    assuming a fixed nesting. Returns None for callbacks that do not end in an
+    inductor wrapper (eager/custom backends, export shims).
+    """
+    from torch import _TorchCompileInductorWrapper
+
+    node = callback
+    for _ in range(_NPU_CALLBACK_CHAIN_DEPTH):
+        if isinstance(node, _TorchCompileInductorWrapper):
+            return node
+        node = getattr(node, "_torchdynamo_orig_backend", None)
+        if node is None:
+            return None
+    return None
+
+
+def _npu_arm_te_registration(wrapper):
+    """Activate the TE registrar for one wrapper that is about to be used.
+
+    Idempotent per wrapper: the flag is cleared before registering, so the
+    pre-trace hook and the call-compiler backstop cannot double-register.
+    """
+    global _npu_te_pending_registrations
+    if not getattr(wrapper, "_npu_te_registration_pending", False):
+        return
+    wrapper._npu_te_registration_pending = False
+    _npu_te_pending_registrations = max(_npu_te_pending_registrations - 1, 0)
+    with _NpuBackendEnvScope("triton_experimental"):
+        register_inductor_npu()
+
+
+def _patch_dynamo_pre_trace_arming():
+    """Arm pending TE wrappers at the Dynamo frame-conversion entry.
+
+    This is the earliest per-use hook that still precedes the trace: the
+    eval-frame callback runs before Dynamo converts the frame, and the
+    callback identifies its own backend, so only the wrapper actually being
+    compiled with is armed. A wrapper that is merely constructed (and a
+    ``default``-backend wrapper compiled in the same process) leaves the
+    global registrar state untouched.
+    """
+    if getattr(_patch_dynamo_pre_trace_arming, "_is_patched", False):
+        return
+    from torch._dynamo.convert_frame import CatchErrorsWrapper
+
+    src_call = CatchErrorsWrapper.__call__
+
+    @functools.wraps(src_call)
+    def new_call(self, *args, **kwargs):
+        # Fast path for every process that never built a TE wrapper.
+        if _npu_te_pending_registrations:
+            wrapper = _npu_resolve_compile_wrapper(self)
+            if wrapper is not None:
+                _npu_arm_te_registration(wrapper)
+        return src_call(self, *args, **kwargs)
+
+    CatchErrorsWrapper.__call__ = new_call
+    _patch_dynamo_pre_trace_arming._is_patched = True
+
+
+def _npu_mark_te_registration_pending(wrapper):
+    """Defer this wrapper's TE registration to its first actual use."""
+    global _npu_te_pending_registrations
+    if getattr(wrapper, "_npu_te_registration_pending", False):
+        return
+    wrapper._npu_te_registration_pending = True
+    _npu_te_pending_registrations += 1
+    _patch_dynamo_pre_trace_arming()
+
+
 def patch_inductor_wrapper():
     from torch import _TorchCompileInductorWrapper
 
@@ -168,6 +250,8 @@ def patch_inductor_wrapper():
         # Backend initialization lives in the loaders and the upstream
         # _inductor_backend_init hook; MLIR keeps its construction-time
         # initialization until its stream-recovery semantics is confirmed.
+        # TE arms its registrar at the first use of this wrapper instead (see
+        # _npu_mark_te_registration_pending).
         options = compat_translate_compile_options(options)
         if options:
             if "fxrt" in options and not _register_inductor_fxrt_config():
@@ -200,6 +284,27 @@ def patch_inductor_wrapper():
             _patch_shape_handling()
         backend = _resolve_npu_backend_from_wrapper(self)
         if backend == "triton_experimental":
+            # The TE registrar must run before the first TE compile's Dynamo
+            # trace, not at the call-compiler entry: it pops the forward
+            # nearest py_kernels (disable_implicit_decomposition), and a trace
+            # taken before that pop decomposes the forward into the arange
+            # machinery, whose backward misses the 1d/3d explicit fallback and
+            # is numerically wrong on the process's first TE compile only.
+            # Registering here, in the constructor, would do that for a
+            # wrapper that is never called, so arm it at this wrapper's first
+            # use instead; the arming point still precedes the trace.
+            # Measured scope (A5, torch 2.16): deferring removes only this
+            # path's own registration. Upstream's __init__ -> apply_options
+            # -> init_backend_registration() invokes the device module's
+            # _inductor_backend_init hook inside the backend env scope above
+            # and loads the backend at construction time on upstream/master
+            # and on the installed wheel too, so a TE wrapper built with
+            # options still switches the registrar there; changing that
+            # belongs to the hook, not here.
+            # register_inductor_npu() is idempotent and stays re-armed at the
+            # call-compiler entry
+            # (compat_prepare_inductor_backend_for_call).
+            _npu_mark_te_registration_pending(self)
             from torch._inductor import config as inductor_config
 
             if self.config.get("cpp_wrapper", inductor_config.cpp_wrapper):
@@ -228,6 +333,12 @@ def patch_inductor_wrapper():
                 compat_compile_option("npu_backend"), options.get("npu_backend")
             )
         )
+        if backend == "triton_experimental":
+            # Backstop for compile paths that do not pass the eval-frame
+            # callback (a backend invoked directly, export shims): arming is
+            # too late to shape this trace, but it keeps the pending flag and
+            # the registrar state consistent for the rest of the process.
+            _npu_arm_te_registration(self)
         with backend_request_scope(backend, isolate=True), _NpuBackendScope(backend):
             if backend == "ascendc":
                 from torch_npu.dynamo._deterministic_guard import (

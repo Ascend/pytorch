@@ -555,6 +555,55 @@ def _npu_pointwise_tile_contract(kernel, free_tile_nodes, scalar_odo_names):
     return {}
 
 
+def _npu_axis_align_exempt(kernel):
+    """True when this kernel must not align an axis whose static length equals
+    ``config.tile_align``.
+
+    At that exact boundary every generated block width rounds back up to the
+    whole axis (length 8, align 8: XBLOCK 4/2/1 all emit ``real_block`` 8), so a
+    kernel that only compiles BELOW full tile has no solution at all -- the
+    autotune-side fulltile-x0 filter cannot replace a candidate it has no
+    narrower width to replace it with. Measured on A5 (CANN 930 /
+    triton-ascend 3.6.0): ``F.interpolate(scale_factor=0.5)`` backward on
+    ``(2, 3, 8, 8)`` fails every candidate AND the small-block sweep in
+    ``TritonToLinalg``; with the alignment dropped the same kernel compiles and
+    matches eager exactly.
+
+    Scoped to kernels carrying the nearest2d-backward origin, which is the only
+    probed family that fails at full tile. Alignment is a burst-efficiency
+    measure (padded lanes are trimmed by ``index < numel``), so dropping it
+    trades a clean 32B tile for a kernel that compiles, never a result.
+    """
+    try:
+        from .triton import _npu_schedule_has_upsample_nearest2d_backward
+    except ImportError:
+        return False
+    features = getattr(kernel, "features", None)
+    return bool(
+        _npu_schedule_has_upsample_nearest2d_backward(
+            getattr(features, "node_schedule", None)
+        )
+    )
+
+
+def _npu_skip_axis_align(length, tile_align, exempt):
+    """Whether the innermost contiguous axis must keep its tile alignment.
+
+    - dynamic length: keep aligning (cannot prove sub-block; dynamic conv relies
+      on it);
+    - static length below the alignment: skip (rounding up is pure padding, and
+      a broadcast tail's padded arange collides with the next axis's stride);
+    - static length exactly at the alignment: skip only for an exempt kernel
+      (see :func:`_npu_axis_align_exempt`).
+    """
+    if not isinstance(length, (int, sympy.Integer)):
+        return False
+    length = int(length)
+    if length < tile_align:
+        return True
+    return bool(exempt) and length <= tile_align
+
+
 def _codegen_header_npu_for_tree(kernel, tree, code, outer_blocks=None):
     """NPU linearize-mode header generator for a single IterationRangesRoot
     (kernel and tree passed explicitly)."""
@@ -666,6 +715,7 @@ def _codegen_header_npu_for_tree(kernel, tree, code, outer_blocks=None):
                 )
             except Exception:
                 _skip_align_inner_reduction = False
+    _align_exempt = _npu_axis_align_exempt(kernel) if _tile_align > 1 else False
     if _tile_align > 1 and not _skip_align_inner_reduction:
         # Innermost contiguous axis = the free node with a static divisor == 1.
         for _n in _block_def_nodes:
@@ -680,10 +730,27 @@ def _codegen_header_npu_for_tree(kernel, tree, code, outer_blocks=None):
                 # padded arange collides with the next axis's stride (7->148us).
                 # Only align an axis spanning >= one full block; dynamic lengths
                 # keep aligning (can't prove sub-block; dynamic-conv relies on it).
-                if isinstance(_n.length, (int, sympy.Integer)) and int(_n.length) < _tile_align:
+                # An exempt kernel also skips the length == align boundary, where
+                # alignment leaves no width below the axis at all; see
+                # _npu_axis_align_exempt.
+                if _npu_skip_axis_align(_n.length, _tile_align, _align_exempt):
                     continue
                 _align_node_name = _n.name
                 break
+
+    # Publish the alignment this header ACTUALLY applied, per axis of this tree,
+    # so the autotune-side fulltile-x0 predicate reads a fact instead of
+    # re-deriving the rules above. The two drifted once already: the predicate
+    # compared the raw XBLOCK while this header aligned real_block back up to
+    # the full tile, so candidates 4/2/1 on an 8-long axis were all kept and all
+    # generated a full tile. Rewritten on every pass (the linearize rebuild calls
+    # this generator again), so a stale entry cannot survive.
+    _applied_align = getattr(kernel, "_npu_axis_align_applied", None)
+    if not isinstance(_applied_align, dict):
+        _applied_align = {}
+        kernel._npu_axis_align_applied = _applied_align
+    for _n in _block_def_nodes:
+        _applied_align[_n.name] = _tile_align if _n.name == _align_node_name else 1
 
     def _align_rb(node_name, rhs):
         """Round a real_block RHS up to the next multiple of A (constexpr-preserving;

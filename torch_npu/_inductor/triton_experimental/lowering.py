@@ -15,7 +15,9 @@
 # limitations under the License.
 
 import logging
+import math
 import operator
+import struct
 import sympy
 from ..config import Ascend950 as _SOC_VERSION_ASCEND_950
 from . import config as ncfg
@@ -30,6 +32,7 @@ from .lowering_fallback_list import (
 import torch
 from torch._decomp import get_decompositions
 from torch._inductor.lowering import (
+    avg_pool2d,
     lowerings,
     make_fallback,
     register_lowering,
@@ -2015,12 +2018,334 @@ def _register_npu_inductor_fallbacks():  # noqa: F811
     overwrite_lowering(torch.ops.aten.index.Tensor, npu_index,
                        type_promotion_kind=None)
     _register_value_only_max_min_dim_lowerings()
+    overwrite_lowering(
+        aten.upsample_nearest2d_backward.default,
+        npu_upsample_nearest2d_backward,
+        type_promotion_kind=None,
+    )
     _register_scatter_src_lowering()
     _register_mm_dtype_lowering()
     _register_dtype_aware_triton_routing()
     _wrap_scan_safe_domain_guard()
     _register_convolution_bias_routing()
     _register_precision_fallbacks()
+
+
+_NEAREST2D_BWD_MAX_UNROLL_WINDOW = 64
+# Provable exactness bound for single-step float32 inverse-index correction and
+# int32 arithmetic: for 1 <= gi_d, go_d <= 2^20 (1_048_576), both integers are
+# exact in IEEE-754 float32 (< 2^24) and |ceil(f32(k * s_bwd)) - exact_start(k)|
+# <= 1, so one -1/+1 step is bit-exact for every finite positive scale. Larger
+# static axes conservatively delegate to fallback_handler.
+_NEAREST2D_BWD_MAX_F32_EXACT_DIM = 1 << 20
+_NEAREST2D_BWD_MAX_INT32_DIM = (1 << 31) - 2
+
+
+def _f32_scalar(val: float) -> float:
+    return struct.unpack("<f", struct.pack("<f", float(val)))[0]
+
+
+def _try_static_int(val):
+    if isinstance(val, bool):
+        return None
+    if isinstance(val, int):
+        return val
+    if isinstance(val, sympy.Integer):
+        return int(val)
+    if isinstance(val, sympy.Expr) and val.is_number and val.is_integer:
+        return int(val)
+    return None
+
+
+def _try_static_scale(scale):
+    if scale is None:
+        return True, None
+    if isinstance(scale, bool):
+        return False, None
+    if isinstance(scale, (int, float)):
+        val = float(scale)
+        return (math.isfinite(val), val)
+    if isinstance(scale, sympy.Expr) and scale.is_number:
+        val = float(scale)
+        return (math.isfinite(val), val)
+    return False, None
+
+
+def _exact_nearest_start_host(k: int, gi_d: int, go_d: int, inv_s: float, s_bwd: float) -> int:
+    if k <= 0:
+        return 0
+    if k >= gi_d:
+        return go_d
+    j = int(math.ceil(_f32_scalar(_f32_scalar(k) * s_bwd)))
+    j = max(0, min(go_d, j))
+    while j > 0 and math.floor(_f32_scalar(_f32_scalar(j - 1) * inv_s)) >= k:
+        j -= 1
+    while j < go_d and math.floor(_f32_scalar(_f32_scalar(j) * inv_s)) < k:
+        j += 1
+    return j
+
+
+def _nearest2d_axis_spec(gi_d: int, go_d: int, scale, all_axes_equal=False):
+    """Describe exact backward range mapping for one spatial axis.
+
+    Reference is eager upsample_nearest2d_backward on NPU (the device tests
+    in this file compare the compiled result against NPU eager); the general
+    mapping is the exact preimage of the ATen forward ``nearest_idx`` index
+    function, which is what ATen CPU scatters through:
+    - whole-tensor spatial sizes equal -> identity (factor 1), even when an
+      explicit scale differs from 1 (e.g. scale_factor=1.24 on a 4x4 map).
+      The short-circuit is whole-tensor, hence ``all_axes_equal``: a single
+      equal axis inside an otherwise rescaled tensor still honors its
+      explicit scale;
+    - explicit positive scale -> per-axis floorf(j * (1/scale)) mapping, even
+      when the size ratio happens to be integral (scale_factor=2.1 on
+      4 -> 8 must not take the 2x fast path). An explicit scale that states
+      exactly a power-of-2 size ratio (scale_factor=4.0 on 32 -> 128) is the
+      one case where the two agree bit for bit, and takes the integer fast
+      path;
+    - scale omitted/non-positive -> go_d == gi_d identity or go_d == 2 * gi_d
+      2x fast path, else floorf(float32(j) * float32(gi_d) / float32(go_d)),
+      clamped to gi_d - 1.
+    Explicit scale == 1.0/2.0 has the same mapping as the id/2x fast paths.
+    No CUDA parity is claimed: the CUDA backward kernel builds its bins from
+    ``min(ceilf(k * scale), go)`` and has no equal-size identity
+    short-circuit, so for equal sizes with an explicit scale it differs from
+    both this mapping and ATen CPU.
+    """
+    explicit_scale = scale is not None and scale > 0.0
+    if go_d == gi_d and (
+        all_axes_equal or not explicit_scale or scale == 1.0
+    ):
+        return ("id", 1, 1, None, None)
+    if go_d == 2 * gi_d and (
+        not explicit_scale or scale == 2.0
+    ):
+        return ("2x", 2, 2, None, None)
+    if explicit_scale:
+        inv_s = _f32_scalar(1.0 / scale)
+    else:
+        inv_s = _f32_scalar(_f32_scalar(gi_d) / _f32_scalar(go_d))
+    if not (inv_s > 0.0 and math.isfinite(inv_s)):
+        return None
+    s_bwd = _f32_scalar(1.0 / float(inv_s))
+    if not (s_bwd > 0.0 and math.isfinite(s_bwd)):
+        return None
+
+    # Exact power-of-2 integer factor: the window partition of
+    # avg_pool2d(factor) is the exact preimage of floorf(j * (1/scale)) when
+    # 1/scale is exact in IEEE-754 float32, which holds for a power-of-2
+    # ratio. Taken both when the scale is omitted/non-positive (ratio derived
+    # from float32(gi_d) / float32(go_d)) and when an explicit scale states
+    # exactly that ratio (scale_factor=4.0 on 32 -> 128 maps identically to
+    # the derived 4x path; a non-power-of-2 integer scale like 3.0 or a
+    # non-integer one like 2.1 keeps the general scale path, where the ratio
+    # and the scale can disagree).
+    fast_factor = None
+    if go_d % gi_d == 0:
+        ratio = go_d // gi_d
+        explicit_matches_ratio = explicit_scale and scale == float(ratio)
+        if (
+            (not explicit_scale or explicit_matches_ratio)
+            and (ratio & (ratio - 1)) == 0
+            and go_d <= (1 << 24)
+        ):
+            fast_factor = ratio
+
+    last_start = _exact_nearest_start_host(gi_d - 1, gi_d, go_d, inv_s, s_bwd)
+    kmax = max(
+        1,
+        min(
+            go_d,
+            max(math.ceil(1.0 / float(inv_s)) + 1, go_d - last_start),
+        ),
+    )
+    return ("scale", fast_factor, kmax, inv_s, s_bwd)
+
+
+def npu_upsample_nearest2d_backward(
+    x, output_size=None, input_size=None, scales_h=None, scales_w=None
+):
+    """Scale-aware Triton lowering for aten.upsample_nearest2d_backward.default.
+
+    Matches eager NPU upsample_nearest2d_backward; see
+    :func:`_nearest2d_axis_spec` for the index mapping and for how it relates
+    to the ATen CPU and CUDA backward kernels.
+    - Spatial input/output sizes equal on every axis are identity regardless
+      of explicit scale; explicit scales otherwise drive the per-axis
+      mapping.
+    - Exact integer fast path (1x, 2x, or an exact power-of-2 ratio, taken
+      both without an explicit scale and with an explicit scale that states
+      exactly that ratio) reuses avg_pool2d(..., divisor_override=1) with
+      fp32 accumulation for fp16/bf16.
+    - General static scales/sizes with bounded window (h_kmax * w_kmax <= 64)
+      emit a fusible Triton Pointwise kernel with exact float32 inverse bounds.
+    - Symbolic spatial sizes, non-finite scales, or oversized unroll windows
+      conservatively delegate to native fallback without introducing guards.
+    """
+    *_batch_go, go_h, go_w = x.get_size()
+    *_batch_gi, gi_h, gi_w = input_size
+
+    go_h_i = _try_static_int(go_h)
+    go_w_i = _try_static_int(go_w)
+    gi_h_i = _try_static_int(gi_h)
+    gi_w_i = _try_static_int(gi_w)
+    sh_ok, sh_val = _try_static_scale(scales_h)
+    sw_ok, sw_val = _try_static_scale(scales_w)
+
+    if (
+        go_h_i is None
+        or go_w_i is None
+        or gi_h_i is None
+        or gi_w_i is None
+        or not sh_ok
+        or not sw_ok
+    ):
+        return fallback_handler(
+            aten.upsample_nearest2d_backward.default, add_to_fallback_set=False
+        )(x, output_size, input_size, scales_h, scales_w)
+
+    orig_dtype = x.get_dtype()
+    if gi_h_i <= 0 or gi_w_i <= 0 or go_h_i <= 0 or go_w_i <= 0:
+        return Pointwise.create(
+            device=x.get_device(),
+            dtype=orig_dtype,
+            inner_fn=lambda idx: ops.constant(0, orig_dtype),
+            ranges=list(input_size),
+        )
+
+    h_spec = _nearest2d_axis_spec(
+        gi_h_i, go_h_i, sh_val, all_axes_equal=(gi_h_i == go_h_i and gi_w_i == go_w_i)
+    )
+    w_spec = _nearest2d_axis_spec(
+        gi_w_i, go_w_i, sw_val, all_axes_equal=(gi_h_i == go_h_i and gi_w_i == go_w_i)
+    )
+    if h_spec is None or w_spec is None:
+        return fallback_handler(
+            aten.upsample_nearest2d_backward.default, add_to_fallback_set=False
+        )(x, output_size, input_size, scales_h, scales_w)
+
+    h_mode, h_fast, h_kmax, h_inv_s, h_s_bwd = h_spec
+    w_mode, w_fast, w_kmax, w_inv_s, w_s_bwd = w_spec
+
+    if (
+        h_fast is not None
+        and w_fast is not None
+        and h_fast * w_fast <= _NEAREST2D_BWD_MAX_UNROLL_WINDOW
+        and max(gi_h_i, go_h_i, gi_w_i, go_w_i) <= _NEAREST2D_BWD_MAX_INT32_DIM
+    ):
+        x.realize_hint()
+        if orig_dtype in (torch.float16, torch.bfloat16):
+            pooled = avg_pool2d(
+                to_dtype(x, torch.float32), [h_fast, w_fast], divisor_override=1
+            )
+            return to_dtype(pooled, orig_dtype)
+        return avg_pool2d(x, [h_fast, w_fast], divisor_override=1)
+
+    if (
+        h_kmax * w_kmax > _NEAREST2D_BWD_MAX_UNROLL_WINDOW
+        or max(gi_h_i, go_h_i, gi_w_i, go_w_i) > _NEAREST2D_BWD_MAX_INT32_DIM
+        or (h_mode == "scale" and max(gi_h_i, go_h_i) > _NEAREST2D_BWD_MAX_F32_EXACT_DIM)
+        or (w_mode == "scale" and max(gi_w_i, go_w_i) > _NEAREST2D_BWD_MAX_F32_EXACT_DIM)
+    ):
+        return fallback_handler(
+            aten.upsample_nearest2d_backward.default, add_to_fallback_set=False
+        )(x, output_size, input_size, scales_h, scales_w)
+
+    x.realize_hint()
+    x_loader = x.make_loader()
+    acc_dtype = (
+        torch.float32 if orig_dtype in (torch.float16, torch.bfloat16) else orig_dtype
+    )
+    zero_other = 0.0 if acc_dtype.is_floating_point else 0
+
+    def _axis_bounds(k_sym, gi_d, go_d, mode, inv_s, s_bwd):
+        k32 = ops.index_expr(k_sym, torch.int32)
+        if mode == "id":
+            return k32, ops.add(k32, ops.constant(1, torch.int32))
+        if mode == "2x":
+            start = ops.mul(k32, ops.constant(2, torch.int32))
+            return start, ops.add(start, ops.constant(2, torch.int32))
+
+        zero_i = ops.constant(0, torch.int32)
+        one_i = ops.constant(1, torch.int32)
+        go_i = ops.constant(go_d, torch.int32)
+        inv_s_c = ops.constant(inv_s, torch.float32)
+        s_bwd_c = ops.constant(s_bwd, torch.float32)
+
+        def _start_for(kv):
+            kf = ops.to_dtype(kv, torch.float32)
+            j = ops.to_dtype(ops.ceil(ops.mul(kf, s_bwd_c)), torch.int32)
+            j = ops.minimum(ops.maximum(j, zero_i), go_i)
+            jm1 = ops.maximum(ops.sub(j, one_i), zero_i)
+            cond_dec = ops.and_(
+                ops.gt(j, zero_i),
+                ops.ge(ops.floor(ops.mul(ops.to_dtype(jm1, torch.float32), inv_s_c)), kf),
+            )
+            j = ops.where(cond_dec, ops.sub(j, one_i), j)
+            cond_inc = ops.and_(
+                ops.lt(j, go_i),
+                ops.lt(ops.floor(ops.mul(ops.to_dtype(j, torch.float32), inv_s_c)), kf),
+            )
+            j = ops.where(cond_inc, ops.add(j, one_i), j)
+            return ops.where(ops.eq(kv, zero_i), zero_i, j)
+
+        start = _start_for(k32)
+        end = ops.where(
+            ops.eq(k32, ops.constant(gi_d - 1, torch.int32)),
+            go_i,
+            _start_for(ops.add(k32, one_i)),
+        )
+        return start, end
+
+    def fn(idx):
+        *batch_idx, kh, kw = idx
+        h_start, h_end = _axis_bounds(kh, gi_h_i, go_h_i, h_mode, h_inv_s, h_s_bwd)
+        w_start, w_end = _axis_bounds(kw, gi_w_i, go_w_i, w_mode, w_inv_s, w_s_bwd)
+
+        zero_i = ops.constant(0, torch.int32)
+        go_h_max = ops.constant(go_h_i - 1, torch.int32)
+        go_w_max = ops.constant(go_w_i - 1, torch.int32)
+
+        acc = None
+        for dh in range(h_kmax):
+            jh = h_start if dh == 0 else ops.add(h_start, ops.constant(dh, torch.int32))
+            vh = ops.lt(jh, h_end)
+            safe_h = ops.indirect_indexing(
+                ops.minimum(ops.maximum(jh, zero_i), go_h_max),
+                go_h_i,
+                check=False,
+                wrap_neg=False,
+            )
+            for dw in range(w_kmax):
+                jw = w_start if dw == 0 else ops.add(w_start, ops.constant(dw, torch.int32))
+                vw = ops.lt(jw, w_end)
+                valid = ops.and_(vh, vw)
+                safe_w = ops.indirect_indexing(
+                    ops.minimum(ops.maximum(jw, zero_i), go_w_max),
+                    go_w_i,
+                    check=False,
+                    wrap_neg=False,
+                )
+
+                def _load(_h=safe_h, _w=safe_w):
+                    val = x_loader([*batch_idx, _h, _w])
+                    if acc_dtype != orig_dtype:
+                        val = ops.to_dtype(val, acc_dtype)
+                    return val
+
+                contrib = ops.masked(valid, _load, zero_other)
+                acc = contrib if acc is None else ops.add(acc, contrib)
+
+        if acc_dtype != orig_dtype:
+            acc = ops.to_dtype(acc, orig_dtype)
+        return acc
+
+    return Pointwise.create(
+        device=x.get_device(),
+        dtype=orig_dtype,
+        inner_fn=fn,
+        ranges=list(input_size),
+    )
 
 
 def _register_value_only_max_min_dim_lowerings():

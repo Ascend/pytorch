@@ -61,6 +61,12 @@ class TestStaticAutotuneCache(unittest.TestCase):
         tuner.filename = self.filename
         tuner.heuristic_type = HeuristicType.POINTWISE
         tuner.inductor_meta = dict(self.meta)
+        # A live tuner always carries triton_meta (set by the upstream
+        # constructor and preserved through pickle); the fulltile-x0 winner
+        # read-back reads it on cache hits. This fixture models a plain
+        # kernel without the TE nearest2d-backward marker, so that filter
+        # stays inactive in these cache-mechanics tests.
+        tuner.triton_meta = {"signature": {"x": "*bf16"}, "constants": {}}
         tuner.compile_results = [SimpleNamespace(config=cfg) for cfg in (
             configs if successful is None else successful
         )]

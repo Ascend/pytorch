@@ -608,6 +608,15 @@ class NPUCachingAutotuner(CachingAutotuner):
             return
         self.save_cache_hook = cache.save
         best = _read_npu_autotune_cache(cache, self.inductor_meta, original)
+        if best is not None and _fulltile_x0_reject(
+            best, getattr(self, "triton_meta", None), self.inductor_meta, self.heuristic_type
+        ):
+            # Cached winner outside the admitted set: fall back to normal
+            # tuning instead of narrowing to a reviving candidate. A
+            # contract-pinned winner (permute-gather pin, min_xblock floor
+            # with no legal replacement) is kept -- dropping it would break
+            # the caller's contract, see _fulltile_x0_contract_keeps.
+            best = None
         if best is None:
             return
         key = _npu_config_key(best)
@@ -875,6 +884,10 @@ class NPUCachingAutotuner(CachingAutotuner):
                     result = self._precompile_config(c)
                     compile_results.append(result)
                     log.debug("  [COMPILE OK] %s", _fmt_config(c))
+                except _FulltileX0CandidateRejected as e:
+                    log.debug("  [COMPILE FAIL] %s -> %s", _fmt_config(c), e)  # noqa: G200
+                    compile_failed.append((c, e))
+                    last_exc = e
                 except (MLIRCompilationError, CompilationError) as e:
                     log.debug("  [COMPILE FAIL] %s -> %s: %s", _fmt_config(c), type(e).__name__, e)  # noqa: G200
                     log.debug("Skipping config %s due to compilation error: %s", c, e)  # noqa: G200
@@ -896,6 +909,8 @@ class NPUCachingAutotuner(CachingAutotuner):
         def _compile_one(cfg: Config):
             try:
                 return self._precompile_config(cfg), None
+            except _FulltileX0CandidateRejected as e:
+                return None, e
             except (MLIRCompilationError, CompilationError, OutOfResources) as e:
                 return None, e
             except ValueError as e:
@@ -1028,6 +1043,15 @@ class NPUCachingAutotuner(CachingAutotuner):
         if not self.configs:
             return [], None
 
+        triton_meta = getattr(self, "triton_meta", None)
+        if (triton_meta or {}).get("npu_permute_gather"):
+            # The gather rewrite is validated against exactly one pinned
+            # (XBLOCK, R0_BLOCK) pair; arbitrary sweep tiles have
+            # real_block_row != 1 and would silently miscompile the gather.
+            # Keep the original compile failure instead of sweeping around
+            # the pin.
+            return [], None
+
         template = self.configs[0]
         block_keys = [k for k in template.kwargs if k.endswith("BLOCK")
                       and not k.startswith("R")]
@@ -1079,17 +1103,64 @@ class NPUCachingAutotuner(CachingAutotuner):
                 fallback_cfg.extra_options = template_extra
             candidates.append(fallback_cfg)
 
+        # The small-block sweep rebuilds from arbitrary powers of two; drop
+        # candidates via the shared contract-aware admission (TE-op kernels,
+        # see _fulltile_x0_dangerous) so the failure path cannot reintroduce
+        # a full-tile x0 candidate, and drop candidates that violate the
+        # codegen-pinned min_xblock floor (the sweep must not produce configs
+        # the pin forbids -- previously it silently did, leaving only
+        # floor-violating tiles after the danger filter). No seed synthesis
+        # here: this sweep is already the last-resort path, and an empty
+        # result keeps the original compile failure semantics.
+        inductor_meta = getattr(self, "inductor_meta", None)
+        heuristic_type = getattr(self, "heuristic_type", None)
+        min_xblock = (inductor_meta or {}).get("min_xblock")
+
+        def _floor_violation(cfg):
+            if not isinstance(min_xblock, int):
+                return False
+            xb = cfg.kwargs.get("XBLOCK") if isinstance(cfg.kwargs, dict) else None
+            return isinstance(xb, int) and xb < min_xblock
+
+        candidates = [
+            cfg for cfg in candidates
+            if not _fulltile_x0_reject(
+                cfg, triton_meta, inductor_meta, heuristic_type
+            )
+            and not _floor_violation(cfg)
+        ]
+        if not candidates:
+            return [], None
+
         results = []
         last_exc = None
         for cfg in candidates:
             try:
                 results.append(self._precompile_config(cfg))
+            except _FulltileX0CandidateRejected as e:
+                last_exc = e
+                log.debug("Fallback config rejected by the fulltile-x0 admission: %s", e)  # noqa: G200
             except (MLIRCompilationError, CompilationError, OutOfResources) as e:
                 last_exc = e
                 log.debug("Fallback config %s also failed: %s", cfg, e)  # noqa: G200
         return results, last_exc
 
     def _precompile_config(self, cfg: Config):
+        # Choke point shared by the regular candidate compile, the small-block
+        # sweep and coordinate descent: coordinate-descent neighbours are
+        # generated upstream (e.g. seed XBLOCK=2 -> neighbours 4 and 1) and
+        # never pass through the candidate-list filters, so a dangerous
+        # non-contract candidate must be refused here rather than compiled.
+        # Upstream's coordesc benchmark wrapper catches every Exception and
+        # skips the neighbour; the compile loops below treat it as a
+        # candidate-level failure.
+        if _fulltile_x0_reject(
+            cfg, self.triton_meta, self.inductor_meta, self.heuristic_type
+        ):
+            raise _FulltileX0CandidateRejected(
+                "candidate trips the probed fulltile-x0 compiler abort "
+                f"and is not contract-protected: {_fmt_config(cfg)}"
+            )
         cfg = NPUConfig.from_config(cfg)
         compile_meta = copy.deepcopy(self.triton_meta)
 
@@ -1712,6 +1783,16 @@ def cached_autotune(
     In 2.7.1, uses AutotuneCache instead of manual file caching.
     """
     inductor_meta = {} if inductor_meta is None else inductor_meta
+    # Pre-compiled-kernel loader path: when a pickled tuner is restored, the
+    # kernel arrives here already compiled with its production config, so this
+    # entry point is NOT on the filtering path for those kernels. The filter
+    # below covers the heuristic-built candidate sets (all pointwise /
+    # reduction / persistent / foreach call sites) and the autotune-cache
+    # winner read-back; compile-failure small-block fallbacks are guarded at
+    # their own construction site, and coordinate-descent neighbours (only
+    # active with inductor coordinate_descent_tuning=True, off by default)
+    # are refused at the _precompile_config choke point they share with every
+    # other compile path.
     load_kernel = pop_compiled_triton_kernel_loader(inductor_meta.get("kernel_name"))
     if load_kernel is not None:
         kernel = load_kernel()
@@ -1751,6 +1832,12 @@ def cached_autotune(
         final_configs = _add_tile_consistent_config(
             size_hints, configs, fn, heuristic_type, inductor_meta
         )
+        # Filter AFTER tile-consistent replacement (it may swap in one config
+        # at the aligned full width, i.e. a full-tile candidate) and BEFORE the
+        # candidate snapshot that feeds the autotune cache.
+        final_configs = _drop_fulltile_x0_candidates(
+            final_configs, triton_meta, inductor_meta, heuristic_type
+        )
 
         # Snapshot after signature normalization, before cache narrowing, tier
         # selection or compilation failures remove candidates.
@@ -1760,6 +1847,18 @@ def cached_autotune(
         )
         if autotune_cache is not None:
             best = _read_npu_autotune_cache(autotune_cache, inductor_meta, original_configs)
+            if best is not None and _fulltile_x0_reject(
+                best, triton_meta, inductor_meta, heuristic_type
+            ):
+                # A cached winner outside the admitted set (e.g. a dynamic
+                # small-block fallback winner from an earlier run): drop it
+                # and fall back to normal tuning rather than reviving a
+                # candidate the probed compiler behavior rules out.
+                # Contract-pinned winners (permute-gather pin, min_xblock
+                # floor with no legal replacement) are kept -- dropping them
+                # would break the caller's contract, see
+                # _fulltile_x0_contract_keeps.
+                best = None
             if best is not None:
                 final_configs = [best]
         tuner = NPUCachingAutotuner(
@@ -2449,6 +2548,324 @@ def _extract_axis_hint_payloads(triton_meta, block_hint_key="XBLOCK_HINT"):
     divisor_hints = [d for d in divisor_payload.get("divisors", []) if isinstance(d, int) and d > 0]
     axis_hints = triton_meta.get("axis_hints", [])
     return static_lengths, divisor_hints, axis_hints
+
+
+def _fulltile_x0_tile_align(triton_meta, inductor_meta, x0_len):
+    """Alignment the generated code applies to the innermost x tile width.
+
+    Primary source is the fact codegen records per axis: ``axis_hints[0]["align"]``
+    is the alignment ``_codegen_header_npu_for_tree`` ACTUALLY applied to that
+    axis (1 = none, e.g. a sub-block axis or an exempt kernel). Reading the fact
+    keeps this predicate on the width the kernel is really generated with,
+    instead of re-deriving the header's rules and drifting from them -- which is
+    how XBLOCK 4/2/1 on an 8-long axis with ``tile_align`` 8 were all kept while
+    each generated ``real_block_x0 = 8``.
+
+    Falls back to re-deriving the rules (stride-1 axis only, alignment skipped
+    below one aligned block) when no fact is recorded, i.e. for metadata written
+    before the fact existed, such as an AutotuneCache entry from an older build.
+
+    Returns 1 when no alignment applies, i.e. when the axis is not stride-1,
+    the alignment is disabled or exempted, or the axis is below one aligned block.
+    """
+    axis_hints = (triton_meta or {}).get("axis_hints") or []
+    first = axis_hints[0] if axis_hints and isinstance(axis_hints[0], dict) else {}
+    recorded = first.get("align")
+    if isinstance(recorded, int) and not isinstance(recorded, bool) and recorded >= 1:
+        return recorded
+    if first.get("divisor") != 1:
+        return 1
+    try:
+        align = max(int(_runtime_config(inductor_meta, "tile_align")), 1)
+    except (TypeError, ValueError):
+        return 1
+    if align <= 1 or not isinstance(x0_len, int) or x0_len < align:
+        return 1
+    return align
+
+
+def _fulltile_x0_effective_block(xb, x0_len, align):
+    """Generated innermost tile width for one candidate XBLOCK."""
+    block = min(xb, x0_len)
+    if align > 1:
+        block = ((block + align - 1) // align) * align
+    return block
+
+
+def _fulltile_x0_safe_block(x0_len, align):
+    """Largest power-of-two XBLOCK whose generated (aligned) width stays below
+    the x0 length, or None when no such width exists.
+
+    None is the ``x0_len <= tile_align`` case (and x0 length 1): every block
+    width the alignment can produce is the full tile, so no filtered
+    replacement exists and the candidate keeps its pre-fix behavior (see
+    :func:`_fulltile_x0_contract_keeps`) instead of being replaced by a seed
+    that is full-tile all the same.
+    """
+    cand = _largest_pow2_below(x0_len)
+    while cand is not None:
+        if _fulltile_x0_effective_block(cand, x0_len, align) < x0_len:
+            return cand
+        cand = _largest_pow2_below(cand)
+    return None
+
+
+def _fulltile_x0_dangerous(cfg, triton_meta, inductor_meta=None):
+    """Whether one candidate keeps the whole innermost x axis in-tile on a
+    kernel known to carry the TE nearest2d-backward lowering.
+
+    Evidence scope: the same fulltile-x0 candidate shape is encoded here since
+    the filter was first probed on triton-ascend 3.2.2 (vendored core 3.2.0),
+    and the identical MLIR abort (``invalid tensor dimension size``,
+    ``TritonToLinalg`` pass, exit 134) is still reproduced on triton-ascend
+    3.6.0.post2 / Ascend950DT_9582 with the fused 4D gather kernel from
+    ``(2, 64, 64, 64)`` ``scale_factor=1.7``: x chain lengths
+    ``[64, 64, 64, 2]``, x0 length 64, every XBLOCK >= 64 fails to compile
+    (1216/2048/2424/3272 from the pointwise formula, plus the small-block
+    sweep's 64/128/256) while XBLOCK in 1..32 compiles and matches eager.
+    API-generation detection from ``.compat`` is deliberately not used as an
+    exemption: the 3.6 generation is affected too.
+
+    Earlier triton-ascend 3.2.2 probe (vendored core 3.2.0;
+    single-compile-process probes with caches disabled): the MLIR
+    MarkTensorKind abort ("invalid tensor dimension
+    size", compile subprocess exit 134) was reproduced only on kernels
+    containing ``aten.upsample_nearest2d_backward.default`` -- the isolated
+    pointwise TE kernel (x chain [4, 4, 6], x0 length 4) at pinned XBLOCK=4
+    and at the HEAD candidate ladder [40, 72, 96] (all >= x0 length), and
+    the CI-matching mul-fused TE kernel at [40, 72, 96]. XBLOCK 1..2
+    compiled on the same kernel. Non-TE kernels compiled at full tile in
+    the same probes -- a genuine two-node chain [16, 2] with candidates
+    [16, 24, 32] (all >= x0 length 16) and single-node chains
+    [6]/[24]/[96]/[216] at XBLOCK >= x0 -- so this predicate is gated on the
+    ``has_upsample_nearest2d_backward`` codegen marker (an IR-stage
+    FX-origin scan of the node schedule, never generated-source matching)
+    in addition to the x-chain shape; the shape conditions were necessary
+    but not sufficient to explain the observed crashes.
+
+    Scope limits, stated as probed facts: single-node TE kernels at full
+    tile were not probed and stay unfiltered. Reduction-host scope and
+    recovery boundary: in a permute+sum consumer graph the TE op stays in its
+    own POINTWISE kernel (the marker lands on the pointwise host only; the
+    consumer kernel is a POINTWISE host as well -- the size-3 ``sum(-1)`` is
+    unrolled to elementwise loads/adds and scans ``te_bwd=False``), so
+    POINTWISE admission covers the common fusion shapes. A full-tensor
+    ``sum()`` fuses this scale-aware gather lowering into a REDUCTION kernel
+    (``te_bwd=True``), where the new lowering can trigger ``invalid tensor
+    dimension size`` on part of the candidate set rather than inheriting a
+    base failure: under PyTorch 2.13 / Triton 3.6 on Ascend950 for
+    ``input_size=(2, 3, 64, 64)`` with ``scale=1.7``, ``XBLOCK=1`` with
+    ``R0_BLOCK=512/1024/2048`` compiles on base (which uses upstream's
+    non-gather lowering) but fails to compile with this lowering, while
+    smaller ``R0_BLOCK=2/8/16/32`` candidates compile and run correctly
+    (earlier triton-ascend 3.2.2 probes saw all probed default ``XBLOCK=1``
+    candidates fail). Because those REDUCTION candidates already have
+    ``XBLOCK=1``, this ``XBLOCK``-based filter does not apply (disabling
+    ``fulltile_x0_filter`` yields the same result); non-POINTWISE candidate
+    sets are left untouched so autotuning can recover via other valid
+    ``R0_BLOCK`` candidates (see :func:`_fulltile_x0_reject`).
+
+    The comparison is made on the tile width the kernel is generated with,
+    not on the raw XBLOCK: ``tile_align`` rounds the innermost stride-1
+    ``real_block`` UP (see :func:`_fulltile_x0_tile_align`), so on
+    ``x0_len == 8`` with ``tile_align == 8`` the candidates 4/2/1 all generate
+    the full tile and are dangerous too.
+
+    Undecidable metadata (no static x0 length, non-integer XBLOCK,
+    unreadable schedule) is conservatively reported as safe. Returns False
+    when ``ncfg.fulltile_x0_filter`` is off (diagnostics).
+    """
+    if not ncfg.fulltile_x0_filter:
+        return False
+    if not inductor_meta or not inductor_meta.get("has_upsample_nearest2d_backward"):
+        return False
+    if not isinstance(triton_meta, dict):
+        return False
+    if inductor_meta.get("te_combo_meta") is not None:
+        # Combo dispatch derives tile offsets/counts from combo_xblock, so a
+        # seed rebuild must never rewrite that config. Combos currently carry
+        # no axis_hints; this is a contract guard, not a live path.
+        return False
+    if not isinstance(getattr(cfg, "kwargs", None), dict):
+        return False
+    xb = cfg.kwargs.get("XBLOCK")
+    if not isinstance(xb, int) or xb <= 0:
+        return False
+    if _count_x_axis_hints(triton_meta) < 2:
+        return False
+    axis_hints = (triton_meta or {}).get("axis_hints") or []
+    if not axis_hints:
+        return False
+    x0_len = axis_hints[0].get("length") if isinstance(axis_hints[0], dict) else None
+    if not isinstance(x0_len, int) or x0_len <= 0:
+        return False
+    align = _fulltile_x0_tile_align(triton_meta, inductor_meta, x0_len)
+    return _fulltile_x0_effective_block(xb, x0_len, align) >= x0_len
+
+
+def _largest_pow2_below(n):
+    """Largest power of two strictly below ``n`` (n >= 1), or None for n == 1."""
+    if n <= 1:
+        return None
+    return 1 << ((n - 1).bit_length() - 1)
+
+
+class _FulltileX0CandidateRejected(Exception):
+    """Raised instead of compiling one candidate the probed compiler
+    aborts on (full-tile x0 on a kernel carrying the TE nearest2d-backward
+    marker) when no caller contract forces keeping it.
+
+    Coordinate-descent neighbours reach :meth:`_precompile_config` without
+    passing the candidate-list filters, so this is the choke point that keeps
+    the probed-dangerous shape out of the compiler on that path too. Every
+    caller in this module treats it as a candidate-level failure (skip and
+    record); upstream's coordinate-descent ``compare_config`` catches it via
+    its generic ``except Exception`` and skips the neighbour.
+    """
+
+
+def _fulltile_x0_contract_keeps(cfg, triton_meta, inductor_meta=None):
+    """Caller contracts that force keeping a probed-dangerous candidate.
+
+    Returns True when the candidate trips the probed danger but a caller
+    contract wins over the filter, so the candidate keeps its pre-fix
+    behavior everywhere (candidate list, autotune-cache winner read-back,
+    small-block sweep, coordinate descent) instead of being silently dropped
+    or replaced by a config that violates the contract:
+
+    - ``triton_meta["npu_permute_gather"]``: reduction() pins exactly one
+      (XBLOCK, R0_BLOCK) pair validated against the gather rewrite; there is
+      no alternative to switch to.
+    - No legal filtered replacement exists: x0 length 1 (``XBLOCK=1`` still
+      satisfies the danger predicate, no smaller power of two exists), an x0
+      length at or below ``tile_align`` (every width the alignment can
+      produce is the full tile, see :func:`_fulltile_x0_safe_block`), or a
+      codegen ``min_xblock`` floor the synthesized seed cannot satisfy --
+      dropping the candidate would leave the kernel without any config that
+      honors the pin, and for the alignment case would narrow the ladder to a
+      seed that is full-tile all the same.
+
+    The ``min_xblock`` clause is a contract guard rather than a live path
+    today: torch_npu only reads that key, and upstream writes it from the
+    grouped/local reduction codegen, whose host admission
+    (:func:`_fulltile_x0_reject`, POINTWISE only) rejects before reaching
+    here. It is kept so a future POINTWISE writer cannot silently lose the
+    floor.
+    """
+    if (triton_meta or {}).get("npu_permute_gather"):
+        return True
+    axis_hints = (triton_meta or {}).get("axis_hints") or []
+    x0_len = axis_hints[0].get("length") if isinstance(axis_hints[0], dict) else None
+    if not isinstance(x0_len, int) or x0_len <= 0:
+        return False
+    align = _fulltile_x0_tile_align(triton_meta, inductor_meta, x0_len)
+    safe_xb = _fulltile_x0_safe_block(x0_len, align)
+    if safe_xb is None:
+        return True
+    min_xblock = (inductor_meta or {}).get("min_xblock")
+    if isinstance(min_xblock, int) and safe_xb < min_xblock:
+        return True
+    return False
+
+
+def _fulltile_x0_reject(cfg, triton_meta, inductor_meta=None, heuristic_type=None):
+    """Single admission decision for one candidate, shared by every compile
+    entry point (candidate-list filter, autotune-cache winner read-back,
+    small-block sweep, coordinate descent via ``_precompile_config``).
+
+    True iff the candidate trips the probed fulltile-x0 danger
+    (:func:`_fulltile_x0_dangerous`) AND no caller contract forces keeping it
+    (:func:`_fulltile_x0_contract_keeps`). Keeping the raw danger predicate
+    separate from admission keeps the factual shape statement (used by tests
+    and diagnostics) distinct from the contract-aware decision the runtime
+    paths consume.
+    """
+    if heuristic_type is not None and heuristic_type is not HeuristicType.POINTWISE:
+        # This XBLOCK filter applies to POINTWISE hosts only (see
+        # _fulltile_x0_dangerous): consumer reduction kernels either do not
+        # carry the marker (permute+sum keeps the TE op in its own pointwise
+        # kernel) or fuse the new scale-aware gather lowering into a
+        # REDUCTION kernel with XBLOCK=1, where large R0_BLOCK candidates
+        # (e.g. 512/1024/2048 under PT 2.13 / Triton 3.6) can fail to compile
+        # while smaller R0_BLOCK candidates (e.g. 2/8/16/32) compile and run
+        # correctly. Filtering on XBLOCK does not apply there (toggling
+        # fulltile_x0_filter makes no difference), so non-pointwise candidate
+        # sets are left untouched to recover through remaining candidates.
+        return False
+    if not _fulltile_x0_dangerous(cfg, triton_meta, inductor_meta):
+        return False
+    return not _fulltile_x0_contract_keeps(cfg, triton_meta, inductor_meta)
+
+
+def _drop_fulltile_x0_candidates(configs, triton_meta, inductor_meta=None, heuristic_type=None):
+    """Remove candidates the probed compiler behavior rules out, using
+    the shared contract-aware admission (:func:`_fulltile_x0_reject`).
+
+    Admission (per candidate) is contract-aware, so the decision a candidate
+    gets here is the same decision it gets at the autotune-cache winner
+    read-back, the small-block sweep and coordinate descent:
+    - probed-dangerous candidates on contract-pinned callers
+      (``npu_permute_gather`` pin, ``min_xblock`` floor with no legal
+      replacement) are KEPT -- the caller's contract wins over the filter;
+    - everything else the probed danger rules out is dropped.
+
+    Only when every candidate is rejected does this rebuild one seed config
+    with the XBLOCK replaced by the largest power of two whose generated
+    (tile-aligned) width stays strictly below the x0 length (other kwargs,
+    warps and stages preserved); the input configs are never mutated. When no
+    such width exists -- ``x0_len <= tile_align`` or a length-1 axis -- there
+    is nothing legal to synthesize and the caller's list is kept unchanged,
+    so the kernel keeps its pre-fix behavior instead of being narrowed to a
+    seed that is full-tile all the same. The floor check below stays as defense in depth: the
+    admission layer normally keeps floor-conflict candidates, so this branch
+    is unreachable through :func:`_fulltile_x0_reject` alone.
+
+    Interaction with :func:`_add_tile_consistent_config`, which runs just
+    before this filter and may replace the whole list with a single config at
+    the aligned full tile width so a generated ``.shape ==`` assertion holds:
+    on a marked kernel that single config trips the danger predicate, so the
+    seed rebuilt here sits below the x0 length and that assertion no longer
+    holds. This is deliberately not added to the contract keeps: on both
+    probed generations the full-width config aborts the compiler, so either
+    way the kernel fails to build (generated assertion vs MLIR abort) and
+    neither path returns wrong values, while keeping the full-width config
+    would reintroduce exactly the abort this filter exists to avoid.
+    """
+    if not configs or not ncfg.fulltile_x0_filter:
+        return configs
+    kept = [
+        cfg for cfg in configs
+        if not _fulltile_x0_reject(cfg, triton_meta, inductor_meta, heuristic_type)
+    ]
+    if kept:
+        return kept
+    axis_hints = (triton_meta or {}).get("axis_hints") or []
+    x0_len = axis_hints[0].get("length") if isinstance(axis_hints[0], dict) else None
+    safe_xb = None
+    if isinstance(x0_len, int) and x0_len > 0:
+        safe_xb = _fulltile_x0_safe_block(
+            x0_len, _fulltile_x0_tile_align(triton_meta, inductor_meta, x0_len)
+        )
+    min_xblock = (inductor_meta or {}).get("min_xblock")
+    if (
+        safe_xb is None
+        or (isinstance(min_xblock, int) and safe_xb < min_xblock)
+    ):
+        # No legal seed: the caller's floor contract (or a degenerate x0
+        # length) leaves no config we are allowed to synthesize. Keep the
+        # caller's list unchanged.
+        return configs
+    src_cfg = min(
+        (cfg for cfg in configs if isinstance(cfg.kwargs.get("XBLOCK"), int)),
+        key=lambda cfg: cfg.kwargs["XBLOCK"],
+    )
+    seed = copy.deepcopy(src_cfg)
+    seed.kwargs["XBLOCK"] = safe_xb
+    if hasattr(src_cfg, "extra_options"):
+        # Triton 3.6's Config copy drops dynamically attached attributes;
+        # preserve the backend compile options (e.g. auto_blockify_size).
+        seed.extra_options = copy.deepcopy(src_cfg.extra_options)
+    return [seed]
 
 
 def pointwise(

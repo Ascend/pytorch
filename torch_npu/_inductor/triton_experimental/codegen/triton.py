@@ -3099,6 +3099,68 @@ class NPUTritonKernelOverrides(TritonKernelOverrides):
             return fallback_load(f"exception {e!r}")
 
 
+def _npu_schedule_has_upsample_nearest2d_backward(node_schedule):
+    """IR-stage marker: does this kernel's schedule contain the TE
+    nearest2d-backward lowering?
+
+    The 3.2.x fulltile-x0 crash evidence (see
+    ``npu_triton_heuristics._fulltile_x0_dangerous``) is scoped to kernels
+    carrying ``aten.upsample_nearest2d_backward.default``: probed non-TE
+    multi-node full-tile kernels compile fine, so the candidate filter is
+    gated on this marker instead of the x-chain shape alone. The scan runs
+    at codegen time on scheduler nodes -- each output buffer's FX origins
+    are compared against the aten overload -- and never inspects generated
+    kernel text. A schedule that cannot be read reports False, i.e.
+    candidates stay unfiltered (pre-fix behavior).
+
+    This is only the op half of the marker: the filter is gated on
+    :func:`_npu_upsample_nearest2d_backward_marker`, which also requires the
+    kernel to have emitted indirect loads.
+    """
+    target = torch.ops.aten.upsample_nearest2d_backward.default
+    for entry in node_schedule or ():
+        if entry is None:
+            continue
+        try:
+            outputs = list(entry.get_outputs())
+        except Exception:
+            continue
+        for sched_buf in outputs:
+            ir_buf = getattr(sched_buf, "node", None)
+            if ir_buf is None:
+                continue
+            try:
+                origins = tuple(ir_buf.get_origins())
+            except Exception:
+                origins = ()
+            for origin in origins:
+                if getattr(origin, "target", None) == target:
+                    return True
+    return False
+
+
+def _npu_upsample_nearest2d_backward_marker(num_indirect_loads, node_schedule):
+    """Marker value consumed by the fulltile-x0 candidate filter.
+
+    Two independent facts have to hold, and both are read from the IR/codegen
+    state, never from generated kernel text:
+
+    - the kernel's schedule carries ``aten.upsample_nearest2d_backward.default``
+      (:func:`_npu_schedule_has_upsample_nearest2d_backward`);
+    - the kernel actually emitted indirect (gather) loads.
+
+    The second condition is what keeps the exact-ratio backward path out of
+    the filter: it lowers to ``avg_pool2d``, so its kernel still carries the
+    FX origin of the backward op while emitting no indirect load, and every
+    probed compiler abort carried the gather addressing. Without this gate
+    the filter clamps the candidate ladder of a plain pointwise kernel
+    (measured 2.68x device regression on the 2x bf16 fused upsample path).
+    """
+    if not isinstance(num_indirect_loads, int) or num_indirect_loads <= 0:
+        return False
+    return _npu_schedule_has_upsample_nearest2d_backward(node_schedule)
+
+
 class _NPULinearizeLayoutState:
     """Deferred-render layout for the online-softmax emission lines.
 
@@ -4181,6 +4243,31 @@ class NPUTritonKernel(TritonKernel):
         emitted code.
         """
         return getattr(self, "_npu_capture_prepared_load_index", False)
+
+    def indirect_load(self, name: str, index: sympy.Expr):
+        """Count indirect loads for UB/tile heuristics.
+
+        Upstream ``CSEProxy.load`` returns ``kernel.indirect_load(...)`` before
+        its ``num_load`` increment, so loads whose index carries a TMP symbol
+        (e.g. the scale-aware nearest2d-backward gather windows under
+        ``ops.indirect_indexing`` + ``ops.masked``) leave ``num_load`` at 0.
+        Pointwise heuristics then under-estimate live buffers and pick
+        oversized tiles on large 4D maps. Count each unique emitted indirect
+        load here, mirroring upstream's ``use_count == 1`` check for direct
+        loads.
+        """
+        result = super().indirect_load(name, index)
+        if result.use_count == 1:
+            self.num_load += 1
+            # Separate tally for the fulltile-x0 marker: the probed compiler
+            # abort needs the gather addressing itself, so the marker must
+            # distinguish "schedule carries the op" from "kernel emits
+            # indirect loads" (the exact-ratio avg_pool2d fast path keeps the
+            # FX origin while emitting none).
+            self._npu_num_indirect_loads = (
+                getattr(self, "_npu_num_indirect_loads", 0) + 1
+            )
+        return result
 
     def _npu_load_degenerate_masked_constant(
         self, name: str, index: sympy.Expr
@@ -7362,11 +7449,27 @@ class NPUTritonKernel(TritonKernel):
                             except Exception:
                                 divisor_hint = -1
                             divisor_hint = int(divisor_hint) if isinstance(divisor_hint, int) and divisor_hint > 0 else -1
+                        # The alignment npu_header actually applied to this
+                        # axis (1 = none), recorded by
+                        # _codegen_header_npu_for_tree. The autotune-side
+                        # fulltile-x0 predicate consumes this fact instead of
+                        # re-deriving the alignment rules; -1 marks "unknown"
+                        # (no header pass recorded it) and keeps the predicate's
+                        # own conservative derivation in charge.
+                        applied_align = (
+                            getattr(self, "_npu_axis_align_applied", None) or {}
+                        ).get(node.name)
+                        align_hint = (
+                            int(applied_align)
+                            if isinstance(applied_align, int) and applied_align >= 1
+                            else -1
+                        )
                         axis_hints.append({
                             "name": node.name,
                             "length": length_hint,
                             "divisor": divisor_hint,
                             "seed": 2 if divisor_hint > 1 and length_hint != 1 else 1,
+                            "align": align_hint,
                         })
 
         if name is None:
@@ -7504,6 +7607,18 @@ class NPUTritonKernel(TritonKernel):
                     free_nodes = [n for n in tree.nodes.values()
                                   if n.name not in tree_node_mapping]
                     npu_num_x_nodes += len(free_nodes)
+        # IR-stage op marker for the 3.2.x fulltile-x0 candidate filter (see
+        # _npu_schedule_has_upsample_nearest2d_backward). Computed on
+        # scheduler nodes, never on generated kernel text.
+        #
+        # Both the schedule origin and the emitted indirect loads decide the
+        # marker; see _npu_upsample_nearest2d_backward_marker for why the
+        # schedule origin alone over-approximates the probed danger.
+        npu_has_upsample2d_bwd = _npu_upsample_nearest2d_backward_marker(
+            getattr(self, "_npu_num_indirect_loads", 0),
+            getattr(self.features, "node_schedule", None),
+        )
+        self._npu_has_upsample_nearest2d_backward = npu_has_upsample2d_bwd
         # inductor_meta_per_kernel() / inductor_meta_common() come from the tree
         # that introduced upstream mix-order support; guard for older trees so a
         # missing helper degrades to the explicit keys below instead of an
@@ -7541,6 +7656,12 @@ class NPUTritonKernel(TritonKernel):
         # kernel attribute, not this meta entry.
         if self.npu_rsplit_partial:
             inductor_meta["npu_rsplit_partial"] = True
+        # Write the fulltile-x0 marker only when set, like npu_rsplit_partial
+        # above: inductor_meta feeds the AutotuneCache key, so an
+        # unconditional "False" would change the cache metadata of every
+        # non-nearest kernel in the graph.
+        if npu_has_upsample2d_bwd:
+            inductor_meta["has_upsample_nearest2d_backward"] = True
         # Mirror upstream inductor_meta_per_kernel: nested/staged codegen pins
         # these on the kernel object (kernel.min_rblock = sub_parent_factor /
         # local_reduction_size_hint) and the internals tests FileCheck them out

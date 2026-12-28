@@ -186,6 +186,20 @@ autotune_enhance: bool = True
 # ON: default 1D pointwise and reduction path uses the legacy block-list cascade instead of the
 # formula-driven _pw1d_formula_configs (A/B fallback; off by default).
 autotune_fallback: bool = False
+# ON: cached_autotune drops candidates that keep the whole innermost x axis
+# resident in the block (XBLOCK >= x0 length on a multi-node x chain) on
+# kernels that carry the TE nearest2d-backward lowering (codegen marker
+# has_upsample_nearest2d_backward): both probed triton-ascend generations
+# (3.2.2 with vendored core 3.2.0, and 3.6.0.post2) abort on exactly that
+# op+shape combination (MarkTensorKind MLIR assert, "invalid tensor
+# dimension size"), so the filter is not gated on the API generation;
+# non-TE full-tile kernels compiled fine in the same probes. Callers with
+# their own candidate contracts (npu_permute_gather pinning, min_xblock
+# floors, combo kernels) keep their lists untouched when the filter has no
+# legal seed.
+# Diagnostics only: set False to restore the unfiltered candidate ladder
+# (negative control).
+fulltile_x0_filter: bool = True
 
 
 # =====================================================================

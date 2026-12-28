@@ -21,8 +21,9 @@ EXPLICIT_FALLBACK_LIST = [
     aten.upsample_bilinear2d.default,
     aten.upsample_bilinear2d_backward.default,
     # upsample_nearest{1,3}d_backward: disable_implicit_decomposition pops the forward
-    # nearest py_kernels, so the grad graph carries the bare backward op. nearest2d has
-    # an upstream lowering; the 1d/3d variants do not -- fall back natively.
+    # nearest py_kernels, so the grad graph carries the bare backward op, and 1d/3d
+    # have no upstream lowering. 2d uses a scale-aware Triton lowering in lowering.py
+    # (with LOWERING_PRECISION_FALLBACK_NAMES guarding f64/i64/complex).
     aten.upsample_nearest1d_backward.default,
     aten.upsample_nearest3d_backward.default,
     # #4937: index_fill's compiled backward reaches aten._unique.default, which has no
