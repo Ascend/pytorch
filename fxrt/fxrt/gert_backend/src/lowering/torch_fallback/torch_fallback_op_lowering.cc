@@ -716,6 +716,9 @@ bool FillFallbackResult(const TorchFallbackCall &call, const std::vector<TensorR
                                                                          : stage.address_symbol};
   output.can_adopt_for_model_output = true;
   if (!ApplyFallbackAliasLayout(spec, call, inputs, 0U, &output, error)) return false;
+  if (!output.allocation.Valid()) {
+    output.allocation = output.unpacked.addr;
+  }
   result->outputs = {std::move(output)};
   result->launch = launch;
   result->prepare = launch;
@@ -759,7 +762,13 @@ bool MakeFallbackTensorRef(const FallbackOutputSpec &spec, const FallbackOutput 
                                          stage.source_address_symbol != 0 ? stage.source_address_symbol
                                                                           : stage.address_symbol};
   output->can_adopt_for_model_output = true;
-  return ApplyFallbackAliasLayout(spec, call, inputs, output_index, output, error);
+  if (!ApplyFallbackAliasLayout(spec, call, inputs, output_index, output, error)) {
+    return false;
+  }
+  if (!output->allocation.Valid()) {
+    output->allocation = output->unpacked.addr;
+  }
+  return true;
 }
 
 // Multi-output producers publish every slot in slot order; the builder records the

@@ -1,11 +1,13 @@
 #include "api/fx_converter_api.h"
 #include "api/fx_allocator_bridge.h"
+#include "acl_ptr_utils.h"
 
 #include <algorithm>
 #include <cstdlib>
 #include <iostream>
 #include <iterator>
 #include <limits>
+#include <list>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -300,6 +302,177 @@ size_t LogicalBytes(const std::vector<int64_t> &dims, ge::DataType dtype) {
   return elem_count * static_cast<size_t>(elem_size);
 }
 
+size_t FeedStorageBytes(const InputTensorLayout &layout, ge::DataType dtype) {
+  const auto &dims = layout.storage_shape.empty() ? layout.logical_shape : layout.storage_shape;
+  return LogicalBytes(dims, dtype);
+}
+
+// Device copies of CPU graph feeds, and 1-byte stand-ins for empty GE inputs,
+// must outlive the async launch. The caller already keeps this run's outputs
+// until the stream is done, so ExecuteAlloc attaches these buffers to those
+// outputs. The caller does not own the copies themselves.
+//
+// First allocation and growth go through the registered torch NPU pool.
+// Missing pool or a failed pool alloc is an error. Recycled slots keep their
+// addresses; a steady-state run does not allocate again.
+void FreeDeviceBuffer(void *buffer) {
+  if (buffer == nullptr) return;
+  FxExternalAllocatorDesc desc{};
+  if (FxGetExternalAllocatorDesc(&desc) && desc.free_fn != nullptr) {
+    desc.free_fn(desc.obj, buffer);
+  }
+}
+
+void *AllocDeviceBuffer(size_t size) {
+  FxExternalAllocatorDesc desc{};
+  if (!FxGetExternalAllocatorDesc(&desc) || desc.alloc_fn == nullptr) {
+    return nullptr;
+  }
+  return desc.alloc_fn(desc.obj, size);
+}
+
+struct DeviceBuffers {
+  std::vector<void *> buffers;
+  std::vector<size_t> capacities;
+  size_t used = 0U;  // buffers handed out to the run currently filling this chunk
+
+  ~DeviceBuffers() {
+    for (void *buffer : buffers) {
+      FreeDeviceBuffer(buffer);
+    }
+  }
+
+  // Hands out a recycled buffer when it is large enough and grows it in place
+  // otherwise, so a steady-state run makes no runtime calls at all.
+  void *Allocate(size_t size) {
+    if (used < buffers.size() && capacities[used] < size) {
+      FreeDeviceBuffer(buffers[used]);
+      buffers[used] = nullptr;
+      capacities[used] = 0U;
+    }
+    if (used == buffers.size()) {
+      buffers.push_back(nullptr);
+      capacities.push_back(0U);
+    }
+    if (buffers[used] == nullptr) {
+      void *addr = AllocDeviceBuffer(size);
+      if (addr == nullptr) return nullptr;
+      buffers[used] = addr;
+      capacities[used] = size;
+    }
+    return buffers[used++];
+  }
+
+  // Marks every buffer reusable when the chunk goes back to the pool.
+  void Rewind() { used = 0U; }
+};
+
+// Reusable device buffer pool for CPU input copies and empty-input stand-ins.
+// Buffers are grouped into per-run chunks; a chunk is recycled only after the
+// outputs of the run that used it have been released (and the launch stream has
+// drained), so an in-flight async launch never reads a recycled buffer.
+class DeviceBufferPool {
+ public:
+  ~DeviceBufferPool() { Clear(); }
+
+  void *Allocate(size_t size) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (current_ == nullptr) {
+      if (!free_.empty()) {
+        current_ = free_.back();
+        free_.pop_back();
+      } else {
+        chunks_.emplace_back();
+        current_ = &chunks_.back();
+      }
+    }
+    return current_->Allocate(size);
+  }
+
+  // Attach the current chunk to the run's keepalive. The chunk is recycled when
+  // the keepalive is destroyed (all outputs released). This deleter is the only
+  // recycling point: error paths take the chunk and drop it after draining the
+  // launch stream, which rewinds used and returns the buffers to the pool.
+  std::shared_ptr<void> TakeCurrentChunk() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (current_ == nullptr) return nullptr;
+    auto *chunk = current_;
+    current_ = nullptr;
+    auto deleter = [this](DeviceBuffers *buffers) {
+      std::lock_guard<std::mutex> lock(mutex_);
+      buffers->Rewind();
+      free_.push_back(buffers);
+    };
+    return {chunk, deleter};
+  }
+
+  void RecycleCurrentChunk() {
+    auto chunk = TakeCurrentChunk();
+    chunk.reset();
+  }
+
+  // Chunks are list elements owned by value; clearing the list frees their buffers.
+  void Clear() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    free_.clear();
+    chunks_.clear();
+    current_ = nullptr;
+  }
+
+ private:
+  std::mutex mutex_;
+  std::list<DeviceBuffers> chunks_;
+  std::vector<DeviceBuffers *> free_;
+  DeviceBuffers *current_ = nullptr;
+};
+
+struct ExecuteTempKeep {
+  std::shared_ptr<void> runner;
+  std::shared_ptr<void> buffer_chunk;
+};
+
+// specialize_float=off lifts Python floats as CPU 0-d graph inputs. GE feeds
+// are labeled device HBM, so a host pointer would make Cast/aclnn read an
+// invalid GM address. Queue the H2D on the launch stream: GE and fallback run
+// on that same stream, so they observe the copies without a host-side wait.
+// The caller already keeps the CPU source tensors alive until the stream is
+// done, matching the async execute contract.
+bool CopyHostInputsToDevice(std::vector<void *> *input_addrs, const std::vector<InputTensorLayout> &input_layouts,
+                            const std::vector<int32_t> &input_dtypes, DeviceBufferPool *pool, aclrtStream stream,
+                            std::string *err) {
+  if (input_addrs == nullptr || pool == nullptr || stream == nullptr ||
+      input_addrs->size() != input_layouts.size()) {
+    if (err != nullptr) *err = "host input materialize received mismatched feeds";
+    return false;
+  }
+  for (size_t i = 0; i < input_addrs->size(); ++i) {
+    void *addr = (*input_addrs)[i];
+    if (!fxrt::PointerIsOnHost(addr)) {
+      continue;
+    }
+    const ge::DataType dtype = DtypeOrFloat(input_dtypes, i);
+    const size_t nbytes = FeedStorageBytes(input_layouts[i], dtype);
+    const size_t alloc_bytes = nbytes == 0U ? 1U : nbytes;
+    void *device_addr = pool->Allocate(alloc_bytes);
+    if (device_addr == nullptr) {
+      if (err != nullptr) *err = "failed to allocate a torch pool buffer for a CPU graph input";
+      return false;
+    }
+    if (nbytes != 0U) {
+      const aclError ret =
+          aclrtMemcpyAsync(device_addr, alloc_bytes, addr, nbytes, ACL_MEMCPY_HOST_TO_DEVICE, stream);
+      if (ret != ACL_SUCCESS) {
+        if (err != nullptr) {
+          *err = "failed to copy a CPU graph input to device, ret=" + std::to_string(static_cast<int>(ret));
+        }
+        return false;
+      }
+    }
+    (*input_addrs)[i] = device_addr;
+  }
+  return true;
+}
+
 }  // namespace
 
 // Keeps the ES runner alive until the last
@@ -481,6 +654,7 @@ class EsGraphRunner {
     if (owned_stream_ != nullptr) {
       (void)aclrtDestroyStream(owned_stream_);
     }
+    buffer_pool_.Clear();
   }
 
   bool Init(BuiltExecuteGraph candidate, int32_t device_id, std::string *err) {
@@ -570,18 +744,16 @@ class EsGraphRunner {
 
   bool Execute(void *stream, gert::Tensor **inputs, size_t input_num, const std::vector<int64_t> &storage_offsets,
                std::vector<gert::Tensor> *outputs,
-               const std::vector<std::pair<std::string, int64_t>> &scalar_syms, std::string *err) {
+               const std::vector<std::pair<std::string, int64_t>> &scalar_syms, DeviceBufferPool *buffer_pool,
+               std::string *err) {
     if (session_ == nullptr || !graph_added_ || outputs == nullptr || (input_num != 0U && inputs == nullptr) ||
         storage_offsets.size() != input_num) {
       if (err != nullptr) *err = "GE runner received invalid execution arguments";
       return false;
     }
+    stream = ResolveExecuteStream(stream, err);
     if (stream == nullptr) {
-      if (owned_stream_ == nullptr && aclrtCreateStream(&owned_stream_) != ACL_SUCCESS) {
-        if (err != nullptr) *err = "failed to create a GE execution stream";
-        return false;
-      }
-      stream = owned_stream_;
+      return false;
     }
     if (storage_offsets.size() != input_num || built_.input_storage_offsets == nullptr ||
         built_.input_storage_offsets->size() != input_num) {
@@ -595,27 +767,19 @@ class EsGraphRunner {
       if (err != nullptr) *err = "failed to refresh GE execution shape inputs";
       return false;
     }
-    struct DeviceBuffers {
-      std::vector<void *> buffers;
-      ~DeviceBuffers() {
-        for (void *buffer : buffers) (void)aclrtFree(buffer);
-      }
-      void *Allocate(size_t size) {
-        void *addr = nullptr;
-        if (aclrtMalloc(&addr, size, ACL_MEM_MALLOC_HUGE_FIRST) != ACL_SUCCESS || addr == nullptr) return nullptr;
-        buffers.push_back(addr);
-        return addr;
-      }
-    } temporary_buffers;
+    if (buffer_pool == nullptr) {
+      if (err != nullptr) *err = "GE runner received no temporary input buffers";
+      return false;
+    }
     std::vector<gert::Tensor> ge_inputs;
     ge_inputs.reserve(input_num);
     for (size_t i = 0; i < input_num; ++i) {
       const size_t input_bytes = InputBytes(*inputs[i]);
       void *input_addr = inputs[i]->GetAddr();
       if (input_bytes == 0U) {
-        input_addr = temporary_buffers.Allocate(1U);
+        input_addr = buffer_pool->Allocate(1U);
         if (input_addr == nullptr) {
-          if (err != nullptr) *err = "failed to allocate an empty GE input buffer";
+          if (err != nullptr) *err = "failed to allocate a torch pool buffer for an empty GE input";
           return false;
         }
       }
@@ -659,14 +823,27 @@ class EsGraphRunner {
       return false;
     }
     if (!allocator_unregistered) {
+      (void)aclrtSynchronizeStream(stream);
       if (err != nullptr) *err = "GE runner failed to unregister the external allocator for its execution stream";
       return false;
     }
     if (outputs->size() != built_.output_dtypes.size()) {
+      (void)aclrtSynchronizeStream(stream);
       if (err != nullptr) *err = "GeSession::RunGraphWithStreamAsync returned an unexpected output count";
       return false;
     }
     return true;
+  }
+
+  void *ResolveExecuteStream(void *stream, std::string *err) {
+    if (stream != nullptr) {
+      return stream;
+    }
+    if (owned_stream_ == nullptr && aclrtCreateStream(&owned_stream_) != ACL_SUCCESS) {
+      if (err != nullptr) *err = "failed to create a GE execution stream";
+      return nullptr;
+    }
+    return owned_stream_;
   }
 
   void SetExecuteScalarSyms(const std::vector<std::pair<std::string, int64_t>> &scalar_syms) {
@@ -683,6 +860,8 @@ class EsGraphRunner {
   bool HasFallbackCalls() const { return !built_.torch_fallback_calls.empty(); }
 
   std::mutex &ExecuteMutex() { return execute_mutex_; }
+
+  DeviceBufferPool &BufferPool() { return buffer_pool_; }
 
  private:
   bool RefreshFeedLayouts(gert::Tensor *const *inputs, size_t input_num, std::string *err) {
@@ -745,6 +924,7 @@ class EsGraphRunner {
   BuiltExecuteGraph built_;
   std::vector<std::pair<std::string, int64_t>> scalar_syms_;
   std::mutex execute_mutex_;
+  DeviceBufferPool buffer_pool_;
 };
 
 BuiltExecuteGraph ConvertFromMrtIr(const fxrt::ir::GraphPtr &graph, const std::string &name) {
@@ -863,6 +1043,23 @@ bool ConverterSession::ExecuteAlloc(const std::vector<void *> &input_addrs,
     }
   }
   es_runner_->SetExecuteScalarSyms(scalar_syms);
+  auto recycle_failed_run = [&](void *launch_stream) {
+    if (launch_stream != nullptr) {
+      (void)aclrtSynchronizeStream(static_cast<aclrtStream>(launch_stream));
+    }
+    es_runner_->BufferPool().RecycleCurrentChunk();
+  };
+  void *launch_stream = es_runner_->ResolveExecuteStream(stream, err);
+  if (launch_stream == nullptr) {
+    recycle_failed_run(nullptr);
+    return false;
+  }
+  std::vector<void *> bound_addrs = input_addrs;
+  if (!CopyHostInputsToDevice(&bound_addrs, input_layouts, input_dtypes_, &es_runner_->BufferPool(),
+                              static_cast<aclrtStream>(launch_stream), err)) {
+    recycle_failed_run(launch_stream);
+    return false;
+  }
   std::shared_ptr<FallbackSessionState> fallback_session;
   bool has_fallback_calls = false;
   fallback_session = es_runner_->FallbackSession();
@@ -888,10 +1085,11 @@ bool ConverterSession::ExecuteAlloc(const std::vector<void *> &input_addrs,
             *err = layout.storage_offset != 0 ? "torch fallback: nonzero storage_offset is unsupported for private formats"
                                               : FallbackNoncontiguousPrivateReason();
           }
+          recycle_failed_run(launch_stream);
           return false;
         }
         FallbackFeed feed;
-        feed.addr = i < input_addrs.size() ? reinterpret_cast<uintptr_t>(input_addrs[i]) : 0U;
+        feed.addr = i < bound_addrs.size() ? reinterpret_cast<uintptr_t>(bound_addrs[i]) : 0U;
         feed.format = layout.format;
         feed.logical_shape = layout.logical_shape;
         feed.storage_shape = layout.storage_shape;
@@ -906,7 +1104,8 @@ bool ConverterSession::ExecuteAlloc(const std::vector<void *> &input_addrs,
 
   std::vector<InputDeviceTensor> in_storage;
   std::vector<gert::Tensor *> in_ptrs;
-  if (!FillInputTensorVectors(input_addrs, input_layouts, input_dtypes_, &in_storage, &in_ptrs, err)) {
+  if (!FillInputTensorVectors(bound_addrs, input_layouts, input_dtypes_, &in_storage, &in_ptrs, err)) {
+    recycle_failed_run(launch_stream);
     return false;
   }
 
@@ -914,7 +1113,9 @@ bool ConverterSession::ExecuteAlloc(const std::vector<void *> &input_addrs,
   storage_offsets.reserve(input_layouts.size());
   for (const auto &layout : input_layouts) storage_offsets.push_back(layout.storage_offset);
   std::vector<gert::Tensor> run_outputs;
-  if (!es_runner_->Execute(stream, in_ptrs.data(), in_ptrs.size(), storage_offsets, &run_outputs, scalar_syms, err)) {
+  if (!es_runner_->Execute(launch_stream, in_ptrs.data(), in_ptrs.size(), storage_offsets, &run_outputs, scalar_syms,
+                           &es_runner_->BufferPool(), err)) {
+    recycle_failed_run(launch_stream);
     return false;
   }
 
@@ -922,10 +1123,14 @@ bool ConverterSession::ExecuteAlloc(const std::vector<void *> &input_addrs,
   // partial batch cannot leak.
   outputs->clear();
   outputs->reserve(run_outputs.size());
+  auto execute_keep = std::make_shared<ExecuteTempKeep>();
+  execute_keep->runner = es_runner_;
+  execute_keep->buffer_chunk = es_runner_->BufferPool().TakeCurrentChunk();
+  bool held_by_output = false;
   for (size_t i = 0; i < run_outputs.size(); ++i) {
     ExecutedOutput view;
     view.logical_views = output_views_.at(i);
-    std::shared_ptr<void> keepalive = es_runner_;
+    std::shared_ptr<void> keepalive = execute_keep;
     if (!TakeOwnershipOfOutput(&run_outputs[i], keepalive, fallback_session, i, &view, err) ||
         !ResolveLogicalOutputViews(&view, err)) {
       if (view.free_fn != nullptr && view.owned_ctx != nullptr) view.free_fn(view.owned_ctx);
@@ -935,9 +1140,29 @@ bool ConverterSession::ExecuteAlloc(const std::vector<void *> &input_addrs,
         }
       }
       outputs->clear();
+      // No output is returned, so wait until the launch finishes reading the copies
+      // before the chunk reference is dropped and the buffers go back to the pool.
+      (void)aclrtSynchronizeStream(static_cast<aclrtStream>(launch_stream));
+      execute_keep->buffer_chunk.reset();
       return false;
     }
+    // Borrowed views have no deleter. Attach the temporary input copies here;
+    // FxFreeOwnedOutput drops that keepalive and leaves the borrowed address alone.
+    if (view.owned_ctx == nullptr) {
+      view.owned_ctx = new OwnedOutputCtx{nullptr, nullptr, keepalive, nullptr};
+      view.free_fn = &FxFreeOwnedOutput;
+    }
+    // Empty outputs are released by the caller as soon as they are adopted.
+    if (std::find(view.shape.begin(), view.shape.end(), 0) == view.shape.end()) {
+      held_by_output = true;
+    }
     outputs->push_back(std::move(view));
+  }
+  if (!held_by_output) {
+    // Only empty outputs, which the caller releases on adoption: drain the launch
+    // and drop the chunk reference now instead of relying on output lifetime.
+    (void)aclrtSynchronizeStream(static_cast<aclrtStream>(launch_stream));
+    execute_keep->buffer_chunk.reset();
   }
   return true;
 }

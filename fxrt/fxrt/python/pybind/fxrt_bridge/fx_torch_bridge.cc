@@ -40,12 +40,14 @@
 #include <functional>
 #include <iterator>
 #include <memory>
+#include <mutex>
 #include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "acl/acl_rt.h"
+#include "acl_ptr_utils.h"
 #include "torch_npu/csrc/core/npu/NPUStream.h"
 #include "torch_npu/csrc/core/npu/NPUGuard.h"
 #include "torch_npu/csrc/aten/common/from_blob.h"
@@ -535,8 +537,22 @@ at::Tensor MakeTensor(const FxTorchTensorView &view, int32_t device_id) {
     sizes.assign(view.sizes, view.sizes + view.rank);
     strides.assign(view.strides, view.strides + view.rank);
   }
+  const auto dtype = MapDtype(view.dtype);
+  // A remaining host address is a CPU tensor. Wrapping it as NPU makes aten
+  // launch a device kernel against a host pointer.
+  if (fxrt::PointerIsOnHost(view.data)) {
+    const auto options = at::TensorOptions().dtype(dtype).device(at::kCPU);
+    char *base = static_cast<char *>(view.data);
+    if (view.storage_offset != 0) {
+      base += view.storage_offset * static_cast<int64_t>(c10::elementSize(dtype));
+    }
+    if (view.rank == 0U) {
+      return at::from_blob(base, {}, options);
+    }
+    return at::from_blob(base, sizes, strides, options);
+  }
   const auto device = c10::Device(c10::DeviceType::PrivateUse1, static_cast<c10::DeviceIndex>(device_id));
-  const auto options = at::TensorOptions().dtype(MapDtype(view.dtype)).device(device);
+  const auto options = at::TensorOptions().dtype(dtype).device(device);
   auto tensor = at_npu::native::from_blob(view.data, sizes, strides, view.storage_offset, options, device);
   if (!IsBaseAclFormat(view.storage_format)) {
     ApplyPrivateStorageDesc(&tensor, view, sizes);
@@ -801,6 +817,8 @@ bool PushFallbackArguments(const TorchFallbackPlan &plan, const c10::FunctionSch
 // shared GE stream. Converter fallback cannot adopt ATen storage like OpTorchCall
 // (SetDataPtrFromAten) because GE already malloc'd the destination. Caller must densify
 // and drain the TorchNPU host queue before this memcpy.
+// CPU sources are copied with aclrtMemcpyAsync on the launch stream. The caller keeps
+// the source tensor alive until the stream finishes, so the copy can be async.
 bool CopyContiguousDeviceToGe(const at::Tensor &src, at::Tensor *dst, size_t dst_nbytes, aclrtStream stream,
                               FxTorchError *error) {
   if (dst == nullptr) {
@@ -819,11 +837,13 @@ bool CopyContiguousDeviceToGe(const at::Tensor &src, at::Tensor *dst, size_t dst
   if (bytes == 0U || src.data_ptr() == dst->data_ptr()) {
     return true;
   }
-  const aclError ret = aclrtMemcpyAsync(dst->data_ptr(), dst_nbytes, src.data_ptr(), bytes,
-                                        ACL_MEMCPY_DEVICE_TO_DEVICE, stream);
+  const bool src_on_host = src.device().type() == c10::DeviceType::CPU;
+  const aclrtMemcpyKind kind = src_on_host ? ACL_MEMCPY_HOST_TO_DEVICE : ACL_MEMCPY_DEVICE_TO_DEVICE;
+  const aclError ret = aclrtMemcpyAsync(dst->data_ptr(), dst_nbytes, src.data_ptr(), bytes, kind, stream);
   if (ret != ACL_SUCCESS) {
     std::ostringstream detail;
-    detail << "aclrtMemcpyAsync D2D failed for Torch fallback writeback, ret=" << static_cast<int>(ret);
+    detail << (src_on_host ? "aclrtMemcpyAsync H2D" : "aclrtMemcpyAsync D2D")
+           << " failed for Torch fallback writeback, ret=" << static_cast<int>(ret);
     SetError(error, detail.str());
     return false;
   }
@@ -1138,8 +1158,13 @@ int32_t RunDeferredPlan(void *opaque_plan, const FxTorchValue *arguments, size_t
     (void)stream_binding.binding.npu_stream.stream(true);
     *result_handle = reinterpret_cast<uintptr_t>(holder.release());
     return 0;
+  } catch (const c10::Error &e) {
+    const std::string message = e.msg().empty() ? std::string(e.what()) : e.msg();
+    SetError(error, message.empty() ? "deferred Torch fallback raised an empty c10 error" : message);
+    return -1;
   } catch (const std::exception &e) {
-    SetError(error, e.what());
+    const char *what = e.what();
+    SetError(error, (what == nullptr || what[0] == '\0') ? "deferred Torch fallback raised an empty exception" : what);
     return -1;
   }
 }
@@ -1264,6 +1289,21 @@ int32_t ExportDeferredLayout(uintptr_t result_handle, int32_t *formats, int64_t 
       if (!tensor.defined()) {
         formats[i] = static_cast<int32_t>(ACL_FORMAT_ND);
         storage_ranks[i] = 0;
+        continue;
+      }
+      if (tensor.device().type() == c10::DeviceType::CPU) {
+        // CPU fallback results are copied into GE outputs by materialize; export
+        // their logical layout as ND instead of reading NPU format metadata.
+        const auto rank = tensor.dim();
+        if (rank > static_cast<int64_t>(storage_stride)) {
+          SetError(error, "deferred Torch fallback CPU result rank exceeds export stride");
+          return -1;
+        }
+        formats[i] = static_cast<int32_t>(ACL_FORMAT_ND);
+        storage_ranks[i] = static_cast<int64_t>(rank);
+        for (int64_t j = 0; j < rank; ++j) {
+          storage_sizes[i * storage_stride + static_cast<size_t>(j)] = tensor.size(j);
+        }
         continue;
       }
       formats[i] = static_cast<int32_t>(at_npu::native::get_npu_format(tensor));
@@ -1597,6 +1637,9 @@ int32_t RunPythonCallDeferred(void *opaque_plan, const FxTorchValue *arguments, 
     }
     auto holder = std::make_unique<DeferredResult>();
     if (!ExtractPythonTensors(result, plan->output_count, &holder->tensors, error)) {
+      return -1;
+    }
+    if (!WaitAsyncCollectiveTensors(&holder->tensors, error)) {
       return -1;
     }
     if (FillResultMetadata(holder->tensors, metadata, error) != 0) {

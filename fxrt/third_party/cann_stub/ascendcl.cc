@@ -27,6 +27,12 @@ extern "C" auto aclrtFree(void *) -> aclError {
 extern "C" auto aclrtMemcpy(void *, size_t, const void *, size_t, aclrtMemcpyKind) -> aclError {
   __builtin_trap();
 }
+extern "C" auto aclrtPointerGetAttributes(const void *, aclrtPtrAttributes *) -> aclError {
+  __builtin_trap();
+}
+extern "C" auto aclDataTypeSize(aclDataType) -> size_t {
+  __builtin_trap();
+}
 extern "C" auto aclrtMemcpyAsync(void *, size_t, const void *, size_t, aclrtMemcpyKind, aclrtStream) -> aclError {
   __builtin_trap();
 }

@@ -26,6 +26,7 @@ import os
 from collections.abc import Callable
 from concurrent.futures import Future
 
+import torch
 from torch._inductor.codecache import CodeCacheFuture, LambdaFuture, PyCodeCache
 from torch._inductor.codegen.wrapper import PythonWrapperCodegen
 
@@ -51,7 +52,16 @@ class _AscendcKernelLauncher:
         self._kernel_name = kernel_name
 
     def __call__(self, *args: object) -> None:
-        self._compiled(*args)
+        # Inductor's generated wrapper passes CPU 0-d ScalarData through .item().
+        # FXRT calls the compiled kernel directly, so the same host scalar has to
+        # be unwrapped here. A CPU data_ptr is not a device address.
+        launch_args = []
+        for arg in args:
+            if isinstance(arg, torch.Tensor) and arg.dim() == 0 and arg.device.type == "cpu":
+                launch_args.append(arg.item())
+            else:
+                launch_args.append(arg)
+        self._compiled(*launch_args)
 
     def fxrt_converter_metadata(self) -> dict[str, str]:
         """Expose the shared libraries required by FX Converter runtime v2."""

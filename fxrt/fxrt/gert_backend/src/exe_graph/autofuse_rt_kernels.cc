@@ -4,7 +4,6 @@
 #include <cerrno>
 #include <cstddef>
 #include <cstdint>
-#include <cstdlib>
 #include <cstring>
 #include <map>
 #include <memory>
@@ -14,6 +13,7 @@
 #include <vector>
 
 #include "acl/acl_rt.h"
+#include "acl_ptr_utils.h"
 #include "common/logger.h"
 #include "exe_graph/fxrt_kernel_export.h"
 #include "exe_graph/runtime/continuous_vector.h"
@@ -343,7 +343,8 @@ bool AllAssigned(const std::vector<bool> &assigned) {
 }
 
 bool CollectTensorPayloads(KernelContext *context, size_t input_start, size_t tensor_slot_num,
-                           std::vector<uint64_t> *tensor_payloads) {
+                           std::vector<const GertTensorData *> *tensors, std::vector<uint64_t> *tensor_payloads) {
+  tensors->resize(tensor_slot_num);
   tensor_payloads->resize(tensor_slot_num);
   for (size_t i = 0U; i < tensor_slot_num; ++i) {
     const auto *tensor_data = context->GetInputPointer<GertTensorData>(input_start + i);
@@ -351,13 +352,44 @@ bool CollectTensorPayloads(KernelContext *context, size_t input_start, size_t te
       LogError("Launch received a null tensor address");
       return false;
     }
+    (*tensors)[i] = tensor_data;
     (*tensor_payloads)[i] = static_cast<uint64_t>(reinterpret_cast<uintptr_t>(tensor_data->GetAddr()));
   }
   return true;
 }
 
-bool SetLaunchArgument(const AutofuseLaunchArgMap &mapping, const std::vector<uint64_t> &tensor_payloads,
-                       const std::vector<int64_t> &flat_dims, size_t tensor_slot_num, AutofuseValue *arg) {
+// Adapter ScalarArg launch maps point at a 0-d tensor slot. The payload is the
+// host carrier value, matching the default runtime's .item() unwrap.
+bool ReadScalarFromTensor(const GertTensorData *tensor, uint32_t dtype, uint64_t *payload) {
+  // source_dtype carries ACL dtype ids (ACL_FLOAT=0, ...); the runtime reports
+  // 0 for ids it does not know.
+  const size_t nbytes = aclDataTypeSize(static_cast<aclDataType>(dtype));
+  if (tensor == nullptr || payload == nullptr || nbytes == 0U || nbytes > sizeof(uint64_t)) {
+    LogError("Launch scalar argument has an unsupported carrier dtype");
+    return false;
+  }
+  const void *addr = tensor->GetAddr();
+  if (addr == nullptr || tensor->GetSize() < nbytes) {
+    LogError("Launch scalar tensor is empty or smaller than its carrier dtype");
+    return false;
+  }
+  *payload = 0U;
+  const auto placement = tensor->GetPlacement();
+  if (placement == kOnHost || placement == kFollowing || fxrt::PointerIsOnHost(addr)) {
+    std::memcpy(payload, addr, nbytes);
+    return true;
+  }
+  const aclError ret = aclrtMemcpy(payload, nbytes, addr, nbytes, ACL_MEMCPY_DEVICE_TO_HOST);
+  if (ret != ACL_SUCCESS) {
+    LogError("Launch failed to read a scalar tensor value, ret=" + std::to_string(static_cast<int>(ret)));
+    return false;
+  }
+  return true;
+}
+
+bool SetLaunchArgument(const AutofuseLaunchArgMap &mapping, const std::vector<const GertTensorData *> &tensors,
+                       const std::vector<uint64_t> &tensor_payloads, const std::vector<int64_t> &flat_dims,
+                       size_t tensor_slot_num, AutofuseValue *arg) {
   arg->kind = mapping.value_kind;
   arg->dtype = mapping.source_dtype;
   if (mapping.value_kind == kAutofuseTensor) {
@@ -368,9 +400,18 @@ bool SetLaunchArgument(const AutofuseLaunchArgMap &mapping, const std::vector<ui
     arg->payload = tensor_payloads[mapping.ir_input_index];
     return true;
   }
-  if (mapping.value_kind != kAutofuseScalar || mapping.ir_input_index < tensor_slot_num) {
+  if (mapping.value_kind != kAutofuseScalar) {
     LogError("Launch argument map has an invalid value kind or input index");
     return false;
+  }
+  // 0-d scalar tensors stay in the tensor-slot range. Dynamic shape dims are
+  // indexed after those slots: ir_input_index = tensor_slot_num + k.
+  if (mapping.ir_input_index < tensor_slot_num) {
+    if (mapping.ir_input_index >= tensors.size()) {
+      LogError("Launch argument map refers to a missing scalar tensor");
+      return false;
+    }
+    return ReadScalarFromTensor(tensors[mapping.ir_input_index], mapping.source_dtype, &arg->payload);
   }
   const size_t dim_index = mapping.ir_input_index - tensor_slot_num;
   if (dim_index >= flat_dims.size()) {
@@ -381,9 +422,9 @@ bool SetLaunchArgument(const AutofuseLaunchArgMap &mapping, const std::vector<ui
   return true;
 }
 
-bool BuildLaunchArguments(const AdapterResource &resource, const std::vector<uint64_t> &tensor_payloads,
-                          const std::vector<int64_t> &flat_dims, size_t tensor_slot_num,
-                          std::vector<AutofuseValue> *args) {
+bool BuildLaunchArguments(const AdapterResource &resource, const std::vector<const GertTensorData *> &tensors,
+                          const std::vector<uint64_t> &tensor_payloads, const std::vector<int64_t> &flat_dims,
+                          size_t tensor_slot_num, std::vector<AutofuseValue> *args) {
   args->resize(resource.info.launch_arg_num);
   std::vector<bool> assigned(resource.info.launch_arg_num, false);
   for (const auto &mapping : resource.launch_arg_map) {
@@ -391,7 +432,8 @@ bool BuildLaunchArguments(const AdapterResource &resource, const std::vector<uin
       LogError("Launch argument map adapter index is out of range");
       return false;
     }
-    if (!SetLaunchArgument(mapping, tensor_payloads, flat_dims, tensor_slot_num, &(*args)[mapping.adapter_index])) {
+    if (!SetLaunchArgument(mapping, tensors, tensor_payloads, flat_dims, tensor_slot_num,
+                           &(*args)[mapping.adapter_index])) {
       return false;
     }
     assigned[mapping.adapter_index] = true;
@@ -540,8 +582,9 @@ ge::graphStatus InductorAutofuseLaunch(KernelContext *context) {
     LogError("Launch tensor count exceeds its kernel inputs");
     return ge::GRAPH_FAILED;
   }
+  std::vector<const GertTensorData *> tensors;
   std::vector<uint64_t> tensor_payloads;
-  if (!CollectTensorPayloads(context, kFixedInputNum, tensor_slot_num, &tensor_payloads)) {
+  if (!CollectTensorPayloads(context, kFixedInputNum, tensor_slot_num, &tensors, &tensor_payloads)) {
     return ge::GRAPH_FAILED;
   }
   std::vector<int64_t> flat_dims;
@@ -551,7 +594,19 @@ ge::graphStatus InductorAutofuseLaunch(KernelContext *context) {
   }
 
   std::vector<AutofuseValue> args;
-  if (!BuildLaunchArguments(*resource, tensor_payloads, flat_dims, tensor_slot_num, &args)) {
+  // ScalarArg payloads are read on the host. Previous kernels, including the
+  // Cast that writes a 0-d scale, may still be in flight on this stream, and
+  // aclrtMemcpy does not wait for that stream. Sync before the D2H read.
+  for (const auto &mapping : resource->launch_arg_map) {
+    if (mapping.value_kind == kAutofuseScalar && mapping.ir_input_index < tensor_slot_num) {
+      if (aclrtSynchronizeStream(stream) != ACL_SUCCESS) {
+        LogError("Launch failed to synchronize before reading a scalar tensor");
+        return ge::GRAPH_FAILED;
+      }
+      break;
+    }
+  }
+  if (!BuildLaunchArguments(*resource, tensors, tensor_payloads, flat_dims, tensor_slot_num, &args)) {
     return ge::GRAPH_FAILED;
   }
 

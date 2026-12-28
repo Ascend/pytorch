@@ -18,6 +18,31 @@
 namespace fxrt {
 namespace ops {
 namespace {
+// FakeTensor can mark an output as NPU while the real aten kernel returns CPU.
+// npu_fusion_attention_v3 does this for its two int64 seed tensors. Copy the
+// result onto the IR device before the NPU writeback reads the format.
+at::Tensor AlignResultToIrDevice(const ir::TensorPtr& irTensor, at::Tensor tensor) {
+  const auto device = irTensor->GetDevice();
+#ifdef ENABLE_TORCH_NPU
+  if (device.type == hardware::DeviceType::NPU) {
+    const auto target = at::Device(at::kPrivateUse1, device.index);
+    if (tensor.device() == target) {
+      return tensor;
+    }
+    return tensor.to(target);
+  }
+#endif
+  if (device.type == hardware::DeviceType::CPU) {
+    // CPU tensors use index -1. Device(kCPU, 0) is a different device, and
+    // tensor.to(cpu:0) copies, which breaks ref/view aliasing.
+    if (tensor.device().type() == at::kCPU) {
+      return tensor;
+    }
+    return tensor.to(at::kCPU);
+  }
+  return tensor;
+}
+
 // Recursively gather every alias-set Symbol from an AliasInfo tree, including those nested in
 // contained types (e.g. split returns Tensor(a)[] whose 'a' lives on the list element, not the outer
 // return). Used to match an output's alias against the inputs' alias sets.
@@ -422,6 +447,20 @@ void OpTorchCall::ToFxrtTensor(ir::Value* output, torch::jit::IValue&& ivalue) c
     CHECK_IF_NULL(outTensor);
     auto& outTensorStorage = outTensor->GetStorage();
     CHECK_IF_NULL(outTensorStorage);
+
+    // Put the aten result on the IR device before any alias check. A device
+    // change allocates a new tensor, so a schema ref to the input no longer holds.
+    {
+      auto aligned = AlignResultToIrDevice(outTensor, ivalue.toTensor());
+      if (!aligned.is_same(ivalue.toTensor())) {
+        ivalue = aligned;
+        if (!outTensor->CheckOwnsStorage()) {
+          auto newStorage = ir::MakeIntrusive<ir::Storage>(aligned.storage().nbytes(), outTensor->GetDevice());
+          outTensor->SetStorage(newStorage);
+          outTensor->SetOwnsStorage(true);
+        }
+      }
+    }
 
     // Ref/view output: the runtime has aliased its Storage to the input's (UpdateRefNodeOutputValue +
     // SetOwnsStorage(false)), so refresh the metadata only. Taking ownership again would double-free.
