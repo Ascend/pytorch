@@ -761,6 +761,17 @@ class TestDvmByMlir(TestCase):
         self.assertEqual(expect_dst, actual_dst)
         self.assertIn("@dvm.kernel", "\n".join(codes))
 
+    def test_copy_into_selected_columns(self):
+        def model(x):
+            result = torch.zeros_like(x)
+            result[:, 2] = -1.0
+            result[:, 0] = x[:, 1]
+            return result, result.sum(dim=1)
+
+        x = torch.arange(96, dtype=torch.float32, device="npu").reshape(32, 3)
+        actual, _ = self._run_and_get_code_with_dvm(model, x)
+        self.assertEqual(actual, model(x))
+
     def test_copy_codegen(self):
         src = torch.randn((128,), dtype=torch.float32, device="npu")
         dst = torch.zeros((128,), dtype=torch.float32, device="npu")

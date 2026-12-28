@@ -1685,13 +1685,27 @@ def copy_(dst, src, non_blocking=False):
     if dst is src:
         # dst.copy_(dst) can happen from the reinplacing pass
         return dst
-    has_slice_dst = _has_slice_op(dst)
-    if has_slice_dst:
-        return fallback_handler(aten.copy_.default)(
-            dst,
-            src,
-            non_blocking=non_blocking,
+    # A fallback view can live in a StorageBox. Replacing that box in
+    # mutate_to would leave the base tensor unchanged.
+    base = dst
+    if isinstance(dst.data, ir.StorageBox):
+        while len(aliases := base.get_inputs_that_alias_output()) == 1:
+            base = V.graph.get_buffer(aliases[0])
+
+    if base is not dst or _has_slice_op(dst):
+        result = fallback_handler(aten.copy_.default)(
+            dst, src, non_blocking=non_blocking
         )
+        if base is not dst:
+            # The fallback records only the view mutation. Order reads of the
+            # base after the copy as well, including reads fused with its producer.
+            kernel = result.get_defining_op()
+            if isinstance(kernel, ir.MultiOutput):
+                kernel = kernel.inputs[0]
+            kernel.mutation_outputs.append(
+                ir.MutationOutput(ir.NoneLayout(device=base.get_device()), base, kernel)
+            )
+        return result
 
     src = to_device(src, dst.get_device())
     src = to_dtype(src, dst.get_dtype())
