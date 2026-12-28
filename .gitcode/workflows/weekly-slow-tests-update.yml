@@ -36,7 +36,7 @@ stages:
     jobs:
       update:
         name: update-slow-tests
-        runs-on: [ self-hosted, x86, cpu=2 ]
+        runs-on: [ self-hosted, common, x86, cpu=2 ]
         container:
           image: swr.cn-north-4.myhuaweicloud.com/pytorch_images_x86/pytorchx86:v_03
         steps:
