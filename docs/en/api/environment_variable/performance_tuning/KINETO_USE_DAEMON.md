@@ -12,7 +12,7 @@ When `PROF_CONFIG_PATH` and `MSMONITOR_USE_DAEMON` are not configured, setting `
 export KINETO_USE_DAEMON=1
 ```
 
-For detailed usage, see "[dynamic\_profile dynamic profiling](https://gitcode.com/Ascend/pytorch/blob/master/docs/en/developer_notes/ascend_pytorch_profiler_user_guide.md#profiling-and-parsing-performance-data-dynamic-profile)".
+For detailed usage, see "[dynamic\_profile dynamic profiling](../../../developer_notes/ascend_pytorch_profiler_user_guide.md#profiling-and-parsing-performance-data-dynamic-profile)".
 
 ## Usage Constraints
 

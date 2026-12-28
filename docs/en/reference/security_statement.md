@@ -6,7 +6,7 @@ The security hardening measures listed in this topic are basic hardening recomme
 
 |Component|Address|
 |:---|:---|
-|TorchNPU|See *[Security Statement](../../../SECURITYNOTE.md)*.|
+|TorchNPU|See *[Security Statement](../../../SECURITYNOTE.en.md)*.|
 |OpPlugin|See *[Security Statement](https://gitcode.com/Ascend/op-plugin/blob/master/docs/en/SECURITYNOTE.md)*.|
-|TorchAir|See *[Security Statement](https://gitcode.com/Ascend/torchair/blob/master/SECURITY_README.md)*.|
+|TorchAir|See *[Security Statement](https://gitcode.com/Ascend/torchair/blob/master/SECURITY_README_en.md)*.|
 |Ascend Extension for TensorPipe|See *[Security Statement](https://gitcode.com/Ascend/Tensorpipe/blob/master/docs/en/SECURITYNOTE.md)*.|
