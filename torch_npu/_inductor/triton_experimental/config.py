@@ -163,7 +163,10 @@ group_dispatch: bool = True
 
 # Disable recursive dict tag guards (torch_npu monkeypatch conflict workaround).
 disable_recursive_dict_tag_guards: bool = True
-# Disable the shape-padding pad_mm family.
+# Disable the shape-padding pad_mm family. Stays ON by default: the NPU
+# gates for mm/addmm/bmm are already in place (overrides.py), but turning it
+# on is deferred until the compile-side failure on large padded shapes is
+# resolved (#4956 tracks flipping this to False).
 disable_pad_mm: bool = True
 # Disable the add+mm -> addmm fusion.
 disable_addmm_fusion: bool = True

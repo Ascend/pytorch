@@ -24,6 +24,15 @@ from .lowering_common import LOWERING_REGISTRY_ATTRS, get_module_functions
 
 _BASELINE: Optional["LoweringSnapshot"] = None
 _INDUCTOR_ATTR_BASELINE = None
+_PAD_MM_BASELINE = None
+_PAD_MM_ATTRS = (
+    "check_device",
+    "should_pad",
+    "is_mm_compute_bound",
+    "should_pad_mm_bf16",
+    "get_do_bench",
+    "pad_addmm",
+)
 _DEVICE_DISPATCH_MARKER = "_torch_npu_device_lowering_dispatch"
 _UPSTREAM_HANDLER_ATTR = "_torch_npu_upstream_handler"
 _DEVICE_HANDLER_ATTR = "_torch_npu_device_handler"
@@ -294,15 +303,43 @@ def _get_inductor_attr_baseline():
     return _INDUCTOR_ATTR_BASELINE
 
 
-def restore_inductor_baseline() -> None:
-    """Reset lowering and scheduler hooks before loading a new NPU backend."""
-    attr_baseline = _get_inductor_attr_baseline()
-    restore_lowering_baseline()
+def note_pad_mm_baseline() -> None:
+    """Snapshot upstream pad_mm hooks once, before the NPU wrappers replace them.
+
+    Captured at install time rather than in _get_inductor_attr_baseline(): the
+    default configuration never touches pad_mm, and a process that starts on
+    another backend can opt into triton_experimental's pad_mm later and then
+    switch back -- the pristine upstream functions must still be restorable.
+    """
+    global _PAD_MM_BASELINE
+    if _PAD_MM_BASELINE is not None:
+        return
+    from torch._inductor.fx_passes import pad_mm as inductor_pad_mm
+
+    _PAD_MM_BASELINE = tuple(
+        _snapshot_inductor_attr(inductor_pad_mm, name)
+        for name in _PAD_MM_ATTRS
+        if hasattr(inductor_pad_mm, name)
+    )
+
+
+def _restore_inductor_attrs(attr_baseline) -> None:
     for owner, name, exists, value in attr_baseline:
         if exists:
             setattr(owner, name, value)
         elif hasattr(owner, name):
             delattr(owner, name)
+
+
+def restore_inductor_baseline() -> None:
+    """Reset lowering and scheduler hooks before loading a new NPU backend."""
+    attr_baseline = _get_inductor_attr_baseline()
+    restore_lowering_baseline()
+    _restore_inductor_attrs(attr_baseline)
+    # pad_mm gates are installed only while triton_experimental opts in; undo
+    # them on every switch so another backend never keeps NPU wrappers.
+    if _PAD_MM_BASELINE is not None:
+        _restore_inductor_attrs(_PAD_MM_BASELINE)
 
 def merge_missing_lowerings(
     target_lowerings: dict[Any, Any],

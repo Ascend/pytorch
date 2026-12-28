@@ -77,6 +77,22 @@ class NpuInterface(DeviceInterface):
         return True
 
     @staticmethod
+    def supports_pad_mm(device=None) -> bool:
+        # Upstream can_pad() only lets a backend reach pad_mm after its
+        # DeviceInterface opts in here. Only the triton_experimental backend
+        # opts in, and only after its disable_pad_mm switch is turned off;
+        # every other NPU backend (default/ascendc/dvm/mlir) keeps the
+        # inherited DeviceInterface default (False), including after an
+        # in-process switch away from triton_experimental.
+        from torch_npu.utils._dynamo import _InductorNpuRegistry
+
+        if _InductorNpuRegistry._loaded_backend != "triton_experimental":
+            return False
+        from torch_npu._inductor.triton_experimental import config as te_config
+
+        return not te_config.disable_pad_mm
+
+    @staticmethod
     def get_compute_capability(device=None):
         r"""Different from cuda, only return the chip model here.
         """
