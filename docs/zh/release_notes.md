@@ -328,6 +328,16 @@ TorchNPU自定义API变更汇总：
 
   - **计划方案**：为准备动态库拆分，TorchNPU 26.3.0版本新增了部分`libtorch_npu`对外接口。为与PyTorch社区的接口开放策略保持一致，这些接口可能在后续版本中收回，建议开发者使用社区正式公开的libtorch对外接口。当前暂时保留原有链接行为；拆分完成后，`libtorch_npu.so`将不再直接链接`libtorch_python.so`，建议开发者提前在编译脚本中显式链接该库。具体方案请参考[libtorch_npu Python/C++解耦](https://gitcode.com/Ascend/pytorch/issues/5663)。
 
+**问题4**：使用DTensor进行分布式训练时主机内存可能持续增长（PyTorch社区上游问题）
+
+  - **问题现象**：使用PyTorch 2.10.0、2.11.0或2.12.0进行DTensor分布式训练时，训练进程的主机内存占用可能随训练步数持续增长。
+
+  - **问题根因**：该问题源于PyTorch原生DTensor实现，无需加载TorchNPU即可触发。构造或重算`OpSchema`比较键时，若`bool(schema_info)`的结果为`False`（例如`schema_info`为`None`），或`schema_info.static_kwargkey`为`None`，PyTorch会进入[二元组分支](https://github.com/pytorch/pytorch/blob/v2.10.0/torch/csrc/autograd/python_variable.cpp#L1732-L1799)。该分支将`args_to_hash_tup.release().ptr()`传给`PyTuple_Pack()`。`release()`本身不增加引用计数，但会使C++局部对象在析构时不再释放原有引用。`PyTuple_Pack()`为比较键新增一份引用，不接管原有引用。因此，比较键销毁后，参数元组仍多留一份引用，元组引用的`DTensorSpec`等对象也可能无法释放。
+
+  - **问题影响**：可能受影响的场景包括FSDP2、原生张量并行（TP）和使用DTensor表示专家权重的专家并行（EP）等。是否触发取决于算子是否进入上述二元组分支。不同的优化器和参数更新方式可能影响触发频率及每次泄漏的内存量。
+
+  - **计划方案**：针对上述受影响版本，TorchNPU不单独移植修复或提供规避补丁。PyTorch 2.13.0版本中已包含上游修复[PR #181792](https://github.com/pytorch/pytorch/pull/181792)。修复后直接调用`args_to_hash_tup.ptr()`获取指针，局部对象析构时会自动释放原有引用。建议升级至PyTorch 2.13.0或更高版本，并根据[版本配套表](https://gitcode.com/Ascend/pytorch/blob/master/COMPATIBILITY.md)安装配套的TorchNPU。
+
 ## 升级影响
 
 ### 升级过程中对现行系统的影响
