@@ -1355,6 +1355,12 @@ class TestFakeTensor(TestCase):
 
     @ops(op_db, dtypes=OpDTypes.any_one)
     def test_fake_autocast(self, device, dtype, op):
+        if (
+            torch.device(device).type == "npu"
+            and op.name == "torch._scaled_mm"
+            and torch_npu._C._npu_get_soc_version() < 260
+        ):
+            self.skipTest("_scaled_mm requires Ascend950 or later")
         if op.name in fake_autocast_device_skips[device]:
             self.skipTest("Skip failing test")
         context = torch.npu.amp.autocast if device == "npu" else torch.cpu.amp.autocast
