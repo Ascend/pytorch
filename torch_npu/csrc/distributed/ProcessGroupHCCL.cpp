@@ -4587,6 +4587,23 @@ HcclCommConfig ProcessGroupHCCL::createHcclCommConfigWithOptions()
         }
     }
 
+    if (options_->hccl_config.find("hccl_use_net_layer") != options_->hccl_config.end()) {
+        if (std::holds_alternative<std::string>(options_->hccl_config["hccl_use_net_layer"])) {
+            auto hcclUseNetLayer = std::get<std::string>(options_->hccl_config["hccl_use_net_layer"]);
+            uint32_t length = hcclUseNetLayer.length();
+            if (length >= HCCL_COMM_NET_LAYER_MAX_LENGTH) {
+                length = HCCL_COMM_NET_LAYER_MAX_LENGTH - 1;
+                TORCH_NPU_WARN(
+                    "The length of hccl_use_net_layer has exceeded the limit HCCL_COMM_NET_LAYER_MAX_LENGTH(32) "
+                    "which will be truncated to HCCL_COMM_NET_LAYER_MAX_LENGTH - 1.");
+            }
+            strncpy(config.hcclUseNetLayer, hcclUseNetLayer.c_str(), length);
+            config.hcclUseNetLayer[length] = '\0';
+        } else {
+            TORCH_CHECK(false, "Value type of hccl_use_net_layer should be string.", DIST_ERROR(ErrCode::TYPE));
+        }
+    }
+
     if (options_->hccl_config.find("hccl_retry_enable") != options_->hccl_config.end()) {
         if (std::holds_alternative<std::string>(options_->hccl_config["hccl_retry_enable"])) {
             auto hcclRetryEnable = std::get<std::string>(options_->hccl_config["hccl_retry_enable"]);
