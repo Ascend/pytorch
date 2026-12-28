@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from numbers import Integral
 
 import torch
 from torch.fx import GraphModule, Node
@@ -9,6 +10,54 @@ from .op_emitter import _is_last2_transpose_tensor
 
 aten = torch.ops.aten
 prims = torch.ops.prims
+
+
+def fold_full_expand(gm: GraphModule) -> GraphModule:
+    """Materialize ``full(...).expand(size)`` directly at ``size``.
+
+    DVM emits a dense fill for ``aten.full``.  Keeping an explicit expand after
+    that fill therefore adds a redundant broadcast.  This pass only rewrites
+    the private DVM graph and leaves the original graph, including other users
+    of the ``full`` node, untouched.
+    """
+    graph = gm.graph
+    changed = False
+
+    for node in graph.find_nodes(op="call_function", target=aten.expand.default):
+        if len(node.args) != 2:
+            continue
+        src, size = node.args
+        if not isinstance(src, Node):
+            continue
+        if src.target != aten.full.default or len(src.args) != 2:
+            continue
+
+        src_size, fill_value = src.args
+        # expand aligns dimensions from the right. Keep symbolic sizes as FX
+        # nodes and inherit only the dimensions explicitly written as -1.
+        size = list(size)
+        src_size = list(src_size)
+        size = [
+            src_size[i - len(size)]
+            if isinstance(dim, Integral) and dim == -1
+            else dim
+            for i, dim in enumerate(size)
+        ]
+
+        node.target = aten.full.default
+        node.args = (size, fill_value)
+        node.kwargs = src.kwargs
+        # A full is dense even when the original expand had zero strides.
+        if (val := node.meta.get("val")) is not None:
+            node.meta["val"] = val.new_empty(val.shape)
+        if not src.users:
+            graph.erase_node(src)
+        changed = True
+
+    if changed:
+        graph.lint()
+        gm.recompile()
+    return gm
 
 
 def need_fallback_gm(gm: torch.fx.GraphModule) -> bool:

@@ -7,7 +7,7 @@ from torch._inductor.utils import IndentedBuffer
 from torch.fx.node import Argument, Target
 
 from . import config as dvm_config, is_ascend950
-from .fx_pass import annotate_mm_transpose_flags, make_cast_node
+from .fx_pass import annotate_mm_transpose_flags, fold_full_expand, make_cast_node
 from .op_emitter import DVM_OP_REGISTRY, load, store
 from .util import codegen_maybe_view_load
 
@@ -52,6 +52,7 @@ class DvmCodegenInterpreter(torch.fx.Interpreter):
 
     def _dvm_pass(self, gm: torch.fx.GraphModule) -> torch.fx.GraphModule:
         """Apply DVM-only transformations to the private codegen graph."""
+        fold_full_expand(gm)
         if not is_ascend950 or dvm_config.bf16_vector_keep_promoted:
             self._insert_bf16_concat_cast_pass(gm)
         gm.graph = fx_graph_cse(gm.graph)

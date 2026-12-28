@@ -1,6 +1,7 @@
 from unittest import mock
 
 import torch
+from torch.fx.experimental.proxy_tensor import make_fx
 
 from torch.testing._internal.common_utils import TestCase
 from torch.testing._internal.common_utils import (
@@ -13,7 +14,39 @@ from torch_npu._inductor.dvm.graph_fusion import (
     _dvm_generate_fallback_kernel,
     _fused_metas,
 )
-from torch_npu._inductor.dvm.graph_build import is_fx_dynamic
+from torch_npu._inductor.dvm.graph_build import DvmCodegenInterpreter, is_fx_dynamic
+
+
+class TestDvmFullExpand(TestCase):
+    def test_full_expand(self):
+        def fn(x):
+            scalar = torch.full([], 1.25, dtype=torch.float32)
+            return scalar.expand(4, 8), x.expand(4, 8)
+
+        gm = make_fx(fn)(torch.empty(()))
+        cg = DvmCodegenInterpreter(gm, "vector")
+        cg.run()
+        code = cg.code.getvalue()
+        self.assertIn("k.full(1.25, [4, 8], dvm.float32)", code)
+        self.assertEqual(code.count("k.full("), 1)
+        self.assertEqual(code.count("k.broadcast("), 1)
+        self.assertEqual(gm.code.count("aten.expand.default"), 2)
+
+    def test_shared_full_dynamic_expand(self):
+        def fn(rows):
+            fill = torch.full([3, 1], 7, dtype=torch.int32)
+            return fill, fill.expand(rows, -1, 8)
+
+        gm = make_fx(fn, tracing_mode="symbolic")(5)
+        cg = DvmCodegenInterpreter(gm, "vector")
+        cg.run()
+        code = cg.code.getvalue()
+        self.assertIn("k.full(7, [3, 1], dvm.int32)", code)
+        self.assertTrue(cg.is_dynamic)
+        rows = next(iter(gm.graph.nodes))
+        self.assertIn(f"k.full(7, [{rows}, 3, 8], dvm.int32)", code)
+        self.assertNotIn("k.broadcast(", code)
+        self.assertEqual(cg.gm(6), gm(6))
 
 
 class TestModule(torch.nn.Module):
