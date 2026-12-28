@@ -1,0 +1,161 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1235" height="1160" viewBox="0 0 1235 1160"
+     lang="en" role="img" aria-labelledby="title description">
+  <title id="title">Auto-Fusion Software Stack in Graph Mode</title>
+  <desc id="description">Layered architecture from models and hand-written operators to Ascend hardware. The red dashed box marks the components involved in Inductor-Ascend auto-fusion.</desc>
+  <style>
+    text {
+      font-family: "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+      font-size: 29px;
+      fill: #202020;
+      text-anchor: middle;
+    }
+    .layer { fill: #fff; }
+    .ecosystem { fill: #9edb79; }
+    .huawei { fill: #ffea98; }
+    .component { fill: #aae2ea; }
+    .outline { stroke: #969689; stroke-width: 3; }
+    .heading { fill: #c00000; font-weight: bold; font-size: 34px; }
+    .large { font-size: 32px; }
+    .medium { font-size: 26px; }
+    .small { font-size: 23px; }
+    .example { font-size: 15px; }
+    .highlight { fill: #c00000; }
+    .legend { fill: #696969; font-size: 34px; }
+  </style>
+ 
+  <rect width="1235" height="1160" fill="#fff"/>
+  <rect x="12.5" y="11.5" width="1211" height="1134" fill="#f9f9fa" stroke="#e8e8e6" stroke-width="3"/>
+ 
+  <g id="models">
+    <g id="recommendation">
+      <rect class="layer" x="36" y="46" width="339" height="111"/>
+      <text class="heading" x="99" y="100">RecSys<tspan x="99" y="141" style="font-size: 26px">Models</tspan></text>
+      <rect class="ecosystem" x="160" y="69" width="75" height="65"/>
+      <text class="small" x="197" y="110">GR</text>
+      <rect class="ecosystem" x="243" y="71" width="105" height="65"/>
+      <text class="small" x="296" y="98">Rank<tspan x="296" y="125">Mixer</tspan></text>
+    </g>
+    <g id="llm">
+      <rect class="layer" x="386" y="48" width="432" height="111"/>
+      <text class="heading" x="435" y="95">LLM<tspan x="435" y="138" style="font-size: 26px">Models</tspan></text>
+      <rect class="ecosystem" x="491" y="71" width="93" height="65"/>
+      <text class="small" x="537" y="112">GLM</text>
+      <rect class="ecosystem" x="595" y="71" width="100" height="65"/>
+      <text class="small" x="645" y="98">Deep<tspan x="645" y="125">Seek</tspan></text>
+      <rect class="ecosystem" x="703" y="69" width="108" height="65"/>
+      <text class="small" x="757" y="110">Qwen</text>
+    </g>
+    <g id="custom-operators">
+      <rect class="layer" x="826" y="45" width="378" height="111"/>
+      <text class="heading large" x="867" y="92" style="font-size: 22px">Custom<tspan x="867" y="131" style="font-size: 22px">Ops</tspan></text>
+      <rect class="ecosystem" x="924" y="81" width="263" height="55"/>
+      <text x="1056" y="119" style="font-size: 26px">GR-HSTU / FA etc.</text>
+    </g>
+  </g>
+ 
+  <g id="training-and-inference">
+    <rect class="layer" x="36" y="172" width="1159" height="107"/>
+    <text class="heading" x="113" y="208" style="font-size: 28px">Training &amp;<tspan x="113" dy="31">Inference</tspan><tspan x="113" dy="31">Frameworks</tspan></text>
+    <rect class="huawei" x="202" y="190" width="243" height="68"/>
+    <text class="large" x="324" y="220">TorchRec</text>
+    <text class="medium" x="324" y="253">( <tspan class="highlight">EmbCache</tspan> )</text>
+    <rect class="ecosystem" x="455" y="190" width="182" height="68"/>
+    <text x="546" y="222" style="font-size: 26px">Customer<tspan x="546" dy="30">Framework</tspan></text>
+    <rect class="ecosystem" x="650" y="192" width="269" height="68"/>
+    <text x="784" y="222">Parameter Server<tspan class="medium" x="784" y="254">(PS)</tspan></text>
+    <rect class="ecosystem" x="942" y="192" width="224" height="68"/>
+    <text class="large" x="1054" y="236">vLLM</text>
+  </g>
+ 
+  <g id="ai-framework">
+    <text class="heading" x="98" y="343" style="font-size: 20px">AI Framework</text>
+    <rect class="ecosystem" x="182" y="295" width="1011" height="59"/>
+    <text x="322" y="336">Pytorch</text>
+    <rect class="outline" x="463.5" y="309.5" width="303" height="39" fill="#81c161"/>
+    <text x="615" y="340">Dynamo</text>
+    <rect class="outline" x="795.5" y="307.5" width="351" height="39" fill="#81c161"/>
+    <text x="971" y="338">Inductor</text>
+  </g>
+ 
+  <g id="npu-adaptation">
+    <rect class="layer" x="39" y="372" width="1156" height="198"/>
+    <text class="heading" x="104" y="465">NPU<tspan x="104" y="508" style="font-size: 24px">Enablement</tspan></text>
+    <rect class="huawei" x="182" y="384" width="981" height="175"/>
+    <text x="318" y="433">Pytorch-Adapter<tspan class="small" x="318" y="461">(torch-npu)</tspan></text>
+    <g id="inductor-ascend">
+      <rect class="component" x="467" y="396" width="683" height="84"/>
+      <text x="808" y="432">Inductor-Ascend</text>
+      <text x="808" y="466">( Graph Opt | Lowering | Schedule | CodeGen )</text>
+      <rect class="component" x="465" y="491" width="199" height="49"/>
+      <text x="564" y="526" style="font-size: 26px">Dynamic Shape</text>
+      <rect class="component" x="703" y="489" width="206" height="50"/>
+      <text x="806" y="524">FlexAttention</text>
+      <rect class="component" x="925" y="494" width="210" height="50"/>
+      <text x="1030" y="529">MegaKernel</text>
+    </g>
+  </g>
+ 
+  <g id="domain-operators">
+    <rect class="layer" x="35" y="583" width="405" height="196"/>
+    <text class="heading" x="98" y="689">Domain<tspan x="98" y="730" style="font-size: 24px">Operators</tspan></text>
+    <g id="operator-libraries">
+      <rect class="huawei" x="176" y="594" width="249" height="57"/>
+      <text class="medium" x="300" y="625" style="font-size: 20px">Hand-written Fusion Ops</text>
+      <text class="example" x="300" y="644">( MultiSliceConcat etc. )</text>
+      <rect class="huawei" x="176" y="660" width="249" height="43"/>
+      <text class="medium" x="300" y="692" style="font-size: 19px">Hand-written <tspan class="highlight">General Fusion</tspan></text>
+      <rect class="huawei" x="176" y="711" width="249" height="63"/>
+      <text class="small" x="300" y="730" style="font-size: 20px">Hand-written FBGEMM<tspan x="300" y="752">Op Library</tspan></text>
+      <text class="example" x="300" y="770">( HustForward etc. )</text>
+    </g>
+    <rect class="layer" x="455" y="579" width="733" height="201"/>
+    <g id="templates-and-aclnn">
+      <rect class="huawei" x="464" y="590" width="202" height="180"/>
+      <rect class="component" x="474" y="610" width="172" height="72"/>
+      <text x="560" y="640">CatLass<tspan x="560" y="675" style="font-size: 24px">Op Templates</tspan></text>
+      <rect class="component" x="480" y="695" width="178" height="60"/>
+      <text x="569" y="718">Aclnn<tspan x="569" y="750" style="font-size: 26px">Op Library</tspan></text>
+    </g>
+    <g id="triton-ascend">
+      <rect class="huawei" x="689" y="592" width="480" height="179"/>
+      <rect class="component" x="713" y="604" width="431" height="62"/>
+      <text x="928" y="646">Triton-Ascend</text>
+      <rect class="component" x="714" y="681" width="432" height="66"/>
+      <text x="930" y="725">AscendNPU IR (BiSheng)</text>
+    </g>
+  </g>
+ 
+  <g id="cann">
+    <rect class="layer" x="34" y="795" width="1157" height="159"/>
+    <text class="heading" x="119" y="891">CANN</text>
+    <rect class="huawei" x="185" y="804" width="241" height="70"/>
+    <text class="medium" x="306" y="833">HCCL<tspan x="306" y="865">Collective Comm</tspan></text>
+    <rect class="component" x="464" y="805" width="699" height="53"/>
+    <!-- Original shows "reply"; the correct term for graph replay is "replay". -->
+    <text x="814" y="827">AclGraph<tspan class="small" x="814" y="852">(capture / replay)</tspan></text>
+    <rect class="huawei" x="184" y="880" width="949" height="59"/>
+    <text x="659" y="921">Runtime</text>
+  </g>
+ 
+  <g id="hardware">
+    <rect class="layer" x="40" y="972" width="1151" height="78"/>
+    <text class="heading" x="126" y="1005">Hardware<tspan x="126" y="1045">System</tspan></text>
+    <rect class="outline" x="278.5" y="982.5" width="808" height="51" fill="none"/>
+    <text x="682" y="1018">A2/A3 | A5 | A6 | ...</text>
+  </g>
+ 
+  <g id="auto-fusion">
+    <text class="heading large" x="774" y="378">Auto-Fusion</text>
+    <rect x="443" y="384" width="751" height="485" fill="none" stroke="#c00000"
+          stroke-width="6" stroke-dasharray="23 17"/>
+    <path fill="#e80231" d="M679 473 H688 V532 H697 L683.5 559 L670 532 H679 Z"/>
+    <path fill="#e80231" d="M1135 156 H1144 V530 H1153 L1139.5 557 L1126 530 H1135 Z"/>
+  </g>
+ 
+  <g id="legend">
+    <rect class="ecosystem" x="540" y="1066" width="406" height="53"/>
+    <text class="legend" x="743" y="1107" style="font-size: 23px">Open-source + customer-developed</text>
+    <rect class="huawei" x="957" y="1066" width="209" height="53"/>
+    <text class="legend" x="1061" y="1107" style="font-size: 21px">Provided by Huawei</text>
+  </g>
+</svg>

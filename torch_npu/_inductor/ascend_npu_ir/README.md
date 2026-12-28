@@ -1,53 +1,53 @@
-# Inductor-MLIR特性介绍
+# Inductor-MLIR Feature Introduction
 
-## 简介
+## Introduction
 
-PyTorch的Inductor-MLIR编译优化是基于torch.compile接口、融合MLIR（Multi-Level Intermediate Representation）技术的新一代后端优化方案。Inductor-MLIR是PyTorch编译体系对原生Inductor后端的扩展升级，在保留torch.compile动态图捕获 + 静态图优化 + 高效代码生成的核心逻辑的基础上，借助MLIR的多层级、跨架构编译能力，适配多类硬件架构的深度优化需求，显著提升不同算力平台下模型训练与推理的编译灵活性和性能上限。
-Inductor-MLIR包含如下核心组件：
+The Inductor-MLIR compilation optimization of PyTorch is a new-generation backend optimization solution built on the torch.compile interface and integrating MLIR (Multi-Level Intermediate Representation) technology. Inductor-MLIR is an extension and upgrade of the native Inductor backend in the PyTorch compilation system. While retaining the core logic of torch.compile of dynamic graph capture + static graph optimization + efficient code generation, it uses the multi-level, cross-architecture compilation capabilities of MLIR to meet the deep optimization requirements of multiple hardware architectures, significantly improving the compilation flexibility and performance limit of model training and inference on different computing platforms.
+Inductor-MLIR contains the following core components:
 
-|组件| 定位 | 作用 |
+| Component | Positioning | Function |
 |-|-|-|
-|Dynamo |前端编译器（代码转换器） |延续TorchDynamo的核心能力，JIT将用户的eager（动态图）代码编译为FX Graph，完成动态图到静态中间表示的捕获，为Inductor-MLIR后端提供统一的输入，保证前端编译逻辑的一致性|
-|Inductor-MLIR |核心编译器（多层级IR优化器） |作为Inductor-MLIR的核心层，将FX Graph转换为MLIR多层级中间表示（IR）；通过跨层级的优化策略（如算子拆分与融合、数据类型优化、计算图化简），兼顾编译灵活性与优化深度，适配不同硬件的编译特性|
-|MLIR CodeGen |代码生成器（硬件感知代码生成器） |接收优化后的MLIR IR，针对目标硬件生成专属的高性能底层代码|
+| Dynamo | Frontend compiler (code transformer) | Continues the core capabilities of TorchDynamo. It JIT-compiles the user's eager (dynamic graph) code into an FX Graph, completes the capture from dynamic graphs to the static intermediate representation, provides unified input for the Inductor-MLIR backend, and ensures the consistency of frontend compilation logic |
+| Inductor-MLIR | Core compiler (multi-level IR optimizer) | As the core layer of Inductor-MLIR, converts the FX Graph into multi-level MLIR intermediate representation (IR); through cross-level optimization strategies (such as operator splitting and fusion, data type optimization, and computation graph simplification), it balances compilation flexibility with optimization depth and adapts to the compilation characteristics of different hardware |
+| MLIR CodeGen | Code generator (hardware-aware code generator) | Receives the optimized MLIR IR and generates dedicated high-performance low-level code for the target hardware |
 
-## 使用指导
+## Usage Guide
 
-### 环境配置
+### Environment Configuration
 
-* torch_npu：2.6.0或之后版本的torch_npu支持torch.compile接口；
-* torch-mlir：Inductor后端的MLIR模式依赖torch-mlir。用户可以从[torch-mlir软件包仓库](https://repo.oepkgs.net/ascend/pytorch/vllm/torch/)获取torch-mlir软件包。
+* torch_npu: torch_npu 2.6.0 or later supports the torch.compile interface;
+* torch-mlir: The MLIR mode of the Inductor backend depends on torch-mlir. You can obtain the torch-mlir software package from the [torch-mlir software package repository](https://repo.oepkgs.net/ascend/pytorch/vllm/torch/).
 
-### 使用方式
+### Usage
 
-MLIR使用方式有三种，任选一种即可调用。
+There are three ways to use MLIR. Choose any one of them to invoke it.
 
-1. config导入（torch.compile之前导入）
+1. config import (import before torch.compile)
 
     ```python
     torch._inductor.config.npu_backend = "mlir"
     torch.compile(op_calc)(x)
     ```
 
-2. 环境变量导入（NPU初始化之前导入）
+2. Environment variable import (import before NPU initialization)
 
     ```python
     import os
     os.environ['TORCHINDUCTOR_NPU_BACKEND'] = 'mlir'
     torch.compile(op_calc)(x)
     ```
-    
-3. options导入
+
+3. options import
 
     ```python
     torch.compile(op_calc,options={"npu_backend":"mlir"})(x)
     ```
 
-### 示例
+### Example
 
 ```python
 import os
-# 环境变量设置需要在torch_npu初始化之前
+# Environment variable settings must be completed before torch_npu initialization
 os.environ['TORCHINDUCTOR_NPU_BACKEND'] = 'mlir'
 
 import torch
@@ -57,25 +57,25 @@ import torch_npu._inductor
 import torch
 import triton
 
-# config导入在compile执行之前
+# Import config before compile execution
 torch._inductor.config.npu_backend = "mlir"
 
-# 定义模型
+# Define the model
 def op_calc(x,y):
     return x * y
 x = torch.randn((3,), requires_grad=False, dtype=torch.float32, device="npu")
 y = torch.randn((3,), requires_grad=False, dtype=torch.float32, device="npu")
 std_out = op_calc(x, y)
 
-# options调用，修改compile参数
+# Call options to modify the compile parameters
 compile_func = torch.compile(op_calc, options={"npu_backend": "mlir"})
 compile_out, codes = run_and_get_code(compile_func,x,y)
 print(codes[0])
 ```
 
-### 输出MLIR融合算子
+### Output the MLIR Fused Operator
 
-codes为捕获到的MLIR输出代码片段，该代码中包含call函数与benchmark_compiled_model函数，其中call函数内部封装了MLIR编译生成的算子逻辑。
+codes is the captured MLIR output code segment. The code contains the call function and the benchmark_compiled_model function, where the call function encapsulates the operator logic generated by MLIR compilation.
 
 ```python
 def call(args):
@@ -91,4 +91,4 @@ def call(args):
     return (buf0, )
 ```
 
-其中mlir_fused_mul_0.run是MLIR编译生成的核心执行接口，用于在指定NPU设备和计算流上执行融合乘法算子计算，接收输入张量并将计算结果写入输出张量，是MLIR对原始乘法逻辑优化后的底层实现。
+mlir_fused_mul_0.run is the core execution interface generated by MLIR compilation. It is used to execute the fused multiplication operator computation on the specified NPU device and computation stream, receives the input tensors, writes the computation results to the output tensor, and is the low-level implementation optimized by MLIR for the original multiplication logic.

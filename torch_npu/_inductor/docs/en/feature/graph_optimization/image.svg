@@ -1,0 +1,135 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1254" height="892" viewBox="0 0 1254 892"
+     lang="en" role="img" aria-labelledby="title desc">
+  <title id="title">Inductor Graph Optimization Flow</title>
+  <desc id="desc">From the FX graph captured by Dynamo to the Triton compiler. The left side explains the optimizations at each stage, and the right side marks the integration points of three custom passes.</desc>
+  <defs>
+    <style>
+      text {
+        font: 12px "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+        text-anchor: middle;
+        fill: #111955;
+      }
+      rect { fill: white; stroke: #101965; }
+      .flow, .hook, .note path { fill: none; stroke: #1e1e1e; }
+      .flow, .hook { marker-end: url(#arrow); }
+      .hook, .note path { stroke-dasharray: 9 4; }
+      .note path { stroke: #101965; }
+      .note text { text-anchor: start; }
+      .pre rect { fill: #b2e8df; }
+      .joint rect { fill: #ffe3b6; }
+      .post rect { fill: #c7ddff; }
+      .pre text, .joint text, .post text { font-weight: bold; fill: #343342; }
+    </style>
+    <marker id="arrow" viewBox="0 0 6 6" markerWidth="6" markerHeight="6"
+            refX="6" refY="3" orient="auto">
+      <path d="M0 0 L6 3 L0 6 Z" fill="#1e1e1e"/>
+    </marker>
+  </defs>
+  <rect width="1254" height="892" style="stroke: none"/>
+ 
+  <g id="capture">
+    <rect x="491.5" y="28.5" width="119" height="40"/>
+    <text x="551" y="53">xxx Model</text>
+    <path class="flow" d="M551 69 V90"/>
+    <rect x="491.5" y="90.5" width="119" height="35"/>
+    <text x="551" y="112">Dynamo</text>
+    <path class="flow" d="M551 126 V146"/>
+  </g>
+ 
+  <g id="pre-grad" class="pre">
+    <rect x="491.5" y="146.5" width="119" height="35"/>
+    <text x="551" y="169">pre_grad_pass</text>
+    <path class="hook" d="M611 164 H810"/>
+    <rect x="810" y="145.5" width="320" height="37"/>
+    <text x="970" y="169">Add custom passes via pre_grad_custom_pass</text>
+  </g>
+ 
+  <g id="aot-autograd">
+    <rect x="320.5" y="204.5" width="459" height="314" rx="10"/>
+    <text x="707" y="220">AOT Autograd</text>
+    <g id="decomposition">
+      <path class="flow" d="M551 182 V204"/>
+      <path class="flow" d="M551 195 H466 V222"/>
+      <path class="flow" d="M551 195 H635 V222"/>
+      <rect x="406.5" y="222.5" width="120" height="40"/>
+      <text x="466.5" y="247">FallBack</text>
+      <rect x="547.5" y="222.5" width="176" height="40"/>
+      <text x="635.5" y="247">Decompose Operator List</text>
+      <path class="flow" d="M466 263 V274 H635 V263 M548 274 V287"/>
+      <rect x="488.5" y="287.5" width="119" height="39"/>
+      <text x="548" y="312">Decompose</text>
+    </g>
+ 
+    <path class="flow" d="M548 327 V341"/>
+    <g id="joint-graph" class="joint">
+      <rect x="488.5" y="341.5" width="119" height="40"/>
+      <text x="548" y="366">joint_graph_pass</text>
+      <path class="hook" d="M608 361.5 H810"/>
+      <rect x="810" y="344.5" width="400" height="37"/>
+      <text x="1010" y="367">Add custom optimization passes via joint_custom_post_pass</text>
+    </g>
+ 
+    <path class="flow" d="M548 382 V405"/>
+    <rect x="488.5" y="405.5" width="119" height="39"/>
+    <text x="548" y="430">Graph Partitioning</text>
+    <path class="flow" d="M548 445 V462"/>
+ 
+    <g id="post-grad" class="post">
+      <rect x="488.5" y="462.5" width="119" height="39"/>
+      <text x="548" y="487">post_grad_pass</text>
+      <path class="hook" d="M608 482 C740 482 750 497 810 497"/>
+      <rect x="810" y="477.5" width="350" height="39"/>
+      <text x="985" y="502">Add custom passes via post_grad_custom_pre_pass</text>
+    </g>
+  </g>
+ 
+  <g id="pass-notes" class="note">
+    <path d="M189 128 H314 V200 H189 M314 164 L491 164"/>
+    <text x="63" y="140">
+      <tspan>Perform structural transformations on the</tspan>
+      <tspan x="63" dy="16">original FX graph to normalize the IR</tspan>
+      <tspan x="63" dy="16">(consistent parameter forms), making the</tspan>
+      <tspan x="63" dy="16">graph cleaner and easier to analyze.</tspan>
+    </text>
+    <path d="M189 300 H302 V420 H189 M302 360 L488 361"/>
+    <text x="63" y="312">
+      <tspan>Normalize and optimize the joint</tspan>
+      <tspan x="63" dy="16">computation graph (forward and</tspan>
+      <tspan x="63" dy="16">backward). Typical passes: common</tspan>
+      <tspan x="63" dy="16">subexpression elimination (redundant</tspan>
+      <tspan x="63" dy="16">view/permute elimination) and multiple</tspan>
+      <tspan x="63" dy="16">safety checks (storage and dtype</tspan>
+      <tspan x="63" dy="16">checks).</tspan>
+    </text>
+    <path d="M188 456 H298 V544 H188 M298 500 L488 482"/>
+    <text x="63" y="468">
+      <tspan>Final cleanup and local optimization on</tspan>
+      <tspan x="63" dy="16">the split graph. Typical passes: kernel</tspan>
+      <tspan x="63" dy="16">fusion, removal of noop ops (aliases),</tspan>
+      <tspan x="63" dy="16">and replacement of high-level ops with</tspan>
+      <tspan x="63" dy="16">Inductor IR/pointwise.</tspan>
+    </text>
+  </g>
+ 
+  <path class="flow" d="M551 519 V562"/>
+  <g id="lowering">
+    <rect x="382" y="562" width="337" height="94.5" rx="10"/>
+    <text x="551" y="579">Lowering Fusion</text>
+    <rect x="415.5" y="595.5" width="119" height="39"/>
+    <text x="475" y="620">fallback kernel</text>
+    <rect x="566.5" y="595.5" width="120" height="39"/>
+    <text x="626.5" y="620">Fused Kernel</text>
+  </g>
+ 
+  <g id="code-generation">
+    <path class="flow" d="M551 657 V696"/>
+    <rect x="491.5" y="696.5" width="119" height="39"/>
+    <text x="551" y="721">Scheduler Fusion</text>
+    <path class="flow" d="M551 736 V768"/>
+    <rect x="491.5" y="768.5" width="119" height="39"/>
+    <text x="551" y="793">CodeGen</text>
+    <path class="flow" d="M551 808 V835"/>
+    <rect x="491.5" y="835.5" width="119" height="40"/>
+    <text x="551" y="861">Triton Compiler</text>
+  </g>
+</svg>

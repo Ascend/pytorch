@@ -1,0 +1,139 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1623" height="1098" viewBox="0 0 1623 1098"
+     lang="en" role="img" aria-labelledby="title desc">
+  <title id="title">Inductor-Ascend Logical Architecture</title>
+  <desc id="desc">Top is graph optimization; middle shows Lowering, Scheduling, CodeGen, auto-tuning, scattered memory access, Catlass fusion, kernel templates and dynamic shape; bottom lists features.</desc>
+  <style>
+    text {
+      font-family: "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+      font-size: 25.5px;
+      text-anchor: middle;
+    }
+    .heading { font-weight: bold; }
+    rect { fill: white; }
+    .panel { stroke: #c2c2c2; }
+    .green { fill: #e7f1ea; }
+    .blue { fill: #e8eff8; }
+    .cream { fill: #fcf5e9; }
+    .peach { fill: #fcefe9; }
+    .gray { fill: #ebebeb; stroke: #d7d7d7; }
+    .purple { fill: #efe9f9; }
+    .sky { fill: #cddef1; }
+    .periwinkle { fill: #cdd7f8; stroke: #d7d7d7; }
+  </style>
+  <rect width="1623" height="1098"/>
+ 
+  <g id="graph-optimization">
+    <rect class="panel green" x="25.5" y="9.5" width="1580" height="168" rx="12"/>
+    <text class="heading" x="750" y="51">Graph Optimization</text>
+    <rect x="131.5" y="92.5" width="612" height="61"/>
+    <text x="437.5" y="134">ascend graph pass (20+ pass)</text>
+    <rect x="834.5" y="94.5" width="611" height="61"/>
+    <text x="1140" y="135">pass_register</text>
+  </g>
+ 
+  <g id="lowering">
+    <rect class="panel blue" x="23.5" y="214.5" width="656" height="183" rx="12"/>
+    <text class="heading" x="377" y="239">Lowering</text>
+    <rect x="55.5" y="261.5" width="528" height="64"/>
+    <text x="319.5" y="304">fallback handling (atenop completeness)</text>
+    <rect x="55.5" y="336.5" width="528" height="53"/>
+    <text x="319.5" y="373">register lowering functions</text>
+  </g>
+ 
+  <g id="scheduling">
+    <rect class="panel cream" x="23.5" y="415.5" width="656" height="182" rx="12"/>
+    <text class="heading" x="319" y="445">Scheduling</text>
+    <rect x="51.5" y="460.5" width="184" height="60"/>
+    <text x="143.5" y="501">fuse_nodes</text>
+    <rect x="254.5" y="460.5" width="359" height="60"/>
+    <text x="434" y="501">NPUCombinedScheduling</text>
+    <rect x="51.5" y="524.5" width="184" height="60"/>
+    <text x="143.5" y="563" style="font-size: 22px">SchedulerNode</text>
+    <rect x="254.5" y="526.5" width="359" height="60"/>
+    <text x="434" y="567">NPUTritonScheduling</text>
+  </g>
+ 
+  <g id="codegen">
+    <rect class="panel peach" x="23.5" y="613.5" width="656" height="192" rx="12"/>
+    <text class="heading" x="319" y="641">CodeGen</text>
+    <rect x="50.5" y="659.5" width="222" height="60"/>
+    <text x="161.5" y="688" style="font-size: 20px">index memory<tspan x="161.5" dy="24">linearization</tspan></text>
+    <rect x="290.5" y="661.5" width="211" height="61"/>
+    <text x="396" y="702" style="font-size: 20px">cat reconstruction</text>
+    <rect x="48.5" y="729.5" width="227" height="61"/>
+    <text x="162" y="771">SIMT fallback</text>
+    <rect x="290.5" y="729.5" width="211" height="61"/>
+    <text x="396" y="771" style="font-size: 21px">split_tiling_axis</text>
+    <rect x="516.5" y="661.5" width="152" height="129"/>
+    <text x="592.5" y="720" style="font-size: 22px">Multi-stream<tspan x="592.5" dy="34">scheduling</tspan></text>
+  </g>
+ 
+  <g id="auto-tuning">
+    <rect class="panel green" x="23.5" y="815.5" width="656" height="73" rx="12"/>
+    <rect x="75.5" y="823.5" width="197" height="60"/>
+    <text x="174" y="863">AutoTiling</text>
+    <rect x="347.5" y="823.5" width="198" height="60"/>
+    <text x="446.5" y="863">AutoTune</text>
+  </g>
+ 
+  <g id="indirect-indexing">
+    <rect class="panel gray" x="702.5" y="210.5" width="290" height="681" rx="12"/>
+    <text class="heading" x="860" y="259">Scattered access<tspan x="860" dy="35">SIMD+SIMT</tspan></text>
+    <rect x="726.5" y="308.5" width="235" height="115"/>
+    <text x="844" y="359" style="font-size: 20px">Community lowering<tspan x="844" dy="30">(specific dtype/shape)</tspan></text>
+    <rect x="724.5" y="435.5" width="236" height="116"/>
+    <text x="842.5" y="470">Custom<tspan x="842.5" dy="34">index_select</tspan><tspan x="842.5" dy="34">lowering</tspan></text>
+    <rect x="729.5" y="562.5" width="235" height="120"/>
+    <text x="847" y="590.5" style="font-size: 22px">indirect0-&gt;index0<tspan x="847" dy="30">axis analysis</tspan><tspan x="847" dy="30">transform</tspan></text>
+    <rect x="724.5" y="701.5" width="236" height="92"/>
+    <text x="842.5" y="741" style="font-size: 21px">indirect_indexing/<tspan x="842.5" dy="32">index_select</tspan></text>
+    <rect x="726.5" y="812.5" width="235" height="60"/>
+    <text x="844" y="853" style="font-size: 22px">Multi-path autotune</text>
+  </g>
+ 
+  <g id="catlass-fusion">
+    <rect class="panel purple" x="1006.5" y="202.5" width="270" height="681" rx="12"/>
+    <text class="heading" x="1139" y="304">Catlass Fusion</text>
+    <rect x="1022.5" y="366.5" width="235" height="154"/>
+    <text x="1140" y="437">Catlass<tspan x="1140" dy="34">Cpp Template</tspan></text>
+    <rect x="1023.5" y="596.5" width="235" height="183"/>
+    <text x="1141" y="682">Catlass<tspan x="1141" dy="33">Python DSL</tspan></text>
+  </g>
+ 
+  <g id="kernel-templates">
+    <rect class="panel purple" x="1300.5" y="210.5" width="304" height="384" rx="12"/>
+    <text class="heading" x="1462" y="251">kernel<tspan x="1462" dy="35">(TritonTemplate)</tspan></text>
+    <rect x="1324.5" y="322.5" width="266" height="61"/>
+    <text x="1457.5" y="364">mm_template</text>
+    <rect x="1324.5" y="402.5" width="266" height="55"/>
+    <text x="1457.5" y="440">bmm_template</text>
+    <rect x="1324.5" y="474.5" width="266" height="110"/>
+    <text x="1457.5" y="506">flex_attention<tspan x="1457.5" dy="34">(template/</tspan><tspan x="1457.5" dy="34">lowering)</tspan></text>
+  </g>
+ 
+  <g id="dynamic-shape">
+    <rect class="panel sky" x="1302.5" y="609.5" width="304" height="274" rx="12"/>
+    <text class="heading" x="1451" y="667">Dynamic Shape</text>
+    <rect x="1319.5" y="687.5" width="266" height="92"/>
+    <text x="1452.5" y="727" style="font-size: 22px">ShapeHandling<tspan x="1452.5" dy="32">(bucketing)</tspan></text>
+    <rect x="1319.5" y="797.5" width="266" height="56"/>
+    <text x="1452.5" y="836">Symbolic (Sym)</text>
+  </g>
+ 
+  <g id="features">
+    <rect class="panel periwinkle" x="25.5" y="904.5" width="1580" height="183" rx="12"/>
+    <text class="heading" x="159" y="976">Features</text>
+    <rect x="302.5" y="935.5" width="343" height="60"/>
+    <text x="474" y="976">Typical ops (LayerNorm etc.)</text>
+    <rect x="309.5" y="1004.5" width="336" height="61"/>
+    <text x="477.5" y="1045">Core split/limit</text>
+    <rect x="764.5" y="936.5" width="351" height="61"/>
+    <text x="940" y="977">PythonWrapper FastLaunch</text>
+    <rect x="764.5" y="1009.5" width="351" height="60"/>
+    <text x="940" y="1050">MegaCache</text>
+    <rect x="1196.5" y="935.5" width="322" height="60"/>
+    <text x="1357.5" y="976">CppWrapper</text>
+    <rect x="1196.5" y="1004.5" width="322" height="61"/>
+    <text x="1357.5" y="1045">AOT Inductor</text>
+  </g>
+</svg>

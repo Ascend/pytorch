@@ -1,0 +1,209 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="1900" height="1615" viewBox="0 0 1900 1615"
+     lang="en" role="img" aria-labelledby="title desc">
+  <title id="title">Computational Graph Multi-Stream Parallel Scheduling</title>
+  <desc id="desc">After kernel fusion, mark compute unit types, group them by parallel scheduling policy, then generate dispatch scheduling code via ParallelismCodegen.</desc>
+  <defs>
+    <style>
+      text {
+        font: 19px "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+        text-anchor: middle;
+        fill: #1e1e1e;
+      }
+      rect, .flow, .link, .hook {
+        fill: none;
+        stroke: #1e1e1e;
+        stroke-width: 2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      .flow { marker-end: url(#arrow); }
+      .link, .hook { stroke-dasharray: 9 9; stroke-width: 2.4; }
+      .hook { marker-end: url(#hook-arrow); }
+      .pre rect { fill: #96f2d7; }
+      .joint rect { fill: #ffec99; }
+      .post rect { fill: #a5d8ff; }
+      .note rect { stroke: #f08c00; }
+      .note text { text-anchor: start; font-size: 20px; }
+      .strategy rect { fill: #ffc9c9; }
+    </style>
+    <marker id="arrow" markerWidth="14" markerHeight="16" markerUnits="userSpaceOnUse"
+            refX="12" refY="8" orient="auto">
+      <path d="M1 3 L12 8 L1 13" fill="none" stroke="#1e1e1e" stroke-width="2" stroke-linecap="round"/>
+    </marker>
+    <marker id="hook-arrow" markerWidth="28" markerHeight="22" markerUnits="userSpaceOnUse"
+            refX="25" refY="11" orient="auto">
+      <path d="M2 2 L25 11 L2 20" fill="none" stroke="#1e1e1e" stroke-width="2.4" stroke-linecap="round"/>
+    </marker>
+    <g id="warning">
+      <path d="M0 -28 L25 0 L0 28 L-25 0 Z" fill="#fd7e14" stroke="#f08c00" stroke-width="2"/>
+      <path d="M3 -14 L-1 1 M-3 9 v1" stroke="white" stroke-width="3.5" stroke-linecap="round"/>
+    </g>
+  </defs>
+  <path fill="white" d="M0 0 H1900 V1615 H0 Z"/>
+ 
+  <g id="capture">
+    <rect x="839" y="10" width="185" height="53"/>
+    <text x="931.5" y="43">XXX Model</text>
+    <path class="flow" d="M933 69 V95"/>
+    <rect x="841" y="97" width="185" height="53"/>
+    <text x="933.5" y="130">Dynamo</text>
+    <path class="flow" d="M935 155 V179"/>
+  </g>
+ 
+  <!-- The two "grap" spellings are kept as in the original figure, corresponding to pre_grad_custom_pass and post_grad_custom_pre_pass. -->
+  <g id="pre-grad" class="pre">
+    <rect x="843" y="184" width="185" height="54"/>
+    <text x="935.5" y="218">pre_grad_pass</text>
+    <path class="hook" d="M1034 211 H1344"/>
+    <rect x="1351" y="181" width="481" height="61"/>
+    <text x="1591.5" y="218">Add custom passes via pre_grad_custom_pass</text>
+  </g>
+ 
+  <g id="aot-autograd">
+    <rect x="624" y="267" width="624" height="413" rx="29"/>
+    <text x="1152" y="292">AOT Autograd</text>
+    <g id="decomposition">
+      <path class="flow" d="M935 244 V269 Q935 285 919 285 H829 Q815 285 815 302"/>
+      <path class="flow" d="M935 269 Q935 285 951 285 H1056 Q1070 285 1070 302"/>
+      <rect x="705" y="308" width="201" height="61"/>
+      <text x="805.5" y="345">FallBack</text>
+      <rect x="930" y="308" width="280" height="61"/>
+      <text x="1070" y="345">Decompose Operator List</text>
+      <path class="flow" d="M805 375 Q805 388 816 388 H926 Q935 388 935 403"/>
+      <path class="flow" d="M1070 375 Q1070 388 1060 388 H944 Q935 388 935 403"/>
+      <rect x="834" y="409" width="203" height="60"/>
+      <text x="935.5" y="446">Decompose</text>
+    </g>
+ 
+    <path class="flow" d="M936 475 V503"/>
+    <g id="joint-graph" class="joint">
+      <rect x="835" y="509" width="203" height="60"/>
+      <text x="936.5" y="546">joint_graph_pass</text>
+      <path class="hook" d="M1044 539 H1346"/>
+      <rect x="1352" y="508" width="492" height="61"/>
+      <text x="1598" y="545">Add custom passes via joint_custom_post_pass</text>
+    </g>
+ 
+    <path class="flow" d="M937 575 V599"/>
+    <g id="post-grad" class="post">
+      <rect x="836" y="605" width="203" height="60"/>
+      <text x="937.5" y="642">post_grad_pass</text>
+      <path class="hook" d="M1045 635 L1348 633"/>
+      <rect x="1354" y="602" width="494" height="62"/>
+      <text x="1601" y="640">Add custom passes via post_grad_custom_pre_pass</text>
+    </g>
+  </g>
+ 
+  <g id="pass-notes" class="note">
+    <path class="link" d="M535 218 L843 216 M527 408 L835 542 M531 634 H836"/>
+    <rect x="8" y="126" width="519" height="180"/>
+    <use xlink:href="#warning" x="42" y="163"/>
+    <text x="85" y="166">
+      <tspan>Perform structural transformations on the</tspan>
+      <tspan x="85" dy="30">original FX Graph to normalize the IR</tspan>
+      <tspan x="85" dy="30">(consistent parameter forms). Typical</tspan>
+      <tspan x="85" dy="30">passes: operator fusion (inference</tspan>
+      <tspan x="85" dy="30">Conv+BN), constant propagation, etc.</tspan>
+    </text>
+ 
+    <rect x="13" y="322" width="514" height="195"/>
+    <use xlink:href="#warning" x="42" y="358"/>
+    <text x="79" y="363">
+      <tspan>Normalize and optimize the joint computation</tspan>
+      <tspan x="79" dy="30">graph (forward and backward graphs).</tspan>
+      <tspan x="79" dy="30">Typical passes: common subexpression</tspan>
+      <tspan x="79" dy="30">elimination (removing redundant views,</tspan>
+      <tspan x="79" dy="30">etc.), multiple safety checks (storage,</tspan>
+      <tspan x="79" dy="30">dtype checks, etc.)</tspan>
+    </text>
+ 
+    <rect x="13" y="545" width="515" height="178"/>
+    <use xlink:href="#warning" x="44" y="581"/>
+    <text x="79" y="583">
+      <tspan>Optimize the forward graph. Typical</tspan>
+      <tspan x="79" dy="30">passes: kernel fusion, removing noop</tspan>
+      <tspan x="79" dy="30">operations (aliases, etc.), replacing</tspan>
+      <tspan x="79" dy="30">high-level operators with Inductor</tspan>
+      <tspan x="79" dy="30">IR/pointwise, etc.</tspan>
+    </text>
+  </g>
+ 
+  <path class="flow" d="M937 686 V714"/>
+  <g id="lowering">
+    <rect x="684" y="720" width="506" height="110" rx="24"/>
+    <text x="1095" y="744">Lowering Fusion</text>
+    <rect x="710" y="753" width="203" height="60"/>
+    <text x="811.5" y="790">fallback kernel</text>
+    <rect x="964" y="753" width="203" height="60"/>
+    <text x="1065.5" y="790">fused kernel</text>
+  </g>
+ 
+  <path class="flow" d="M937 836 V868"/>
+  <g id="scheduling">
+    <rect x="687" y="874" width="500" height="637" rx="30"/>
+    <text x="1085" y="896">Scheduling + Codegen</text>
+    <rect x="841" y="904" width="203" height="60"/>
+    <text x="942.5" y="941">Scheduler Fusion</text>
+    <path class="flow" d="M943 970 V995"/>
+ 
+    <g id="compute-unit">
+      <rect x="842" y="1001" width="203" height="60" style="fill: #d0bfff"/>
+      <text x="943.5" y="1038">compute unit</text>
+    </g>
+    <path class="flow" d="M946 1067 V1094"/>
+ 
+    <g id="parallelism-strategy">
+      <rect x="734" y="1094" width="407" height="278" rx="28"/>
+      <text x="1025" y="1124">Parallelism Strategy</text>
+      <g class="strategy">
+        <rect x="812" y="1139" width="249" height="60"/>
+        <text x="936.5" y="1176">CommonParallelStrategy</text>
+        <rect x="813" y="1218" width="249" height="60"/>
+        <text x="937.5" y="1255">CVParallelStrategy</text>
+        <rect x="748" y="1297" width="380" height="60"/>
+        <text x="937.5" y="1334">User-defined parallel scheduling policy</text>
+      </g>
+    </g>
+ 
+    <path class="flow" d="M938 1378 V1405"/>
+    <g id="codegen">
+      <rect x="736" y="1410" width="405" height="89" rx="21"/>
+      <text x="1091" y="1433">Codegen</text>
+      <rect x="840" y="1431" width="203" height="60" style="fill: #b2f2bb"/>
+      <text x="941.5" y="1468">ParallelismCodegen</text>
+    </g>
+  </g>
+ 
+  <g id="schedule-notes" class="note">
+    <path class="link" d="M1051 1032 H1369 M1146 1235 H1375 M1148 1448 H1376"/>
+    <rect x="1369" y="982" width="514" height="86"/>
+    <use xlink:href="#warning" x="1401" y="1018"/>
+    <text x="1435" y="1020">
+      <tspan>After kernel fusion, set the compute unit</tspan>
+      <tspan x="1435" dy="35">type (Cube|Vector|Scalar) for each op</tspan>
+    </text>
+ 
+    <rect x="1375" y="1175" width="514" height="124"/>
+    <use xlink:href="#warning" x="1406" y="1210"/>
+    <text x="1441" y="1214">
+      <tspan>Set the parallel scheduling policy (default</tspan>
+      <tspan x="1441" dy="35">CV parallel scheduling); user-defined</tspan>
+      <tspan x="1441" dy="35">parallel scheduling policies are supported.</tspan>
+    </text>
+ 
+    <rect x="1376" y="1397" width="515" height="124"/>
+    <use xlink:href="#warning" x="1408" y="1436"/>
+    <text x="1443" y="1436">
+      <tspan>Perform dispatch scheduling codegen based</tspan>
+      <tspan x="1443" dy="35">on the grouping results generated by the</tspan>
+      <tspan x="1443" dy="35">parallel scheduling policy.</tspan>
+    </text>
+  </g>
+ 
+  <g id="triton">
+    <path class="flow" d="M937 1517 V1544"/>
+    <rect x="830" y="1545" width="203" height="60"/>
+    <text x="931.5" y="1582">Triton Compiler</text>
+  </g>
+</svg>
