@@ -73,6 +73,7 @@ typedef enum {
     MSPTI_ACTIVITY_KIND_ACL_API = 10,
     MSPTI_ACTIVITY_KIND_NODE_API = 11,
     MSPTI_ACTIVITY_KIND_RUNTIME_API = 12,
+    MSPTI_ACTIVITY_KIND_OVERHEAD = 13,
     MSPTI_ACTIVITY_KIND_COUNT,
     MSPTI_ACTIVITY_KIND_FORCE_INT = 0x7fffffff
 } msptiActivityKind;
@@ -113,7 +114,44 @@ typedef enum {
     MSPTI_ACTIVITY_COMMUNICATION_INVALID_TYPE = 0x0000FFFF
 } msptiCommunicationDataType;
 
+typedef enum {
+    MSPTI_ACTIVITY_OVERHEAD_UNKNOWN = 0,
+    MSPTI_ACTIVITY_OVERHEAD_MSPTI_RESOURCE = 1,
+    MSPTI_ACTIVITY_OVERHEAD_ACTIVITY_BUFFER_REQUEST = 2,
+    MSPTI_ACTIVITY_OVERHEAD_ACTIVITY_BUFFER_FLUSH = 3
+} msptiActivityOverheadKind;
+
+typedef enum {
+    MSPTI_ACTIVITY_OBJECT_UNKNOWN = 0,
+    MSPTI_ACTIVITY_OBJECT_PROCESS = 1,
+    MSPTI_ACTIVITY_OBJECT_THREAD = 2,
+    MSPTI_ACTIVITY_OBJECT_DEVICE = 3,
+    MSPTI_ACTIVITY_OBJECT_FORCE_INT = 0x7fffffff
+} msptiActivityObjectKind;
+
 START_PACKED_ALIGNMENT
+
+typedef union PACKED_ALIGNMENT {
+    struct {
+        uint32_t processId;
+        uint32_t threadId;
+    } pt;
+    struct {
+        uint32_t deviceId;
+        uint32_t streamId;
+    } ds;
+} msptiObjectId;
+
+typedef struct PACKED_ALIGNMENT {
+    msptiActivityKind kind;
+    msptiActivityOverheadKind overheadKind;
+    msptiObjectId objectId;
+    uint64_t start;
+    uint64_t end;
+    uint64_t correlationId;
+    void* overheadData;
+    msptiActivityObjectKind objectKind;
+} msptiActivityOverhead;
 
 typedef struct PACKED_ALIGNMENT {
     msptiActivityKind kind;
@@ -307,6 +345,9 @@ msptiResult msptiActivityRegisterCallbacks(
  * @return MSPTI_SUCCESS
  */
 msptiResult msptiActivityEnable(msptiActivityKind kind);
+
+msptiResult msptiGetVersion(uint32_t* version);
+msptiResult msptiActivityGetStructSize(msptiActivityKind kind, uint32_t version, size_t* size);
 
 /**
  * @brief Disable collection of a specific kind of activity record.

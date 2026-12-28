@@ -20,6 +20,8 @@ namespace native {
 TORCH_NPU_REGISTER_LIBRARY(libmspti)
 TORCH_NPU_LOAD_FUNC(msptiActivityIsEnabled)
 TORCH_NPU_LOAD_FUNC(msptiActivityDisableMarkerDomain)
+TORCH_NPU_LOAD_FUNC(msptiGetVersion)
+TORCH_NPU_LOAD_FUNC(msptiActivityGetStructSize)
 TORCH_NPU_LOAD_FUNC(msptiActivityEnable)
 TORCH_NPU_LOAD_FUNC(msptiActivityDisable)
 TORCH_NPU_LOAD_FUNC(msptiActivityRegisterCallbacks)
@@ -46,6 +48,16 @@ static bool IsSupportMsptiFuncImpl() {
 bool IsSupportMsptiFunc() {
   static bool isSupport = IsSupportMsptiFuncImpl();
   return isSupport;
+}
+
+bool IsSupportMsptiOverhead() {
+  // Older libraries may lack the query APIs or reject the OVERHEAD kind.
+  static auto getVersion = (decltype(&msptiGetVersion))TORCH_NPU_GET_FUNC(msptiGetVersion);
+  static auto getSize = (decltype(&msptiActivityGetStructSize))TORCH_NPU_GET_FUNC(msptiActivityGetStructSize);
+  uint32_t version = 0;
+  size_t size = 0;
+  return getVersion && getSize && getVersion(&version) == MSPTI_SUCCESS &&
+      getSize(MSPTI_ACTIVITY_KIND_OVERHEAD, version, &size) == MSPTI_SUCCESS && size == sizeof(msptiActivityOverhead);
 }
 
 bool MsptiActivityIsEnabled(msptiActivityKind kind) {

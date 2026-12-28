@@ -3,11 +3,7 @@ mspti backend test.
 
 Drives the libkineto PrivateUse1 plugin via torch.profiler. Device operators
 export with bare names (matching torch.profiler GPU output), the NPU lane sorts
-below the CPU lane, and each kernel carries an ac2g flow back to the operation
-that launched it.
-
-TestMsptiBackend    a single profiling window, and re-arming across cycles
-TestMsptiAc2g       kernels linked to the operations that launched them
+below the CPU lane, and no Runtime events or ac2g arrows are synthesized.
 """
 
 import glob
@@ -37,11 +33,13 @@ def _workload(device, steps=20):
     torch.npu.synchronize()
 
 
-def _profile(steps=20):
+def _profile(steps=20, activities=None):
     from torch.profiler import profile, ProfilerActivity
     device = torch.device("npu:0")
+    if activities is None:
+        activities = [ProfilerActivity.CPU, ProfilerActivity.PrivateUse1]
     _workload(device, steps=3)
-    with profile(activities=[ProfilerActivity.CPU, ProfilerActivity.PrivateUse1]) as prof:
+    with profile(activities=activities) as prof:
         _workload(device, steps=steps)
     with tempfile.TemporaryDirectory(prefix="mspti_") as tmpdir:
         path = os.path.join(tmpdir, "trace.json")
@@ -88,6 +86,20 @@ class TestMsptiBackend(unittest.TestCase):
                 self.assertGreater(sort_idx.get(kp, 0), sort_idx.get(cp, 0),
                                    "NPU lane must sort below CPU lane")
 
+    def test_no_synthetic_runtime_or_flows(self):
+        from torch.profiler import ProfilerActivity
+        device_only = _profile(steps=3, activities=[ProfilerActivity.PrivateUse1])
+        for mode, events in (("cpu_and_npu", self.events), ("npu_only", device_only)):
+            with self.subTest(mode=mode):
+                self.assertTrue(_of_cat(events, "kernel"))
+                self.assertFalse(_of_cat(events, "privateuse1_runtime"))
+                self.assertFalse(_of_cat(events, "ac2g"))
+
+    def test_trace_timeline(self):
+        ts = [e["ts"] for e in self.events
+              if isinstance(e, dict) and isinstance(e.get("ts"), (int, float))]
+        self.assertLess(max(ts) - min(ts), 60e6, "trace spans more than a minute")
+
     def test_every_schedule_cycle_collects(self):
         from torch.profiler import profile, schedule, ProfilerActivity
         device = torch.device("npu:0")
@@ -113,57 +125,6 @@ class TestMsptiBackend(unittest.TestCase):
                                    "%s: no kernels; backend did not re-arm"
                                    % os.path.basename(path))
 
-
-@unittest.skipUnless(torch.npu.is_available(), "NPU not available")
-class TestMsptiAc2g(unittest.TestCase):
-    """Counts are never asserted - mspti delivers records asynchronously, so
-    kernel counts vary between runs. The assertions are structural instead."""
-
-    @classmethod
-    def setUpClass(cls):
-        cls.events = _profile(steps=20)
-        cls.flows = _of_cat(cls.events, "ac2g")
-        cls.starts = [e for e in cls.flows if e.get("ph") == "s"]
-        cls.finishes = [e for e in cls.flows if e.get("ph") == "f"]
-
-    def test_flows_are_emitted(self):
-        self.assertGreater(len(self.starts), 0, "no flow starts")
-        self.assertGreater(len(self.finishes), 0, "no flow finishes")
-
-    def test_every_start_has_a_finish(self):
-        start_ids = {e["id"] for e in self.starts}
-        finish_ids = {e["id"] for e in self.finishes}
-        self.assertEqual(start_ids - finish_ids, set(), "flow starts with no finish")
-        self.assertEqual(finish_ids - start_ids, set(), "flow finishes with no start")
-
-    def test_one_start_per_operation(self):
-        ids = [e["id"] for e in self.starts]
-        self.assertEqual(len(ids), len(set(ids)), "duplicate flow start for one operation")
-
-    def test_no_flow_points_backwards_in_time(self):
-        started = {e["id"]: e["ts"] for e in self.starts}
-        backwards = [e for e in self.finishes
-                     if e["id"] in started and e["ts"] < started[e["id"]]]
-        self.assertEqual(backwards, [], "flow arrows pointing backwards in time")
-
-    def test_flow_ids_match_recorded_operations(self):
-        flow_ids = {e["id"] for e in self.flows}
-        op_ids = {e["args"]["External id"] for e in _of_cat(self.events, "cpu_op")
-                  if isinstance(e.get("args"), dict) and "External id" in e["args"]}
-        self.assertTrue(flow_ids & op_ids, "no flow id matches an operation in the trace")
-
-    def test_ends_land_on_different_lanes(self):
-        kernel_pids = {e.get("pid") for e in _of_cat(self.events, "kernel")}
-        self.assertTrue(kernel_pids)
-        for e in self.finishes:
-            self.assertIn(e.get("pid"), kernel_pids)
-        for e in self.starts:
-            self.assertNotIn(e.get("pid"), kernel_pids)
-
-    def test_flows_share_the_trace_timeline(self):
-        ts = [e["ts"] for e in self.events
-              if isinstance(e, dict) and isinstance(e.get("ts"), (int, float))]
-        self.assertLess(max(ts) - min(ts), 60e6, "trace spans more than a minute")
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

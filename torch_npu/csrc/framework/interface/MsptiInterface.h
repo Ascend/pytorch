@@ -9,6 +9,7 @@ namespace at_npu {
 namespace native {
 
 bool IsSupportMsptiFunc();
+bool IsSupportMsptiOverhead();
 
 bool MsptiActivityIsEnabled(msptiActivityKind kind);
 

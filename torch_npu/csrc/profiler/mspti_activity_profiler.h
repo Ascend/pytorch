@@ -21,8 +21,7 @@ struct MsptiEvent {
   int64_t device = 0;
   int64_t resource = 0;
   int64_t correlation = 0;
-  int64_t msptiCorrelation = 0;
-  int64_t externalId = 0;
+  uint64_t msptiCorrelation = 0;
   libkineto::ActivityType atype = libkineto::ActivityType::CONCURRENT_KERNEL;
   std::string kernelType;
   std::string commName;
@@ -56,12 +55,17 @@ class MsptiActivityProfiler : public NPUActivityProfiler {
   std::unique_ptr<libkineto::CpuTraceBuffer> getTraceBuffer() override;
 
  private:
-  void processTraceImpl(libkineto::ActivityLogger& logger, int64_t startTime, int64_t endTime);
+  void processTraceImpl(
+      libkineto::ActivityLogger& logger,
+      libkineto::getLinkedActivityCallback getLinkedActivity,
+      int64_t startTime,
+      int64_t endTime);
 
   std::atomic<uint64_t> sessionEpoch_{0};
   std::set<libkineto::ActivityType> activities_;
   std::vector<std::string> errors_;
   int64_t device_ = 0;
+  bool overheadEnabled_ = false;
   bool hasDevice_ = false;
   std::set<std::pair<int64_t, int64_t>> lanes_;
 };

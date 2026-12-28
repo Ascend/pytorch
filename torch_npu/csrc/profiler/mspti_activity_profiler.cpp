@@ -2,7 +2,6 @@
 #include "torch_npu/csrc/profiler/mspti_correlation_context.h"
 
 #include <atomic>
-#include <chrono>
 #include <cerrno>
 #include <cstdint>
 #include <cstdlib>
@@ -10,7 +9,7 @@
 #include <limits>
 #include <mutex>
 #include <set>
-#include <thread>
+#include <unistd.h>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -19,7 +18,6 @@
 #include "GenericTraceActivity.h"
 #include "torch_npu/csrc/framework/interface/MsptiInterface.h"
 #include "torch_npu/csrc/core/npu/npu_log.h"
-#include "torch_npu/csrc/toolkit/profiler/common/utils.h"
 
 namespace torch_npu {
 namespace profiler {
@@ -37,13 +35,7 @@ msptiSubscriberHandle g_subscriber = nullptr;
 std::unordered_map<uint64_t, uint64_t> g_externalByCorrelation;
 
 // Native MSPTI tokens are unique across sessions, independently of Kineto IDs.
-struct LaunchSite {
-  uint64_t cpuId = 0;
-  int64_t timestamp_ns = 0;
-  int64_t processId = 0;
-  int64_t threadId = 0;
-};
-std::unordered_map<uint64_t, LaunchSite> g_launchSites;
+std::unordered_map<uint64_t, uint64_t> g_cpuIdByToken;
 uint64_t g_nextNativeToken = 0; // guarded by g_mtx; never reset on stop/start
 
 // Approximate, per-session cap on retained MSPTI-owned records (not process RSS).
@@ -54,7 +46,6 @@ constexpr size_t kDefaultMaxDeviceBufferBytes = 128 * kMiB;
 constexpr char kDeviceBufferSizeEnv[] = "ACTIVITIES_MAX_NPU_BUFFER_SIZE_MB";
 size_t g_maxDeviceBufferBytes = kDefaultMaxDeviceBufferBytes;
 size_t g_retainedBytes = 0;
-uint64_t g_receivedRecords = 0; // Counts delivered records, including dropped ones.
 uint64_t g_droppedDeviceRecords = 0;
 uint64_t g_droppedCorrelationRecords = 0;
 bool g_warnedDeviceBufferCap = false;
@@ -70,7 +61,7 @@ bool g_acceptRecords = false;
 void releaseRetainedRecordsLocked() {
   std::vector<MsptiEvent>().swap(g_events);
   std::unordered_map<uint64_t, uint64_t>().swap(g_externalByCorrelation);
-  std::unordered_map<uint64_t, LaunchSite>().swap(g_launchSites);
+  std::unordered_map<uint64_t, uint64_t>().swap(g_cpuIdByToken);
   g_retainedBytes = 0;
 }
 
@@ -166,6 +157,19 @@ int64_t nextCorrelationId() {
   return g_corrCounter++;
 }
 
+const char* overheadName(msptiActivityOverheadKind kind) {
+  switch (kind) {
+    case MSPTI_ACTIVITY_OVERHEAD_MSPTI_RESOURCE:
+      return "MSPTI Resource";
+    case MSPTI_ACTIVITY_OVERHEAD_ACTIVITY_BUFFER_REQUEST:
+      return "MSPTI Buffer Request";
+    case MSPTI_ACTIVITY_OVERHEAD_ACTIVITY_BUFFER_FLUSH:
+      return "MSPTI Buffer Flush";
+    default:
+      return "MSPTI Overhead";
+  }
+}
+
 void bufferCompleted(uint8_t* buffer, size_t /*size*/, size_t validSize) {
   msptiActivity* record = nullptr;
   std::lock_guard<std::mutex> lk(g_mtx);
@@ -177,7 +181,6 @@ void bufferCompleted(uint8_t* buffer, size_t /*size*/, size_t validSize) {
   }
   MsptiActivityProfiler* session = g_sessionOwner;
   while (at_npu::native::MsptiActivityGetNextRecord(buffer, validSize, &record) && record) {
-    ++g_receivedRecords;
     switch (record->kind) {
       case MSPTI_ACTIVITY_KIND_KERNEL: {
         auto* k = reinterpret_cast<msptiActivityKernel*>(record);
@@ -197,7 +200,7 @@ void bufferCompleted(uint8_t* buffer, size_t /*size*/, size_t validSize) {
         e.device = k->ds.deviceId;
         e.resource = k->ds.streamId;
         e.correlation = nextCorrelationId();
-        e.msptiCorrelation = static_cast<int64_t>(k->correlationId);
+        e.msptiCorrelation = k->correlationId;
         e.atype = libkineto::ActivityType::CONCURRENT_KERNEL;
         e.kernelType = (k->type != nullptr) ? k->type : "";
         e.streamId = static_cast<int64_t>(k->ds.streamId);
@@ -232,6 +235,31 @@ void bufferCompleted(uint8_t* buffer, size_t /*size*/, size_t validSize) {
           // Communication activities also require device/stream lane metadata.
           session->noteDeviceAndLane(c->ds.deviceId, c->ds.streamId);
         }
+        break;
+      }
+      case MSPTI_ACTIVITY_KIND_OVERHEAD: {
+        if (wouldExceedDeviceBufferCap(sizeof(MsptiEvent))) {
+          ++g_droppedDeviceRecords;
+          warnDeviceBufferCapOnce();
+          break;
+        }
+        const auto* h = reinterpret_cast<const msptiActivityOverhead*>(record);
+        MsptiEvent e;
+        e.name = overheadName(h->overheadKind);
+        e.start_ns = static_cast<int64_t>(h->start);
+        e.end_ns = static_cast<int64_t>(h->end);
+        e.atype = libkineto::ActivityType::OVERHEAD;
+        e.correlation = nextCorrelationId();
+        if (h->objectKind == MSPTI_ACTIVITY_OBJECT_THREAD || h->objectKind == MSPTI_ACTIVITY_OBJECT_PROCESS) {
+          e.device = h->objectId.pt.processId;
+          e.resource = h->objectId.pt.threadId;
+        } else {
+          // Device setup is host overhead. Keep it off NPU streams and CPU operator threads.
+          e.device = getpid();
+          e.resource = -1 - static_cast<int64_t>(h->objectId.ds.deviceId);
+        }
+        g_retainedBytes += sizeof(MsptiEvent);
+        g_events.push_back(std::move(e));
         break;
       }
       case MSPTI_ACTIVITY_KIND_EXTERNAL_CORRELATION: {
@@ -327,7 +355,6 @@ void MsptiActivityProfiler::start() {
     releaseRetainedRecordsLocked();
     g_maxDeviceBufferBytes = parseDeviceBufferBytes();
     g_warnedDeviceBufferCap = false;
-    g_receivedRecords = 0;
     g_droppedDeviceRecords = 0;
     g_droppedCorrelationRecords = 0;
   }
@@ -362,6 +389,9 @@ void MsptiActivityProfiler::start() {
   // Teardown remains possible if enabling activities fails partway
   // through start().
   status_ = libkineto::TraceStatus::RECORDING;
+  // Enable first to capture setup costs of the other activity kinds.
+  overheadEnabled_ =
+      at_npu::native::IsSupportMsptiOverhead() && at_npu::native::MsptiActivityEnable(MSPTI_ACTIVITY_KIND_OVERHEAD);
   for (auto k : computeEnabledKinds(activities_)) {
     if (!at_npu::native::MsptiActivityEnable(k)) {
       errors_.emplace_back(std::string("msptiActivityEnable failed for kind ") + std::to_string(static_cast<int>(k)));
@@ -401,41 +431,10 @@ void MsptiActivityProfiler::stop() {
   // admitted old token can be pushed or popped after this point, but cannot
   // resolve to a CPU operation in a later recording.
 
-  constexpr auto kDrainInterval = std::chrono::milliseconds(25);
-  constexpr int kRequiredEmptyStreak = 3;
-  constexpr int kSafetyIterations = 400;
-
-  size_t prev = 0;
-  {
-    std::lock_guard<std::mutex> lk(g_mtx);
-    prev = g_receivedRecords;
+  if (overheadEnabled_) {
+    at_npu::native::MsptiActivityDisable(MSPTI_ACTIVITY_KIND_OVERHEAD);
+    overheadEnabled_ = false;
   }
-  int emptyStreak = 0;
-  int iterations = 0;
-  while (iterations++ < kSafetyIterations) {
-    at_npu::native::MsptiActivityFlushAll(1);
-    std::this_thread::sleep_for(kDrainInterval);
-    size_t now = 0;
-    {
-      std::lock_guard<std::mutex> lk(g_mtx);
-      now = g_receivedRecords; // Still changes if records were dropped at the cap.
-    }
-    if (now == prev) {
-      if (++emptyStreak >= kRequiredEmptyStreak) {
-        break;
-      }
-    } else {
-      emptyStreak = 0;
-      prev = now;
-    }
-  }
-  if (iterations >= kSafetyIterations) {
-    ASCEND_LOGW(
-        "mspti: drain hit the safety bound after %d polls with %zu received records; records may still have been arriving",
-        iterations,
-        prev);
-  }
-
   for (auto k : computeEnabledKinds(activities_)) {
     at_npu::native::MsptiActivityDisable(k);
   }
@@ -443,12 +442,11 @@ void MsptiActivityProfiler::stop() {
     at_npu::native::MsptiUnsubscribe(g_subscriber);
     g_subscriber = nullptr;
   }
-  // Flush once more after unsubscribe to drain the final batch of records.
+  // Flush after unsubscribe so the last device records are available.
   // If this fails, report the possible loss before closing the receive gate.
   if (!at_npu::native::MsptiActivityFlushAll(1)) {
     ASCEND_LOGW("mspti: final activity flush failed; trace may be incomplete");
   }
-  std::this_thread::sleep_for(kDrainInterval);
   // The final flush has completed. Keep ownership until processTrace() or
   // destruction, but reject any subsequent MSPTI callbacks.
   {
@@ -482,15 +480,9 @@ void MsptiActivityProfiler::pushCorrelationId(uint64_t id) {
     if (g_nextNativeToken != std::numeric_limits<uint64_t>::max()) {
       token = ++g_nextNativeToken;
     }
-    if (token != 0 && !wouldExceedDeviceBufferCap(sizeof(std::pair<const uint64_t, LaunchSite>))) {
-      g_launchSites.emplace(
-          token,
-          LaunchSite{
-              id,
-              static_cast<int64_t>(torch_npu::toolkit::profiler::Utils::GetClockTime()),
-              static_cast<int64_t>(torch_npu::toolkit::profiler::Utils::GetPid()),
-              static_cast<int64_t>(torch_npu::toolkit::profiler::Utils::GetTid())});
-      g_retainedBytes += sizeof(std::pair<const uint64_t, LaunchSite>);
+    if (token != 0 && !wouldExceedDeviceBufferCap(sizeof(std::pair<const uint64_t, uint64_t>))) {
+      g_cpuIdByToken.emplace(token, id);
+      g_retainedBytes += sizeof(std::pair<const uint64_t, uint64_t>);
     } else {
       ++g_droppedCorrelationRecords;
       warnDeviceBufferCapOnce();
@@ -521,18 +513,22 @@ std::vector<std::string> MsptiActivityProfiler::errors() {
 }
 
 void MsptiActivityProfiler::processTrace(libkineto::ActivityLogger& logger) {
-  processTraceImpl(logger, 0, 0);
+  processTraceImpl(logger, {}, 0, 0);
 }
 
 void MsptiActivityProfiler::processTrace(
     libkineto::ActivityLogger& logger,
-    libkineto::getLinkedActivityCallback /*getLinkedActivity*/,
+    libkineto::getLinkedActivityCallback getLinkedActivity,
     int64_t startTime,
     int64_t endTime) {
-  processTraceImpl(logger, startTime, endTime);
+  processTraceImpl(logger, std::move(getLinkedActivity), startTime, endTime);
 }
 
-void MsptiActivityProfiler::processTraceImpl(libkineto::ActivityLogger& logger, int64_t startTime, int64_t endTime) {
+void MsptiActivityProfiler::processTraceImpl(
+    libkineto::ActivityLogger& logger,
+    libkineto::getLinkedActivityCallback getLinkedActivity,
+    int64_t startTime,
+    int64_t endTime) {
   std::lock_guard<std::mutex> lk(g_mtx);
   if (g_sessionOwner != this) {
     // For example, start() was rejected while another session owns the trace.
@@ -547,7 +543,6 @@ void MsptiActivityProfiler::processTraceImpl(libkineto::ActivityLogger& logger, 
   size_t emitted = 0;
   size_t dropped = 0;
   size_t linked = 0;
-  std::set<uint64_t> startedFlows;
 
   for (const auto& e : g_events) {
     if (haveWindow && (e.end_ns < startTime || e.start_ns > endTime)) {
@@ -563,38 +558,17 @@ void MsptiActivityProfiler::processTraceImpl(libkineto::ActivityLogger& logger, 
     act.device = static_cast<int32_t>(e.device);
     act.resource = static_cast<int32_t>(e.resource);
 
-    // Only tokens registered in this recording can produce a CPU-NPU flow.
-    // Old scopes and records that outlive stop/start remain unlinked, even
-    // when Kineto reuses a CPU ID. Export the original Kineto ID, not the
-    // internal MSPTI token.
-    uint64_t token = static_cast<uint64_t>(e.externalId);
-    if (token == 0 && e.msptiCorrelation != 0) {
-      auto found = g_externalByCorrelation.find(static_cast<uint64_t>(e.msptiCorrelation));
-      if (found != g_externalByCorrelation.end()) {
-        token = found->second;
-      }
-    }
-    const auto site = g_launchSites.find(token);
-    if (site != g_launchSites.end() && site->second.cpuId != 0) {
-      const auto cpuId = site->second.cpuId;
-      act.flow.id = static_cast<uint32_t>(cpuId);
-      act.flow.type = libkineto::kLinkAsyncCpuGpu;
-      act.flow.start = 0;
-      ++linked;
-
-      if (startedFlows.insert(cpuId).second) {
-        libkineto::GenericTraceActivity tail;
-        tail.activityType = libkineto::ActivityType::PRIVATEUSE1_RUNTIME;
-        tail.activityName = e.name;
-        tail.startTime = e.start_ns;
-        tail.endTime = e.start_ns;
-        tail.id = static_cast<int32_t>(cpuId);
-        tail.device = static_cast<int32_t>(site->second.processId);
-        tail.resource = static_cast<int32_t>(site->second.threadId);
-        tail.flow.id = static_cast<uint32_t>(cpuId);
-        tail.flow.type = libkineto::kLinkAsyncCpuGpu;
-        tail.flow.start = 1;
-        tail.log(logger);
+    // Resolve the session's native token to the original Kineto CPU ID.
+    if (getLinkedActivity && e.msptiCorrelation != 0) {
+      const auto token = g_externalByCorrelation.find(e.msptiCorrelation);
+      if (token != g_externalByCorrelation.end() && token->second != 0) {
+        const auto cpuId = g_cpuIdByToken.find(token->second);
+        if (cpuId != g_cpuIdByToken.end() && cpuId->second != 0) {
+          act.linked = getLinkedActivity(static_cast<int32_t>(cpuId->second));
+          if (act.linked != nullptr) {
+            ++linked;
+          }
+        }
       }
     }
 
@@ -619,11 +593,10 @@ void MsptiActivityProfiler::processTraceImpl(libkineto::ActivityLogger& logger, 
   g_sessionOwner = nullptr;
   releaseRetainedRecordsLocked();
   ASCEND_LOGI(
-      "mspti: emitted %zu activities, %zu linked to a launching operation across %zu flows "
+      "mspti: emitted %zu activities, %zu linked to CPU operations "
       "(%zu outside capture window)",
       emitted,
       linked,
-      startedFlows.size(),
       dropped);
   if (g_droppedDeviceRecords != 0 || g_droppedCorrelationRecords != 0) {
     ASCEND_LOGI(
