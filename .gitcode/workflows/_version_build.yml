@@ -1,0 +1,76 @@
+name: Build Job
+
+on:
+  workflow_call:
+    inputs:
+      torch_branch:
+        required: true
+        type: string
+        default: "master"
+
+jobs:
+  Build:
+    select: selected_by_default
+    runs-on: [ self-hosted, op_plugin, "${{ matrix.runner }}", cpu=32 ]
+    container:
+      image: swr.cn-north-4.myhuaweicloud.com/frameworkptadapter/pytorch_master_${{ matrix.arch }}_builder:cann-9.2.0-20261128
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.11', '3.12', '3.13', '3.14']
+        arch: [aarch64, x86_64]
+        include:
+          - {arch: aarch64, runner: arm}
+          - {arch: x86_64, runner: x86}
+    steps:
+      - name: checkout torch_npu
+        uses: checkout
+
+      - name: install torch
+        if: ${{ inputs.torch_branch == 'master' }}
+        run: |
+          py_tag="cp$(echo "${{ matrix.python }}" | tr -d '.')"
+
+          torch_version=$(cat requirements.txt | grep torch== | cut -c 8-25)
+          nightly_date=${torch_version:10:8}
+          echo "torch_version=${torch_version}"
+          echo "nightly_date=${nightly_date}"
+
+          if [ ${#nightly_date} -ne 8 ]; then
+            ver=${torch_version:0:6}
+            url_base="https://pytorch-package.obs.cn-north-4.myhuaweicloud.com/pta/torch/v${ver}"
+          else
+            ver=${torch_version}
+            url_base="https://pytorch-package.obs.cn-north-4.myhuaweicloud.com/pta/torch/master/${nightly_date}"
+          fi
+
+          torch_url="${url_base}/torch-${ver}%2Bcpu-${py_tag}-${py_tag}-manylinux_2_28_${{ matrix.arch }}.whl"
+          echo "torch_url=${torch_url}"
+          pip"${{ matrix.python }}" install $torch_url
+
+      - name: Build_step
+        run: |
+          source .gitcode/scripts/ccache_env.sh
+          export CCACHE_BASEDIR="${ATOMGIT_WORKSPACE}"
+          export OMP_NUM_THREADS=32
+          pip"${{ matrix.python }}" list
+          git submodule update --init --recursive --force -j 8
+          cur_date=$(TZ=Asia/Shanghai date +%Y%m%d)
+          torch_base=$(cat requirements.txt | grep torch== | cut -c 8-25 | cut -d. -f1-3)
+          sed -i "s/export TORCH_VERSION/export TORCH_VERSION=\"\${TORCH_VERSION}.dev${cur_date}\"/" ci/build.sh
+          BUILD_WITHOUT_SHA=1 bash ci/build.sh --python=${{ matrix.python }} --torch=${torch_base}
+          ccache -p -V -s
+
+      - name: Upload wheels to OBS
+        uses: obs-upload
+        with:
+          endpoint: https://obs.cn-southwest-2.myhuaweicloud.com
+          bucket: ascend-ci-artifacts-staging
+          access-key: ${{ secrets.CI_ARTIFACTS_STAGING_AK }}
+          secret-key: ${{ secrets.CI_ARTIFACTS_STAGING_SK }}
+          artifact-path: dist/*.whl*
+          object-prefix: pypi/packages/ascend/repos/pypi/nightly/torch_npu/
+          if-no-files-found: error
+          task-num: 5
+          enable-checkpoint: true
+          max-retry-count: 5

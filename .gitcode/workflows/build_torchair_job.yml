@@ -47,7 +47,7 @@ jobs:
           export CCACHE_BASEDIR="${ATOMGIT_WORKSPACE}"
           export OMP_NUM_THREADS=32
           pip"3.9"  list
-          git submodule update --init --recursive --force
+          git submodule update --init --recursive --force -j 4
           BUILD_WITHOUT_SHA=1 bash ci/build.sh --python="3.9"
           cp dist/torch_npu*.whl ${ATOMGIT_WORKSPACE}/
           ls -al ${ATOMGIT_WORKSPACE}
@@ -59,7 +59,7 @@ jobs:
           export CCACHE_BASEDIR="${ATOMGIT_WORKSPACE}"
           export OMP_NUM_THREADS=32
           pip"3.11" list
-          git submodule update --init --recursive --force
+          git submodule update --init --recursive --force -j 4
           BUILD_WITHOUT_SHA=1 bash ci/build.sh --python="3.11"
           cp dist/torch_npu*.whl ${ATOMGIT_WORKSPACE}/
           ls -al ${ATOMGIT_WORKSPACE}

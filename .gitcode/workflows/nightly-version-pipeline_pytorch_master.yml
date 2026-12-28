@@ -22,6 +22,16 @@ env:
   TEST_TASK_CONFIG_FRAME: "resources/pytest_pta_frame.ini"
 
 stages:
+  stage_build:
+    name: Build_wheel
+    select: selected_by_default
+    jobs:
+      Build_master:
+        name: Build_master
+        uses: .gitcode/workflows/_version_build.yml
+        with:
+          torch_branch: "master"
+
   stage_prepare:
     name: 生成镜像 tag
     select: selected_by_default
@@ -40,7 +50,7 @@ stages:
               printf 'image_tag=%s\n' "$image_tag" >> "$(printenv ATOMGIT_OUTPUT)"
               printf 'image tag: %s\n' "$image_tag"
 
-  stage_0:
+  stage_img:
     name: 镜像构建
     select: selected_by_default
     jobs:
@@ -103,7 +113,7 @@ stages:
               docker buildx imagetools inspect "$source_image"
               docker buildx imagetools inspect "$latest_image"
 
-  stage_1:
+  stage_smoke:
     name: 冒烟测试
     select: selected_by_default
     fail_fast: false

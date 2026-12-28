@@ -85,7 +85,7 @@ jobs:
           export CCACHE_BASEDIR="${ATOMGIT_WORKSPACE}"
           export OMP_NUM_THREADS=32
           pip"${{ steps.resolve_pyver.outputs.py_version }}" list
-          git submodule update --init --recursive --force
+          git submodule update --init --recursive --force -j 4
           BUILD_WITHOUT_SHA=1 bash ci/build.sh --python=${{ steps.resolve_pyver.outputs.py_version }}
           ccache -p -V -s
 

@@ -86,7 +86,7 @@ jobs:
           export OMP_NUM_THREADS=32
           export _GLIBCXX_USE_CXX11_ABI=1
           pip"${{ steps.resolve_pyver.outputs.py_version }}" list
-          git submodule update --init --recursive --force
+          git submodule update --init --recursive --force -j 4
           python"${{ steps.resolve_pyver.outputs.py_version }}" build_libtorch_npu.py
           ls -al libtorch_npu/
           ccache -p -V -s
