@@ -12,7 +12,7 @@ PyTorch Dynamo (PyTorch's graph capture frontend, responsible for converting Pyt
 |---|---|---|
 | inductor | NPU/CPU inference and training | Supported |
 | npugraph_ex | NPU inference and training | Supported |
-| npugraph | NPU inference and training | Supported |
+| npugraphs | NPU inference and training | Supported |
 | aot_eager | Debugging purposes | Supported |
 | TorchAir-GE | NPU inference and training | Supported |
 
@@ -29,7 +29,7 @@ In NPU training and inference scenarios, the following types of guards may frequ
 | `DICT_VERSION` / `DICT_KEYS` / `DICT_KEYS_MATCH` / `DICT_CONTAINS` | HuggingFace `generation_config`, KV cache state dict, and attention kwargs, where version increments at each step |
 | `TYPE_MATCH` / `OPTIONAL_TENSOR` | `past_key_values=None` (prefill) ↔ `tuple` (decode), `attention_mask=None` ↔ Tensor |
 | `HASATTR` / `NOT_PRESENT_IN_GENERIC_DICT` | Feature switches and fields attached only after the first forward call |
-| `GRAD_MODE` / `TORCH_FUNCTION_STATE` / `DEFAULT_DEVICE` / `DETERMINISTIC_ALGORITHMS` / `AUTOCAST_STATE` / `FSDP_TRAINING_STATE` | Process-level one-time configurations, but a guard is generated at every compilation entry |
+| `GLOBAL_STATE` / `GRAD_MODE` / `TORCH_FUNCTION_STATE` / `DEFAULT_DEVICE` / `DETERMINISTIC_ALGORITHMS` / `AUTOCAST_STATE` / `FSDP_TRAINING_STATE` | Process-level one-time configurations, but a guard is generated at every compilation entry |
 
 Native PyTorch provides the `guard_filter_fn` compilation option, allowing users to customize the filtering logic and selectively skip unnecessary guards.
 
@@ -39,9 +39,9 @@ Native PyTorch provides the `guard_filter_fn` compilation option, allowing users
 
 Before use, confirm the following:
 
-1. The filtered states will indeed not change semantically during the entire inference process.
-2. Verify output correctness through parity tests.
-3. Verify through recompile count tests that recompilation has been eliminated.
+- The filtered states will indeed not change semantically during the entire inference process.
+- Verify output correctness through parity tests.
+- Verify through recompile count tests that recompilation has been eliminated.
 
 ## Usage Guide
 
@@ -69,7 +69,7 @@ def filter_fn(entries: list) -> list[bool]:
     """
 ```
 
-> [!NOTICE]
+> [!NOTE]
 > 
 > Native PyTorch also provides built-in helpers, for example:
 >
@@ -77,7 +77,7 @@ def filter_fn(entries: list) -> list[bool]:
 > - `torch.compiler.skip_guard_on_all_nn_modules_unsafe`: Skips guards for attribute changes of all nn.Modules (including user-defined modules). It covers a wider range than the previous one and is suitable for scenarios where the entire model is completely static during inference.
 > - `torch.compiler.skip_guard_on_globals_unsafe`: Skips guards for global variables. It is suitable for scenarios where global configurations (such as feature flags and debug switches) do not change during inference, avoiding recompilation triggered by version changes of global variables.
 
-## Usage Examples
+## Usage Example
 
 Example 1: Filter dictionary version guards
 
@@ -100,30 +100,34 @@ compiled = torch.compile(model, options={"guard_filter_fn": filter_dict_guards})
 
 Example 2: Filter runtime state guards
 
-This corresponds to process-level configuration guards such as `GRAD_MODE`/`TORCH_FUNCTION_STATE`/`DEFAULT_DEVICE` in Table 2. It is suitable for scenarios where `torch.no_grad()` / `torch.enable_grad()` are alternately switched in the inference pipeline:
+This example uses a ReLU model without trainable parameters, so the input tensors do not require gradient computation. The example keeps other global states unchanged, filters `GRAD_MODE` and `GLOBAL_STATE` related to the gradient mode, and checks the compilation results in both gradient modes. `GLOBAL_STATE` also checks other global states. If changes in these states may affect the computation results, keep the corresponding guards.
 
 ```python
 import torch
 import torch_npu
 
-_RUNTIME_STATE_GUARD_TYPES = frozenset({
-    "GRAD_MODE", "TORCH_FUNCTION_STATE", "GLOBAL_STATE",
-    "DEFAULT_DEVICE", "DETERMINISTIC_ALGORITHMS", "AUTOCAST_STATE",
-    "FSDP_TRAINING_STATE",
-})
 
 def filter_runtime_state_guards(entries):
-    return [entry.guard_type not in _RUNTIME_STATE_GUARD_TYPES for entry in entries]
+    return [entry.guard_type not in {"GRAD_MODE", "GLOBAL_STATE"} for entry in entries]
 
-model = MyModel().npu()  # Note: MyModel here is only a sample placeholder class; replace it with your own real model class in actual use
-compiled = torch.compile(model, options={"guard_filter_fn": filter_runtime_state_guards})
 
-# Switching grad mode does not trigger recompilation
-with torch.no_grad():
-    compiled(x)
-with torch.enable_grad():
-    compiled(x)  # No recompilation occurs
+model = torch.nn.ReLU().npu()
+x = torch.randn(2, 8, device="npu")
+compiled = torch.compile(
+    model,
+    backend="aot_eager",
+    options={"guard_filter_fn": filter_runtime_state_guards},
+)
+
+for enabled in (False, True):
+    with torch.set_grad_enabled(enabled):
+        expected = model(x)
+        actual = compiled(x)
+        torch.testing.assert_close(actual, expected)
+        assert actual.requires_grad == expected.requires_grad
 ```
+
+If all assertions pass, the outputs and `requires_grad` of the example in both gradient modes are consistent with those of the uncompiled model. To confirm whether recompilation occurs, view the logs using the method described in "Debugging and Verification" below.
 
 Example 3: Combine filtering of multiple guard types
 
@@ -153,25 +157,21 @@ model = MyModel().npu()  # Note: MyModel here is only a sample placeholder class
 compiled = torch.compile(model, options={"guard_filter_fn": npu_guard_filter})
 ```
 
-Example 4: Filter by variable name or attribute
+Example 4: Keep guards that participate in control flow decisions
 
-This corresponds to the `TYPE_MATCH`/`OPTIONAL_TENSOR` guards in Table 2. When the type of a specific variable alternates between the prefill and decode stages, you can filter precisely by variable name:
+When `y` alternates between `None` and a tensor, the model executes different branches. Keep the guard of this variable so that the compiler can generate applicable graphs for different branches.
 
 ```python
 import torch
 import torch_npu
 
-def filter_by_name(entries):
-    return [
-        not (entry.name == "y" and entry.value is None)
-        for entry in entries
-    ]
-
-@torch.compile(fullgraph=True, options={"guard_filter_fn": filter_by_name})
+@torch.compile(backend="aot_eager", fullgraph=True)
 def fn(x, y):
-    if y is not None:
-        x += y
-    return x
+    return x if y is None else x + y
+
+x = torch.ones(2, device="npu")
+torch.testing.assert_close(fn(x, None), x)
+torch.testing.assert_close(fn(x, x), 2 * x)
 ```
 
 Example 5: Filter global variable guards
@@ -258,7 +258,7 @@ compiled = torch.compile(
 ## Constraints
 
 - PyTorch version: Must be 2.10.0 or later.
-- TorchNPU version: You must install the version matching the PyTorch version. For details, refer to [Version Compatibility](../../../../../COMPATIBILITY.md).
+- TorchNPU version: You must install the version matching the PyTorch version. For details, refer to [Version Compatibility](../../../../../COMPATIBILITY.en.md#torchnpu-version-mapping-table).
 
 ## Related Documentation
 

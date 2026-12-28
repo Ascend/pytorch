@@ -4,7 +4,7 @@
 
 Inductor is the default backend compiler of `torch.compile()`. Through the collaboration of "Dynamo frontend graph capture + Inductor backend optimization + high-performance operator generation", it automatically performs operator fusion and code generation without changing the model logic, significantly improving training or inference throughput.
 
-The Inductor backend supports four operator compilers, which can be selected based on the scenario:
+The Inductor backend supports three operator compilers, which can be selected based on the scenario:
 
 | Compiler | Mode | How to Enable | Description |
 | - | - | - | - |
@@ -14,10 +14,7 @@ The Inductor backend supports four operator compilers, which can be selected bas
 
 > [!NOTICE]
 >
-> - Before using the Inductor backend, install the latest Triton-Ascend version first. This version supports only PyTorch 2.7.1 and 2.9.0. The installation instructions for Triton-Ascend are as follows:
->   - For source code compilation or online installation (Pip), the system installs the matching version of Triton-Ascend by default.
->   - For offline installation (Whl), refer to the [Quick Installation](https://www.hiascend.com/developer/software/ai-frameworks/pytorch/download?versionId=180&ids=89dda9ba9de741349efa03687a487678%2C204%2C200%2C1%2C6%2C177%2C) document and run the commands in it for installation.
-> - For more information about Triton-Ascend, refer to [Triton-Ascend](https://triton-ascend.readthedocs.io/en/latest/).<br>
+> - When compiling TorchNPU from source, the system installs the matching version of Triton-Ascend by default. For more information about Triton-Ascend, refer to [Triton-Ascend](https://triton-ascend.readthedocs.io/en/latest/).<br>
 > - Before importing torch, you can also select the compiler mode through the TORCHINDUCTOR_NPU_BACKEND environment variable. For details, see [TORCHINDUCTOR_NPU_BACKEND](../../../api/environment_variable/inductor/TORCHINDUCTOR_NPU_BACKEND.md).
 
 ## Compiler
@@ -33,7 +30,7 @@ The Triton compiler includes the following core components:
 | Inductor-Triton | Core compiler (fused operator generator) | Automatically generates high-performance fused operators based on Triton-Ascend. Through strategies such as operator fusion, data type optimization, and computation graph simplification, it balances compilation flexibility and optimization depth. |
 | Triton CodeGen | Code generator (hardware-aware code generator) | Receives the optimized computation graph and generates dedicated high-performance low-level code for the target hardware (NPU), automatically completing Tiling and shared memory management. |
 
-#### Calling Example
+#### Usage Example
 
 ```python
 import os
@@ -89,7 +86,7 @@ To enable DVM mode, set the `npu_backend` option to `"dvm"` when calling `torch.
 | DVM compiler | Host-side code generation | For dynamic shapes, selects tile sizes based on the runtime input dimensions and available on-chip memory, then generates bytecode. For static shapes, later calls to the same kernel can reuse the bytecode. |
 | DVM virtual machine | NPU execution | Reuses precompiled device code to execute bytecode for different fused operators. Intermediate results can stay in on-chip memory between operations, reducing reads from and writes to global memory. |
 
-#### Calling Example
+#### Usage Example
 
 ```python
 import torch
@@ -140,7 +137,7 @@ dvm_fused_mul_0.run(arg0_1, arg1_1, buf0, stream=stream0)
 
 Ascend C is an optional operator compiler for Inductor, generating fused operators based on Ascend C.
 
-#### Calling Example
+#### Usage Example
 
 ```python
 import os

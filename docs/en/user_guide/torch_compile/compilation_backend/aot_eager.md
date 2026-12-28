@@ -2,7 +2,7 @@
 
 ## Introduction
 
-`aot_eager` is one of the native `torch.compile()` backends of PyTorch. AOT_Eager compiles the FX Graph captured by `torch.compile` through the Ahead-of-Time (AOT) automatic differentiation mechanism, but ultimately falls back to Eager mode execution without performing additional operator fusion or code generation optimization.
+`aot_eager` is one of the native `torch.compile()` backends of PyTorch. AOT_Eager compiles the FX Graph captured by `torch.compile` (operators represented by `torch.fx` and their dependencies) through the Ahead-of-Time (AOT) automatic differentiation mechanism, but ultimately falls back to Eager mode execution without performing additional operator fusion or code generation optimization.
 
 The features of AOT_Eager are as follows:
 
@@ -24,11 +24,12 @@ For more details, see [AOTAutograd](https://docs.pytorch.org/docs/2.12/user_guid
 compiled_model = torch.compile(model, backend="aot_eager")
 ```
 
-## Calling Example
+## Usage Example
 
 ```python
 import torch
 import torch.nn as nn
+import torch_npu
 
 class SimpleMLP(nn.Module):
     def __init__(self):
@@ -39,9 +40,11 @@ class SimpleMLP(nn.Module):
     def forward(self, x):
         return self.fc2(torch.relu(self.fc1(x)))
 
+# Place the model on the NPU and select the aot_eager backend.
 model = SimpleMLP().npu()
 compiled_model = torch.compile(model, backend="aot_eager")
 
+# Perform forward computation for 32 samples, each with 128 input features.
 x = torch.randn(32, 128).npu()
-output = compiled_model(x)
+output = compiled_model(x)  # A tensor with the shape (32, 10) on the NPU.
 ```

@@ -1,5 +1,7 @@
 # Uninstallation and Upgrade
 
+This document describes how to uninstall and upgrade the PyTorch framework and the TorchNPU plugin, covering uninstalling the plugin, uninstalling the CANN software, driver, and firmware, and installing a new version after uninstalling the old version.
+
 ## Uninstalling TorchNPU
 
 - To uninstall the PyTorch framework, run the following command:
@@ -20,7 +22,7 @@
 
 ## Uninstalling the CANN Software, Driver, and Firmware
 
-When you need to switch the CANN version, reinstall the Ascend runtime environment, or clean up existing components due to abnormal environment configurations, go to the [CANN official website](https://www.hiascend.com/document/detail/en/CANNCommunityEdition/910/softwareinst/instg/instg_0000.html?OS=openEuler&InstallType=netconda), select the corresponding version, and refer to the official guidance to uninstall the CANN software, driver, or firmware.
+When you need to switch the CANN version, reinstall the Ascend runtime environment, or clean up existing components due to abnormal environment configurations, go to the [CANN official website](https://www.hiascend.com/document/detail/en/CANNCommunityEdition/920/softwareinst/instg/instg_0000.html?OS=openEuler&InstallType=netconda), select the corresponding version, and refer to the official guidance to uninstall the CANN software, driver, or firmware.
 
 ## Upgrading TorchNPU
 

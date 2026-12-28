@@ -17,10 +17,10 @@ libtorch\_npu is the C++ version of the TorchNPU plugin, which includes the head
 4. Run the build to generate the libtorch\_npu installation package.
     > [!NOTE]
     > 
-    > Currently, libtorch\_npu uses CXX11\_ABI=0 by default and supports configuring CXX11\_ABI=1. The command is as follows:
+    > libtorch\_npu uses the CXX11 ABI (`_GLIBCXX_USE_CXX11_ABI=1`) by default. If the matching PyTorch uses the old ABI, set the following before compilation:
     >
     > ```bash
-    > export _GLIBCXX_USE_CXX11_ABI=1
+    > export _GLIBCXX_USE_CXX11_ABI=0
     > ```
     >
     > You can select the ABI version based on actual conditions. The ABI must be consistent with that of the PyTorch framework.
@@ -29,7 +29,7 @@ libtorch\_npu is the C++ version of the TorchNPU plugin, which includes the head
     python3 build_libtorch_npu.py
     ```
 
-    The release version is built by default. If you need the debug version, add the DEBUG=1 environment variable. After the build is complete, the libtorch\_npu directory is generated in the current directory, containing the following files.
+    The release version is built by default. If you need the debug version, add the DEBUG=1 environment variable. After the build is complete, the libtorch\_npu directory is generated in the current directory, containing the following files:
 
     - include: Generated C++ header files.
     - lib: Generated C++ library files.
@@ -65,9 +65,9 @@ Take the "pytorch/examples/libtorch\_resnet" model under the master branch of th
 
 3. To initialize and run the model on an NPU device, you need to modify the GPU APIs in the C++ code to the APIs adapted for NPU. The current script has already made the corresponding modifications. You can refer to the following content to modify your actual development scripts. For the model code file that has been adapted for NPU, see "pytorch/examples/libtorch\_resnet/**libtorch\_resnet.cpp**".
 
-    The code example is as follows. Include the torch\_npu header file and set the Device for initialization. When NPU usage ends, you need to call torch\_npu::finalize\_npu\(\) to release resources. Otherwise, an error message may be reported.
+    The code example is as follows. Include the torch\_npu header file and set the Device for initialization. When NPU usage ends, you need to call torch\_npu::finalize\_npu\\(\\) to release resources. Otherwise, an error message may be reported.
 
-    ```Cpp
+    ```cpp
     // To use the libtorch_npu interfaces, you need to include the libtorch_npu header file
     #include<torch_npu/torch_npu.h>
     
@@ -81,7 +81,7 @@ Take the "pytorch/examples/libtorch\_resnet" model under the master branch of th
     torch_npu::finalize_npu();
     ```
 
-    **Table 1**  C++ API Description
+    **Table 1** C++ API Description
 
     |API|Description|
     |--|--|
@@ -101,10 +101,10 @@ Take the "pytorch/examples/libtorch\_resnet" model under the master branch of th
 
     The following output indicates a successful build.
 
-    **Figure 1**  Command output
+    **Figure 1** Command output
     
     ![](../../figures/command_output.png "Command output")
 
     > [!NOTE]
     >
-    > In the aarch64 environment, an error is reported that the torch.libs/\*.so library does not exist. See [torch.libs/libopenblasp-r0-56e95da7.3.24.so does not exist](../faq.md#issue-1-torchlibslibopenblasp-r0-56e95da7324so-link-error-or-missing-libgfortran).
+    > In the aarch64 environment, an error is reported that the torch.libs/\*.so library does not exist. See [torch.libs/libopenblasp-r0-56e95da7.3.24.so does not exist](../references/faq.md#issue-1-torchlibslibopenblasp-r0-56e95da7324so-link-error-or-missing-libgfortran).

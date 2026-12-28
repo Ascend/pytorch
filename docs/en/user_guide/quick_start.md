@@ -1,36 +1,37 @@
 # Quick Start
 
+This document uses the CNN model for recognizing MNIST handwritten digits as an example to demonstrate how to migrate a GPU training script to run on the Ascend NPU through automatic migration.
+
 ## Environment Preparation
 
-<!-- npu="910b" id3 -->
 This example uses the Atlas 800T A2 training server as an example.
-<!-- end id3 -->
 
 Complete the following installation and environment configuration first. If you have already done so, you can proceed directly to Data Preparation.
 
-- Install the matching versions of the NPU driver firmware and CANN software. For details, see [CANN Software Installation](https://www.hiascend.com/document/detail/en/CANNCommunityEdition/910/softwareinst/instg/instg_0000.html?OS=openEuler&InstallType=netyum), and load the environment variables as instructed in the guide.
+- Install the matching versions of the NPU driver firmware and CANN software (Toolkit, ops, and NNAL). For details, see [CANN Software Installation](https://www.hiascend.com/document/detail/en/CANNCommunityEdition/920/softwareinst/instg/instg_0000.html?OS=openEuler&InstallType=netyum), and load the environment variables as instructed in the guide.
 - PyTorch framework and TorchNPU plugin: For details, see [Source Code Compilation](../installation_guide/building_from_source.md).
 - Install the CPU version of torchvision that matches the PyTorch version. See [Installing torchvision](https://pytorch.org/get-started/locally/).
 
 ## Data Preparation
 
-This example uses the MNIST handwritten digit dataset. On the first run, the script downloads the data using `download=True`, so you need to be able to access the dataset download site. The data is saved in the `mnist/MNIST/raw/` directory under the current working directory. After the data has been fully downloaded, subsequent runs reuse the local data.
+This example uses the MNIST handwritten digit dataset. Prepare the MNIST handwritten digit dataset according to your network environment:
 
-If the training server cannot access the network, run the following command first in an environment where torchvision is installed, then copy the entire generated `mnist` directory to the working directory on the training server where the script runs, and change `download=True` to `download=False` in the training script.
+- **Method 1**: If the training server can access the network, on the first run, the [script](#script) downloads the data using `download=True`. The data is saved in `mnist/MNIST/raw/` in the current working directory. After the data is fully downloaded, subsequent runs reuse the local data.
 
-```bash
-python3 -c "from torchvision.datasets import MNIST; MNIST(root='mnist', train=True, download=True)"
-```
+- **Method 2**: If the training server cannot access the network, run the following command first in a networked environment where torchvision is installed, then copy the entire generated `mnist` directory to the working directory where the [script](#script) runs on the training server, and change `download=True` to `download=False` in the training script.
+
+    ```bash
+    python3 -c "from torchvision.datasets import MNIST; MNIST(root='mnist', train=True, download=True)"
+    ```
 
 ## Model Migration Training
 
-This section uses the CNN model for recognizing MNIST handwritten digits as an example to demonstrate how to migrate a GPU training script to the Ascend NPU through automatic migration. Complete the applicable modifications in Steps 1 to 3 first, and then perform Step 4. Choose whether to enable mixed precision according to the hardware applicability descriptions in Step 3.
-
 > [!NOTE]
 >
+> - Complete the applicable modifications in Steps 1 to 3 first, and then perform Step 4. Choose whether to enable mixed precision according to the hardware applicability descriptions in Step 3.
 > - In the `diff` code blocks below, `+` indicates added lines, `-` indicates deleted lines, and `...` indicates omitted original code. These markers are used to indicate where changes were made and should not be written into `train.py`. Ordinary `python` code blocks can be copied directly; keep the code indentation.
 
-1. Create a new script train.py and write the following original GPU script code into it.
+1. Create a new script `train.py` and write the following original GPU script code into it: <a id="script"></a>
 
     ```python
     # Import modules
@@ -87,8 +88,8 @@ This section uses the CNN model for recognizing MNIST handwritten digits as an e
     # Set up the loop
     for epoch in range(epochs):
         for step, (imgs, labels) in enumerate(train_dataloader, start=1):
-            imgs = imgs.to(device)    # Place the image data on the specified device
-            labels = labels.to(device)    # Place the label data on the specified device
+            imgs = imgs.to(device)    # Place the image data on the specified GPU
+            labels = labels.to(device)    # Place the label data on the specified GPU
             outputs = model(imgs)    # Forward computation
             loss = loss_func(outputs, labels)    # Compute the loss
             optimizer.zero_grad()
@@ -119,7 +120,7 @@ This section uses the CNN model for recognizing MNIST handwritten digits as an e
 
     Importing `transfer_to_npu` enables automatic migration, mapping the relevant CUDA calls in this example to the NPU. Therefore, `cuda:0` in the script can be retained, and the model and data actually run on the NPU. If automatic migration is not enabled, refer to the [Manual Migration](https://gitcode.com/Ascend/ModelZoo-PyTorch/blob/master/PyTorch/docs/en/model_migration/manual_migration.md) document to complete the migration.
 
-3. Add the following code to train.py to enable AMP (Automatic Mixed Precision).
+3. Add the following code to `train.py` to enable AMP (Automatic Mixed Precision).
 
     > [!NOTE]
     >
@@ -133,36 +134,36 @@ This section uses the CNN model for recognizing MNIST handwritten digits as an e
 
     AMP involves two main operations: `autocast` selects the appropriate computation precision for operators in forward computation, and `GradScaler` reduces the risk of underflow in low-precision gradients by scaling the loss, and restores the gradient scale during parameter updates.
 
-    Add the AMP module in the import area, and define `GradScaler` after the model and optimizer definitions and before the training loop:
+    1. Add the AMP module in the import area, and define `GradScaler` after the model and optimizer definitions and before the training loop:
 
-    ```diff
-     import torch_npu
-    +from torch_npu.npu import amp
-     from torch_npu.contrib import transfer_to_npu
-     ...
-     loss_func = nn.CrossEntropyLoss().to(device)    # Define the loss function
-     optimizer = torch.optim.SGD(model.parameters(), lr=0.1)    # Define the optimizer
-    +scaler = amp.GradScaler()    # Define the GradScaler
-     epochs = 10
-    ```
+        ```diff
+        import torch_npu
+        +from torch_npu.npu import amp
+        from torch_npu.contrib import transfer_to_npu
+        ...
+        loss_func = nn.CrossEntropyLoss().to(device)    # Define the loss function
+        optimizer = torch.optim.SGD(model.parameters(), lr=0.1)    # Define the optimizer
+        +scaler = amp.GradScaler()    # Define the GradScaler
+        epochs = 10
+        ```
 
-    Replace the entire training loop starting from `for epoch in range(epochs):` in Step 1 with the following code, and keep the model saving code after the loop in its original position. Note that forward computation and loss computation are both placed inside `with amp.autocast():`, and backward propagation is executed outside it.
+    2. Replace the entire training loop starting from `for epoch in range(epochs):` in Step 1 with the following code, and keep the model saving code after the loop in its original position. Note that forward computation and loss computation are both placed inside `with amp.autocast():`, and backward propagation is executed outside it.
 
-    ```python
-    for epoch in range(epochs):
-        for step, (imgs, labels) in enumerate(train_dataloader, start=1):
-            imgs = imgs.to(device)
-            labels = labels.to(device)
-            with amp.autocast():
-                outputs = model(imgs)    # Forward computation
-                loss = loss_func(outputs, labels)    # Compute the loss
-            optimizer.zero_grad()
-            scaler.scale(loss).backward()    # Scale the loss and backpropagate
-            scaler.step(optimizer)    # Restore the gradient scale and update parameters; skip the update if gradients are non-finite
-            scaler.update()    # Dynamically update the scaling factor
-            if step % 100 == 0 or step == len(train_dataloader):
-                print(f"Epoch [{epoch + 1}/{epochs}], Step [{step}/{len(train_dataloader)}], Loss: {loss.item():.4f}")
-    ```
+        ```python
+        for epoch in range(epochs):
+            for step, (imgs, labels) in enumerate(train_dataloader, start=1):
+                imgs = imgs.to(device)  # Place the image data on the specified NPU
+                labels = labels.to(device)  # Place the label data on the specified NPU
+                with amp.autocast():
+                    outputs = model(imgs)    # Forward computation
+                    loss = loss_func(outputs, labels)    # Compute the loss
+                optimizer.zero_grad()
+                scaler.scale(loss).backward()    # Scale the loss and backpropagate
+                scaler.step(optimizer)    # Restore the gradient scale and update parameters; skip the update if gradients are non-finite
+                scaler.update()    # Dynamically update the scaling factor
+                if step % 100 == 0 or step == len(train_dataloader):
+                    print(f"Epoch [{epoch + 1}/{epochs}], Step [{step}/{len(train_dataloader)}], Loss: {loss.item():.4f}")
+        ```
 
 4. Run the following command in the directory where `train.py` is located to start training. For the first experience, you can change `epochs = 10` to `epochs = 1` to first verify one round of the training flow.
 
@@ -184,7 +185,7 @@ This section uses the CNN model for recognizing MNIST handwritten digits as an e
 
     The loss may fluctuate across batches and is not required to decrease every time. If `nan` or `inf` appears, check the data, learning rate, and mixed precision configuration.
 
-    During FP16 AMP training, messages such as `Gradient overflow. Skipping step`, `Loss scaler reducing loss scale to ...`, or `Loss scaler increasing loss scale to ...` in the early epochs are normal dynamic loss-scaling behavior: when `GradScaler` detects non-finite gradients, it skips the current parameter update and lowers the scale, and gradually raises it back once training stabilizes, so the loss may fluctuate or temporarily plateau. If overflow happens frequently and convergence is slow, first lower the initial learning rate (for example, from `0.1` to `0.01`), or add gradient clipping to the training loop — note that gradients must be unscaled with `scaler.unscale_(optimizer)` before clipping, and then `scaler.step(optimizer)` and `scaler.update()` must be called in order:
+    In the early stage of FP16 AMP training, messages such as `Gradient overflow. Skipping step`, `Loss scaler reducing loss scale to ...`, or `Loss scaler increasing loss scale to ...` in the log are normal dynamic loss-scaling behavior: when `GradScaler` detects non-finite gradients, it skips the current parameter update and lowers the scale, and gradually raises it back once training stabilizes, so the loss may fluctuate or temporarily plateau. If overflow happens frequently and convergence is slow, first lower the initial learning rate (for example, from `0.1` to `0.01`), or add gradient clipping to the training loop — note that gradients must be unscaled with `scaler.unscale_(optimizer)` before clipping, and then `scaler.step(optimizer)` and `scaler.update()` must be called in order:
 
     ```python
     scaler.scale(loss).backward()
@@ -203,9 +204,7 @@ This section uses the CNN model for recognizing MNIST handwritten digits as an e
 ## Advanced Development
 
 - If you want to explore more features of PyTorch model training migration, go to the [PyTorch Training Model Migration and Tuning Guide](https://gitcode.com/Ascend/ModelZoo-PyTorch/blob/master/PyTorch/docs/en/README.md) document for details.
-- If you want to explore more features of large model training, see [Table 1](#model-migration-guidance) for details.
-
-    **Table 1**  Model Migration Guidance <a id="model-migration-guidance"></a>    
+- If you want to explore more features of large model training, see the following table for details:
 
     | Large Model | Component | Migration Guide |
     |--|--|--|
