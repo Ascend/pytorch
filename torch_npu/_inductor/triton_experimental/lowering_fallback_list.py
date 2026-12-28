@@ -417,12 +417,11 @@ LOWERING_FALLBACK_NAMES = frozenset(
         "aten.upsample_linear1d_backward.grad_input",
 
         # higher_order
+        # Upstream torch already calls make_fallback on these four rng HOPs
+        # (torch/_inductor/lowering.py), so listing them here only re-registers
+        # the same handler; dropping the entries leaves the lowering table as is.
         "higher_order.auto_functionalized",
-        "higher_order.graphsafe_run_with_rng_state",
         "higher_order.inline_asm_elementwise",
-        "higher_order.run_and_save_rng_state",
-        "higher_order.run_dtensor_rng_op",
-        "higher_order.run_with_rng_state",
 
         # inductor
 
