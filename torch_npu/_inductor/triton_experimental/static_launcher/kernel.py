@@ -104,6 +104,24 @@ class NPUStaticallyLaunchedTritonKernel:
                 raise RuntimeError("torch_npu was built without the NPU static launcher")
         return self._c_impl
 
+    # torch.compiler.precompile reads and restores device binaries through
+    # the cubin attributes. Keep the npubin as the only serialized copy.
+    @property
+    def cubin_raw(self) -> bytes | None:
+        return self.npubin_raw
+
+    @cubin_raw.setter
+    def cubin_raw(self, value: bytes | None) -> None:
+        self.npubin_raw = value
+
+    @property
+    def cubin_path(self) -> str | None:
+        return self.npubin_path
+
+    @cubin_path.setter
+    def cubin_path(self, value: str | None) -> None:
+        self.npubin_path = value
+
     def reload_npubin_from_raw(self, filepath: str) -> str:
         if self.npubin_raw is None:
             raise RuntimeError("npubin_raw is unavailable")

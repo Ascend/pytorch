@@ -2110,7 +2110,7 @@ def _wrap_launcher_with_downcast(launcher, downcast_args, mutated_arg_names):
         "config", "runnable", "n_regs", "n_spills", "shared", "store_cubin",
         "fn", "bin", "def_args", "call_args", "_npu_def_args", "cache_hash",
         "_is_static", "_is_fast_static", "_npu_fast_launcher_kind", "_static_kernel_owner",
-        "_expected_positional_count",
+        "_expected_positional_count", "_compile_result",
     ):
         if hasattr(launcher, attr):
             setattr(wrapped, attr, getattr(launcher, attr))

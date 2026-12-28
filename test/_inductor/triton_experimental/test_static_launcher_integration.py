@@ -40,6 +40,7 @@ from torch._inductor import runtime as inductor_runtime
 from torch._inductor.async_compile import AsyncCompile
 from torch._inductor.codecache import PyCodeCache
 from torch._inductor.runtime.hints import HeuristicType
+from torch._inductor.runtime.triton_heuristics import StaticTritonCompileResult
 from torch._inductor.utils import clear_caches
 from torch.testing._internal.common_utils import (
     TestCase,
@@ -71,6 +72,7 @@ from torch_npu._inductor.triton_experimental.static_launcher import (
     NPUStaticallyLaunchedTritonKernel,
     NPUStaticTritonCompileResult,
 )
+from torch_npu._inductor.triton_experimental.static_launcher.fast_launcher import build_fast_launcher
 from torch_npu.testing.common_utils import SupportedDevices
 
 
@@ -1285,6 +1287,40 @@ class TestTritonExperimentalStaticLauncherUnit(TestCase):
         self.assertEqual(binding.events.count(("unload", "loser")), 1)
         winner_result.kernel.close()
         # This tests ordering after benchmark returns, not CANN synchronization.
+
+    def test_static_launcher_exposes_selected_compile_result(self):
+        result = self._make_result(_LauncherBinding())
+        launcher = self._make_launcher(result)
+        self.assertIsInstance(result, StaticTritonCompileResult)
+        self.assertIs(launcher._compile_result, result)
+        launcher._npu_def_args = ["out"]
+        wrapped = npu_triton_heuristics._wrap_launcher_with_downcast(launcher, {"out": "*i64"}, {"out"})
+        self.assertIsNot(wrapped, launcher)
+        self.assertIs(wrapped._compile_result, result)
+
+    def test_fast_launcher_retains_compile_result(self):
+        result = self._make_result(_LauncherBinding())
+        launcher = self._make_launcher(result)
+        with mock.patch("torch_npu._C._FastNpuLauncher", create=True):
+            fast_launcher = build_fast_launcher(launcher)
+        self.assertIsNotNone(fast_launcher)
+        self.assertIs(fast_launcher._compile_result, result)
+
+    def test_cubin_path_tracks_npubin_path(self):
+        kernel = self._kernel()
+        kernel.cubin_path = "kernel.npubin"
+        self.assertEqual(kernel.npubin_path, "kernel.npubin")
+        kernel.cubin_path = None
+        self.assertIsNone(kernel.npubin_path)
+
+    def test_static_kernel_restores_precompile_binary(self):
+        kernel = self._kernel(npubin_raw=None)
+        kernel.cubin_raw = b"precompiled npubin"
+        restored = pickle.loads(pickle.dumps(kernel))
+        self.assertEqual(restored.npubin_raw, b"precompiled npubin")
+        with tempfile.TemporaryDirectory() as directory:
+            restored.reload_npubin_from_raw(str(Path(directory) / "kernel.npubin"))
+            self.assertEqual(Path(restored.cubin_path).read_bytes(), kernel.cubin_raw)
 
     def test_launcher_keeps_kernel_owner_alive(self):
         binding = _LauncherBinding()

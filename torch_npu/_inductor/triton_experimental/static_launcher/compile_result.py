@@ -15,7 +15,7 @@ from torch._inductor import config
 from torch._inductor.runtime.cache_dir_utils import triton_cache_dir
 from torch._inductor.runtime.hints import HeuristicType
 from torch._inductor.runtime.runtime_utils import triton_hash_to_path_key
-from torch._inductor.runtime.triton_heuristics import CompileResult
+from torch._inductor.runtime.triton_heuristics import StaticTritonCompileResult
 
 from torch_npu import _C
 
@@ -46,7 +46,7 @@ def _hook_is_empty(hook: Any) -> bool:
 
 
 class NPUStaticTritonCompileResult(
-    CompileResult[NPUStaticallyLaunchedTritonKernel]
+    StaticTritonCompileResult[NPUStaticallyLaunchedTritonKernel]
 ):
     @staticmethod
     def can_statically_launch(
@@ -186,6 +186,7 @@ class NPUStaticTritonCompileResult(
         )
         launcher.store_cubin = False
         launcher._is_static = True
+        launcher._compile_result = self
         launcher._static_kernel_owner = kernel
         # Retain argument and grid mappings to regenerate fast launchers with bound runners.
         launcher._npu_fast_static_codegen = (
