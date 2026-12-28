@@ -3,10 +3,12 @@
 import functools
 import inspect
 import sys
+import warnings
 
 from torch_npu._compat._impl import compat_impl, compat_impl_container
 
 __all__ = [
+    "register_npubin_cache_format",
     "compat_generate_scatter_fallback",
     "compat_wrap_make_reduction",
     "patch_codegen_with_cpp_wrapper",
@@ -36,6 +38,33 @@ __all__ = [
     "pop_compiled_triton_kernel_loader",
     "triton_kernel_with_load_scope",
 ]
+
+
+# COMPAT(>= 2.16): PyTorch validates Triton binaries during cache export and import.
+# Remove the suffix patch once upstream supports backend-specific formats.
+@compat_impl(key="register_npubin_cache_format", ge=(2, 16))
+def register_npubin_cache_format_upstream():
+    try:
+        import torch.compiler._triton_runtime_cache as cache
+    except ModuleNotFoundError as exc:
+        if exc.name != "torch.compiler._triton_runtime_cache":
+            raise
+        return
+
+    suffixes = getattr(cache, "_BINARY_SUFFIXES", None)
+    if not isinstance(suffixes, tuple):
+        warnings.warn("Unexpected Triton _BINARY_SUFFIXES type, skipping .npubin registration", stacklevel=2)
+        return
+    if ".npubin" not in suffixes:
+        cache._BINARY_SUFFIXES = (*suffixes, ".npubin")
+
+
+@compat_impl(key="register_npubin_cache_format", lt=(2, 16))
+def register_npubin_cache_format_local():
+    return None
+
+
+register_npubin_cache_format = compat_impl_container["register_npubin_cache_format"].resolve()
 
 
 # COMPAT(>= 2.14): pytorch#194786, backported in pytorch#194833.
