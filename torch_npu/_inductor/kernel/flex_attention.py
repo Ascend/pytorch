@@ -54,6 +54,7 @@ from torch_npu._inductor.kernel.flexattention_template import (
 )
 
 from torch._inductor.ir import (
+    as_storage_and_layout,
     AssertScalar,
     ComputedBuffer,
     DynamicScalar,
@@ -1186,7 +1187,11 @@ def _create_npu_flex_decoding_kernel(*args):
         block_m //= 2
 
     query = ExternKernel.realize_input(query)
-    stride_b, stride_hq, stride_seq_len_q, stride_qk_head_dim = query.get_stride()
+    # Finalize the producer layout before baking its strides into as_strided.
+    # freeze=True decides the underlying buffer layout in place; contiguity
+    # is not required, but the strides must match the final storage layout.
+    _, query_layout = as_storage_and_layout(query, freeze=True)
+    stride_b, stride_hq, stride_seq_len_q, stride_qk_head_dim = query_layout.stride
 
     gqa_query_shape = (B, Hkv, gqa_shared_heads, seq_len_q, qk_head_dim)
     gqa_query_stride = (
@@ -1196,7 +1201,11 @@ def _create_npu_flex_decoding_kernel(*args):
         stride_seq_len_q,
         stride_qk_head_dim,
     )
-    query = lowerings[aten.as_strided](query, gqa_query_shape, gqa_query_stride)
+    query = lowerings[aten.as_strided](
+        query, gqa_query_shape, gqa_query_stride,
+        storage_offset=query_layout.offset,
+        storage_offset_relative_to_input_storage=False,
+    )
 
     kernel_options.setdefault("SAFE_N_BOUNDARY", True)
 

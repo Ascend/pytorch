@@ -547,6 +547,55 @@ class TestFlexAttentionOnNpu(unittest.TestCase):
         self.assertEqual(out.shape, (b, h, seq, d))
         self.assertFalse(torch.isnan(out).any(), "NaN in flex_attention output")
 
+    @unittest.skipUnless(NPU_AVAILABLE, "requires NPU device")
+    def test_query_layout(self):
+        torch.manual_seed(6751)
+        self.addCleanup(torch._dynamo.reset)
+        for q_heads, kv_heads in ((16, 1), (8, 2), (16, 16)):
+            for kind in ("pointwise", "head_slice", "seq_slice", "pointwise_slice", "input_slice"):
+                with self.subTest(q_heads=q_heads, kv_heads=kv_heads, kind=kind):
+                    self._check_query_layout(q_heads, kv_heads, kind)
+
+    def _check_query_layout(self, q_heads, kv_heads, kind):
+        from torch._inductor.utils import run_and_get_code
+        from torch.nn.attention.flex_attention import flex_attention
+
+        torch._dynamo.reset()
+        batch, seq_len, head_dim = 2, 4, 16
+        if kind == "pointwise":
+            inputs = torch.randn(batch, seq_len, q_heads * head_dim, device="npu")
+            scale = torch.rand(head_dim, device="npu") + 0.5
+        elif kind == "head_slice":
+            inputs = torch.randn(batch, q_heads + 8, seq_len, head_dim, device="npu")
+        else:
+            inputs = torch.randn(batch, q_heads, seq_len + 4, head_dim, device="npu")
+            if kind == "input_slice":
+                inputs = inputs[:, :, 4:, :]
+                self.assertGreater(inputs.storage_offset(), 0)
+        key = torch.randn(batch, kv_heads, seq_len, head_dim, device="npu")
+        value = torch.randn_like(key)
+
+        def attention(inputs, key, value):
+            if kind == "pointwise":
+                query = inputs.view(batch, seq_len, q_heads, head_dim).transpose(1, 2) * scale
+            elif kind == "head_slice":
+                query = inputs[:, 8:, :, :]
+            elif kind == "seq_slice":
+                query = inputs[:, :, 4:, :]
+            elif kind == "pointwise_slice":
+                query = (inputs * 1.25 + 0.1)[:, :, 4:, :]
+            else:
+                query = inputs
+            return flex_attention(
+                query, key, value, enable_gqa=q_heads != kv_heads,
+                kernel_options={"BACKEND": "TRITON_DECODE"},
+            )
+
+        expected = attention(inputs, key, value)
+        actual, sources = run_and_get_code(torch.compile(attention, fullgraph=True), inputs, key, value)
+        self.assertIn("BLOCK_M_PER_HQ", "\n".join(sources))
+        torch.testing.assert_close(actual, expected, atol=1e-5, rtol=1.3e-6)
+
 
 class TestFlexDecodingGQA(unittest.TestCase):
     @unittest.skipUnless(NPU_AVAILABLE, "requires NPU device")
