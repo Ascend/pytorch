@@ -28,8 +28,10 @@ from pathlib import Path
 from unittest import mock
 
 import torch
+from packaging.version import Version
 from torch.compiler import precompile
 
+TORCH_GE_216 = Version(torch.__version__).release >= (2, 16)
 RUN_FLAG = os.environ.get("RUN_SUPPLEMENT_API_TESTS") == "1"
 SKIP_REASON = "Supplement API tests run only in full regression (set RUN_SUPPLEMENT_API_TESTS=1)"
 DEVICE_NAME = "cpu"
@@ -44,6 +46,8 @@ if RUN_FLAG:
             DEVICE_NAME = "npu"
     if DEVICE_NAME != "npu" and torch.cuda.is_available():
         DEVICE_NAME = "cuda"
+
+TRITON_CACHE_AFFECTED = DEVICE_NAME in ("cuda", "npu") and TORCH_GE_216
 
 if DEVICE_NAME == "npu":
     from torch_npu.testing.testcase import TestCase, run_tests
@@ -71,8 +75,15 @@ class TestApi(TestCase):
     def _input(self):
         return torch.arange(6, dtype=torch.float32, device=self.device).reshape(2, 3) / 5
 
-    def _capture(self, *, backend="eager"):
-        return precompile.capture(transform, artifact_path=self.artifact, cache_path=self.cache, backend=backend)
+    def _capture(self, *, backend="eager", **kwargs):
+        if backend == "inductor" and DEVICE_NAME == "npu":
+            if TORCH_GE_216:
+                kwargs["options"] = {"npu_backend": "triton_experimental"}
+            else:
+                self.enterContext(mock.patch.dict(os.environ, TORCHINDUCTOR_NPU_BACKEND="triton_experimental"))
+        return precompile.capture(
+            transform, artifact_path=self.artifact, cache_path=self.cache, backend=backend, **kwargs,
+        )
 
     def test_enter_returns_the_active_capture(self):
         capture = self._capture()
@@ -81,6 +92,9 @@ class TestApi(TestCase):
             self.assertIs(active, capture)
             active(self._input())
 
+    @unittest.skipIf(
+        TRITON_CACHE_AFFECTED, "Repeated capture can lose the Triton binary (pytorch/pytorch#210876)"
+    )
     def test_call_executes_the_inductor_artifact(self):
         value = self._input()
         with self._capture(backend="inductor") as capture:
@@ -102,11 +116,11 @@ class TestApi(TestCase):
 
     def test_make_fx_rejects_keyword_arguments(self):
         with self.assertRaisesRegex(ValueError, "positional arguments only"):
-            with self._capture() as capture:
+            with self._capture(tracer=precompile.MakeFxTracer()) as capture:
                 capture(value=self._input())
 
     def test_make_fx_rejects_a_second_call(self):
-        with self._capture() as capture:
+        with self._capture(tracer=precompile.MakeFxTracer()) as capture:
             capture(self._input())
             with self.assertRaisesRegex(precompile.PrecompileError, "single call"):
                 capture(self._input() + 1)
@@ -135,7 +149,7 @@ class TestApi(TestCase):
 
     def test_capture_can_retry_after_an_artifact_execution_failure(self):
         value = self._input()
-        with self._capture() as capture:
+        with self._capture(tracer=precompile.MakeFxTracer()) as capture:
             with mock.patch("torch._precompile._runnable_from_pair", side_effect=RuntimeError("serve failed")):
                 with self.assertRaisesRegex(RuntimeError, "serve failed"):
                     capture(value)

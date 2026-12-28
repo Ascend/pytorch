@@ -25,10 +25,13 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import torch
+from packaging.version import Version
 from torch.compiler import precompile
 
+TORCH_GE_216 = Version(torch.__version__).release >= (2, 16)
 RUN_FLAG = os.environ.get("RUN_SUPPLEMENT_API_TESTS") == "1"
 SKIP_REASON = "Supplement API tests run only in full regression (set RUN_SUPPLEMENT_API_TESTS=1)"
 DEVICE_NAME = "cpu"
@@ -43,6 +46,8 @@ if RUN_FLAG:
             DEVICE_NAME = "npu"
     if DEVICE_NAME != "npu" and torch.cuda.is_available():
         DEVICE_NAME = "cuda"
+
+TRITON_CACHE_AFFECTED = DEVICE_NAME in ("cuda", "npu") and TORCH_GE_216
 
 if DEVICE_NAME == "npu":
     from torch_npu.testing.testcase import TestCase, run_tests
@@ -72,12 +77,21 @@ class TestApi(TestCase):
 
     def _capture_pair(self, *, backend="eager"):
         value = self._input()
+        kwargs = {}
+        if backend == "inductor" and DEVICE_NAME == "npu":
+            if TORCH_GE_216:
+                kwargs["options"] = {"npu_backend": "triton_experimental"}
+            else:
+                self.enterContext(mock.patch.dict(os.environ, TORCHINDUCTOR_NPU_BACKEND="triton_experimental"))
         with precompile.capture(
-            transform, artifact_path=self.artifact, cache_path=self.cache, backend=backend
+            transform, artifact_path=self.artifact, cache_path=self.cache, backend=backend, **kwargs,
         ) as capture:
             capture(value)
         return value
 
+    @unittest.skipIf(
+        TRITON_CACHE_AFFECTED, "Repeated capture can lose the Triton binary (pytorch/pytorch#210876)"
+    )
     def test_path_objects_load_the_inductor_pair_for_new_inputs(self):
         value = self._capture_pair(backend="inductor") + 0.4
         with precompile.load(self.artifact, self.cache) as runnable:
@@ -120,6 +134,9 @@ class TestApi(TestCase):
             torch.testing.assert_close(runnable(value), transform(value))
         self.assertIn("Falling back to JIT from python_code", "\n".join(logs.output))
 
+    @unittest.skipIf(
+        TRITON_CACHE_AFFECTED, "Repeated capture can lose the Triton binary (pytorch/pytorch#210876)"
+    )
     def test_foreign_cache_format_keeps_the_source_runnable(self):
         value = self._capture_pair(backend="inductor") + 0.4
         self._set_cache_tag("format", "foreign")

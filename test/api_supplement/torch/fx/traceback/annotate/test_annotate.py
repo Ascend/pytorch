@@ -7,7 +7,7 @@ API 签名：annotate(annotation_dict) -> collections.abc.Iterator[None]
 覆盖维度表：
 | 覆盖维度 | 覆盖情况 |
 | --- | --- |
-| 空/非空 | 空字典沿用外层注解；非空字典添加或覆盖键；None 触发 TypeError |
+| 空/非空 | 空字典沿用外层注解；非空字典添加或覆盖键；嵌套传入 None 触发 TypeError |
 | 枚举选项 | 不适用：annotation_dict 无枚举选项 |
 | 参数类型 | annotation_dict 接收字符串键字典，用例中的值包含字符串与整数 |
 | 传参与不传参 | annotation_dict 为必填参数 |
@@ -113,9 +113,7 @@ class TestApi(TestCase):
         self.assertEqual(annotation, {"stage": "original"})
 
     def test_invalid_annotation_mapping_restores_context_on_entry_failure(self):
-        import copy
-        from torch.fx import traceback as fx_traceback
-        with fx_traceback.preserve_node_meta():
+        with fx_traceback.preserve_node_meta(), fx_traceback.annotate({"tag": "outer"}):
             before = copy.deepcopy(fx_traceback.get_current_meta())
             with self.assertRaises(TypeError):
                 with fx_traceback.annotate(None):

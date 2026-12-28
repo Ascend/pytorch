@@ -28,8 +28,10 @@ from pathlib import Path
 from unittest import mock
 
 import torch
+from packaging.version import Version
 from torch.compiler import precompile
 
+TORCH_GE_216 = Version(torch.__version__).release >= (2, 16)
 RUN_FLAG = os.environ.get("RUN_SUPPLEMENT_API_TESTS") == "1"
 SKIP_REASON = "Supplement API tests run only in full regression (set RUN_SUPPLEMENT_API_TESTS=1)"
 DEVICE_NAME = "cpu"
@@ -44,6 +46,8 @@ if RUN_FLAG:
             DEVICE_NAME = "npu"
     if DEVICE_NAME != "npu" and torch.cuda.is_available():
         DEVICE_NAME = "cuda"
+
+NPU_GE_216 = DEVICE_NAME == "npu" and TORCH_GE_216
 
 if DEVICE_NAME == "npu":
     from torch_npu.testing.testcase import TestCase, run_tests
@@ -72,11 +76,18 @@ class TestApi(TestCase):
         return torch.arange(6, dtype=torch.float32, device=self.device).reshape(2, 3) / 5
 
     def _capture(self, fn=transform, *, backend="eager", artifact=None):
+        kwargs = {}
+        if backend == "inductor" and DEVICE_NAME == "npu":
+            if TORCH_GE_216:
+                kwargs["options"] = {"npu_backend": "triton_experimental"}
+            else:
+                self.enterContext(mock.patch.dict(os.environ, TORCHINDUCTOR_NPU_BACKEND="triton_experimental"))
         return precompile.capture(
             fn, artifact_path=self.artifact if artifact is None else artifact, cache_path=self.cache,
-            backend=backend,
+            backend=backend, **kwargs,
         )
 
+    @unittest.skipIf(NPU_GE_216, "NPU Inductor precompile cache export pending on PyTorch >= 2.16")
     def test_save_makes_the_inductor_pair_loadable_inside_the_block(self):
         value = self._input()
         with self._capture(backend="inductor") as capture:

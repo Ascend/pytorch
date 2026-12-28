@@ -18,17 +18,19 @@ API 签名：PrecompiledRunnable()
 
 直接调用捕获及加载入口。Inductor 用例验证预编译产物，其他用例验证句柄的
 调用约定和生命周期。以同设备上的未捕获函数结果为对照。
-未覆盖项及原因：
-- 图执行方式：该版本公共捕获入口不生成可安装到原函数的 Dynamo 产物。
+MakeFxTracer 产物按捕获时的位置参数、形状、类型和设备校验输入。
 """
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest import mock
 
 import torch
+from packaging.version import Version
 from torch.compiler import precompile
 
+TORCH_GE_216 = Version(torch.__version__).release >= (2, 16)
 RUN_FLAG = os.environ.get("RUN_SUPPLEMENT_API_TESTS") == "1"
 SKIP_REASON = "Supplement API tests run only in full regression (set RUN_SUPPLEMENT_API_TESTS=1)"
 DEVICE_NAME = "cpu"
@@ -44,13 +46,14 @@ if RUN_FLAG:
     if DEVICE_NAME == "cpu" and torch.cuda.is_available():
         DEVICE_NAME = "cuda"
 
+NPU_GE_216 = DEVICE_NAME == "npu" and TORCH_GE_216
+
 if DEVICE_NAME == "npu":
     from torch_npu.testing.testcase import TestCase, run_tests
 else:
     from unittest import TestCase
 
-    def run_tests():
-        unittest.main()
+    run_tests = unittest.main
 
 
 @unittest.skipUnless(RUN_FLAG, SKIP_REASON)
@@ -71,8 +74,16 @@ class TestPrecompiledRunnable(TestCase):
     def _transform(value):
         return value.sin() + value.square()
 
-    def _load(self, fn, *args, backend="eager"):
-        with precompile.capture(fn, artifact_path=self.artifact, cache_path=self.cache, backend=backend) as capture:
+    def _load(self, fn, *args, backend="eager", **kwargs):
+        if backend == "inductor" and DEVICE_NAME == "npu":
+            if TORCH_GE_216:
+                kwargs["options"] = {"npu_backend": "triton_experimental"}
+            else:
+                self.enterContext(mock.patch.dict(os.environ, TORCHINDUCTOR_NPU_BACKEND="triton_experimental"))
+        with precompile.capture(
+            fn, artifact_path=self.artifact, cache_path=self.cache,
+            backend=backend, **kwargs,
+        ) as capture:
             capture(*args)
         return precompile.load(self.artifact, self.cache)
 
@@ -85,6 +96,7 @@ class TestPrecompiledRunnable(TestCase):
             self.assertFalse(entered.installed)
             torch.testing.assert_close(entered(value), self._transform(value))
 
+    @unittest.skipIf(NPU_GE_216, "NPU Inductor precompile cache export pending on PyTorch >= 2.16")
     def test_compiled_handle_uses_the_input_of_each_call(self):
         value = self._value()
         runnable = self._load(self._transform, value, backend="inductor")
@@ -123,37 +135,40 @@ class TestPrecompiledRunnable(TestCase):
 
     def test_call_rejects_a_different_static_shape(self):
         value = self._value()
-        runnable = self._load(self._transform, value)
+        runnable = self._load(self._transform, value, tracer=precompile.MakeFxTracer())
         with self.assertRaisesRegex(precompile.PrecompileError, "runtime input has shape"):
             runnable(value.reshape(3, 2))
 
     def test_call_rejects_a_different_dtype(self):
         value = self._value()
-        runnable = self._load(self._transform, value)
+        runnable = self._load(self._transform, value, tracer=precompile.MakeFxTracer())
         with self.assertRaisesRegex(precompile.PrecompileError, "runtime input has dtype"):
             runnable(value.to(torch.float16))
 
+    @unittest.skipIf(NPU_GE_216, "NPU Inductor precompile cache export pending on PyTorch >= 2.16")
     def test_compiled_handle_rejects_a_different_stride(self):
         value = self._value().transpose(0, 1)
         runnable = self._load(self._transform, value, backend="inductor")
-        with self.assertRaisesRegex(precompile.PrecompileError, "memory format"):
+        torch.testing.assert_close(runnable(value), self._transform(value))
+        message = "no captured variant" if TORCH_GE_216 else "memory format"
+        with self.assertRaisesRegex(precompile.PrecompileError, message):
             runnable(value.contiguous())
 
     def test_call_rejects_a_different_device(self):
         value = self._value()
-        runnable = self._load(self._transform, value)
+        runnable = self._load(self._transform, value, tracer=precompile.MakeFxTracer())
         other_device_value = torch.empty(value.shape, dtype=value.dtype, device="meta")
         with self.assertRaisesRegex(precompile.PrecompileError, "runtime input is on device meta"):
             runnable(other_device_value)
 
     def test_call_rejects_a_missing_positional_argument(self):
-        runnable = self._load(self._transform, self._value())
+        runnable = self._load(self._transform, self._value(), tracer=precompile.MakeFxTracer())
         with self.assertRaisesRegex(precompile.PrecompileError, "expected 1 positional args"):
             runnable()
 
     def test_call_rejects_a_keyword_argument_for_a_make_fx_artifact(self):
         value = self._value()
-        runnable = self._load(self._transform, value)
+        runnable = self._load(self._transform, value, tracer=precompile.MakeFxTracer())
         with self.assertRaisesRegex(TypeError, "unexpected keyword argument"):
             runnable(value=value)
 

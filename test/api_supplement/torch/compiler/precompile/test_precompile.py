@@ -27,9 +27,11 @@ import typing
 import unittest
 
 import torch
+from packaging.version import Version
 from torch.compiler import precompile
 
 
+TORCH_GE_216 = Version(torch.__version__).release >= (2, 16)
 RUN_FLAG = os.environ.get("RUN_SUPPLEMENT_API_TESTS") == "1"
 SKIP_REASON = "Supplement API tests run only in full regression (set RUN_SUPPLEMENT_API_TESTS=1)"
 DEVICE_NAME = "cpu"
@@ -49,8 +51,7 @@ if DEVICE_NAME == "npu":
 else:
     from unittest import TestCase
 
-    def run_tests():
-        unittest.main()
+    run_tests = unittest.main
 
 
 @unittest.skipUnless(RUN_FLAG, SKIP_REASON)
@@ -82,6 +83,8 @@ class TestPrecompile(TestCase):
 
     def test_public_exports_resolve_to_module_attributes(self):
         exports = ("capture", "load", "Capture", "MakeFxTracer", "PrecompiledRunnable", "PrecompileSummary")
+        if TORCH_GE_216:
+            exports += ("DynamoTracer", "no_compilation")
         namespace = {}
         exec("from torch.compiler.precompile import *", namespace)
         self.assertCountEqual(precompile.__all__, exports)
@@ -101,8 +104,12 @@ class TestPrecompile(TestCase):
     def test_public_call_signatures_resolve_exported_types(self):
         capture_hints = typing.get_type_hints(precompile.capture)
         load_hints = typing.get_type_hints(precompile.load)
-        self.assertIs(capture_hints["tracer"], precompile.MakeFxTracer)
-        self.assertIs(capture_hints["return"], precompile.Capture)
+        if TORCH_GE_216:
+            self.assertEqual(capture_hints["tracer"], precompile.MakeFxTracer | precompile.DynamoTracer)
+            self.assertIs(typing.get_origin(capture_hints["return"]), precompile.Capture)
+        else:
+            self.assertIs(capture_hints["tracer"], precompile.MakeFxTracer)
+            self.assertIs(capture_hints["return"], precompile.Capture)
         self.assertIs(load_hints["return"], precompile.PrecompiledRunnable)
 
     def test_exported_capture_and_load_preserve_call_result(self):
