@@ -2,6 +2,7 @@ import os
 import subprocess
 import sys
 import textwrap
+import unittest
 
 os.environ.setdefault("TORCHINDUCTOR_NPU_BACKEND", "triton_experimental")
 
@@ -18,9 +19,18 @@ import torch_npu  # noqa: F401
 from torch_npu.utils._dynamo import register_inductor_npu
 
 
-register_inductor_npu()
+try:
+    register_inductor_npu()
+    _BACKEND_ERROR = None
+except RuntimeError as exc:
+    # NPUTritonTemplate 模板钩子待适配，flex_attention 导入即抛，后端无法激活
+    _BACKEND_ERROR = exc
 
 
+@unittest.skipIf(
+    _BACKEND_ERROR is not None,
+    f"triton_experimental backend unavailable: {_BACKEND_ERROR}",
+)
 class TestExplicitFallbackList(TestCase):
     """Every EXPLICIT_FALLBACK_LIST entry must end up with a fallback lowering.
 

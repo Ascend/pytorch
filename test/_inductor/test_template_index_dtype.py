@@ -98,7 +98,7 @@ class TestTemplateIndexDtype(unittest.TestCase):
                     module = SimpleNamespace(__file__="unused.py", key="key")
                     with (
                         V.set_graph_handler(graph),
-                        mock.patch.object(sa, "NPUTritonTemplateKernel", return_value=kernel) as ctor,
+                        mock.patch.object(sa.NPUTritonTemplate, "kernel_type", return_value=kernel) as ctor,
                         mock.patch.object(sa.PyCodeCache, "load", return_value=module),
                         mock.patch.object(sa, "TritonCPUBenchmarkRequest"),
                         mock.patch.object(sa.TensorMeta, "from_irnodes"),
@@ -129,7 +129,7 @@ class TestTemplateIndexDtype(unittest.TestCase):
             with (
                 mock.patch.object(sa.TritonScheduling, "can_use_32bit_indexing", side_effect=select),
                 V.set_graph_handler(mock.MagicMock()),
-                mock.patch.object(sa, "NPUTritonTemplateKernel", side_effect=RuntimeError("stop before rendering")),
+                mock.patch.object(sa.NPUTritonTemplate, "kernel_type", side_effect=RuntimeError("stop before rendering")),
                 self.assertRaisesRegex(RuntimeError, "stop before rendering"),
             ):
                 template.generate(
@@ -149,7 +149,7 @@ class TestTemplateIndexDtype(unittest.TestCase):
                         dtype = override or ("tl.int32" if safe else "tl.int64")
                         with (
                             mock.patch.object(sa.TritonScheduling, "can_use_32bit_indexing", return_value=safe),
-                            mock.patch.object(sa, "NPUTritonTemplateKernel") as ctor,
+                            mock.patch.object(sa.NPUTritonTemplate, "kernel_type") as ctor,
                         ):
                             factory = self.make_template(name).make_runtime_renderer_factory(
                                 input_nodes=[], runtime_args=[], layout=layout,
@@ -173,6 +173,7 @@ class TestTemplateIndexDtype(unittest.TestCase):
                         kernel.use_jit = False
                         kernel.output_node = ir.Buffer(name="out", layout=layout)
                         kernel.meta = {}
+                        kernel.triton_meta = None
                         kernel.compile_option_keys = frozenset()
                         kernel.reset_to_zero_arg_names = None
                         kernel.num_stages = 1
