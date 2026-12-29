@@ -772,6 +772,7 @@ def patch_flex_attention() -> None:
         kernel_options: Optional[Dict[str, Any]] = None,
         *,
         return_aux: Any = None,
+        out_dtype: Optional[torch.dtype] = None,
     ):
         """Include NPU configuration in the graph's kernel options."""
         updated_kernel_options = (
@@ -797,6 +798,7 @@ def patch_flex_attention() -> None:
             return_lse=return_lse,
             kernel_options=updated_kernel_options,
             return_aux=return_aux,
+            **({"out_dtype": out_dtype} if out_dtype is not None else {}),
         )
 
     if not getattr(current_flex_attention, "_npu_metadata_patch_applied", False):
@@ -2176,7 +2178,14 @@ def _register_npu_inductor_flex_attention():
         kernel_options,
         score_mod_other_buffers,
         mask_mod_other_buffers,
+        *,
+        out_dtype: Optional[torch.dtype] = None,
     ):
+        if out_dtype is not None and out_dtype != query.get_dtype():
+            raise NotImplementedError(
+                "NPU flex_attention requires out_dtype to match query dtype "
+                f"({query.get_dtype()}), got {out_dtype}"
+            )
         small_dqk = V.graph.sizevars.evaluate_expr(
             sympy.Lt(query.get_size()[-1], 16)
         )
