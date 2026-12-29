@@ -1201,7 +1201,8 @@ def _override_rms_norm_decomp():
         # leaves the middle dims un-reduced for rank>2 (shape mismatch vs the op).
         reduce_dims = tuple(range(grad_output.dim() - 1))
         dgamma = (grad_output * x * rsqrt).sum(reduce_dims, keepdim=False)
-        return dx, dgamma
+        # FP32 rsqrt promotes dx, but npu_rms_norm_backward returns dx in x's dtype.
+        return dx.to(x.dtype), dgamma
 
     _ind_decomps[npu.npu_rms_norm.default] = npu_rms_norm
     _ind_decomps[npu.npu_rms_norm_backward.default] = npu_rms_norm_backward
