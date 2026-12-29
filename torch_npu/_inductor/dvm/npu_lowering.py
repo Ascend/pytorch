@@ -42,7 +42,11 @@ def _register_npu_inductor_fallbacks():
 
     def fallback_except_gen_set(gen_set):
         for op in lowering.lowerings:
-            if op not in decomposition.decompositions and op not in gen_set:
+            if (
+                op not in decomposition.decompositions
+                and op not in gen_set
+                and op not in lowering.inplace_foreach_ops
+            ):
                 if isinstance(
                     op,
                     (
