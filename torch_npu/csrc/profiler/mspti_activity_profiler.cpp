@@ -1,8 +1,11 @@
 #include "torch_npu/csrc/profiler/mspti_activity_profiler.h"
 #include "torch_npu/csrc/profiler/mspti_correlation_context.h"
+#include "torch_npu/csrc/profiler/mstx_mgr.h"
+#include "torch_npu/csrc/profiler/profiler_api.h"
 
 #include <atomic>
 #include <cerrno>
+#include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <memory>
@@ -17,6 +20,7 @@
 #include "libkineto.h"
 #include "GenericTraceActivity.h"
 #include "output_base.h"
+#include "ThreadUtil.h"
 #include "torch_npu/csrc/framework/interface/MsptiInterface.h"
 #include "torch_npu/csrc/core/npu/interface/AclInterface.h"
 #include "torch_npu/csrc/core/npu/npu_log.h"
@@ -29,7 +33,8 @@ std::atomic<uint64_t> msptiCorrelationEpoch{0};
 namespace {
 
 constexpr size_t kBufferSize = 8 * 1024 * 1024; // 8 MiB
-// Reserve a display PID range above Linux PIDs and sort CANN between CPU and NPU.
+// Reserve separate display PID ranges above Linux PIDs for host MSTX and CANN.
+constexpr int64_t kMstxPidOffset = 0x400000;
 constexpr int64_t kCannPidOffset = 0x800000;
 constexpr int64_t kNpuSortIndex = 0x1000000;
 // Kineto exports negative resource IDs as positive, so -1 would alias stream 1.
@@ -37,6 +42,29 @@ constexpr int32_t kNoStreamLane = std::numeric_limits<int32_t>::max();
 
 std::mutex g_mtx;
 std::vector<MsptiEvent> g_events;
+
+libkineto::DeviceInfo npuDeviceInfo(int64_t device) {
+  return {device, kNpuSortIndex + device, "Ascend Hardware", "NPU " + std::to_string(device)};
+}
+
+// Stream markers share an ID and host-provided text, but the host and device
+// have independent timestamps and lanes. Buffers can arrive in either order.
+struct MarkerSpan {
+  int64_t start = 0;
+  int64_t end = 0;
+  int64_t pid = 0;
+  int64_t tid = 0;
+};
+struct Marker {
+  std::string name;
+  std::string domain;
+  MarkerSpan host;
+  MarkerSpan device;
+  bool instant = false;
+  bool withDevice = false;
+};
+using MarkerMap = std::unordered_map<uint64_t, Marker>;
+MarkerMap g_markers;
 std::vector<int32_t> g_memoryDeviceIds;
 msptiSubscriberHandle g_subscriber = nullptr;
 
@@ -68,6 +96,7 @@ bool g_acceptRecords = false;
 // Must be called while holding g_mtx.
 void releaseRetainedRecordsLocked() {
   std::vector<MsptiEvent>().swap(g_events);
+  MarkerMap().swap(g_markers);
   std::unordered_map<uint64_t, uint64_t>().swap(g_externalByCorrelation);
   std::unordered_map<uint64_t, uint64_t>().swap(g_cpuIdByToken);
   g_retainedBytes = 0;
@@ -127,7 +156,8 @@ void retireStaleProducerScopes(uint64_t epoch) {
   }
 }
 
-int64_t g_corrCounter = 1LL << 30; // 1,073,741,824  (< 2^32 - 1)
+constexpr int32_t kFirstCorrelationId = 1 << 30;
+int64_t g_corrCounter = kFirstCorrelationId;
 
 std::vector<msptiActivityKind> computeEnabledKinds(const std::set<libkineto::ActivityType>& acts) {
   using AT = libkineto::ActivityType;
@@ -139,6 +169,9 @@ std::vector<msptiActivityKind> computeEnabledKinds(const std::set<libkineto::Act
     ks.push_back(MSPTI_ACTIVITY_KIND_ACL_API);
     ks.push_back(MSPTI_ACTIVITY_KIND_EXTERNAL_CORRELATION);
   }
+  if (acts.count(AT::GPU_USER_ANNOTATION) != 0) {
+    ks.push_back(MSPTI_ACTIVITY_KIND_MARKER);
+  }
   if (acts.count(AT::GPU_MEMCPY) != 0) {
     ks.push_back(MSPTI_ACTIVITY_KIND_MEMCPY);
   }
@@ -149,8 +182,9 @@ std::vector<msptiActivityKind> computeEnabledKinds(const std::set<libkineto::Act
 }
 
 void bufferRequested(uint8_t** buffer, size_t* size, size_t* maxNumRecords) {
-  void* p = nullptr;
-  if (posix_memalign(&p, 8, kBufferSize) != 0 || p == nullptr) {
+  static_assert(alignof(std::max_align_t) >= ACTIVITY_STRUCT_ALIGNMENT, "Insufficient MSPTI buffer alignment");
+  void* p = std::malloc(kBufferSize);
+  if (p == nullptr) {
     ASCEND_LOGE("mspti bufferRequested: failed to allocate %zu bytes", kBufferSize);
     *buffer = nullptr;
     *size = 0;
@@ -162,8 +196,16 @@ void bufferRequested(uint8_t** buffer, size_t* size, size_t* maxNumRecords) {
   *maxNumRecords = 0;
 }
 
-int64_t nextCorrelationId() {
-  return g_corrCounter++;
+int32_t nextCorrelationId() {
+  constexpr int64_t maxId = std::numeric_limits<int32_t>::max();
+  if (g_corrCounter > maxId) {
+    if (g_corrCounter == maxId + 1) {
+      ASCEND_LOGW("MSPTI activity IDs exhausted, remaining activities will have ID 0");
+      ++g_corrCounter;
+    }
+    return 0;
+  }
+  return static_cast<int32_t>(g_corrCounter++);
 }
 
 const char* overheadName(msptiActivityOverheadKind kind) {
@@ -224,6 +266,86 @@ void setMemoryActivity(MsptiEvent& e, const T& record) {
   e.msptiCorrelation = record.correlationId;
 }
 
+void recordMarker(const msptiActivityMarker& record) {
+  const bool device = record.sourceKind == MSPTI_ACTIVITY_SOURCE_KIND_DEVICE;
+  const auto flag = record.flag;
+  const bool withDevice = flag == MSPTI_ACTIVITY_FLAG_MARKER_INSTANTANEOUS_WITH_DEVICE ||
+      flag == MSPTI_ACTIVITY_FLAG_MARKER_START_WITH_DEVICE || flag == MSPTI_ACTIVITY_FLAG_MARKER_END_WITH_DEVICE;
+  const bool end = flag == MSPTI_ACTIVITY_FLAG_MARKER_END || flag == MSPTI_ACTIVITY_FLAG_MARKER_END_WITH_DEVICE;
+  const uint64_t id = record.id;
+  auto it = g_markers.find(id);
+  if (it == g_markers.end()) {
+    if (wouldExceedDeviceBufferCap(sizeof(MarkerMap::value_type))) {
+      ++g_droppedDeviceRecords;
+      warnDeviceBufferCapOnce();
+      return;
+    }
+    it = g_markers.try_emplace(id).first;
+    g_retainedBytes += sizeof(MarkerMap::value_type);
+  }
+  auto& marker = it->second;
+  if (!device && !end) {
+    marker.name = record.name ? record.name : "";
+    marker.domain = record.domain ? record.domain : "";
+  }
+  marker.withDevice = withDevice || device;
+  auto& span = device ? marker.device : marker.host;
+  if (end) {
+    span.end = record.timestamp;
+    return;
+  }
+  marker.instant =
+      flag == MSPTI_ACTIVITY_FLAG_MARKER_INSTANTANEOUS || flag == MSPTI_ACTIVITY_FLAG_MARKER_INSTANTANEOUS_WITH_DEVICE;
+  span.start = record.timestamp;
+  span.pid = device ? record.objectId.ds.deviceId : kMstxPidOffset + record.objectId.pt.processId;
+  span.tid = device ? record.objectId.ds.streamId : record.objectId.pt.threadId;
+}
+
+void logMarkers(
+    MsptiActivityProfiler& session,
+    libkineto::ActivityLogger& logger,
+    int64_t startTime,
+    int64_t endTime,
+    size_t& emitted,
+    size_t& dropped) {
+  using AT = libkineto::ActivityType;
+  const bool haveWindow = startTime > 0 && endTime > startTime;
+  auto logSpan = [&](const Marker& marker, const MarkerSpan& span, AT rangeType) {
+    if (marker.name.empty() || span.start == 0 || (!marker.instant && span.end < span.start)) {
+      return;
+    }
+    const auto end = marker.instant ? span.start : span.end;
+    if (haveWindow && (end < startTime || span.start > endTime)) {
+      ++dropped;
+      return;
+    }
+    libkineto::GenericTraceActivity act;
+    act.activityType = marker.instant ? AT::CPU_INSTANT_EVENT : rangeType;
+    act.activityName = marker.name;
+    act.startTime = span.start;
+    act.endTime = end;
+    act.id = nextCorrelationId();
+    act.device = span.pid;
+    act.resource = span.tid;
+    session.noteDeviceAndLane(span.pid, span.tid);
+    if (!marker.domain.empty()) {
+      act.addMetadataQuoted("domain", marker.domain);
+    }
+    act.log(logger);
+    ++emitted;
+  };
+  for (const auto& entry : g_markers) {
+    const auto& marker = entry.second;
+    // Kineto already records the original record_function on the CPU.
+    if (marker.domain != DOMAIN_RECORD_FUNCTION || !marker.withDevice || marker.instant) {
+      logSpan(marker, marker.host, AT::USER_ANNOTATION);
+    }
+    if (marker.withDevice) {
+      logSpan(marker, marker.device, AT::GPU_USER_ANNOTATION);
+    }
+  }
+}
+
 void bufferCompleted(uint8_t* buffer, size_t /*size*/, size_t validSize) {
   msptiActivity* record = nullptr;
   std::lock_guard<std::mutex> lk(g_mtx);
@@ -236,6 +358,9 @@ void bufferCompleted(uint8_t* buffer, size_t /*size*/, size_t validSize) {
   MsptiActivityProfiler* session = g_sessionOwner;
   while (at_npu::native::MsptiActivityGetNextRecord(buffer, validSize, &record) && record) {
     switch (record->kind) {
+      case MSPTI_ACTIVITY_KIND_MARKER:
+        recordMarker(*reinterpret_cast<const msptiActivityMarker*>(record));
+        break;
       case MSPTI_ACTIVITY_KIND_KERNEL: {
         auto* k = reinterpret_cast<msptiActivityKernel*>(record);
         // Check before creating std::string fields in MsptiEvent. Dropped
@@ -455,6 +580,7 @@ void MsptiActivityProfiler::start() {
       return;
     }
     g_sessionOwner = this;
+    g_corrCounter = kFirstCorrelationId;
     g_memoryDeviceIds = std::move(deviceIds);
     g_acceptRecords = false; // Reserve first; callbacks are enabled below.
     g_sessionActive = false;
@@ -504,6 +630,9 @@ void MsptiActivityProfiler::start() {
   for (auto k : computeEnabledKinds(activities_)) {
     const auto result = at_npu::native::MsptiActivityEnable(k);
     if (result == MSPTI_SUCCESS) {
+      if (k == MSPTI_ACTIVITY_KIND_MARKER) {
+        mstxCallback_ = registerMstxOnlyCallback({at::RecordScope::USER_SCOPE}, /*mspti=*/true);
+      }
       continue;
     }
     std::string message = "msptiActivityEnable failed for kind " + std::to_string(static_cast<int>(k)) +
@@ -553,6 +682,10 @@ void MsptiActivityProfiler::stop() {
   // admitted old token can be pushed or popped after this point, but cannot
   // resolve to a CPU operation in a later recording.
 
+  if (mstxCallback_ != 0) {
+    at::removeCallback(mstxCallback_);
+    mstxCallback_ = 0;
+  }
   if (overheadEnabled_) {
     at_npu::native::MsptiActivityDisable(MSPTI_ACTIVITY_KIND_OVERHEAD);
     overheadEnabled_ = false;
@@ -669,8 +802,7 @@ void MsptiActivityProfiler::processTraceImpl(
   size_t emitted = 0;
   size_t dropped = 0;
   size_t linked = 0;
-  std::set<int64_t> cannPids;
-  bool overheadInfoEmitted = false;
+  bool hasOverhead = false;
 
   for (const auto& e : g_events) {
     if (haveWindow && (e.end_ns < startTime || e.start_ns > endTime)) {
@@ -682,7 +814,7 @@ void MsptiActivityProfiler::processTraceImpl(
     act.activityName = e.name;
     act.startTime = e.start_ns;
     act.endTime = e.end_ns;
-    act.id = static_cast<int32_t>(e.correlation);
+    act.id = e.correlation;
     act.device = static_cast<int32_t>(e.device);
     act.resource = static_cast<int32_t>(e.resource);
 
@@ -711,15 +843,9 @@ void MsptiActivityProfiler::processTraceImpl(
         act.addMetadataQuoted("commName", e.commName);
       }
       act.addMetadata("streamId", e.streamId);
-    } else if (e.atype == libkineto::ActivityType::OVERHEAD && !overheadInfoEmitted) {
-      // The in-memory export path does not retain handleOverheadInfo metadata.
-      logger.handleDeviceInfo(libkineto::DeviceInfo{-1, kNpuSortIndex + 10, "MSPTI Overhead", ""}, startTime);
-      logger.handleResourceInfo(libkineto::ResourceInfo{0, 0, -1, "Overhead"}, startTime);
-      overheadInfoEmitted = true;
+    } else if (e.atype == libkineto::ActivityType::OVERHEAD) {
+      hasOverhead = true;
     } else if (e.atype == libkineto::ActivityType::PRIVATEUSE1_RUNTIME) {
-      if (cannPids.insert(e.device).second) {
-        logger.handleDeviceInfo(libkineto::DeviceInfo{e.device, e.device, "CANN", "CPU"}, startTime);
-      }
       lanes_.emplace(e.device, e.resource);
       act.addMetadata("correlation", e.msptiCorrelation);
     } else if (e.atype == libkineto::ActivityType::GPU_MEMCPY || e.atype == libkineto::ActivityType::GPU_MEMSET) {
@@ -735,6 +861,33 @@ void MsptiActivityProfiler::processTraceImpl(
     }
     act.log(logger);
     ++emitted;
+  }
+  logMarkers(*this, logger, startTime, endTime, emitted, dropped);
+
+  // lanes_ is sorted by PID, then TID. Kineto gets the first NPU via getDeviceInfo().
+  int64_t previous = -1;
+  int64_t lastNpu = device_;
+  for (const auto& lane : lanes_) {
+    const auto pid = lane.first;
+    if (pid == previous) {
+      continue;
+    }
+    previous = pid;
+    if (pid >= kMstxPidOffset) {
+      const auto name =
+          pid >= kCannPidOffset ? "CANN" : libkineto::processName(static_cast<int32_t>(pid - kMstxPidOffset));
+      logger.handleDeviceInfo({pid, pid, name, "CPU"}, startTime);
+    } else {
+      lastNpu = pid;
+      if (pid != device_) {
+        logger.handleDeviceInfo(npuDeviceInfo(pid), startTime);
+      }
+    }
+  }
+  if (hasOverhead) {
+    // The in-memory export path does not retain handleOverheadInfo metadata.
+    logger.handleDeviceInfo({-1, kNpuSortIndex + lastNpu + 1, "MSPTI Overhead", ""}, startTime);
+    logger.handleResourceInfo({0, 0, -1, "Overhead"}, startTime);
   }
   // Kineto has consumed the parsed records. The device and stream lanes are
   // cached in the session, so the next metadata queries need no g_events.
@@ -759,13 +912,11 @@ void MsptiActivityProfiler::processTraceImpl(
 
 std::unique_ptr<libkineto::DeviceInfo> MsptiActivityProfiler::getDeviceInfo() {
   std::lock_guard<std::mutex> lk(g_mtx);
-  return std::make_unique<libkineto::DeviceInfo>(
-      libkineto::DeviceInfo{device_, kNpuSortIndex, std::string("NPU"), std::string("Ascend NPU")});
+  return std::make_unique<libkineto::DeviceInfo>(npuDeviceInfo(device_));
 }
 
 void MsptiActivityProfiler::noteDeviceAndLane(int64_t device, int64_t resource) {
-  // Called by bufferCompleted() with g_mtx already held.
-  if (!hasDevice_) {
+  if (!hasDevice_ && device < kMstxPidOffset) {
     device_ = device;
     hasDevice_ = true;
   }
@@ -778,12 +929,12 @@ std::vector<libkineto::ResourceInfo> MsptiActivityProfiler::getResourceInfos() {
   for (const auto& lane : lanes_) {
     const int64_t device = lane.first;
     const int64_t resource = lane.second;
-    if (device >= kCannPidOffset) {
+    if (device >= kMstxPidOffset) {
       out.push_back(libkineto::ResourceInfo{resource, resource, device, "Thread " + std::to_string(resource)});
       continue;
     }
     const std::string name =
-        resource == kNoStreamLane ? "NPU memory (no stream)" : "NPU stream " + std::to_string(resource);
+        resource == kNoStreamLane ? "NPU memory (no stream)" : "Stream " + std::to_string(resource);
     out.push_back(libkineto::ResourceInfo{resource, resource, device, name});
   }
   return out;

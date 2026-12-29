@@ -138,6 +138,20 @@ typedef enum {
     MSPTI_ACTIVITY_MEMCPY_KIND_DEFAULT = 5
 } msptiActivityMemcpyKind;
 
+typedef enum {
+    MSPTI_ACTIVITY_SOURCE_KIND_HOST = 0,
+    MSPTI_ACTIVITY_SOURCE_KIND_DEVICE = 1
+} msptiActivitySourceKind;
+
+typedef enum {
+    MSPTI_ACTIVITY_FLAG_MARKER_INSTANTANEOUS = 1 << 0,
+    MSPTI_ACTIVITY_FLAG_MARKER_START = 1 << 1,
+    MSPTI_ACTIVITY_FLAG_MARKER_END = 1 << 2,
+    MSPTI_ACTIVITY_FLAG_MARKER_INSTANTANEOUS_WITH_DEVICE = 1 << 3,
+    MSPTI_ACTIVITY_FLAG_MARKER_START_WITH_DEVICE = 1 << 4,
+    MSPTI_ACTIVITY_FLAG_MARKER_END_WITH_DEVICE = 1 << 5
+} msptiActivityFlag;
+
 START_PACKED_ALIGNMENT
 
 typedef union PACKED_ALIGNMENT {
@@ -150,6 +164,17 @@ typedef union PACKED_ALIGNMENT {
         uint32_t streamId;
     } ds;
 } msptiObjectId;
+
+typedef struct PACKED_ALIGNMENT {
+    msptiActivityKind kind;
+    msptiActivityFlag flag;
+    msptiActivitySourceKind sourceKind;
+    uint64_t timestamp;
+    uint64_t id;
+    msptiObjectId objectId;
+    const char* name;
+    const char* domain;
+} msptiActivityMarker;
 
 typedef struct PACKED_ALIGNMENT {
     msptiActivityKind kind;

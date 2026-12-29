@@ -48,6 +48,8 @@ def _profile(steps=20, activities=None):
         ret = acl.aclrtMemsetAsync(ctypes.c_void_p(buf.data_ptr()), size, 7, size, stream)
         if ret != 0:
             raise RuntimeError(f"aclrtMemsetAsync failed with error {ret}")
+        with torch.profiler.record_function("mspti_user_scope"):
+            buf.add_(1)
         _workload(device, steps=steps)
     return _export_events(prof)
 
@@ -114,6 +116,9 @@ class TestMsptiBackend(unittest.TestCase):
                 self.assertTrue(runtime)
                 self.assertTrue(all("correlation" in e["args"] for e in runtime))
                 self.assertFalse(_of_cat(events, "ac2g"))
+                scopes = [e for e in _of_cat(events, "gpu_user_annotation") if e["name"] == "mspti_user_scope"]
+                self.assertEqual(len(scopes), 1)
+                self.assertIn(scopes[0]["pid"], kernel_pids)
                 overhead = _of_cat(events, "overhead")
                 if overhead:
                     self.assertEqual({(e["pid"], e["tid"]) for e in overhead}, {(-1, 0)})

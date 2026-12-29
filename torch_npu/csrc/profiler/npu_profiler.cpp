@@ -234,15 +234,22 @@ static void parseInputShapesAndDtypes(const at::RecordFunction& fn, OpRangeData*
   }
 }
 
-static void pushRecordFunctionMstxRange(const at::RecordFunction& fn, NpuObserverContext* ctx_ptr) {
-  if (fn.scope() == at::RecordScope::USER_SCOPE && ProfilerMgr::GetInstance()->GetNpuTrace().load() &&
-      ProfilerMgr::GetInstance()->GetMsprofTx().load()) {
-    if (c10_npu::GetLocalDevice() < 0) {
+static void pushRecordFunctionMstxRange(const at::RecordFunction& fn, NpuObserverContext* ctx_ptr, bool mspti = false) {
+  // MSPTI enables MARKER independently of the ACLprof trace and MSTX switches.
+  if (fn.scope() != at::RecordScope::USER_SCOPE) {
+    return;
+  }
+  if (!mspti) {
+    auto* mgr = ProfilerMgr::GetInstance();
+    if (!mgr->GetNpuTrace().load() || !mgr->GetMsprofTx().load()) {
       return;
     }
-    auto stream = c10_npu::getCurrentNPUStream();
-    ctx_ptr->mstx_range_pushed_ = mstxRangePush(fn.name(), stream.stream(false), DOMAIN_RECORD_FUNCTION.c_str()) >= 0;
   }
+  if (c10_npu::GetLocalDevice() < 0) {
+    return;
+  }
+  auto stream = c10_npu::getCurrentNPUStream();
+  ctx_ptr->mstx_range_pushed_ = mstxRangePush(fn.name(), stream.stream(false), DOMAIN_RECORD_FUNCTION.c_str()) >= 0;
 }
 
 static std::unique_ptr<at::ObserverContext> startProfilerCallbackFull(const at::RecordFunction& fn) {
@@ -274,12 +281,19 @@ static std::unique_ptr<at::ObserverContext> startProfilerCallbackFull(const at::
   return ctx_ptr;
 }
 
+template <bool Mspti>
 static std::unique_ptr<at::ObserverContext> startProfilerCallbackMstxOnly(const at::RecordFunction& fn) {
   if (!c10::ThreadLocalDebugInfo::get(c10::DebugInfoKind::PROFILER_STATE)) {
     return nullptr;
   }
   auto ctx_ptr = std::make_unique<NpuObserverContext>(std::unique_ptr<OpRangeData>{});
-  pushRecordFunctionMstxRange(fn, ctx_ptr.get());
+  if constexpr (Mspti) {
+    // Keep internal MSTX queue operations out of the execution trace.
+    at::DisableRecordFunctionGuard guard;
+    pushRecordFunctionMstxRange(fn, ctx_ptr.get(), true);
+  } else {
+    pushRecordFunctionMstxRange(fn, ctx_ptr.get());
+  }
   return ctx_ptr;
 }
 
@@ -303,6 +317,7 @@ static void endProfilerCallback(const at::RecordFunction&, at::ObserverContext* 
   }
 }
 
+template <bool Mspti>
 static void endProfilerCallbackMstxOnly(const at::RecordFunction&, at::ObserverContext* ctx_ptr) {
   if (ctx_ptr == nullptr) {
     return;
@@ -310,7 +325,12 @@ static void endProfilerCallbackMstxOnly(const at::RecordFunction&, at::ObserverC
   auto* npu_ctx_ptr = static_cast<NpuObserverContext*>(ctx_ptr);
   TORCH_INTERNAL_ASSERT(npu_ctx_ptr != nullptr, PROF_ERROR(ErrCode::PTR));
   if (npu_ctx_ptr->mstx_range_pushed_) {
-    mstxRangePop(DOMAIN_RECORD_FUNCTION.c_str());
+    if constexpr (Mspti) {
+      at::DisableRecordFunctionGuard guard;
+      mstxRangePop(DOMAIN_RECORD_FUNCTION.c_str());
+    } else {
+      mstxRangePop(DOMAIN_RECORD_FUNCTION.c_str());
+    }
   }
 }
 
@@ -320,9 +340,10 @@ at::CallbackHandle registerFrameworkOpCallback(bool recordShapes, const std::uno
                                         .scopes(scopes));
 }
 
-at::CallbackHandle registerMstxOnlyCallback(const std::unordered_set<at::RecordScope>& scopes) {
-  return at::addThreadLocalCallback(
-      at::RecordFunctionCallback(startProfilerCallbackMstxOnly, endProfilerCallbackMstxOnly).scopes(scopes));
+at::CallbackHandle registerMstxOnlyCallback(const std::unordered_set<at::RecordScope>& scopes, bool mspti) {
+  auto start = mspti ? startProfilerCallbackMstxOnly<true> : startProfilerCallbackMstxOnly<false>;
+  auto end = mspti ? endProfilerCallbackMstxOnly<true> : endProfilerCallbackMstxOnly<false>;
+  return at::addThreadLocalCallback(at::RecordFunctionCallback(start, end).scopes(scopes));
 }
 
 static void registerCallback(const std::unordered_set<at::RecordScope>& scopes, bool mstx_only = false) {

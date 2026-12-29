@@ -1,6 +1,7 @@
 #pragma once
 // MSPTI-specific NPU activity-profiler backend.
 
+#include <ATen/record_function.h>
 #include <atomic>
 #include <cstdint>
 #include <memory>
@@ -20,7 +21,7 @@ struct MsptiEvent {
   int64_t end_ns = 0;
   int64_t device = 0;
   int64_t resource = 0;
-  int64_t correlation = 0;
+  int32_t correlation = 0;
   uint64_t msptiCorrelation = 0;
   libkineto::ActivityType atype = libkineto::ActivityType::CONCURRENT_KERNEL;
   std::string kernelType;
@@ -51,7 +52,7 @@ class MsptiActivityProfiler : public NPUActivityProfiler {
   std::unique_ptr<libkineto::DeviceInfo> getDeviceInfo() override;
   // Device kernels need a (device, stream) lane or kineto drops them at export.
   std::vector<libkineto::ResourceInfo> getResourceInfos() override;
-  // Invoked by bufferCompleted() while g_mtx is held.
+  // Invoked while collecting records or exporting markers, with g_mtx held.
   void noteDeviceAndLane(int64_t device, int64_t resource);
   void pushCorrelationId(uint64_t id) override;
   void popCorrelationId() override;
@@ -68,6 +69,7 @@ class MsptiActivityProfiler : public NPUActivityProfiler {
   std::set<libkineto::ActivityType> activities_;
   std::vector<std::string> errors_;
   int64_t device_ = 0;
+  at::CallbackHandle mstxCallback_ = 0;
   bool overheadEnabled_ = false;
   bool hasDevice_ = false;
   std::set<std::pair<int64_t, int64_t>> lanes_;

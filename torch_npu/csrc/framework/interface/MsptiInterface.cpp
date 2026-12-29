@@ -60,20 +60,20 @@ bool IsSupportMsptiOverhead() {
       getSize(MSPTI_ACTIVITY_KIND_OVERHEAD, version, &size) == MSPTI_SUCCESS && size == sizeof(msptiActivityOverhead);
 }
 
-bool MsptiActivityIsEnabled(msptiActivityKind kind) {
-  using MsptiActivityIsEnabledFunc = bool (*)(msptiActivityKind);
-  static MsptiActivityIsEnabledFunc func = nullptr;
-  static bool noFuncFlag = false;
-  if (noFuncFlag) {
-    return false;
+template <typename Func>
+static Func resolveMsptiFunc(const char* name) {
+  void* address = c10_npu::option::register_function::FunctionRegister::GetInstance()->Get("libmspti", name);
+  if (address == nullptr) {
+    ASCEND_LOGW("Failed to get func %s", name);
   }
+  return reinterpret_cast<Func>(address);
+}
+
+bool MsptiActivityIsEnabled(msptiActivityKind kind) {
+  using Func = bool (*)(msptiActivityKind);
+  static const auto func = resolveMsptiFunc<Func>("msptiActivityIsEnabled");
   if (func == nullptr) {
-    func = (MsptiActivityIsEnabledFunc)TORCH_NPU_GET_FUNC(msptiActivityIsEnabled);
-    if (func == nullptr) {
-      ASCEND_LOGW("Failed to get func msptiActivityIsEnabled");
-      noFuncFlag = true;
-      return false;
-    }
+    return false;
   }
   return func(kind);
 }
@@ -98,36 +98,18 @@ void MsptiActivityDisableMarkerDomain(const char* name) {
 
 msptiResult MsptiActivityEnable(msptiActivityKind kind) {
   using Func = msptiResult (*)(msptiActivityKind);
-  static Func func = nullptr;
-  static bool noFuncFlag = false;
-  if (noFuncFlag) {
-    return MSPTI_ERROR_INNER;
-  }
+  static const auto func = resolveMsptiFunc<Func>("msptiActivityEnable");
   if (func == nullptr) {
-    func = (Func)TORCH_NPU_GET_FUNC(msptiActivityEnable);
-    if (func == nullptr) {
-      ASCEND_LOGW("Failed to get func msptiActivityEnable");
-      noFuncFlag = true;
-      return MSPTI_ERROR_INNER;
-    }
+    return MSPTI_ERROR_INNER;
   }
   return func(kind);
 }
 
 msptiResult MsptiActivityDisable(msptiActivityKind kind) {
   using Func = msptiResult (*)(msptiActivityKind);
-  static Func func = nullptr;
-  static bool noFuncFlag = false;
-  if (noFuncFlag) {
-    return MSPTI_ERROR_INNER;
-  }
+  static const auto func = resolveMsptiFunc<Func>("msptiActivityDisable");
   if (func == nullptr) {
-    func = (Func)TORCH_NPU_GET_FUNC(msptiActivityDisable);
-    if (func == nullptr) {
-      ASCEND_LOGW("Failed to get func msptiActivityDisable");
-      noFuncFlag = true;
-      return MSPTI_ERROR_INNER;
-    }
+    return MSPTI_ERROR_INNER;
   }
   return func(kind);
 }
@@ -136,126 +118,63 @@ bool MsptiActivityRegisterCallbacks(
     msptiBuffersCallbackRequestFunc funcBufferRequested,
     msptiBuffersCallbackCompleteFunc funcBufferCompleted) {
   using Func = msptiResult (*)(msptiBuffersCallbackRequestFunc, msptiBuffersCallbackCompleteFunc);
-  static Func func = nullptr;
-  static bool noFuncFlag = false;
-  if (noFuncFlag) {
-    return false;
-  }
+  static const auto func = resolveMsptiFunc<Func>("msptiActivityRegisterCallbacks");
   if (func == nullptr) {
-    func = (Func)TORCH_NPU_GET_FUNC(msptiActivityRegisterCallbacks);
-    if (func == nullptr) {
-      ASCEND_LOGW("Failed to get func msptiActivityRegisterCallbacks");
-      noFuncFlag = true;
-      return false;
-    }
+    return false;
   }
   return func(funcBufferRequested, funcBufferCompleted) == MSPTI_SUCCESS;
 }
 
 bool MsptiActivityFlushAll(uint32_t flag) {
   using Func = msptiResult (*)(uint32_t);
-  static Func func = nullptr;
-  static bool noFuncFlag = false;
-  if (noFuncFlag) {
-    return false;
-  }
+  static const auto func = resolveMsptiFunc<Func>("msptiActivityFlushAll");
   if (func == nullptr) {
-    func = (Func)TORCH_NPU_GET_FUNC(msptiActivityFlushAll);
-    if (func == nullptr) {
-      ASCEND_LOGW("Failed to get func msptiActivityFlushAll");
-      noFuncFlag = true;
-      return false;
-    }
+    return false;
   }
   return func(flag) == MSPTI_SUCCESS;
 }
 
 bool MsptiActivityGetNextRecord(uint8_t* buffer, size_t validBufferSizeBytes, msptiActivity** record) {
   using Func = msptiResult (*)(uint8_t*, size_t, msptiActivity**);
-  static Func func = nullptr;
-  static bool noFuncFlag = false;
-  if (noFuncFlag) {
-    return false;
-  }
+  static const auto func = resolveMsptiFunc<Func>("msptiActivityGetNextRecord");
   if (func == nullptr) {
-    func = (Func)TORCH_NPU_GET_FUNC(msptiActivityGetNextRecord);
-    if (func == nullptr) {
-      ASCEND_LOGW("Failed to get func msptiActivityGetNextRecord");
-      noFuncFlag = true;
-      return false;
-    }
+    return false;
   }
   return func(buffer, validBufferSizeBytes, record) == MSPTI_SUCCESS;
 }
 
 bool MsptiActivityPushExternalCorrelationId(msptiExternalCorrelationKind kind, uint64_t id) {
   using Func = msptiResult (*)(msptiExternalCorrelationKind, uint64_t);
-  static Func func = nullptr;
-  static bool noFuncFlag = false;
-  if (noFuncFlag) {
-    return false;
-  }
+  static const auto func = resolveMsptiFunc<Func>("msptiActivityPushExternalCorrelationId");
   if (func == nullptr) {
-    func = (Func)TORCH_NPU_GET_FUNC(msptiActivityPushExternalCorrelationId);
-    if (func == nullptr) {
-      ASCEND_LOGW("Failed to get func msptiActivityPushExternalCorrelationId");
-      noFuncFlag = true;
-      return false;
-    }
+    return false;
   }
   return func(kind, id) == MSPTI_SUCCESS;
 }
 
 bool MsptiActivityPopExternalCorrelationId(msptiExternalCorrelationKind kind, uint64_t* lastId) {
   using Func = msptiResult (*)(msptiExternalCorrelationKind, uint64_t*);
-  static Func func = nullptr;
-  static bool noFuncFlag = false;
-  if (noFuncFlag) {
-    return false;
-  }
+  static const auto func = resolveMsptiFunc<Func>("msptiActivityPopExternalCorrelationId");
   if (func == nullptr) {
-    func = (Func)TORCH_NPU_GET_FUNC(msptiActivityPopExternalCorrelationId);
-    if (func == nullptr) {
-      ASCEND_LOGW("Failed to get func msptiActivityPopExternalCorrelationId");
-      noFuncFlag = true;
-      return false;
-    }
+    return false;
   }
   return func(kind, lastId) == MSPTI_SUCCESS;
 }
 
 bool MsptiSubscribe(msptiSubscriberHandle* subscriber) {
   using Func = msptiResult (*)(msptiSubscriberHandle*, msptiCallbackFunc, void*);
-  static Func func = nullptr;
-  static bool noFuncFlag = false;
-  if (noFuncFlag) {
-    return false;
-  }
+  static const auto func = resolveMsptiFunc<Func>("msptiSubscribe");
   if (func == nullptr) {
-    func = (Func)TORCH_NPU_GET_FUNC(msptiSubscribe);
-    if (func == nullptr) {
-      ASCEND_LOGW("Failed to get func msptiSubscribe");
-      noFuncFlag = true;
-      return false;
-    }
+    return false;
   }
   return func(subscriber, nullptr, nullptr) == MSPTI_SUCCESS;
 }
 
 bool MsptiUnsubscribe(msptiSubscriberHandle subscriber) {
   using Func = msptiResult (*)(msptiSubscriberHandle);
-  static Func func = nullptr;
-  static bool noFuncFlag = false;
-  if (noFuncFlag) {
-    return false;
-  }
+  static const auto func = resolveMsptiFunc<Func>("msptiUnsubscribe");
   if (func == nullptr) {
-    func = (Func)TORCH_NPU_GET_FUNC(msptiUnsubscribe);
-    if (func == nullptr) {
-      ASCEND_LOGW("Failed to get func msptiUnsubscribe");
-      noFuncFlag = true;
-      return false;
-    }
+    return false;
   }
   return func(subscriber) == MSPTI_SUCCESS;
 }

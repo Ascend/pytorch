@@ -110,7 +110,8 @@ class TORCH_NPU_API NPUActivityProfilerPlugin : public libkineto::IActivityProfi
   std::set<libkineto::ActivityType> avail_{
       libkineto::ActivityType::CONCURRENT_KERNEL,
       libkineto::ActivityType::GPU_MEMCPY,
-      libkineto::ActivityType::GPU_MEMSET};
+      libkineto::ActivityType::GPU_MEMSET,
+      libkineto::ActivityType::GPU_USER_ANNOTATION};
 };
 
 } // namespace profiler
