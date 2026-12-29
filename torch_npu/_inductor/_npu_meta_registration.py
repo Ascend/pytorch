@@ -8,9 +8,9 @@ from torch import Tensor
 from torch._C import DispatchKey
 from torch._decomp import decomposition_table, meta_table
 from torch._inductor import decomposition as inductor_decompo
-from torch._meta_registrations import device_hint
+from torch._meta_registrations import device_hint, upsample_common_check
 from torch._ops import OpOverload, OpOverloadPacket
-from torch._prims_common import make_contiguous_strides_for
+from torch._prims_common import make_contiguous_strides_for, suggest_memory_format
 from torch._prims_common.wrappers import out_wrapper
 from torch._subclasses import fake_tensor as _subclasses_fake_tensor
 from torch.fx.experimental.symbolic_shapes import statically_known_true
@@ -117,6 +117,9 @@ def register_meta_npu(op, avoid_fallback_flag=False, inductor_decomp=False):
     return meta_decorator
 
 
+_npu_meta_library = None
+
+
 @run_once
 def npu_patch_meta():
     """
@@ -125,7 +128,9 @@ def npu_patch_meta():
     from native impl. Delete decompositions and meta func of these ops and add
     npu decompositions and meta func.
     """
-    _meta_library = torch.library.Library("aten", "IMPL", "Meta")
+    global _npu_meta_library
+    if _npu_meta_library is None:
+        _npu_meta_library = torch.library.Library("aten", "IMPL", "Meta")
     for op_overload, fn in npu_meta_table.items():
         if not isinstance(op_overload, OpOverload):
             raise AssertionError("op_overload must be instance of OpOverload.")
@@ -137,16 +142,17 @@ def npu_patch_meta():
 
         if op_name not in META_BLACKLIST:
             meta_table[op_overload] = fn
-            key = (
-                _meta_library.ns
-                + "/"
-                + op_name.split("::")[-1]
-                + "/"
-                + _meta_library.dispatch_key
-            )
-            if key in torch.library._impls:
-                torch.library._impls.remove(key)
-                _meta_library.impl(op_overload, fn)
+            if op_name.startswith("aten::"):
+                key = (
+                    _npu_meta_library.ns
+                    + "/"
+                    + op_name.split("::")[-1]
+                    + "/"
+                    + _npu_meta_library.dispatch_key
+                )
+                if key in torch.library._impls:
+                    torch.library._impls.remove(key)
+                _npu_meta_library.impl(op_overload, fn)
 
     inductor_decompo.fast_random_decomps.cache_clear()
     patch_torch_decomp_decompositions()
@@ -624,4 +630,70 @@ def meta_native_layer_norm_backward_npu(
 
     return native_layer_norm_backward(
         grad_out, input, normalized_shape, mean, rstd, weight, bias, output_mask
+    )
+
+
+@register_meta_npu(
+    aten.upsample_bilinear2d.default,
+    avoid_fallback_flag=True,
+)
+def meta_upsample_bilinear2d_npu(
+    input,
+    output_size,
+    align_corners,
+    scales_h=None,
+    scales_w=None,
+):
+    full_output_size = upsample_common_check(
+        input.size(), output_size, num_spatial_dims=2
+    )
+    torch._check(
+        input.numel() != 0 or all(size > 0 for size in input.size()[1:]),
+        lambda: (
+            "Non-empty 4D data tensor expected "
+            f"but got a tensor with sizes {input.size()}"
+        ),
+    )
+    if device_hint(input) == "npu":
+        return input.new_empty(full_output_size)
+    return input.new_empty(full_output_size).to(
+        memory_format=suggest_memory_format(input)
+    )
+
+
+@register_meta_npu(
+    aten.upsample_bilinear2d_backward.default,
+    avoid_fallback_flag=True,
+)
+def meta_upsample_bilinear2d_backward_npu(
+    grad_output,
+    output_size,
+    input_size,
+    align_corners,
+    scales_h=None,
+    scales_w=None,
+):
+    full_output_size = upsample_common_check(
+        input_size, output_size, num_spatial_dims=2
+    )
+    torch._check(
+        grad_output.ndim == 4,
+        lambda: (
+            "Expected grad_output to be a tensor of dimension 4 "
+            f"but got: dimension {grad_output.ndim}"
+        ),
+    )
+    for i in range(4):
+        torch._check(
+            grad_output.size(i) == full_output_size[i],
+            lambda: (
+                f"Expected grad_output to have the same shape as output; "
+                f"output.size({i}) = {full_output_size[i]} "
+                f"but got grad_output.size({i}) = {grad_output.size(i)}"
+            ),
+        )
+    if device_hint(grad_output) == "npu":
+        return grad_output.new_empty(input_size)
+    return grad_output.new_empty(input_size).to(
+        memory_format=suggest_memory_format(grad_output)
     )
