@@ -144,6 +144,24 @@ class TestTileCoarseningContract(unittest.TestCase):
         with mock.patch.object(device_props, "is_a5", return_value=False):
             self.assertIsNone(NPUTritonKernel._npu_tile_coarsen_tiers(k_red))
 
+    def test_coarsen_tail_clamps_before_int32_cast(self):
+        kernel = self._kernel(inside_reduction=False)
+        kernel._npu_emit_total_blocks = NPUTritonKernel._npu_emit_total_blocks.__get__(kernel)
+        tiers = [(16, 1024), (8, 512)]
+        kernel._npu_tile_coarsen_tiers = lambda: tiers
+        buf = IndentedBuffer()
+        NPUTritonKernel._codegen_npu_dispatch_prologue(kernel, buf)
+
+        # The remainder can be int64. Clamp before narrowing to match the int32 full group.
+        code = buf.getvalue()
+        self.assertIn("_coarsen_rem = x0_blocks - group_base", code)
+        for k, _ in tiers:
+            with self.subTest(k=k):
+                self.assertIn(
+                    f"group_size = tl.minimum(tl.maximum(_coarsen_rem, 0), {k}).to(tl.int32)",
+                    code,
+                )
+
     def test_coarsen_recipe_cpp_wrapper_compatible(self):
         recipe = {
             "lines": [

@@ -7350,8 +7350,8 @@ class NPUTritonKernel(TritonKernel):
                 code.writeline("    else:")
                 code.writeline(f"        _coarsen_rem = {total_blocks_var} - group_base")
                 code.writeline(
-                    f"        group_size = {k} if _coarsen_rem >= {k} "
-                    "else (_coarsen_rem if _coarsen_rem > 0 else 0)"
+                    f"        group_size = tl.minimum("
+                    f"tl.maximum(_coarsen_rem, 0), {k}).to(tl.int32)"
                 )
             code.writeline("else:")
             code.writeline("    group_size = 1")
