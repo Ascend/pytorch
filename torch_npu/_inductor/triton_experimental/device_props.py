@@ -14,6 +14,7 @@ import functools as _functools
 import logging as _logging
 import os
 import re
+from typing import NamedTuple
 
 import torch_npu
 
@@ -22,9 +23,28 @@ _log = _logging.getLogger(__name__)
 # Matches c10_npu::SocVersion (torch_npu/csrc/core/npu/NpuVariables.h) and
 # torch_npu/_inductor/config.py. Note: 250..256 are Ascend910_93xx (A3).
 _SOC_ASCEND_910B1 = 220
+_SOC_ASCEND_910B4 = 224
 _SOC_ASCEND_310B1 = 240
 _SOC_ASCEND_910_9391 = 250
 _SOC_ASCEND_950 = 260
+
+# Explicit UB budget for the one verified A2 SoC (Ascend910B4 raw 224).
+# `torch_npu.npu.get_device_properties().ubuf_size` is None on A2 because
+# torch_npu/csrc/npu/Module.cpp exposes ACL_DEV_ATTR_UBUF_PER_VECTOR_CORE only
+# on A5, and get_npu_ub_size_bytes() falls back to 192 KiB for every soc < 950.
+# That fallback is not a hardware capability proof. The explicit 192 KiB
+# budget below matches triton-ascend's backend arch table
+# (third_party/ascend/backend/utils.py: `_ARCH_TABLE` legacy Ascend910B* raw
+# UB = 192 KiB, consumed by `ub_size_in_kbytes_for_arch`). Unknown/unverified
+# SoCs (A3/B3/B4_1 etc.) are intentionally not admitted here.
+_KNOWN_ASCEND_910B4_UB_BYTES = 192 * 1024
+
+
+class PersistentReductionCapability(NamedTuple):
+    """Verified explicit-MultiKernel persistent-reduction capability."""
+
+    supported: bool
+    ub_bytes: int | None = None
 
 
 _NPU_DEVICE_LIMIT_RE = re.compile(r"^\d+ *, *\d+$")
@@ -84,6 +104,33 @@ def get_npu_ub_size_bytes() -> int:
 
 
 get_npu_ub_size_bytes.cache_clear = _soc_version_no_init.cache_clear
+
+
+def get_known_persistent_reduction_capability() -> PersistentReductionCapability:
+    """Return the verified A2 persistent-reduction capability, else unsupported.
+
+    Only the exact Ascend910B4 identity (raw driver SoC version 224) is
+    admitted, with its explicit 192 KiB UB budget. Unknown, malformed,
+    probe-error and unverified SoC families (A3/B3/910B4_1/etc.) fail closed
+    with ``supported=False``; ``get_npu_ub_size_bytes()``'s generic fallback is
+    never used as capability proof here. The probe uses the driver-level
+    no-init ``_soc_version_no_init`` so forked compile workers do not trigger
+    device lazy initialization. ``ncfg.force_is_a5`` is a debug switch for
+    ``is_a5()`` only and is intentionally not consulted here: it cannot certify
+    A2 hardware, so an A5 host with ``force_is_a5=False`` fails closed as
+    unsupported instead of impersonating a verified A2 SoC.
+    """
+    try:
+        soc = _soc_version_no_init()
+    except Exception:
+        return PersistentReductionCapability(False)
+    if (
+        isinstance(soc, bool)
+        or not isinstance(soc, int)
+        or soc != _SOC_ASCEND_910B4
+    ):
+        return PersistentReductionCapability(False)
+    return PersistentReductionCapability(True, _KNOWN_ASCEND_910B4_UB_BYTES)
 
 
 def is_a5() -> bool:

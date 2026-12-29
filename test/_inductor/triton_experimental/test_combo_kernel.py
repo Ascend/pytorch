@@ -492,6 +492,9 @@ class TestTEComboKernel(TestCase):
         torch.testing.assert_close(actual, expected)
         self.assertNotIn("te_combo_meta", code)
         self.assertIn("'num_kernels': 2", code)
+        self.assertIn("triton_helpers as upstream_triton_helpers", code)
+        self.assertIn("npu_triton_helpers as triton_helpers", code)
+        self.assertIn("npu_triton_helpers import libdevice, math as tl_math", code)
 
     @unittest.skip("currently not passing")
     @runIfVersion(max="2.15")

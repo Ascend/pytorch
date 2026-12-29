@@ -1,3 +1,4 @@
+import logging
 import os
 import functools
 import operator
@@ -17,6 +18,7 @@ from . import config as npu_config
 
 aten = torch.ops.aten
 npu = torch.ops.npu
+log = logging.getLogger(__name__)
 
 
 def _should_register_layer_norm_decomposition():
@@ -958,6 +960,116 @@ def _override_safe_softmax_decomp():
     lowerings.pop(aten._safe_softmax.default, None)
 
 
+def _npu_multi_kernel_softmax_triton_eligible(x, dim, width, te_cfg):
+    """Whether an explicit Triton multi-kernel compile can keep a plain
+    softmax in the decomposed form.
+
+    The default width router sends rows wider than
+    ``softmax_aclnn_max_fuse_numel`` to aclnnSoftmax. Under explicit
+    ``config.triton.multi_kernel`` that decision must only be overridden for
+    the narrow persistent-reduction window where TE actually emits a legal
+    persistent/non-persistent candidate pair: A5 (existing window) and the
+    verified Ascend910B4 A2 capability from
+    ``device_props.get_known_persistent_reduction_capability()``; otherwise
+    the wide multivariate scan/perf contract is left untouched. Static-only,
+    last-axis contiguous rows in fp16/bf16/fp32 within both the historical
+    <=1024 row boundary and the configured persistent-reduction budget, within
+    the same static RBLOCK/UB estimate as
+    ``NPUTritonKernel.should_use_persistent_reduction``, and with a proven
+    static positive row count > 1 matching the kernel scheduler's ``xnumel``
+    gate (single-row/empty/symbolic-outer inputs keep the original aclnn
+    route because no candidate pair can be generated).
+    """
+    try:
+        from torch._inductor import config as inductor_config
+
+        from .triton_experimental import device_props
+        from .triton_experimental.persistent_reduction_limits import (
+            MAX_SOFTMAX_MULTI_KERNEL_WIDTH,
+            PERSISTENT_REDUCTION_MAX_BUFFERS,
+            persistent_reduction_rblock,
+            persistent_reduction_ub_bytes,
+        )
+
+        if x.device.type != "npu":
+            return False
+        if device_props.is_a5():
+            ub_bytes = device_props.get_npu_ub_size_bytes()
+        else:
+            if not bool(getattr(inductor_config, "online_softmax", False)):
+                # The A2 admission requires the online reduction produced by
+                # post-grad; without it, keep the raw wide-row softmax route.
+                return False
+            capability = device_props.get_known_persistent_reduction_capability()
+            if (
+                not capability.supported
+                or capability.ub_bytes is None
+                or capability.ub_bytes <= 0
+            ):
+                return False
+            ub_bytes = capability.ub_bytes
+        if not getattr(te_cfg, "enable_persistent_reduction", False):
+            return False
+        if getattr(inductor_config, "batch_invariant", False):
+            return False
+        max_r = getattr(te_cfg, "persistent_reduction_max_rnumel", 0)
+        if not isinstance(max_r, int) or max_r <= 0:
+            return False
+        # Historical wide-row aclnn boundary (rows >1024 stay on aclnn) plus
+        # the live persistent-reduction budget.
+        if width <= 0 or width > min(MAX_SOFTMAX_MULTI_KERNEL_WIDTH, max_r):
+            return False
+        r_block = persistent_reduction_rblock(width)
+        if r_block > max_r:
+            return False
+        # Decomposition runs before reduction nodes are fused/known, so use
+        # the 5-buffer upper bound (covers multi-node Welford/softmax) rather
+        # than the scheduler's 4-buffer single-node estimate.
+        if (
+            persistent_reduction_ub_bytes(
+                r_block, PERSISTENT_REDUCTION_MAX_BUFFERS
+            )
+            > ub_bytes
+        ):
+            return False
+        ndim = x.dim()
+        if ndim < 1 or not isinstance(dim, int) or not (-ndim <= dim < ndim):
+            return False
+        last_dim = dim if dim >= 0 else ndim + dim
+        if last_dim != ndim - 1:
+            return False
+        sizes = x.size()
+        width_val = sizes[last_dim]
+        if not isinstance(width_val, int) or isinstance(width_val, bool):
+            return False
+        if width_val != width:
+            return False
+        # Prove the scheduler's xnumel > 1 condition from the static outer
+        # extents; zero/one/unknown outer extent cannot produce both candidates.
+        rows = 1
+        for idx, size in enumerate(sizes):
+            if idx == last_dim:
+                continue
+            if not isinstance(size, int) or isinstance(size, bool):
+                return False
+            if size <= 0:
+                return False
+            rows *= size
+        if rows <= 1:
+            return False
+        if not x.is_contiguous():
+            return False
+        if x.dtype not in (torch.float16, torch.bfloat16, torch.float32):
+            return False
+        return True
+    except Exception:
+        log.debug(
+            "multi-kernel softmax eligibility check failed; keeping aclnn route",
+            exc_info=True,
+        )
+        return False
+
+
 def _override_plain_softmax_width_decomp():
     """Route plain ``aten._softmax`` by reduction width at decomposition time.
 
@@ -996,6 +1108,20 @@ def _override_plain_softmax_width_decomp():
             except Exception:
                 width = None
             if isinstance(width, int) and width > bound:
+                # Explicit multi-kernel compilation needs the decomposed op so
+                # persistent/non-persistent Triton candidates are generated and
+                # benchmarked, but only inside the narrow persistent window
+                # (A5 and the verified Ascend910B4 A2 capability) that can
+                # actually produce both candidates; every other row keeps the
+                # historical wide-row aclnn route.
+                from torch._inductor import config as inductor_config
+
+                if inductor_config.triton.multi_kernel and (
+                    _npu_multi_kernel_softmax_triton_eligible(
+                        x, dim, width, te_cfg
+                    )
+                ):
+                    return orig(x, dim, half_to_float)
                 # Emit a raw _softmax.default node: without a table entry the
                 # tracer keeps the leaf op intact (decompose() likewise
                 # returns NotImplemented for it). Lift the wrapper out of

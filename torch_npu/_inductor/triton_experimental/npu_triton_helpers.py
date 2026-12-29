@@ -18,23 +18,13 @@ import triton
 import triton.language as tl
 from triton.language import core
 from torch._inductor.runtime import triton_helpers
+from torch._inductor.runtime.triton_helpers import promote_to_tensor
 
 try:
     libdevice = tl.extra.cann.libdevice
 except AttributeError:
     libdevice = tl.extra.ascend.libdevice
 math = tl.math
-
-
-@triton.jit
-def minimum(a, b):
-    mask = a < b
-    if a.dtype.is_floating():
-        mask |= a != a
-    return tl.where(mask, a, b)
-
-
-triton_helpers.minimum = minimum
 
 
 @triton.jit
@@ -47,9 +37,6 @@ def maximum(a, b):
     return tl.where(mask, a, b)
 
 
-triton_helpers.maximum = maximum
-
-
 @triton.jit
 def minimum(a, b):
     if a.dtype.is_bool():
@@ -58,9 +45,6 @@ def minimum(a, b):
     if a.dtype.is_floating():
         mask |= a != a
     return tl.where(mask, a, b)
-
-
-triton_helpers.minimum = minimum
 
 
 @triton.jit
@@ -76,10 +60,6 @@ def _min_prop_nan(a, b):
 @triton.jit
 def min2(a, dim):
     return tl.reduce(a, dim, _min_prop_nan)
-
-
-triton_helpers.max2 = max2
-triton_helpers.min2 = min2
 
 
 @triton.jit
@@ -112,10 +92,6 @@ def max_with_index(value, index, dim: tl.constexpr):
 @triton.jit
 def min_with_index(value, index, dim: tl.constexpr):
     return _argreduce_with_index(value, index, dim, False)
-
-
-triton_helpers.max_with_index = max_with_index
-triton_helpers.min_with_index = min_with_index
 
 
 @triton.jit
@@ -178,6 +154,175 @@ def log1p(x):
     delta = tl.where(u - u == 0.0, delta, 0.0)
     result = tl.log(u) + delta / tl.where(u == 0.0, 1.0, u)
     return tl.where(x == 0.0, x, result)
+
+
+# The upstream online-softmax helpers call exp() through the module-global
+# libdevice imported by triton_compat, which on triton-ascend resolves to the
+# signature-only stub ``triton.language.extra.libdevice`` and fails JIT type
+# inference. Define explicit local helpers with the backend's native libdevice
+# bound instead of rewriting the shared upstream module attributes: generated
+# TE kernels import this module as ``triton_helpers`` (see
+# ``NPUTritonKernel.gen_triton_ext_imports``), so GPU and non-TE kernels keep
+# the upstream helpers unchanged.
+@triton.jit
+def exp(x, use_fast_math: tl.constexpr):
+    if use_fast_math:
+        return math.exp(x)
+    else:
+        return libdevice.exp(x)
+
+
+@triton.jit
+def _is_floating(x):
+    return promote_to_tensor(x).dtype.is_floating()
+
+
+@triton.jit
+def _maximum_reduce(a, b):
+    value = maximum(a, b)
+    if _is_floating(a):
+        value = tl.where(a == b, b, value)
+    return value
+
+
+@triton.jit
+def max2_strict(a, dim):
+    return tl.reduce(a, dim, _maximum_reduce)
+
+
+@triton.jit
+def online_softmax_reduce(
+    lhs_max,
+    lhs_sum,
+    dim,
+    use_fast_math: tl.constexpr,
+    strict_signed_zero: tl.constexpr = False,
+):
+    if strict_signed_zero:
+        out_max = max2_strict(lhs_max, dim)
+    else:
+        out_max = max2(lhs_max, dim)
+    out_max_keepdim = tl.expand_dims(out_max, dim)
+    delta = tl.where(out_max_keepdim == float("-inf"), 0, lhs_max - out_max_keepdim)
+    out_sum = tl.sum(lhs_sum * exp(delta, use_fast_math), dim)
+    return out_max, out_sum
+
+
+@triton.jit
+def online_softmax_combine(
+    lhs_max,
+    lhs_sum,
+    rhs_max,
+    use_fast_math: tl.constexpr,
+    strict_signed_zero: tl.constexpr = False,
+):
+    """
+    When we do combine, we assume lhs is the accumulator and rhs is the next
+    block of data.
+    Then rhs_sum is always 1. With that assumption, we can save some registers
+    and computation.
+    """
+    if strict_signed_zero:
+        out_max = _maximum_reduce(lhs_max, rhs_max)
+    else:
+        out_max = maximum(lhs_max, rhs_max)
+
+    scale = exp(-tl.abs(lhs_max - rhs_max), use_fast_math)
+    lhs_scale = tl.where(lhs_max == out_max, 1.0, scale)
+    rhs_scale = tl.where(rhs_max == out_max, 1.0, scale)
+
+    # Should be
+    #   out_sum = lhs_sum * lhs_scale + rhs_sum * rhs_scale
+    # but since rhs_sum is all 1, we can simplify it.
+    out_sum = lhs_sum * lhs_scale + rhs_scale
+    out_sum = tl.where(out_max == float("inf"), float("nan"), out_sum)
+    return out_max, out_sum
+
+
+@triton.jit
+def online_softmax_reduce_scalar_combine(
+    lhs_max,
+    lhs_sum,
+    rhs,
+    rhs_mask,
+    dim,
+    use_fast_math: tl.constexpr,
+    strict_signed_zero: tl.constexpr = False,
+):
+    """
+    Reduce a block of values along `dim` and fold it into a per-row (max, sum)
+    state, so only one max/sum per output row stays live across the loop.
+    """
+    rhs = tl.where(rhs_mask, rhs, float("-inf")).to(lhs_max.dtype)
+    if strict_signed_zero:
+        rhs_max = max2_strict(rhs, dim)
+    else:
+        rhs_max = max2(rhs, dim)
+    rhs_max_keepdim = tl.expand_dims(rhs_max, dim)
+    delta = tl.where(rhs_max_keepdim == float("-inf"), 0, rhs - rhs_max_keepdim)
+    # Same sum as weighting each exp by a 0/1 mask, without the multiply.
+    rhs_sum = tl.sum(tl.where(rhs_mask, exp(delta, use_fast_math), 0.0), dim)
+    return online_softmax_combine_with_sum(
+        lhs_max, lhs_sum, rhs_max, rhs_sum, use_fast_math, strict_signed_zero
+    )
+
+
+@triton.jit
+def online_softmax_combine_with_sum(
+    lhs_max,
+    lhs_sum,
+    rhs_max,
+    rhs_sum,
+    use_fast_math: tl.constexpr,
+    strict_signed_zero: tl.constexpr = False,
+):
+    if strict_signed_zero:
+        out_max = _maximum_reduce(lhs_max, rhs_max)
+    else:
+        out_max = maximum(lhs_max, rhs_max)
+
+    scale = exp(-tl.abs(lhs_max - rhs_max), use_fast_math)
+    lhs_scale = tl.where(lhs_max == out_max, 1.0, scale)
+    rhs_scale = tl.where(rhs_max == out_max, 1.0, scale)
+
+    out_sum = lhs_sum * lhs_scale + rhs_sum * rhs_scale
+    out_sum = tl.where(out_max == float("inf"), float("nan"), out_sum)
+    return out_max, out_sum
+
+
+# Every name this module binds that also exists in upstream
+# ``triton_helpers``. Only names absent from this module reach ``__getattr__``
+# below and fall through to upstream, so this tuple is the module's shadowing
+# surface: renaming or dropping one of these definitions silently turns a
+# deliberate NPU binding into upstream's implementation, which changes emitted
+# kernel semantics with no import error and no call-site error.
+# ``promote_to_tensor`` is listed because it is re-exported from upstream by
+# name, not because it is reimplemented here.
+# ``test_npu_triton_helpers_overrides`` pins this tuple against the module's
+# actual contents, so a rename fails loudly in the test suite instead.
+_NPU_SHADOWED_UPSTREAM_NAMES = (
+    "_maximum_reduce",
+    "exp",
+    "max2",
+    "max2_strict",
+    "max_with_index",
+    "min2",
+    "min_with_index",
+    "minimum",
+    "maximum",
+    "online_softmax_combine",
+    "online_softmax_combine_with_sum",
+    "online_softmax_reduce",
+    "online_softmax_reduce_scalar_combine",
+    "promote_to_tensor",
+    "randint64",
+)
+
+
+def __getattr__(name):
+    # Reached only for names this module does not bind; see
+    # ``_NPU_SHADOWED_UPSTREAM_NAMES`` for the ones it does.
+    return getattr(triton_helpers, name)
 
 
 @triton.jit

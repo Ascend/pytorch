@@ -74,6 +74,7 @@ from torch._inductor.runtime.runtime_utils import ceildiv, get_max_y_grid, next_
 import triton
 
 from .static_launcher import NPUStaticTritonCompileResult
+from .persistent_reduction_limits import persistent_reduction_rblock
 
 log = logging.getLogger(__name__)
 
@@ -4074,11 +4075,10 @@ def persistent_reduction(
             if isinstance(hint_val, int) and hint_val > 0 and hint_val not in r_list:
                 r_list = sorted(set(r_list) | {hint_val})
 
-        # Persistent reduction: match NPUTritonKernel._get_persistent_RBLOCK
-        # (exact rnumel when >= 8 and 8-element aligned, else next_power_of_2).
+        # Persistent reduction: shared static RBLOCK rule with NPUTritonKernel.
         r_block = (
-            rnumel
-            if isinstance(rnumel, int) and rnumel >= 8 and rnumel % 8 == 0
+            persistent_reduction_rblock(rnumel)
+            if isinstance(rnumel, int)
             else next_power_of_2(rnumel)
         )
         r_list = [r_block]

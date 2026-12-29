@@ -126,9 +126,15 @@ class TestRandint64SignedModulo(TestCase):
         # i64). On A5 the upstream u64 implementation must stay in range and
         # spread across the span.
         low, high = -(2**63), 2**63 - 1
-        out = _compile(lambda: torch.randint(low, high, (256,), device="npu"))()
+        out, codes = run_and_get_code(
+            _compile(lambda: torch.randint(low, high, (256,), device="npu")))
         self._assert_in_range(out, low, high)
         self.assertNotEqual(out.min().item(), out.max().item())
+        self.assertTrue(any(
+            "from torch._inductor.runtime import triton_helpers as upstream_triton_helpers" in c
+            and "upstream_triton_helpers.randint64(" in c
+            for c in codes
+        ), "full-range A5 draw did not use the upstream helper binding")
 
     @unittest.skipIf(
         _soc_routes_randint64_upstream(),
@@ -150,6 +156,9 @@ class TestRandint64SignedModulo(TestCase):
         self.assertTrue(
             any("@triton.jit" in c for c in codes),
             "full-span draw did not stay on the inline triton route")
+        self.assertTrue(
+            any("npu_triton_helpers.randint64(" in c for c in codes),
+            "full-span 910B draw did not use the vendor helper binding")
 
 
 class TestRandint64EmissionRouting(TestCase):
@@ -158,6 +167,25 @@ class TestRandint64EmissionRouting(TestCase):
     A5 (950 family) keeps the upstream u64 implementation; memory-based
     targets (910B family) take the vendor signed-i64 helper.
     """
+
+    def test_common_imports_bind_combo_helper_aliases(self):
+        from torch_npu._inductor.triton_experimental.codegen.triton import NPUTritonKernel
+
+        imports = NPUTritonKernel.gen_common_triton_imports()
+        upstream = "from torch._inductor.runtime import triton_helpers, triton_heuristics"
+        local = "from torch_npu._inductor.triton_experimental import npu_triton_helpers as triton_helpers"
+        self.assertIn(upstream, imports)
+        self.assertIn(local, imports)
+        self.assertGreater(imports.index(local), imports.index(upstream))
+        self.assertIn(
+            "from torch._inductor.runtime import triton_helpers as upstream_triton_helpers", imports
+        )
+        local_math = (
+            "from torch_npu._inductor.triton_experimental.npu_triton_helpers "
+            "import libdevice, math as tl_math"
+        )
+        self.assertIn(local_math, imports)
+        self.assertGreater(imports.index(local_math), imports.index(upstream))
 
     def test_a5_routes_upstream_and_910b_routes_vendor(self):
         from torch_npu._inductor.triton_experimental import device_props
@@ -168,7 +196,7 @@ class TestRandint64EmissionRouting(TestCase):
         with mock.patch.object(device_props, "is_a5", return_value=True):
             self.assertEqual(
                 NPUTritonKernelOverrides.randint64("s", "o", "l", "h"),
-                "triton_helpers.randint64(s, o, l, h)")
+                "upstream_triton_helpers.randint64(s, o, l, h)")
         with mock.patch.object(device_props, "is_a5", return_value=False):
             self.assertEqual(
                 NPUTritonKernelOverrides.randint64("s", "o", "l", "h"),

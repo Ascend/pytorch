@@ -116,6 +116,13 @@ from torch.utils._sympy.functions import FloorDiv, ModularIndexing
 from torch.utils._sympy.symbol import SymT, prefix_str, symbol_is_type
 
 from .. import config as ncfg, device_props
+from ..persistent_reduction_limits import (
+    MAX_SOFTMAX_MULTI_KERNEL_WIDTH,
+    PERSISTENT_REDUCTION_MAX_BUFFERS,
+    PERSISTENT_REDUCTION_MIN_BUFFERS,
+    persistent_reduction_rblock,
+    persistent_reduction_ub_bytes,
+)
 from .provable_clamp import _masked_index_needs_nonnegative_clamp
 from ..compat import IS_TRITON_36_PLUS
 from ..reduction_index_alias import (
@@ -2821,7 +2828,7 @@ class NPUTritonKernelOverrides(TritonKernelOverrides):
         # 0 < high - low <= 2**64 - 1 (no u64 div/rem/compare, exact for
         # dynamic bounds too). A5 keeps the upstream implementation.
         if device_props.is_a5():
-            return f"triton_helpers.randint64({seed}, {offset}, {low}, {high})"
+            return f"upstream_triton_helpers.randint64({seed}, {offset}, {low}, {high})"
         return f"npu_triton_helpers.randint64({seed}, {offset}, {low}, {high})"
 
     @staticmethod
@@ -3672,7 +3679,12 @@ class NPUTritonKernel(TritonKernel):
         imports = IndentedBuffer()
         imports.splice(super().gen_common_triton_imports())
         imports.splice(
-            "from torch_npu._inductor.triton_experimental import npu_triton_helpers\n"
+            """
+            from torch._inductor.runtime import triton_helpers as upstream_triton_helpers
+            from torch_npu._inductor.triton_experimental import npu_triton_helpers
+            from torch_npu._inductor.triton_experimental import npu_triton_helpers as triton_helpers
+            from torch_npu._inductor.triton_experimental.npu_triton_helpers import libdevice, math as tl_math
+            """
         )
         return imports.getvalue()
 
@@ -3784,21 +3796,520 @@ class NPUTritonKernel(TritonKernel):
     _NPU_ARGREDUCE_TYPES = frozenset((
         "argmax", "argmin", "argmax_value", "argmin_value", "argmax_with_value", "argmin_with_value",
     ))
+    # Verified A2 (Ascend910B4) qualification/coverage ceiling for single-axis
+    # FP32 sums: widths 2..256 are covered by the A2 gate and device
+    # validation, while width 257 stays on the original path. 256 FP32 elements
+    # occupy only 1 KiB (vs. 192 KiB 910B4 UB and the separate 1024 A2
+    # online-softmax ceiling), so this is strictly a validation coverage bound,
+    # not a hardware capability or UB limit (the 910B4 UB budget is enforced
+    # separately below).
+    _A2_SINGLE_AXIS_SUM_MAX_RNUMEL = 256
+
+    @staticmethod
+    def _npu_collect_ir_buffer_dtypes(
+        nodes, *, include_writes, allow_mutation_deps=False
+    ):
+        """Collect IR buffer dtypes from node ``read_writes`` facts.
+
+        Returns ``(read_dtypes, write_dtypes)`` or ``None`` when any fact is
+        missing/unreadable: a node without ``read_writes``, a non-MemoryDep
+        dependency (opaque StarDep/WeakDep or indirect dependency), or a
+        buffer name that ``V.graph.try_get_buffer`` cannot resolve. Callers
+        must treat ``None`` as explicit fail-closed rather than relying on an
+        outer ``except`` handler.
+
+        Rejecting non-MemoryDep dependencies is intentionally stricter than
+        ignoring them and relies on the verified IR fact that qualified A2
+        online-softmax and single-axis sum paths contain only ``MemoryDep``
+        entries in ``read_writes``.
+
+        When ``allow_mutation_deps=True`` (used by multi-axis BatchNorm
+        admission where ``running_mean`` / ``running_var`` in-place updates
+        fuse into the reduction kernel), a read ``StarDep`` that names one of
+        that same node's declared mutation targets (``out.get_mutations()``)
+        is resolved via ``V.graph.try_get_buffer`` and checked for dtype just
+        like a ``MemoryDep``; an ordering-only ``WeakDep`` bound to one of
+        that node's own output buffers is skipped because it carries no data
+        access of its own. All other non-MemoryDep reads and any non-MemoryDep
+        writes still fail closed.
+        """
+        read_dtypes = set()
+        write_dtypes = set()
+        seen_nodes = set()
+        for sn in nodes:
+            if id(sn) in seen_nodes:
+                continue
+            seen_nodes.add(id(sn))
+            rw = getattr(sn, "read_writes", None)
+            if rw is None:
+                return None
+            node_mutations = set()
+            node_outputs = set()
+            if allow_mutation_deps:
+                get_outputs = getattr(sn, "get_outputs", None)
+                if callable(get_outputs):
+                    for out_buf in get_outputs() or ():
+                        out_name = (
+                            out_buf.get_name()
+                            if callable(getattr(out_buf, "get_name", None))
+                            else None
+                        )
+                        if out_name:
+                            node_outputs.add(out_name)
+                        get_muts = getattr(out_buf, "get_mutations", None)
+                        if callable(get_muts):
+                            node_mutations.update(get_muts() or ())
+            for dep in getattr(rw, "reads", ()) or ():
+                if isinstance(dep, dependencies.MemoryDep):
+                    buf = V.graph.try_get_buffer(dep.name)
+                    if buf is None:
+                        return None
+                    read_dtypes.add(buf.get_dtype())
+                elif (
+                    allow_mutation_deps
+                    and isinstance(dep, dependencies.StarDep)
+                    and dep.name in node_mutations
+                ):
+                    buf = V.graph.try_get_buffer(dep.name)
+                    if buf is None:
+                        return None
+                    read_dtypes.add(buf.get_dtype())
+                elif (
+                    allow_mutation_deps
+                    and isinstance(dep, dependencies.WeakDep)
+                    and getattr(dep, "mutating_buf", None) in node_outputs
+                ):
+                    continue
+                else:
+                    return None
+            if include_writes:
+                for dep in getattr(rw, "writes", ()) or ():
+                    if not isinstance(dep, dependencies.MemoryDep):
+                        return None
+                    buf = V.graph.try_get_buffer(dep.name)
+                    if buf is None:
+                        return None
+                    write_dtypes.add(buf.get_dtype())
+        return read_dtypes, write_dtypes
 
     @staticmethod
     def _get_persistent_RBLOCK(rnumel):
         """Use exact 8-aligned static rnumel (>= 8) instead of next_power_of_2."""
         rnumel = V.graph.sizevars.simplify(rnumel)
         if isinstance(rnumel, (sympy.Integer, int)):
-            val = int(rnumel)
-            return val if (val >= 8 and val % 8 == 0) else (1 << (val - 1).bit_length() if val > 0 else 1)
+            return persistent_reduction_rblock(int(rnumel))
         return TritonKernel._get_persistent_RBLOCK(rnumel)
+
+    @staticmethod
+    def _npu_static_positive_int(expr):
+        try:
+            val = V.graph.sizevars.simplify(expr)
+        except Exception:
+            return None
+        if isinstance(val, (sympy.Integer, int)) and not isinstance(val, bool):
+            ival = int(val)
+            return ival if ival > 0 else None
+        return None
+
+    @staticmethod
+    def _npu_static_nonnegative_int(expr):
+        try:
+            val = V.graph.sizevars.simplify(expr)
+        except Exception:
+            return None
+        if isinstance(val, (sympy.Integer, int)) and not isinstance(val, bool):
+            ival = int(val)
+            return ival if ival >= 0 else None
+        return None
+
+    @staticmethod
+    def _npu_affine_strides(expr, vars_seq):
+        """Static non-negative integer stride per var for an affine index.
+
+        Returns None for symbolic/unknown terms, non-affine (FloorDiv/Mod/
+        product) dependence on any var, or a negative stride. The affine
+        reconstruction must exactly reproduce ``expr`` modulo a term that no
+        longer depends on ``vars_seq``.
+        """
+        try:
+            expr = sympy.sympify(expr)
+            vars_set = set(vars_seq)
+            strides = []
+            for var in vars_seq:
+                if var not in expr.free_symbols:
+                    strides.append(0)
+                    continue
+                deriv = sympy.diff(expr, var)
+                if deriv.has(*vars_seq):
+                    return None
+                deriv = V.graph.sizevars.simplify(sympy.expand(deriv))
+                if not isinstance(deriv, (sympy.Integer, int)) or isinstance(deriv, bool):
+                    return None
+                value = int(deriv)
+                if value < 0:
+                    return None
+                strides.append(value)
+            rebuilt = sympy.Integer(0)
+            for stride, var in zip(strides, vars_seq):
+                if stride:
+                    rebuilt += sympy.Integer(stride) * var
+            remainder = sympy.expand(expr - rebuilt)
+            if remainder.free_symbols & vars_set:
+                return None
+            return tuple(strides)
+        except Exception:
+            return None
+
+    @staticmethod
+    def _npu_reduction_axis_order_proven(expr, reduce_vars, r_sizes):
+        strides = NPUTritonKernel._npu_affine_strides(expr, reduce_vars)
+        if strides is None:
+            return False
+        for idx, stride in enumerate(strides):
+            if stride <= 0:
+                continue
+            inner_span = sum(
+                (size - 1) * inner_stride
+                for size, inner_stride in zip(r_sizes[idx + 1:], strides[idx + 1:])
+                if inner_stride > 0
+            )
+            if stride <= inner_span:
+                return False
+        return True
+
+    @staticmethod
+    def _npu_memory_dep_layout_proven(dep):
+        dep_vars = list(getattr(dep, "var_names", ()) or ())
+        dep_index = sympy.sympify(dep.index)
+        if not dep_index.free_symbols.issubset(set(dep_vars)):
+            return False
+        if NPUTritonKernel._npu_affine_strides(dep_index, dep_vars) is None:
+            return False
+        try:
+            layout = getattr(V.graph.get_buffer(dep.name), "layout", None)
+            if layout is None:
+                return False
+            sizes = [NPUTritonKernel._npu_static_positive_int(s) for s in layout.size]
+            strides = [NPUTritonKernel._npu_static_nonnegative_int(s) for s in layout.stride]
+            if any(v is None for v in sizes + strides):
+                return False
+            return not hasattr(layout, "offset") or (
+                NPUTritonKernel._npu_static_nonnegative_int(layout.offset) is not None
+            )
+        except Exception:
+            return False
+
+    @staticmethod
+    def _npu_fused_pointwise_layout_proven(rnodes, features_numel, rnumel, features):
+        """Check fused pointwise accesses in the same flat kernel domain.
+
+        Row-level nodes execute outside the reduction loop, while a full-size
+        pointwise node can consume the flattened reduction axis. Use the same
+        upstream group-to-node mapping as split_and_set_ranges, with symbolic
+        indices for the static groups, to avoid interpreting the pointwise
+        node's empty reduction range as a missing reduction proof.
+        """
+        reduction_ids = {id(node) for node in rnodes}
+        for node in features.scheduler_nodes():
+            if id(node) in reduction_ids:
+                continue
+            body = getattr(node, "_body", None)
+            if body is None:
+                return False
+            ranges = node.get_ranges()
+            if not isinstance(ranges, (tuple, list)) or len(ranges) != 2 or ranges[1]:
+                return False
+            iter_sizes = [NPUTritonKernel._npu_static_positive_int(s) for s in ranges[0]]
+            if any(size is None for size in iter_sizes):
+                return False
+            numel = math.prod(iter_sizes)
+            if numel == 1:
+                active_xnumel, active_rnumel = 1, 1
+            elif numel == features_numel:
+                active_xnumel, active_rnumel = features_numel, 1
+            elif numel == features_numel * rnumel:
+                active_xnumel, active_rnumel = features_numel, rnumel
+            else:
+                return False
+
+            known_vars = set()
+            reduce_vars = []
+            reduce_sizes = []
+
+            def set_ranges(*groups):
+                result = []
+                for group_idx, sizes in enumerate(groups):
+                    group_vars = []
+                    for idx, size in enumerate(sizes):
+                        size = NPUTritonKernel._npu_static_positive_int(size)
+                        if size is None:
+                            raise ValueError("pointwise mapping requires static sizes")
+                        if size == 1:
+                            group_vars.append(sympy.S.Zero)
+                            continue
+                        var = sympy.Dummy(f"mk_{group_idx}_{idx}", integer=True, nonnegative=True)
+                        known_vars.add(var)
+                        group_vars.append(var)
+                        if group_idx == 1:
+                            reduce_vars.append(var)
+                            reduce_sizes.append(size)
+                    result.append(group_vars)
+                return result
+
+            groups = (sympy.Integer(active_xnumel), sympy.Integer(active_rnumel))
+            indices = NPUTritonKernel.map_kernel_groups_to_node_sizes(groups, ranges, set_ranges)
+            for expr in body.indexing_from_args(indices).values():
+                expr = sympy.sympify(expr)
+                if not expr.free_symbols.issubset(known_vars):
+                    return False
+                if not NPUTritonKernel._npu_reduction_axis_order_proven(
+                    expr, reduce_vars, reduce_sizes
+                ):
+                    return False
+            rw = getattr(node, "read_writes", None)
+            if rw is None:
+                return False
+            for dep in (*rw.reads, *rw.writes):
+                if isinstance(dep, dependencies.MemoryDep) and not (
+                    NPUTritonKernel._npu_memory_dep_layout_proven(dep)
+                ):
+                    return False
+        return True
+
+    @staticmethod
+    def _npu_flat_reduction_layout_proven(rnodes, rnumel, features):
+        """Prove a physically flat reduction layout from structured facts.
+
+        For each scheduler reduction node, inspect the actual loop body
+        (post-scheduling index variables, sizes, indexing expressions) and the
+        MemoryDep layouts of its read/write buffers:
+
+        * scheduler iteration/reduction sizes and IR logical reduction sizes
+          are static-positive integers partitioning the static ``rnumel``;
+        * body reduce variables match the scheduler reduction sizes in loop
+          order, and every fused reduction node shares the same physical
+          decomposition chain (no conflicting axis order);
+        * every body access index is affine in the reduction loop variables
+          with static non-negative integer strides, and each buffer's own
+          MemoryDep layout is static with non-negative strides and an affine
+          index;
+        * only ``MemoryDep`` entries of ``read_writes`` carry a layout fact, so
+          the other dependency kinds are skipped rather than checked. That is
+          sound here, not an omission: a ``WeakDep`` is an ordering-only fake
+          dependency with no access at all, and the two ``StarDep`` injections
+          that can reach a reduction node are covered elsewhere -- an unbacked
+          symint origin is already rejected by the index check above (an
+          unbacked symbol is never in the validated symbol set), and a mutation
+          ``StarDep`` names storage whose layout is validated anyway, because
+          the node's own write ``MemoryDep`` resolves to a buffer whose
+          ``MutationLayoutSHOULDREMOVE`` takes size/stride from that same
+          mutation target;
+        * in every access, reduction variables are ordered as non-overlapping
+          monotone physical blocks (outer stride exceeds the full inner span),
+          so flattening the nested loops into one ``r0_index`` mixed-radix tile
+          reproduces the same physical accesses in the same order; each access
+          expression is already restricted to the validated reduce/iter symbol
+          set, which the ``r0_index`` div/mod reconstruction replaces with
+          ``r0_index`` terms only.
+
+        Fused pointwise accesses are also checked in their actual mapped
+        iteration domain, including row-level broadcasts and full-size nodes
+        that consume the reduction axis.
+
+        Returns a structured layout fact dict on success or None on any
+        unknown/unsupported/ambiguous/symbolic fact (fail closed).
+        """
+        try:
+            r_int = NPUTritonKernel._npu_static_positive_int(rnumel)
+            if r_int is None or not rnodes:
+                return None
+            features_numel = NPUTritonKernel._npu_static_positive_int(
+                getattr(features, "numel", None)
+            )
+            if features_numel is None:
+                return None
+            shared_x_sizes = None
+            shared_r_sizes = None
+            access_count = 0
+            layout_count = 0
+            for rn in rnodes:
+                body = getattr(rn, "_body", None)
+                if body is None:
+                    return None
+                ranges = rn.get_ranges() if callable(getattr(rn, "get_ranges", None)) else None
+                if not isinstance(ranges, (tuple, list)) or len(ranges) < 2:
+                    return None
+                x_sizes = [
+                    NPUTritonKernel._npu_static_positive_int(s) for s in ranges[0]
+                ]
+                r_sizes = [
+                    NPUTritonKernel._npu_static_positive_int(s) for s in ranges[1]
+                ]
+                if not r_sizes or any(v is None for v in x_sizes + r_sizes):
+                    return None
+                x_prod = 1
+                for v in x_sizes:
+                    x_prod *= v
+                if x_prod != features_numel:
+                    return None
+                r_prod = 1
+                for v in r_sizes:
+                    r_prod *= v
+                if r_prod != r_int:
+                    return None
+                data = getattr(getattr(rn, "node", None), "data", None)
+                rsizes = (
+                    data.get_reduction_size()
+                    if callable(getattr(data, "get_reduction_size", None))
+                    else None
+                )
+                if not isinstance(rsizes, (tuple, list)) or not rsizes:
+                    return None
+                logical_sizes = [
+                    NPUTritonKernel._npu_static_positive_int(s) for s in rsizes
+                ]
+                if any(v is None for v in logical_sizes):
+                    return None
+                logical_prod = 1
+                for v in logical_sizes:
+                    logical_prod *= v
+                if logical_prod != r_int:
+                    return None
+                body_sizes = getattr(body, "sizes", None)
+                if not isinstance(body_sizes, (tuple, list)) or len(body_sizes) != 2:
+                    return None
+                body_iter_sizes = [
+                    NPUTritonKernel._npu_static_positive_int(s) for s in body_sizes[0]
+                ]
+                body_red_sizes = [
+                    NPUTritonKernel._npu_static_positive_int(s) for s in body_sizes[1]
+                ]
+                if any(v is None for v in body_iter_sizes + body_red_sizes):
+                    return None
+                if tuple(body_red_sizes) != tuple(r_sizes):
+                    return None
+                iter_vars = list(getattr(body, "iter_vars", ()) or ())
+                reduce_vars = list(getattr(body, "reduce_vars", ()) or ())
+                if len(reduce_vars) != len(r_sizes) or len(iter_vars) != len(body_iter_sizes):
+                    return None
+                var_ranges = getattr(body, "var_ranges", {}) or {}
+                for var, size in zip(reduce_vars, r_sizes):
+                    if NPUTritonKernel._npu_static_positive_int(var_ranges.get(var)) != size:
+                        return None
+                for var, size in zip(iter_vars, body_iter_sizes):
+                    if NPUTritonKernel._npu_static_positive_int(var_ranges.get(var)) != size:
+                        return None
+                if shared_x_sizes is None:
+                    shared_x_sizes = tuple(x_sizes)
+                    shared_r_sizes = tuple(r_sizes)
+                elif (tuple(x_sizes), tuple(r_sizes)) != (shared_x_sizes, shared_r_sizes):
+                    # Mixed public decompositions across fused reduction nodes
+                    # have ambiguous physical tile order; fail closed.
+                    return None
+                known_vars = set(reduce_vars) | set(iter_vars)
+                indexing_exprs = getattr(body, "indexing_exprs", {}) or {}
+                if not indexing_exprs:
+                    return None
+                for expr in indexing_exprs.values():
+                    expr = sympy.sympify(expr)
+                    if not expr.free_symbols.issubset(known_vars):
+                        return None
+                    if not NPUTritonKernel._npu_reduction_axis_order_proven(
+                        expr, reduce_vars, r_sizes
+                    ):
+                        return None
+                    access_count += 1
+                rw = getattr(rn, "read_writes", None)
+                deps = []
+                if rw is not None:
+                    deps = [*getattr(rw, "reads", ()), *getattr(rw, "writes", ())]
+                for dep in deps:
+                    if not isinstance(dep, dependencies.MemoryDep):
+                        # No layout fact to check: see the dependency-kind note
+                        # in the docstring for why skipping the other kinds does
+                        # not weaken the proof.
+                        continue
+                    if not NPUTritonKernel._npu_memory_dep_layout_proven(dep):
+                        return None
+                    layout_count += 1
+            if not NPUTritonKernel._npu_fused_pointwise_layout_proven(
+                rnodes, features_numel, r_int, features
+            ):
+                return None
+            if access_count == 0 or layout_count == 0:
+                return None
+            return {
+                "rnumel": r_int,
+                "r_sizes": shared_r_sizes,
+                "x_sizes": shared_x_sizes,
+                "node_count": len(rnodes),
+                "access_count": access_count,
+                "layout_count": layout_count,
+            }
+        except Exception:
+            return None
+
+    @staticmethod
+    def _npu_flat_persistent_layout(kernel):
+        """Return the flat-reduction layout proof for a persistent kernel."""
+        if not getattr(kernel, "persistent_reduction", False):
+            return None
+        fact = getattr(kernel, "_npu_flat_reduction_layout", None)
+        return fact if isinstance(fact, dict) else None
 
     def should_use_persistent_reduction(self) -> bool:
         """Enable UB-safe persistent reduction on >= Ascend950 for multi-pass /
-        Welford / fused INNER reductions and pure-vector arg-reductions."""
-        if not (self.inside_reduction and device_props.is_a5() and ncfg.enable_persistent_reduction):
+        Welford / fused INNER reductions and pure-vector arg-reductions.
+
+        Under explicit ``config.triton.multi_kernel`` the persistent form is
+        additionally admitted only when the structured scheduler/IR indexing,
+        buffer-layout and range-tree proof in
+        ``_npu_flat_reduction_layout_proven`` establishes a single flat
+        physical reduction tile with no conflicting axis order (for example
+        online softmax, single-axis sums, and the flattened BatchNorm
+        forward/backward reductions). True ambiguous/mixed/transposed
+        multi-axis layouts, non-affine mappings and symbolic/unknown facts
+        fail closed; the non-persistent sibling is generated by
+        ``add_multi_kernel_choices``. The proven layout fact is stored on the
+        candidate and consumed later by ``_npu_flat_persistent_layout`` for
+        r-tree promotion suppression.
+
+        On A2 this explicit-MultiKernel admission is narrowed to the verified
+        Ascend910B4 SoC capability from
+        ``device_props.get_known_persistent_reduction_capability()``: present
+        static non-singleton x, present static bounded r, multi-axis FP32
+        sum/Welford reductions with the qualified baseline gate and the same
+        flat-layout proof, plus single-axis FP32 sums with bounded reduction
+        width (IR read/write-buffer dtypes proven FP32) and a separate
+        online-softmax predicate for qualified FP32/FP16/BF16 inputs
+        (read-buffer dtype proven), using the capability's explicit UB budget.
+        Absent or malformed x/r facts and missing dtype evidence fail closed on
+        A2.
+        Default MK0 behavior and the A5 path (including its legacy absent-numel
+        fallback) remain unchanged.
+        """
+        self._npu_flat_reduction_layout = None
+        multi_kernel = bool(config.triton.multi_kernel)
+        # Keep the original short-circuit order: inside_reduction first, then
+        # is_a5(), then enable_persistent_reduction.
+        is_a5 = self.inside_reduction and device_props.is_a5()
+        a2_capability = None
+        if not (
+            self.inside_reduction
+            and ncfg.enable_persistent_reduction
+            and (is_a5 or multi_kernel)
+        ):
             return False
+        if not is_a5:
+            if not multi_kernel:
+                return False
+            a2_capability = device_props.get_known_persistent_reduction_capability()
+            if (
+                not a2_capability.supported
+                or a2_capability.ub_bytes is None
+                or a2_capability.ub_bytes <= 0
+            ):
+                return False
         from .npu_header import _is_batch_invariant
 
         features = getattr(self, "features", None)
@@ -3813,13 +4324,33 @@ class NPUTritonKernel(TritonKernel):
         if r_numels is not None and len(r_numels) > 1:
             return False
         try:
-            if features.get_reduction_hint() != ReductionHint.INNER:
+            hint = features.get_reduction_hint()
+            if multi_kernel:
+                if hint not in (ReductionHint.INNER, ReductionHint.DEFAULT):
+                    return False
+            elif hint != ReductionHint.INNER:
                 return False
+            has_numel = hasattr(features, "numel")
             xnumel = V.graph.sizevars.simplify(getattr(features, "numel", sympy.Integer(2)))
             if isinstance(xnumel, (sympy.Integer, int)) and int(xnumel) <= 1:
                 return False
+            if not is_a5 and not (
+                has_numel
+                and isinstance(xnumel, (sympy.Integer, int))
+                and not isinstance(xnumel, bool)
+                and int(xnumel) > 1
+            ):
+                # A2 must not inherit the legacy absent-numel default and
+                # must explicitly reject absent/malformed/non-static x facts;
+                # the flat-layout proof independently requires a static
+                # positive features.numel as well.
+                return False
             rnumel = V.graph.sizevars.simplify(features.reduction_numel)
             if not isinstance(rnumel, (sympy.Integer, int)):
+                return False
+            if not is_a5 and isinstance(rnumel, bool):
+                # Explicitly refuse malformed bool r; the flat-layout proof
+                # also rejects non-positive/non-static r facts.
                 return False
             r_int, max_r = int(rnumel), int(ncfg.persistent_reduction_max_rnumel)
             r_block = self._get_persistent_RBLOCK(r_int) if 0 < r_int <= max_r else max_r + 1
@@ -3827,28 +4358,213 @@ class NPUTritonKernel(TritonKernel):
                 return False
             rnodes = list(features.reduction_nodes())
             sched_nodes = list(features.scheduler_nodes())
+            if multi_kernel and not rnodes:
+                return False
             has_welford = has_argreduce = False
+            is_multi_axis = False
+            all_a2_fp32_sum_or_welford = bool(rnodes)
+            all_a2_online_softmax = bool(rnodes)
+            all_supported_single_axis_types = True
+            all_sum_types = True
             for rn in rnodes:
                 data = getattr(getattr(rn, "node", None), "data", None)
                 rsizes = data.get_reduction_size() if callable(getattr(data, "get_reduction_size", None)) else None
                 ranges = rn.get_ranges() if callable(getattr(rn, "get_ranges", None)) else None
-                # Multi-axis reductions stay on looped path for promoted r-tree rewrite.
+                rtype = getattr(data, "reduction_type", None)
                 if (rsizes is not None and len(rsizes) > 1) or (
                     isinstance(ranges, (tuple, list)) and len(ranges) >= 2 and len(ranges[1]) > 1
                 ):
-                    return False
-                rtype = getattr(data, "reduction_type", None)
-                if rtype == "online_softmax_reduce":
-                    return False
+                    is_multi_axis = True
+                if not multi_kernel:
+                    # Master default path: preserve its exact eligibility.
+                    if (rsizes is not None and len(rsizes) > 1) or (
+                        isinstance(ranges, (tuple, list)) and len(ranges) >= 2 and len(ranges[1]) > 1
+                    ):
+                        return False
+                    if rtype == "online_softmax_reduce":
+                        return False
+                else:
+                    if rtype not in ("sum", "online_softmax_reduce"):
+                        all_supported_single_axis_types = False
+                    if rtype != "sum":
+                        all_sum_types = False
+                is_welford = is_welford_reduction(rtype)
                 has_argreduce |= rtype in self._NPU_ARGREDUCE_TYPES
-                has_welford |= is_welford_reduction(rtype)
+                has_welford |= is_welford
+                if not is_a5:
+                    dtype = getattr(data, "dtype", None)
+                    src_dtype = getattr(data, "src_dtype", None)
+                    if not (
+                        (rtype == "sum" or is_welford)
+                        and dtype == torch.float32
+                        and src_dtype == torch.float32
+                    ):
+                        all_a2_fp32_sum_or_welford = False
+                    if not (
+                        rtype == "online_softmax_reduce"
+                        and dtype == torch.float32
+                        and src_dtype == torch.float32
+                    ):
+                        all_a2_online_softmax = False
+
+            if not is_a5 and all_a2_online_softmax:
+                # Qualify all buffers in the finalized fused kernel, including
+                # the pointwise exp/div and epilogue nodes that are outside
+                # reduction_nodes(). Missing or opaque dependencies fail closed.
+                collected = NPUTritonKernel._npu_collect_ir_buffer_dtypes(
+                    (*rnodes, *sched_nodes), include_writes=True
+                )
+                qualified_dtypes = {torch.float32, torch.float16, torch.bfloat16}
+                if (
+                    collected is None
+                    or not collected[0]
+                    or not collected[1]
+                    or not (collected[0] | collected[1]).issubset(qualified_dtypes)
+                ):
+                    all_a2_online_softmax = False
+
+            a2_single_axis_sum_reads_fp32 = False
+            if (
+                not is_a5
+                and not is_multi_axis
+                and all_a2_fp32_sum_or_welford
+                and all_sum_types
+            ):
+                # A2 single-axis sum admission requires explicit IR read/write
+                # buffer dtype evidence across the finalized fused node set
+                # (should_use_persistent_reduction runs during codegen_node
+                # after Scheduler fusion completes, so features.scheduler_nodes()
+                # already includes any fused prologue/epilogue nodes such as
+                # fp16 -> fp32 -> sum or sum -> fp16). Missing, unreadable or
+                # non-MemoryDep buffer facts fail closed, including an absent
+                # write-buffer proof.
+                collected = NPUTritonKernel._npu_collect_ir_buffer_dtypes(
+                    (*rnodes, *sched_nodes), include_writes=True
+                )
+                if collected is not None:
+                    a2_sum_read_dtypes, a2_sum_write_dtypes = collected
+                    a2_single_axis_sum_reads_fp32 = (
+                        a2_sum_read_dtypes == {torch.float32}
+                        and a2_sum_write_dtypes == {torch.float32}
+                    )
+
+            a2_bn_buffers_fp32 = False
+            if (
+                not is_a5
+                and is_multi_axis
+                and all_a2_fp32_sum_or_welford
+                and not has_argreduce
+            ):
+                # Multi-axis FP32 sum/Welford admission must also verify all
+                # fused prologue/epilogue read/write buffers (rejecting bool
+                # epilogues or non-FP32 prologues). BatchNorm training forward
+                # fuses running_mean/running_var in-place mutations whose
+                # scheduler nodes carry a mutation StarDep (and optional
+                # ordering WeakDep) for their own mutated targets, so allow
+                # only those declared mutation deps while still validating the
+                # mutated target buffer dtype.
+                collected = NPUTritonKernel._npu_collect_ir_buffer_dtypes(
+                    (*rnodes, *sched_nodes),
+                    include_writes=True,
+                    allow_mutation_deps=True,
+                )
+                if collected is not None:
+                    a2_bn_read_dtypes, a2_bn_write_dtypes = collected
+                    a2_bn_buffers_fp32 = (
+                        a2_bn_read_dtypes == {torch.float32}
+                        and a2_bn_write_dtypes == {torch.float32}
+                    )
+
+            layout_fact = None
+            if multi_kernel:
+                layout_fact = self._npu_flat_reduction_layout_proven(
+                    rnodes, r_int, features
+                )
+                if layout_fact is None:
+                    return False
+                if is_a5 and hint == ReductionHint.DEFAULT:
+                    # Explicit MK keeps master's DEFAULT rejection unless this
+                    # is the flattened multi-output reduction form; the layout
+                    # proof above, not node count/shape strings, qualifies it.
+                    if len(rnodes) <= 1 or not all_sum_types:
+                        return False
+            baseline_gate = (
+                has_welford
+                or has_argreduce
+                or len(rnodes) > 1
+                or len(sched_nodes) > 1
+            )
+            if not is_a5:
+                # Narrow A2 explicit-MK predicate: verified 910B4 only,
+                # generic multi-axis FP32 sum/Welford with the qualified
+                # baseline gate and the same flat-layout proof. A separate
+                # narrow single-axis online-softmax predicate admits only
+                # qualified FP32/FP16/BF16 inputs with read-buffer dtype
+                # proof, INNER hint and the same proven flat layout.
+                # Ordinary FP32 single-axis sums use the qualified small
+                # reduction range with proven FP32 IR buffer dtypes. Other
+                # single-axis paths and DEFAULT single ordinary reductions stay
+                # closed.
+                a2_bn_admitted = (
+                    is_multi_axis
+                    and all_a2_fp32_sum_or_welford
+                    and a2_bn_buffers_fp32
+                    and not has_argreduce
+                    and baseline_gate
+                )
+                a2_online_softmax_admitted = (
+                    not is_multi_axis
+                    and 0 < r_int <= MAX_SOFTMAX_MULTI_KERNEL_WIDTH
+                    and all_a2_online_softmax
+                    and not has_argreduce
+                    and not has_welford
+                    and hint == ReductionHint.INNER
+                    and baseline_gate
+                )
+                a2_single_axis_sum_admitted = (
+                    not is_multi_axis
+                    and 1 < r_int <= NPUTritonKernel._A2_SINGLE_AXIS_SUM_MAX_RNUMEL
+                    and all_a2_fp32_sum_or_welford
+                    and all_sum_types
+                    and not has_argreduce
+                    and a2_single_axis_sum_reads_fp32
+                    and hint == ReductionHint.INNER
+                )
+                if not (
+                    a2_bn_admitted
+                    or a2_online_softmax_admitted
+                    or a2_single_axis_sum_admitted
+                ):
+                    return False
+            if not baseline_gate:
+                if not multi_kernel:
+                    return False
+                # New explicit-MK single-node admissions are limited to proven
+                # single-axis sum / online-softmax paths with a static x extent.
+                if is_multi_axis:
+                    return False
+                if not isinstance(xnumel, (sympy.Integer, int)):
+                    return False
+                if not all_supported_single_axis_types or not rnodes:
+                    return False
+                if hint == ReductionHint.DEFAULT:
+                    return False
+            est_buffers = (
+                PERSISTENT_REDUCTION_MAX_BUFFERS
+                if (has_welford or has_argreduce or len(rnodes) > 1)
+                else PERSISTENT_REDUCTION_MIN_BUFFERS
+            )
+            if a2_capability is not None:
+                ub_bytes = a2_capability.ub_bytes
+            else:
+                ub_bytes = device_props.get_npu_ub_size_bytes()
+            if persistent_reduction_ub_bytes(r_block, est_buffers) > ub_bytes:
+                return False
+            if multi_kernel:
+                self._npu_flat_reduction_layout = layout_fact
+            return True
         except Exception:
             return False
-
-        if not (has_welford or has_argreduce or len(rnodes) > 1 or len(sched_nodes) > 1):
-            return False
-        est_buffers = 5 if (has_welford or has_argreduce or len(rnodes) > 1) else 4
-        return (r_block * 4 * est_buffers) <= device_props.get_npu_ub_size_bytes()
 
     def create_cse_var(self, *args, **kwargs):
         # Use the NPU CSE variable so every value carries its reduction
@@ -6317,6 +7033,8 @@ class NPUTritonKernel(TritonKernel):
             """
             from torch_npu._inductor.triton_experimental import npu_triton_heuristics
             from torch_npu._inductor.triton_experimental import npu_triton_helpers
+            from torch._inductor.runtime import triton_helpers as upstream_triton_helpers
+            from torch_npu._inductor.triton_experimental import npu_triton_helpers as triton_helpers
             from torch_npu._inductor.triton_experimental.npu_triton_helpers import libdevice, math as tl_math
             """
         )
@@ -9482,9 +10200,30 @@ class NPUTritonScheduling(TritonScheduling):
     # reach ``_build_combo_kernel``; using one construction path keeps their
     # dispatch semantics aligned.  The benchmark's generic ComboKernel needs
     # the NPU preamble independently of the final TE-reject routing.
-    def create_kernel_choices(self, kernel_features, kernel_args, kernel_kwargs):
-        """Override to always use NPUTritonKernel."""
-        return [self.kernel_type(*kernel_args, **kernel_kwargs)]
+    def create_kernel_choices(
+        self, kernel_features, kernel_args, kernel_kwargs, *, allow_tma_variants=False
+    ):
+        """Override to always use NPUTritonKernel.
+
+        Upstream ``add_multi_kernel_choices`` marks every returned genuine
+        candidate with ``_in_multi_kernel = True`` only in newer PyTorch
+        (verified on 2.16); the 2.13 implementation returns the same candidate
+        list without the marker. Normalize that membership fact on the actual
+        returned choices so candidate-only layout handling does not depend on
+        the torch version. A single choice (MK disabled, singleton, or no
+        persistent/cooperative sibling) stays unmarked, matching the newer
+        upstream contract.
+        """
+        kernel = self.kernel_type(*kernel_args, **kernel_kwargs)
+        if config.triton.multi_kernel:
+            choices = self.add_multi_kernel_choices(
+                kernel, kernel_args, dict(kernel_kwargs)
+            )
+            if len(choices) > 1:
+                for choice in choices:
+                    choice._in_multi_kernel = True
+            return choices
+        return [kernel]
 
     def _npu_writes_permuted_output(self, node):
         """True iff `node` writes an output buffer with a non-contiguous,
@@ -11267,9 +12006,13 @@ def {combine_name}(in_ptr0, out_ptr0, xnumel, r0_numel, XBLOCK : tl.constexpr, R
         # tree can hold static nodes (ViT: r0_1=197 seq + r0_2=N batch) that must NOT be
         # looped. Only populated for promoted trees; .get()-guarded below.
         kernel._npu_rtree_node_dynamic = {}
+        _flat_persistent_candidate = (
+            NPUTritonKernel._npu_flat_persistent_layout(kernel) is not None
+        )
         if (
             kernel._npu_rtree_real_block
             and kernel.inside_reduction
+            and not _flat_persistent_candidate
         ):
             # A multi-pass fusion (disable_reduction splits the online softmax
             # into a max pass and an exp/sum pass) emits its post-pass reduce
@@ -11300,6 +12043,7 @@ def {combine_name}(in_ptr0, out_ptr0, xnumel, r0_numel, XBLOCK : tl.constexpr, R
         if (
             kernel._npu_rtree_real_block
             and kernel.inside_reduction
+            and not _flat_persistent_candidate
         ):
             sv = V.graph.sizevars
 
@@ -11960,7 +12704,9 @@ def {combine_name}(in_ptr0, out_ptr0, xnumel, r0_numel, XBLOCK : tl.constexpr, R
             config.test_configs.runtime_triton_shape_assert
             and sum(t.is_reduction and t.tensor_dim is not None for t in kernel.range_trees) <= 1
             and all(
-                t.prefix in getattr(kernel, "_npu_rtree_promoted", {}) or len(_ordered_free_nodes(t, 0)) <= 1
+                not t.is_loop
+                or t.prefix in getattr(kernel, "_npu_rtree_promoted", {})
+                or len(_ordered_free_nodes(t, 0)) <= 1
                 for t in kernel.range_trees if t.is_reduction
             )
         ):
