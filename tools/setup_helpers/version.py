@@ -16,11 +16,11 @@ import os
 def get_version() -> str:
     """Return the torch_npu package version.
 
-    Honors the ``TORCH_VERSION`` environment variable; falls back to the
+    Honors a CI package version override, then ``TORCH_VERSION``; falls back to the
     installed PyTorch version (with any local tag, e.g. ``+cpu``, stripped)
     when it is unset.
     """
-    version = os.environ.get("TORCH_VERSION")
+    version = os.environ.get("TORCH_NPU_PACKAGE_VERSION") or os.environ.get("TORCH_VERSION")
     if version:
         return version.strip()
     # An installed torch_npu registers a torch.backends entrypoint, so a bare

@@ -11,7 +11,7 @@ on:
 jobs:
   Build:
     select: selected_by_default
-    runs-on: [ self-hosted, op_plugin, "${{ matrix.runner }}", cpu=32 ]
+    runs-on: [self-hosted, "pta_version", "${{ matrix.runner }}", "cpu=32"]
     container:
       image: swr.cn-north-4.myhuaweicloud.com/frameworkptadapter/pytorch_master_${{ matrix.arch }}_builder:cann-9.2.0-20261128
     strategy:
@@ -69,7 +69,7 @@ jobs:
           access-key: ${{ secrets.CI_ARTIFACTS_STAGING_AK }}
           secret-key: ${{ secrets.CI_ARTIFACTS_STAGING_SK }}
           artifact-path: dist/*.whl*
-          object-prefix: pypi/packages/ascend/repos/pypi/nightly/torch_npu/
+          object-prefix: pypi/packages/ascend/repos/pypi/nightly/torch-npu/
           if-no-files-found: error
           task-num: 5
           enable-checkpoint: true

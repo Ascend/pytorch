@@ -59,7 +59,7 @@ stages:
         permissions:
           repository: read
           id-token: write
-        uses: pipelineascode/buildkit-dev/.gitcode/workflows/reusable-build-image.yml@v1.0.1
+        uses: pipelineascode/buildkit-dev/.gitcode/workflows/reusable-build-image.yml@v2.3.0
         with:
           dockerfile_url: ${{ env.DOCKERFILE_URL }}
           harbor_registry: ${{ env.SWR_REGISTRY }}
@@ -94,7 +94,7 @@ stages:
           LATEST_IMAGE: "${{ env.NIGHTLY_IMAGE }}:latest"
         steps:
           - name: swr login via oidc
-            uses: pipelineascode/buildkit-dev/.gitcode/actions/swr-login@v1.0.1
+            uses: pipelineascode/buildkit-dev/.gitcode/actions/swr-login@v2.3.0
             with:
               account_id: ${{ env.OIDC_ACCOUNT_ID }}
               registry: ${{ env.SWR_REGISTRY }}

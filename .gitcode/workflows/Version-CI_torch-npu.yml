@@ -1,0 +1,197 @@
+name: Version-CI_Torch-npu
+
+on:
+  schedule:
+    - cron: '30 3 * * *'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 构建类型
+        type: choice
+        options: ['nightly', 'version']
+        default: nightly
+      group:
+        description: 构建组合
+        type: choice
+        options: ['master', '26.2.0', '26.3.0']
+        default: master
+      target:
+        description: 可选，逗号分隔的 torch 版本；留空构建整个组合
+        type: string
+      build_number:
+        description: version 转测可选，wheel 构建序号
+        type: string
+
+permissions:
+  repository: read
+
+stages:
+  prepare:
+    name: Resolve build plans
+    jobs:
+      resolve:
+        runs-on: [self-hosted, default, x86, cpu=2]
+        container:
+          image: swr.cn-north-4.myhuaweicloud.com/atlas-ci/common:latest
+        outputs:
+          targets: ${{ steps.plan.outputs.targets }}
+        steps:
+          - name: Checkout pipeline scripts
+            uses: checkout
+            with:
+              fetch-depth: 1
+          - name: Resolve sources and package versions
+            id: plan
+            env:
+              GROUP: ${{ inputs.group }}
+              TARGET: ${{ inputs.target }}
+              WHEEL_MODE: ${{ inputs.mode }}
+              REQUESTED_WHEEL_BUILD_NUMBER: ${{ inputs.build_number }}
+              TRIGGER_EVENT: ${{ atomgit.event_name }}
+            run: python3 .gitcode/scripts/version_build.py plan
+          - name: Save pinned source plan
+            uses: upload-artifact
+            with:
+              name: wheel-plan
+              path: wheel-plan.json
+              overwrite: true
+
+  wheels:
+    name: Build wheels
+    jobs:
+      build_v2160: &wheel_job
+        permissions:
+          repository: read
+        name: build_v2.16.0
+        if: ${{ contains(jobs.resolve.outputs.targets, 'v2.16.0') }}
+        runs-on: [self-hosted, "pta_version", "${{ matrix.runner }}", "cpu=32"]
+        container:
+          image: swr.cn-north-4.myhuaweicloud.com/frameworkptadapter/pytorch_master_${{ matrix.arch }}_builder:cann-9.2.0-20261128
+        strategy:
+          fail-fast: false
+          matrix:
+            python: ['3.11', '3.12', '3.13', '3.14']
+            arch: [aarch64, x86_64]
+            include:
+              - {arch: aarch64, runner: arm}
+              - {arch: x86_64, runner: x86}
+        env:
+          PY_VERSION: ${{ matrix.python }}
+          BUILD_TARGET: v2.16.0
+        steps:
+          - name: Checkout pipeline scripts
+            uses: checkout
+            with:
+              ref: ${{ atomgit.sha }}
+              fetch-depth: 0
+              persist-credentials: false
+          - name: Download pinned source plan
+            uses: download-artifact
+            with:
+              name: wheel-plan
+              path: ./
+          - name: Prepare pinned source and wheel inputs
+            id: plan
+            run: python3 .gitcode/scripts/version_build.py prepare
+          - name: Build and validate wheel
+            id: build
+            uses: BOCHENGZHANG/ci-infra_bc/.gitcode/actions/build-wheel@56ca07c2a7e090039012888442b88c187f8ee703
+            env:
+              TORCH_WHEEL_VERSION: ${{ steps.plan.outputs.torch_wheel_version }}
+            with:
+              build_script: .gitcode/scripts/build_version_wheel.sh
+              working_directory: wheel-source
+              python: python${{ matrix.python }}
+              python_version: ${{ matrix.python }}
+              expected_arch: ${{ matrix.arch }}
+              expected_tag: ${{ steps.plan.outputs.wheel_tag }}
+              wheel_pattern: torch_npu-*.whl
+              package_name: torch-npu
+              package_version: ${{ steps.plan.outputs.version }}
+              build_tag: ${{ steps.plan.outputs.build_tag }}
+              source_ref: ${{ steps.plan.outputs.sha }}
+              generate_metadata: ${{ steps.plan.outputs.generate_metadata }}
+              output_dir: wheel-output
+          - name: Upload validated wheels to OBS
+            uses: obs-upload
+            with:
+              endpoint: https://obs.cn-southwest-2.myhuaweicloud.com
+              bucket: ascend-ci-artifacts-staging
+              access-key: ${{ secrets.CI_ARTIFACTS_STAGING_AK }}
+              secret-key: ${{ secrets.CI_ARTIFACTS_STAGING_SK }}
+              artifact-path: wheel-output/*.whl*
+              object-prefix: ${{ steps.plan.outputs.prefix }}
+              if-no-files-found: error
+      build_v2100:
+        <<: *wheel_job
+        name: build_v2.10.0
+        if: ${{ contains(jobs.resolve.outputs.targets, 'v2.10.0') }}
+        container:
+          image: swr.cn-north-4.myhuaweicloud.com/frameworkptadapter/pytorch_2.10.0_${{ matrix.arch }}_builder:cann-9.2.0-20261128
+        strategy: &py310_strategy
+          fail-fast: false
+          matrix:
+            python: ['3.10', '3.11', '3.12', '3.13', '3.14']
+            arch: [aarch64, x86_64]
+            include:
+              - {arch: aarch64, runner: arm}
+              - {arch: x86_64, runner: x86}
+        env:
+          PY_VERSION: ${{ matrix.python }}
+          BUILD_TARGET: v2.10.0
+      build_v2110:
+        <<: *wheel_job
+        name: build_v2.11.0
+        if: ${{ contains(jobs.resolve.outputs.targets, 'v2.11.0') }}
+        container:
+          image: swr.cn-north-4.myhuaweicloud.com/frameworkptadapter/pytorch_2.11.0_${{ matrix.arch }}_builder:cann-9.2.0-20261128
+        strategy: *py310_strategy
+        env:
+          PY_VERSION: ${{ matrix.python }}
+          BUILD_TARGET: v2.11.0
+      build_v2120:
+        <<: *wheel_job
+        name: build_v2.12.0
+        if: ${{ contains(jobs.resolve.outputs.targets, 'v2.12.0') }}
+        container:
+          image: swr.cn-north-4.myhuaweicloud.com/frameworkptadapter/pytorch_2.12.0_${{ matrix.arch }}_builder:cann-9.2.0-20261128
+        strategy: *py310_strategy
+        env:
+          PY_VERSION: ${{ matrix.python }}
+          BUILD_TARGET: v2.12.0
+      build_v2130:
+        <<: *wheel_job
+        name: build_v2.13.0
+        if: ${{ contains(jobs.resolve.outputs.targets, 'v2.13.0') }}
+        container:
+          image: swr.cn-north-4.myhuaweicloud.com/frameworkptadapter/pytorch_2.13.0_${{ matrix.arch }}_builder:cann-9.2.0-20261128
+        strategy: *py310_strategy
+        env:
+          PY_VERSION: ${{ matrix.python }}
+          BUILD_TARGET: v2.13.0
+      build_v2140:
+        <<: *wheel_job
+        name: build_v2.14.0
+        if: ${{ contains(jobs.resolve.outputs.targets, 'v2.14.0') }}
+        container:
+          image: swr.cn-north-4.myhuaweicloud.com/frameworkptadapter/pytorch_2.14.0_${{ matrix.arch }}_builder:cann-9.2.0-20261128
+        strategy: *py310_strategy
+        env:
+          PY_VERSION: ${{ matrix.python }}
+          BUILD_TARGET: v2.14.0
+      build_v2150:
+        <<: *wheel_job
+        name: build_v2.15.0
+        if: ${{ contains(jobs.resolve.outputs.targets, 'v2.15.0') }}
+        container:
+          image: swr.cn-north-4.myhuaweicloud.com/frameworkptadapter/pytorch_2.15.0_${{ matrix.arch }}_builder:cann-9.2.0-20261128
+        env:
+          PY_VERSION: ${{ matrix.python }}
+          BUILD_TARGET: v2.15.0
+      build_v2170:
+        <<: *wheel_job
+        name: build_v2.17.0
+        if: ${{ contains(jobs.resolve.outputs.targets, 'v2.17.0') }}
+        env:
+          PY_VERSION: ${{ matrix.python }}
+          BUILD_TARGET: v2.17.0
