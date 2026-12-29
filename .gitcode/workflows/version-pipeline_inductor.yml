@@ -77,7 +77,7 @@ stages:
         uses: .gitcode/workflows/_build_inductor.yml
         with:
           torch_version: "v2.10.0"
-          service_branch: "v2.10.0-26.3.0"
+          service_branch: "v2.10.0"
           arch: ${{ matrix.arch }}
           py_version: ${{ matrix.py }}
           CP_DOCKER_IMG: ${{ matrix.img }}
@@ -97,7 +97,7 @@ stages:
         uses: .gitcode/workflows/_build_inductor.yml
         with:
           torch_version: "v2.13.0"
-          service_branch: "v2.13.0-26.3.0"
+          service_branch: "master"
           arch: ${{ matrix.arch }}
           py_version: ${{ matrix.py }}
           CP_DOCKER_IMG: ${{ matrix.img }}
