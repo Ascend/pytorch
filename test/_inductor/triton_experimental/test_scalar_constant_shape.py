@@ -54,7 +54,6 @@ class TestShapeAssertFormatting(TestCase):
             self.assertIn(f"tmp0.shape[{axis}] == {dim}", actual)
         self.assertNotIn("tmp0.shape ==", actual)
 
-    @unittest.skip("currently not passing")
     @torch._inductor.config.patch({"test_configs.runtime_triton_shape_assert": True})
     def test_other_kernel_uses_original_check(self):
         if not _reentered():
@@ -84,7 +83,6 @@ class TestShapeAssertFormatting(TestCase):
             common.check_shape = saved_check
             codegen._original_check_shape = saved_original
 
-    @unittest.skip("currently not passing")
     @torch._inductor.config.patch({"test_configs.runtime_triton_shape_assert": False})
     def test_disabled_shape_assert_uses_original_check(self):
         if not _reentered():
@@ -142,7 +140,6 @@ class TestShapeAssertFormatting(TestCase):
 
 
 class TestScalarConstantShape(TestCase):
-    @unittest.skip("currently not passing")
     @dtypes(torch.float16, torch.float32)
     @parametrize("shape", [(), (1,)])
     @torch._inductor.config.patch({
@@ -227,7 +224,6 @@ class TestWideInt64ConstantMetadata(TestCase):
         self.assertFalse(_npu_body_has_wide_int64_constant(body(node(2**40, torch.float32))))
         self.assertFalse(_npu_body_has_wide_int64_constant(body()))
 
-    @unittest.skip("currently not passing")
     @unittest.skipIf(not torch.npu.is_available(), "requires an NPU")
     @torch._inductor.config.patch({
         "implicit_fallbacks": False,
@@ -264,7 +260,6 @@ class TestWideInt64ConstantMetadata(TestCase):
         finally:
             torch._dynamo.reset()
 
-    @unittest.skip("currently not passing")
     @unittest.skipIf(not torch.npu.is_available(), "requires an NPU")
     @torch._inductor.config.patch({
         "implicit_fallbacks": False,
@@ -314,12 +309,4 @@ if __name__ == "__main__":
     # the NPU-gated tests skip before re-entering, so neither process touches
     # NPU devices or activates TE compilation.
     os.environ.setdefault("TORCHINDUCTOR_NPU_BACKEND", "triton_experimental")
-    # NPUTritonTemplate 模板钩子待适配：激活 triton_experimental 后端会在导入期抛
-    # RuntimeError；触发一次后 triton_experimental 子包已缓存，后续可直接导入
-    # codegen 子模块执行纯单元测试。产品修复后移除本兜底。
-    try:
-        import torch_npu._inductor  # noqa: F401
-    except RuntimeError as exc:
-        if "default NPU template renderer " not in str(exc):
-            raise
     run_tests()

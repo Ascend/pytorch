@@ -230,7 +230,6 @@ class TestTEComboKernel(TestCase):
         code = self.assert_combo_result(shared, inputs[0], expected_combo=False)
         self.assertEqual(code.count(".run("), 1)
 
-    @unittest.skip("currently not passing")
     def test_foreach_add_and_unary(self):
         def binary(a, b, c, d):
             return torch._foreach_add([a, b], [c, d])
@@ -252,7 +251,6 @@ class TestTEComboKernel(TestCase):
                 code = self.assert_combo_result(fn, *fn_inputs, expected_combo=expected_combo)
                 self.assertEqual("npu_triton_heuristics.foreach" in code, expected_combo)
 
-    @unittest.skip("currently not passing")
     @runIfVersion(max="2.15")
     def test_mixed_shapes_and_noncontiguous_fall_back(self):
         x = torch.randn(1025, device="npu")
@@ -303,7 +301,6 @@ class TestTEComboKernel(TestCase):
                 else:
                     self.assert_generic_combo(code, 2)
 
-    @unittest.skip("currently not passing")
     @runIfVersion(max="2.15")
     def test_benchmark_dispatch_matches_codegen(self):
         """Regression: generic combo members need the linearize preamble.
@@ -360,7 +357,6 @@ class TestTEComboKernel(TestCase):
                 torch.testing.assert_close(actual, expected)
                 self.assertNotIn("te_combo_meta", code)
 
-    @unittest.skip("currently not passing")
     def test_benchmark_dispatch_te_disabled_and_blocks_off(self):
         """Compile generic benchmark candidates with TE and block stitching off.
 
@@ -475,7 +471,6 @@ class TestTEComboKernel(TestCase):
         with mock.patch.object(combo, "_soc_version_no_init", side_effect=RuntimeError("no driver")):
             self.assertFalse(combo._triton_supports_noinline_pointers())
 
-    @unittest.skip("currently not passing")
     @unittest.skipIf(_TORCH_VERSION < (2, 14), "generic combo kernel requires PyTorch >= 2.14")
     def test_generic_inline_2d_members_fall_back_to_upstream_codegen(self):
         # Multiple x and y programs are required: an x-only pid cannot drive the
@@ -496,7 +491,6 @@ class TestTEComboKernel(TestCase):
         self.assertIn("npu_triton_helpers as triton_helpers", code)
         self.assertIn("npu_triton_helpers import libdevice, math as tl_math", code)
 
-    @unittest.skip("currently not passing")
     @runIfVersion(max="2.15")
     def test_reduction_and_dynamic_shapes_fall_back(self):
         def reduction(x, y):
@@ -551,7 +545,6 @@ class TestTEComboKernel(TestCase):
             self.assertNotIn("@triton.jit(noinline=True)", code)
             self.assertEqual(code.count(".run("), 1)
 
-    @unittest.skip("currently not passing")
     def test_standalone_kernel_does_not_arm_rsplit(self):
         """The regular TE scheduler arms rsplit only with its combine stage.
 
@@ -627,7 +620,6 @@ class TestTEComboKernel(TestCase):
             "a split without a combine kernel is a wrong answer",
         )
 
-    @unittest.skip("currently not passing")
     def test_per_subkernel_blocks_demotes_before_construction(self):
         """Without noinline pointer support a higher-dim per-sub-kernel-blocks
         combo must not be built with the flag still on.
@@ -675,7 +667,6 @@ class TestTEComboKernel(TestCase):
                 "on when the backend cannot lower noinline pointer arguments",
             )
 
-    @unittest.skip("currently not passing")
     def test_64bit_members_do_not_linearize_unlinearizable_combo(self):
         """A member needing 64-bit indexing must not be linearized inside a combo
         that cannot linearize it.

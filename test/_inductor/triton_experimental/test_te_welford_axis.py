@@ -15,7 +15,6 @@ class TestWelfordVarMeanAxis(TestCase):
             options={"npu_backend": "triton_experimental"},
         )
 
-    @unittest.skip("currently not passing")
     def test_global_var_mean(self):
         if not torch.npu.is_available():
             self.skipTest("requires an NPU")
@@ -35,7 +34,6 @@ class TestWelfordVarMeanAxis(TestCase):
         torch.testing.assert_close(actual_var, expected_var, rtol=1e-4, atol=1e-4)
         torch.testing.assert_close(actual_mean, expected_mean, rtol=1e-5, atol=1e-6)
 
-    @unittest.skip("currently not passing")
     def test_large_magnitude_mean_does_not_overflow(self):
         """The welford mean must not form an unnormalized partial sum.
 

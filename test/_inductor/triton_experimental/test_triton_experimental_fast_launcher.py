@@ -9,7 +9,6 @@ Run queue variants in fresh processes with TASK_QUEUE_ENABLE=0 and =1.
 """
 
 import gc
-import unittest
 import weakref
 from contextlib import ExitStack
 from types import SimpleNamespace
@@ -454,7 +453,6 @@ class TestFastLauncherCompile(TestCase):
         self.addCleanup(stack.close)
         stack.enter_context(isolated_fast_config(True))
 
-    @unittest.skip("currently not passing")
     @parametrize("enabled", [False, True])
     def test_compile_positive_hit_and_disable(self, enabled):
         with config.patch("use_fast_triton_launcher", enabled), observe_fast_builds() as records:
@@ -471,7 +469,6 @@ class TestFastLauncherCompile(TestCase):
         else:
             self.assertFalse(any(record["fast"] is not None for record in records))
 
-    @unittest.skip("currently not passing")
     def test_dynamic_shapes_hit_fast(self):
         with observe_fast_builds() as records:
             compiled = torch.compile(
@@ -484,7 +481,6 @@ class TestFastLauncherCompile(TestCase):
                     self.assertEqual(compiled(x), torch.relu(x + 1))
         self.assertGreater(sum(record["calls"] for record in records), 0)
 
-    @unittest.skip("currently not passing")
     def test_nondefault_stream_and_graph_replay(self):
         stream = torch.npu.Stream()
         stream.wait_stream(torch.npu.current_stream())

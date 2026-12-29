@@ -1,5 +1,4 @@
 # Owner(s): ["module: tests"]
-import unittest
 import torch
 from torch._inductor.utils import run_and_get_code
 from torch.testing._internal.common_utils import (
@@ -71,7 +70,6 @@ class TestInt32Overflow(TestCase):
                 "(x0index).to(tl.float32)",
             )
 
-    @unittest.skip("currently not passing")
     def test_non_linearize_in_range_reduction_grid_exact(self):
         # In-range non-linearize reduction: the launcher grid must be exactly
         # ceil(xnumel/XBLOCK). The heuristics' grid_0 defaults to the persistent
@@ -103,7 +101,6 @@ class TestInt32Overflow(TestCase):
 
 
 
-    @unittest.skip("currently not passing")
     def test_expand_over_int32_blocks_odometer_i64(self):
         # Oversized-block-count dispatch audit: a static numel >= 2^31 must
         # never become
@@ -134,7 +131,6 @@ class TestInt32Overflow(TestCase):
             self.assertNotRegex(code, r"numel = 2\d{9}")
             self.assertNotRegex(code, r"numel : tl.constexpr = 2\d{9}")
 
-    @unittest.skip("currently not passing")
     def test_dtype_role_isolation_pins(self):
         # P0 pin: the dtype-role separation is currently BY CONVENTION (three
         # mutually-counteracting global patches; see NPUTritonKernel.

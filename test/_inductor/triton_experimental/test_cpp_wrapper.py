@@ -311,7 +311,6 @@ class TestTritonCppWrapper(unittest.TestCase):
         )
         winner.assert_called_with(1, stream=7)
 
-    @unittest.skip("currently not passing")
     def test_cpp_wrapper_downcast_writeback(self):
         if not torch.npu.is_available():
             self.skipTest("NPU is required")
@@ -357,7 +356,6 @@ class TestTritonCppWrapper(unittest.TestCase):
             torch.testing.assert_close(add_one(x), x + 1)
             self.assertEqual(CudaKernelParamCache.get(name)["runtime_bin_path"], first_path)
 
-    @unittest.skip("currently not passing")
     def test_cpp_wrapper_run_and_any_dims_shim(self):
         if not torch.npu.is_available():
             self.skipTest("NPU is required")

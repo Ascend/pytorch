@@ -26,7 +26,6 @@ class TestAotiLowering(TestCase):
         torch._dynamo.reset()
         super().tearDown()
 
-    @unittest.skip("currently not passing")
     @unittest.skipUnless(
         hasattr(torch.ops.aten.mm, "dtype"), "requires aten.mm.dtype"
     )
@@ -57,7 +56,6 @@ class TestAotiLowering(TestCase):
         )
         self.assertIn(expected_call, "\n".join(code))
 
-    @unittest.skip("currently not passing")
     def test_inplace_constant_pad(self):
         def fn(x):
             x = torch.ops.aten.constant_pad_nd(x + 1, (0, 1, 0, 0), 12345.0)
@@ -73,7 +71,6 @@ class TestAotiLowering(TestCase):
         self.assertEqual(actual, fn(x), atol=1e-2, rtol=1e-2)
         self.assertEqual(counters["inductor"]["inplace_padding"] - before, 1)
 
-    @unittest.skip("currently not passing")
     def test_scatter_src_cpp_shim(self):
         def fn(x, index, src):
             return x.scatter(1, index, src)
@@ -99,7 +96,6 @@ class TestAotiLowering(TestCase):
             "\n".join(code),
         )
 
-    @unittest.skip("currently not passing")
     def test_constant_pad_preserves_int64_values(self):
         def fn(x):
             return torch.ops.aten.constant_pad_nd(x, (1, 1), 7)

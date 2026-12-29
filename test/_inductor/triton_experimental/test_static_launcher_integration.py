@@ -20,7 +20,6 @@ import inspect
 import os
 import pickle
 import tempfile
-import unittest
 import weakref
 from contextlib import contextmanager, ExitStack, nullcontext
 from contextvars import ContextVar
@@ -1787,7 +1786,6 @@ class TestTritonExperimentalStaticLauncherIntegration(TestCase):
             *args,
         )
 
-    @unittest.skip("currently not passing")
     @parametrize("dtype", ["float32", "float16", "int32"])
     @SupportedDevices(["Ascend910B", "Ascend910_93", "Ascend950"])
     def test_static_pointwise(self, dtype):
@@ -2000,7 +1998,6 @@ class TestTritonExperimentalStaticLauncherIntegration(TestCase):
             self.assertEqual(ordinary_output.cpu(), torch.tensor([float(value)]))
             self.assertEqual(static_output.cpu(), ordinary_output.cpu())
 
-    @unittest.skip("currently not passing")
     @SupportedDevices(["Ascend910B", "Ascend910_93", "Ascend950"])
     def test_static_ineligible_falls_back_to_ordinary_launcher(self):
         # Force the eligibility failure without enabling GPU-specific save_cubin.
@@ -2085,7 +2082,6 @@ class TestTritonExperimentalStaticLauncherIntegration(TestCase):
             )
 
 
-    @unittest.skip("currently not passing")
     @parametrize("strict", [False, True])
     @SupportedDevices(["Ascend910B", "Ascend910_93", "Ascend950"])
     def test_disable_static_triton_launcher(self, strict):
@@ -2095,7 +2091,6 @@ class TestTritonExperimentalStaticLauncherIntegration(TestCase):
         }):
             self._check(self._pointwise, [self._inputs()], static=False)
 
-    @unittest.skip("currently not passing")
     @SupportedDevices(["Ascend910B", "Ascend910_93", "Ascend950"])
     def test_static_toggle_in_same_process(self):
         with config.patch("use_static_triton_launcher", False):
@@ -2103,7 +2098,6 @@ class TestTritonExperimentalStaticLauncherIntegration(TestCase):
         self._reset_memory_cache()
         self._check(self._pointwise, [self._inputs()])
 
-    @unittest.skip("currently not passing")
     @SupportedDevices(["Ascend910B", "Ascend910_93", "Ascend950"])
     def test_static_broadcast_noncontiguous(self):
         batches = []
@@ -2115,7 +2109,6 @@ class TestTritonExperimentalStaticLauncherIntegration(TestCase):
             batches.append((x, y))
         self._check(self._pointwise, batches)
 
-    @unittest.skip("currently not passing")
     @SupportedDevices(["Ascend910B", "Ascend910_93", "Ascend950"])
     def test_static_reduction_tail(self):
         def fn(x, y):
@@ -2127,7 +2120,6 @@ class TestTritonExperimentalStaticLauncherIntegration(TestCase):
         ]
         self._check(fn, batches)
 
-    @unittest.skip("currently not passing")
     @SupportedDevices(["Ascend910B", "Ascend910_93", "Ascend950"])
     def test_static_dynamic_shape(self):
         self._check(
@@ -2136,7 +2128,6 @@ class TestTritonExperimentalStaticLauncherIntegration(TestCase):
             dynamic=True,
         )
 
-    @unittest.skip("currently not passing")
     @SupportedDevices(["Ascend910B", "Ascend910_93", "Ascend950"])
     def test_static_empty_tensor(self):
         # Match upstream's mixed empty/nonempty case: a purely empty graph
@@ -2146,7 +2137,6 @@ class TestTritonExperimentalStaticLauncherIntegration(TestCase):
 
         self._check(fn, [(torch.rand(0, device="npu"), torch.rand(20, device="npu"))])
 
-    @unittest.skip("currently not passing")
     @SupportedDevices(["Ascend910B", "Ascend910_93", "Ascend950"])
     def test_static_nondefault_stream(self):
         with self._observe_launch():
@@ -2167,7 +2157,6 @@ class TestTritonExperimentalStaticLauncherIntegration(TestCase):
                 self.assertEqual(actual.cpu(), expected.cpu())
         # Correctness smoke test, not a deterministic wrong-stream detector.
 
-    @unittest.skip("currently not passing")
     @SupportedDevices(["Ascend910B", "Ascend910_93", "Ascend950"])
     def test_static_npu_graph_capture_replay(self):
         with self._observe_launch():
@@ -2201,7 +2190,6 @@ class TestTritonExperimentalStaticLauncherIntegration(TestCase):
                     rtol=1e-3,
                 )
 
-    @unittest.skip("currently not passing")
     @parametrize("relocate_triton_cache", [False, True])
     @config.patch({"fx_graph_cache": True, "bundle_triton_into_fx_graph_cache": True})
     @SupportedDevices(["Ascend910B", "Ascend910_93", "Ascend950"])

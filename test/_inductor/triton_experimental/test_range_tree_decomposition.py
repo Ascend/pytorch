@@ -1,7 +1,6 @@
 # Copyright (c) 2026 Huawei Technologies Co., Ltd
 # Owner(s): ["module: inductor"]
 
-import unittest
 import torch
 from torch._inductor.utils import run_and_get_code
 from torch.testing._internal.common_utils import TestCase, run_tests
@@ -18,7 +17,6 @@ class TestRedundantRangeTreeDecomposition(TestCase):
         torch._dynamo.reset()
         super().tearDown()
 
-    @unittest.skip("currently not passing")
     def test_partial_alternate_range_tree_span_is_folded(self):
         outer, choices, side = 6, 4, 8
 
@@ -46,7 +44,6 @@ class TestRedundantRangeTreeDecomposition(TestCase):
         self.assertIn("'npu_num_x_nodes': 3", source)
         self.assertNotIn("torch.ops.aten.select_scatter.default(", source)
 
-    @unittest.skip("currently not passing")
     def test_cross_tree_index_expression_is_not_registered_as_alias(self):
         outer, choices, side = 6, 4, 8
 

@@ -1,7 +1,6 @@
 # Copyright (c) 2026, Huawei Technologies Co., Ltd. All rights reserved.
 """Deterministic reduction selection and real compiled NPU numerical replay."""
 
-import unittest
 from types import SimpleNamespace
 from unittest import mock
 
@@ -59,7 +58,6 @@ instantiate_parametrized_tests(TestDeterministicAutotune)
 
 
 class TestDeterministicReductionNumerics(TestCase):
-    @unittest.skip("currently not passing")
     @parametrize("dtype", [torch.float32, torch.bfloat16])
     @parametrize("noncontiguous", [False, True])
     def test_fresh_compilation_forward_and_backward(self, dtype, noncontiguous):

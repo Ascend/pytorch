@@ -4,7 +4,6 @@ from typing import Callable
 import inspect
 import json
 import os
-import sys
 import unittest
 import warnings
 from importlib import import_module
@@ -157,24 +156,6 @@ def _find_all_importables(pkg):
     )
 
 
-# NPUTritonTemplate 的模板钩子待适配，flex_attention 及其子模块当前导入即抛
-# RuntimeError。walk_packages 会把这个异常交给 onerror，这里只忽略该子树；
-# ImportError 保持 walk_packages(onerror=None) 的默认行为静默跳过（例如 torch
-# 自带的 cutlass 可选依赖缺失），其余异常照旧抛出，避免覆盖被一并吞掉。
-_KNOWN_IMPORT_FAILURES = (
-    "torch_npu._inductor.triton_experimental.flex_attention",
-)
-
-
-def _ignore_known_import_failure(name):
-    if name.startswith(_KNOWN_IMPORT_FAILURES):
-        return
-    # 与 pkgutil.walk_packages(onerror=None) 的默认行为保持一致：ImportError 静默跳过
-    if isinstance(sys.exc_info()[1], ImportError):
-        return
-    raise
-
-
 def _discover_path_importables(pkg_pth, pkg_name):
     """Yield all importables under a given path and package.
 
@@ -196,7 +177,6 @@ def _discover_path_importables(pkg_pth, pkg_name):
             pkg_path
             for _, pkg_path, _ in pkgutil.walk_packages(
                 (str(pkg_dir_path), ), prefix=f'{pkg_pref}.',
-                onerror=_ignore_known_import_failure,
             )
         )
 
@@ -437,11 +417,7 @@ class TestPublicBindings(TestCase):
 
         for modname in _find_all_importables(torch_npu):
             try:
-                # torch_npu._inductor.triton_experimental.flex_attention 及其子模块
-                # 目前导入即抛 RuntimeError（NPUTritonTemplate 模板钩子待适配），
-                # 只排除该子树，其余模块仍逐个 import 校验。
                 if "__main__" in modname or modname.startswith("torch_npu.fxrt.gert_backend") or \
-                        modname.startswith("torch_npu._inductor.triton_experimental.flex_attention") or \
                         modname in ["torch_npu.dynamo.torchair.core._backend",
                                     "torch_npu.dynamo.torchair.core._torchair"]:
                     continue

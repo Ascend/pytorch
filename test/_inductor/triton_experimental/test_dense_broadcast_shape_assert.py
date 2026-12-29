@@ -223,7 +223,6 @@ class TestDenseBroadcastShapeAssert(TestCase):
             self.assertEqual(getattr(outer, "_npu_dense_broadcast_shape", None), ("XBLOCK",))
             self.assertIsNone(getattr(inner, "_npu_dense_broadcast_shape", None))
 
-    @unittest.skip("currently not passing")
     @unittest.skipIf(not torch.npu.is_available(), "requires NPU")
     def test_masked_index_expr_dense_broadcast_shape_assert_npu(self):
         """End-to-end NPU check: masked index_expr dense broadcast under runtime_triton_shape_assert=True."""
@@ -284,7 +283,6 @@ class TestDenseBroadcastShapeAssert(TestCase):
                 f"missing dense 2D assertion for {name}",
             )
 
-    @unittest.skip("currently not passing")
     @unittest.skipIf(not torch.npu.is_available(), "requires NPU")
     def test_value_expr_conversion_f16_bf16_shape_and_dtype_assert_npu(self):
         """End-to-end NPU check: value_expr honors fp16/bf16 under shape+dtype asserts."""

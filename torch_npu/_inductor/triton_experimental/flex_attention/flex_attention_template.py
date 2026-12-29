@@ -61,53 +61,8 @@ def _experimental_def_kernel():
 ExperimentalTemplateKernel.def_kernel = _experimental_def_kernel()
 
 
-def _experimental_generate():
-    tree = ast.parse(textwrap.dedent(inspect.getsource(shared_selector.NPUTritonTemplate.generate)))
-    matches = 0
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.FunctionDef) or node.name != "make_kernel_render":
-            continue
-        if len(node.args.args) != 1 or node.args.args[0].arg != "out_node":
-            raise RuntimeError("default NPU template renderer signature changed")
-        node.args.args.append(ast.arg(arg="hint_override"))
-        node.args.defaults.append(ast.Constant(value=None))
-        node.args.kwarg = ast.arg(arg="_kwargs")
-        node.body[:0] = ast.parse("""
-render_options = dict(kernel_options)
-if hint_override is not None:
-    render_options['hint_override'] = hint_override
-""").body
-        for call in ast.walk(node):
-            if not isinstance(call, ast.Call):
-                continue
-            if not isinstance(call.func, ast.Name) or call.func.id != "NPUTritonTemplateKernel":
-                continue
-            for keyword in call.keywords:
-                if keyword.arg is None and isinstance(keyword.value, ast.Name):
-                    if keyword.value.id == "kernel_options":
-                        keyword.value.id = "render_options"
-                        matches += 1
-    if matches != 1:
-        raise RuntimeError("default NPU template renderer structure changed")
-    ast.fix_missing_locations(tree)
-    namespace = dict(vars(shared_selector))
-    namespace["NPUTritonTemplateKernel"] = ExperimentalTemplateKernel
-    exec(compile(tree, inspect.getsourcefile(shared_selector.NPUTritonTemplate.generate), "exec"), namespace)
-    return namespace["generate"]
-
-
-def _experimental_runtime_renderer():
-    function = shared_selector.NPUTritonTemplate.make_runtime_renderer_factory
-    tree = ast.parse(textwrap.dedent(inspect.getsource(function)))
-    namespace = dict(vars(shared_selector))
-    namespace["NPUTritonTemplateKernel"] = ExperimentalTemplateKernel
-    exec(compile(tree, inspect.getsourcefile(function), "exec"), namespace)
-    return namespace[function.__name__]
-
-
 class NPUTritonTemplate(shared_selector.NPUTritonTemplate):
-    generate = _experimental_generate()
-    make_runtime_renderer_factory = _experimental_runtime_renderer()
+    kernel_type = ExperimentalTemplateKernel
 
 
 @SymbolicGridFn

@@ -11,7 +11,6 @@
 # pattern (shift + log_softmax + nll_loss with ignore_index) that produced
 # triton_unk_fused_clone_nll_loss_forward_slice_view_* on Electra/Roberta/XGLM.
 
-import unittest
 import torch
 import torch.nn.functional as F
 from torch._inductor.utils import run_and_get_code
@@ -56,7 +55,6 @@ class TestPromotedRtreeScalarStore(TestUtils):
             ignore_index=-100,
         )
 
-    @unittest.skip("currently not passing")
     @parametrize("dtype", ["float32"])
     @runIfVersion(max="2.13")
     def test_promoted_rtree_scalar_store(self, dtype):

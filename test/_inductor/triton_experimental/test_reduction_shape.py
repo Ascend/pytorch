@@ -1,6 +1,5 @@
 import os
 import re
-import unittest
 from types import SimpleNamespace
 from unittest import mock
 
@@ -14,15 +13,6 @@ from torch.testing._internal.common_utils import TestCase, parametrize, run_test
 
 import torch_npu
 import torch_npu.testing  # noqa: F401
-
-# NPUTritonTemplate 模板钩子待适配：激活 triton_experimental 后端会在导入期抛
-# RuntimeError；触发一次后 triton_experimental 子包已缓存，后续可直接导入
-# codegen 子模块执行纯单元测试。产品修复后移除本兜底。
-try:
-    import torch_npu._inductor  # noqa: F401
-except RuntimeError as exc:
-    if "default NPU template renderer " not in str(exc):
-        raise
 
 
 class TestReductionShapeAssertions(TestCase):
@@ -57,11 +47,9 @@ class TestNarrowLeafMask(TestCase):
         result = _npu_narrow_leaf_mask(ast.parse(source, mode="eval").body, set(drop))
         return None if result is None else ast.unparse(result)
 
-    @unittest.skip("currently not passing")
     def test_narrows_and_chain(self):
         self.assertEqual(self.narrow("r0_1mask & r0_0mask", {"r0_1mask"}), "r0_0mask")
 
-    @unittest.skip("currently not passing")
     def test_keeps_non_leaf_atoms(self):
         self.assertEqual(
             self.narrow("r0_1mask & r0_0mask & xmask", {"r0_1mask"}), "r0_0mask & xmask"
@@ -83,7 +71,6 @@ class TestNarrowLeafMask(TestCase):
         ):
             self.assertIsNone(self.narrow(source, {"r0_1mask"}), source)
 
-    @unittest.skip("currently not passing")
     def test_refuses_empty_and_noop(self):
         self.assertIsNone(self.narrow("r0_1mask", {"r0_1mask"}))
         self.assertIsNone(self.narrow("r0_1mask & r0_1mask", {"r0_1mask"}))
@@ -91,7 +78,6 @@ class TestNarrowLeafMask(TestCase):
 
 
 class TestReductionShape(TestCase):
-    @unittest.skip("currently not passing")
     @dtypes(torch.float16, torch.float32)
     @parametrize("length", [20, 257])
     @torch._inductor.config.patch({
@@ -135,7 +121,6 @@ class TestReductionShape(TestCase):
         self.assertEqual(torch.autograd.grad(actual, (x, y)), torch.autograd.grad(expected, (x, y)))
         self.assertRegex("\n".join(codes), r"tl\.static_assert\(.*\.shape\[0\] == R0_BLOCK")
 
-    @unittest.skip("currently not passing")
     @dtypes(torch.float32)
     @parametrize("axis", [0, 1])
     @torch._inductor.config.patch({
@@ -162,7 +147,6 @@ class TestReductionShape(TestCase):
         self.assertRegex(source, rf"tl\.static_assert\([^\n]*\.shape\[\d+\] == {re.escape(pointwise.group(1))}")
         self.assertNotRegex(source, r"tl\.static_assert\(\w+\.shape ==")
 
-    @unittest.skip("currently not passing")
     @dtypes(torch.float16, torch.float32)
     @parametrize("shape", [(3, 4), (5, 7), (13, 17)])
     @parametrize("case", ["row", "col", "both", "scalar_on_row", "scalar_on_col"])
@@ -214,7 +198,6 @@ class TestReductionShape(TestCase):
         source = "\n".join(codes)
         self.assertNotRegex(source, r"tl\.load\([^\n]*tl\.broadcast_to\(")
 
-    @unittest.skip("currently not passing")
     @dtypes(torch.float32)
     @torch._inductor.config.patch({
         "force_disable_caches": True,
@@ -271,7 +254,6 @@ class TestReductionShape(TestCase):
             for check in checks:
                 self.assertRegex(source, rf"tl\.static_assert\([^\n]*{re.escape(check)}")
 
-    @unittest.skip("currently not passing")
     @dtypes(torch.float32)
     @torch._inductor.config.patch({
         "force_disable_caches": True,
@@ -330,9 +312,6 @@ def _split_kernels(source):
     return out
 
 
-# NPUTritonTemplate 模板钩子待适配：类内用例均需激活 triton_experimental 后端，
-# 当前激活会在 flex_attention_template 的签名校验处中止（见文件顶部兜底）。
-@unittest.skip("currently not passing")
 class TestScalarBlockLoadShape(TestCase):
     """Guards for the constant-index scalar-load provenance across all regimes.
 
@@ -351,7 +330,6 @@ class TestScalarBlockLoadShape(TestCase):
          source, so `()` stays correct there and rank-0 assertions are emitted.
     """
 
-    @unittest.skip("currently not passing")
     @torch._inductor.config.patch({
         "force_disable_caches": True,
         "implicit_fallbacks": False,
@@ -493,7 +471,6 @@ class TestScalarBlockLoadShape(TestCase):
             f"in any kernel; the guard would be vacuous:\n{source[:3000]}",
         )
 
-    @unittest.skip("currently not passing")
     @dtypes(torch.float32)
     @torch._inductor.config.patch({
         "force_disable_caches": True,

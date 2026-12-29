@@ -7,7 +7,6 @@
 # kernel lost the col/head spans and every triton config failed to compile
 # (NoTritonConfigsError) on the CLIP backward graph. See MR !47622.
 
-import unittest
 import torch
 from torch._inductor.utils import run_and_get_code
 from torch.testing._internal.common_utils import TestCase, run_tests
@@ -29,7 +28,6 @@ class TestFoldBasisAliasExpansion(TestCase):
         torch._dynamo.reset()
         super().tearDown()
 
-    @unittest.skip("currently not passing")
     def test_two_layer_encoder_backward_compiles(self):
         layer = torch.nn.TransformerEncoderLayer(
             d_model=768,

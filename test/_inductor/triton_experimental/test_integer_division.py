@@ -16,7 +16,6 @@ import torch_npu  # noqa: F401
 @instantiate_parametrized_tests
 @unittest.skipUnless(torch.npu.is_available(), "requires an NPU")
 class TestIntegerDivision(TestCase):
-    @unittest.skip("currently not passing")
     @parametrize("rounding_mode", ["floor", "trunc"])
     @parametrize("divisor", [3, -3])
     @parametrize("divisor_device", ["cpu", "npu"])
@@ -40,7 +39,6 @@ class TestIntegerDivision(TestCase):
         finally:
             torch._dynamo.reset()
 
-    @unittest.skip("currently not passing")
     def test_fused_int64_division(self):
         def fn(x):
             return torch.floor_divide(x + 1, 3) + 2
