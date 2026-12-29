@@ -7,6 +7,7 @@ from torch._C import DispatchKey
 from torch._decomp import get_decompositions, remove_decompositions
 from torch._decomp.decompositions import (
     compute_only_pw_cast_for_opmath,
+    native_batch_norm_helper,
     native_layer_norm_backward,
 )
 from torch._inductor import decomposition as inductor_decomp
@@ -22,6 +23,7 @@ aten = torch.ops.aten
 
 # Operators whose decompositions DVM overrides by default.
 dvm_decomp = [
+    aten._native_batch_norm_legit_no_training.default,
     aten._softmax_backward_data.default,
     aten.erf.default,
     aten.sigmoid.default,
@@ -89,7 +91,6 @@ decomps_to_exclude_npu = [
 ]
 
 decomps_to_exclude_npu_950 = [
-    aten.native_batch_norm_backward,
     aten.native_layer_norm,
     aten.native_layer_norm_backward,
 ]
@@ -400,9 +401,77 @@ def erf(a: Tensor) -> Tensor:
     return out
 
 
+def _native_batch_norm_legit_no_training_dvm(
+    input: Tensor,
+    weight: Optional[Tensor],
+    bias: Optional[Tensor],
+    running_mean: Tensor,
+    running_var: Tensor,
+    momentum: float,
+    eps: float,
+) -> tuple[Tensor, Tensor, Tensor]:
+    if (
+        input.dim() < 2
+        or input.dtype not in (torch.float16, torch.bfloat16, torch.float32)
+    ):
+        return NotImplemented
+    out, save_mean, save_rstd, _, _ = native_batch_norm_helper(
+        input,
+        weight,
+        bias,
+        running_mean,
+        running_var,
+        False,
+        momentum,
+        eps,
+        False,
+    )
+    # Match NPU eager output dtypes for inference batch norm.
+    return out, save_mean.to(input.dtype), save_rstd.to(input.dtype)
+
+
+def _native_batch_norm_backward_dvm(
+    grad_out: Tensor,
+    input: Tensor,
+    weight: Optional[Tensor],
+    running_mean: Optional[Tensor],
+    running_var: Optional[Tensor],
+    save_mean: Optional[Tensor],
+    save_invstd: Optional[Tensor],
+    train: bool,
+    eps: float,
+    output_mask: list[bool],
+):
+    # On Ascend 950, keep training-mode BN backward on native ACLNN;
+    # decompose eval-mode BN backward so DVM fuses it with upstream
+    # ReluGrad / elementwise ops. Non-Ascend 950 keeps full decomposition
+    # via _native_batch_norm_backward_inductor.
+    if dvm_config.is_ascend950 and (
+        train
+        or input.dim() < 2
+        or running_mean is None
+        or running_var is None
+        or input.dtype not in (torch.float16, torch.bfloat16, torch.float32)
+    ):
+        return NotImplemented
+    return _native_batch_norm_backward_inductor(
+        grad_out,
+        input,
+        weight,
+        running_mean,
+        running_var,
+        save_mean,
+        save_invstd,
+        train,
+        eps,
+        output_mask,
+    )
+
+
 # Operator-to-decomposition mapping, including opt-in decompositions.
 dvm_decompositions = {
-    aten.native_batch_norm_backward.default: _native_batch_norm_backward_inductor,
+    aten._native_batch_norm_legit_no_training.default: _native_batch_norm_legit_no_training_dvm,
+    aten.native_batch_norm_backward.default: _native_batch_norm_backward_dvm,
     aten.native_layer_norm.default: native_layer_norm,
     aten.native_layer_norm_backward.default: native_layer_norm_backward,
     aten._softmax_backward_data.default: npu__softmax_backward_data,
@@ -448,6 +517,7 @@ def _remove_extra_random_decomps():
 @run_once
 def _register_default_decompositions():
     """Install the default DVM decompositions at backend initialization."""
+    from torch._inductor.lowering import make_fallback
     from ..decomposition import _override_matmul_should_fold_for_npu
 
     _override_matmul_should_fold_for_npu()
@@ -458,6 +528,15 @@ def _register_default_decompositions():
             _register_inductor_decomposition_safe([op], fn)
     if is_ascend950:
         remove_decompositions(inductor_decomp.decompositions, decomps_to_exclude_npu_950)
+    # Conditional DVM decomps (e.g. eval-only BN) may return NotImplemented for
+    # unsupported modes (such as training=True on Ascend 950); pre-register
+    # fallback lowerings so Inductor does not hit the default
+    # make_fallback(override_decomp=False) assert.
+    for op in (
+        aten._native_batch_norm_legit_no_training.default,
+        aten.native_batch_norm_backward.default,
+    ):
+        make_fallback(op, warn=False, override_decomp=True)
     _remove_extra_random_decomps()
 
 
