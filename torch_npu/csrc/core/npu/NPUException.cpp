@@ -33,15 +33,12 @@ std::unordered_map<ErrCode, std::string> errCodeMap = {
 
 std::string getCurrentTimestamp() {
   auto now = std::chrono::system_clock::now();
-  auto micros = std::chrono::duration_cast<std::chrono::microseconds>(
-      now.time_since_epoch());
+  auto micros = std::chrono::duration_cast<std::chrono::microseconds>(now.time_since_epoch());
 
   std::time_t currentTime = std::chrono::system_clock::to_time_t(now);
   std::tm* timeInfo = std::localtime(&currentTime);
 
-  auto milli_time =
-      std::chrono::duration_cast<std::chrono::milliseconds>(micros).count() %
-      1000;
+  auto milli_time = std::chrono::duration_cast<std::chrono::milliseconds>(micros).count() % 1000;
   auto micro_time = micros.count() % 1000;
 
   std::ostringstream oss;
@@ -56,21 +53,16 @@ std::string formatDeviceErrorType(const aclrtErrorType error_type) {
   return std::to_string(static_cast<int>(error_type));
 }
 
-std::string formatDeviceErrorVerbose(
-    const aclrtErrorInfo& deviceErrInfo,
-    const std::string& device_error_msg) {
+std::string formatDeviceErrorVerbose(const aclrtErrorInfo& deviceErrInfo, const std::string& device_error_msg) {
   std::string error_detail = device_error_msg;
   if (error_detail.empty() &&
-      (deviceErrInfo.errorType == ACL_RT_ERROR_OTHERS ||
-       deviceErrInfo.errorType == ACL_RT_NO_ERROR)) {
+      (deviceErrInfo.errorType == ACL_RT_ERROR_OTHERS || deviceErrInfo.errorType == ACL_RT_NO_ERROR)) {
     return "";
   }
   if (error_detail.empty()) {
-    return "device error type " +
-        formatDeviceErrorType(deviceErrInfo.errorType);
+    return "device error type " + formatDeviceErrorType(deviceErrInfo.errorType);
   }
-  return "device error type " + formatDeviceErrorType(deviceErrInfo.errorType) +
-      ", " + error_detail;
+  return "device error type " + formatDeviceErrorType(deviceErrInfo.errorType) + ", " + error_detail;
 }
 
 c10::WarningHandler* getBaseHandler_() {
@@ -95,10 +87,9 @@ std::string formatErrorCode(SubModule submodule, ErrCode errorCode) {
   int deviceIndex = -1;
   c10_npu::GetDevice(&deviceIndex);
   auto rank_id = c10_npu::option::OptionsManager::GetRankId();
-  oss << "\n[ERROR] " << getCurrentTimestamp() << " (PID:" << getpid()
-      << ", Device:" << deviceIndex << ", RankID:" << rank_id << ") ";
-  oss << "ERR" << std::setw(2) << std::setfill('0')
-      << static_cast<int>(submodule);
+  oss << "\n[ERROR] " << getCurrentTimestamp() << " (PID:" << getpid() << ", Device:" << deviceIndex
+      << ", RankID:" << rank_id << ") ";
+  oss << "ERR" << std::setw(2) << std::setfill('0') << static_cast<int>(submodule);
   oss << std::setw(3) << std::setfill('0') << static_cast<int>(errorCode);
   oss << " " << submoduleMap[submodule] << " " << errCodeMap[errorCode];
 
@@ -108,20 +99,13 @@ std::string formatErrorCode(SubModule submodule, ErrCode errorCode) {
 namespace c10_npu {
 
 std::unordered_map<int, std::function<std::string(int)>> errCodeHandlerMap = {
-    {ACL_ERROR_RT_DEVICE_TASK_ABORT,
-     std::bind(&handleDeviceTaskAbort, std::placeholders::_1)},
-    {ACL_ERROR_RT_HBM_MULTI_BIT_ECC_ERROR,
-     std::bind(&handleHbmMultiBitEccError, std::placeholders::_1)},
-    {ACL_ERROR_RT_DEVICE_MEM_ERROR,
-     std::bind(&handleDeviceMemError, std::placeholders::_1)},
-    {ACL_ERROR_RT_SUSPECT_DEVICE_MEM_ERROR,
-     std::bind(&handleSuspectDeviceMemError, std::placeholders::_1)},
-    {ACL_ERROR_RT_LINK_ERROR,
-     std::bind(&handleLinkError, std::placeholders::_1)},
-    {ACL_ERROR_RT_COMM_OP_RETRY_FAIL,
-     std::bind(&handleHcclOpRetryFailed, std::placeholders::_1)},
-    {ACL_ERROR_RT_SUSPECT_REMOTE_ERROR,
-     std::bind(&handleSuspectRemoteError, std::placeholders::_1)}};
+    {ACL_ERROR_RT_DEVICE_TASK_ABORT, std::bind(&handleDeviceTaskAbort, std::placeholders::_1)},
+    {ACL_ERROR_RT_HBM_MULTI_BIT_ECC_ERROR, std::bind(&handleHbmMultiBitEccError, std::placeholders::_1)},
+    {ACL_ERROR_RT_DEVICE_MEM_ERROR, std::bind(&handleDeviceMemError, std::placeholders::_1)},
+    {ACL_ERROR_RT_SUSPECT_DEVICE_MEM_ERROR, std::bind(&handleSuspectDeviceMemError, std::placeholders::_1)},
+    {ACL_ERROR_RT_LINK_ERROR, std::bind(&handleLinkError, std::placeholders::_1)},
+    {ACL_ERROR_RT_COMM_OP_RETRY_FAIL, std::bind(&handleHcclOpRetryFailed, std::placeholders::_1)},
+    {ACL_ERROR_RT_SUSPECT_REMOTE_ERROR, std::bind(&handleSuspectRemoteError, std::placeholders::_1)}};
 
 MemUceInfo memUceInfo;
 DeviceErrorInfo deviceErrorInfo;
@@ -177,10 +161,8 @@ const std::string c10_npu_check_error_message(std::string& errmsg) {
   std::smatch match;
 
   if (std::regex_search(errmsg, match, dateRegex)) {
-    size_t dateEndPos =
-        static_cast<size_t>(match.position(0) + match.length(0));
-    size_t tracePos =
-        errmsg.find("TraceBack (most recent call last):\n", dateEndPos);
+    size_t dateEndPos = static_cast<size_t>(match.position(0) + match.length(0));
+    size_t tracePos = errmsg.find("TraceBack (most recent call last):\n", dateEndPos);
     std::string content;
     if (tracePos != std::string::npos) {
       content = errmsg.substr(dateEndPos, tracePos - dateEndPos);
@@ -239,16 +221,12 @@ std::string cacheDeviceErrorVerboseMsg(const std::string& device_error_msg) {
   cacheInfo.device = device;
   auto ret = c10_npu::acl::AclrtGetErrorVerbose(device, &cacheInfo.info);
   if (ret != ACL_ERROR_NONE) {
-    ASCEND_LOGE(
-        "AclrtGetErrorVerbose failed, device is %d, error code is %d.",
-        device,
-        ret);
+    ASCEND_LOGE("AclrtGetErrorVerbose failed, device is %d, error code is %d.", device, ret);
     return "";
   }
   cacheInfo.is_valid = true;
   set_device_error_info(cacheInfo);
-  std::string err_msg =
-      formatDeviceErrorVerbose(cacheInfo.info, device_error_msg);
+  std::string err_msg = formatDeviceErrorVerbose(cacheInfo.info, device_error_msg);
   return err_msg;
 }
 
@@ -264,13 +242,9 @@ bool repair_device_error() {
     ASCEND_LOGI("AclrtRepairError not supported on current device.");
     return false;
   }
-  auto ret =
-      c10_npu::acl::AclrtRepairError(error_info.device, &error_info.info);
+  auto ret = c10_npu::acl::AclrtRepairError(error_info.device, &error_info.info);
   if (ret != ACL_ERROR_NONE) {
-    ASCEND_LOGE(
-        "AclrtRepairError failed, device is %d, error code is %d.",
-        error_info.device,
-        ret);
+    ASCEND_LOGE("AclrtRepairError failed, device is %d, error code is %d.", error_info.device, ret);
     return false;
   }
   return true;
@@ -288,10 +262,7 @@ void record_mem_hbm_ecc_error() {
   memUceInfo_.device = device;
   ASCEND_LOGI("record_mem_hbm_ecc_error device is %d.", device);
   err = c10_npu::acl::AclrtGetMemUceInfo(
-      device,
-      memUceInfo_.info,
-      sizeof(memUceInfo_.info) / sizeof(aclrtMemUceInfo),
-      &memUceInfo_.retSize);
+      device, memUceInfo_.info, sizeof(memUceInfo_.info) / sizeof(aclrtMemUceInfo), &memUceInfo_.retSize);
   if (err != ACL_ERROR_NONE) {
     ASCEND_LOGE("AclrtGetMemUceInfo failed when record_mem_hbm_ecc_error.");
     return;
@@ -319,29 +290,21 @@ bool checkUceErrAndRepair(bool check_error, std::string& err_msg) {
   MemUceInfo memUceInfo_;
   memUceInfo_.device = device;
   err = c10_npu::acl::AclrtGetMemUceInfo(
-      device,
-      memUceInfo_.info,
-      sizeof(memUceInfo_.info) / sizeof(aclrtMemUceInfo),
-      &memUceInfo_.retSize);
+      device, memUceInfo_.info, sizeof(memUceInfo_.info) / sizeof(aclrtMemUceInfo), &memUceInfo_.retSize);
   if (err == ACL_ERROR_NONE) {
     if (memUceInfo_.retSize > 0) {
-      ASCEND_LOGE(
-          "AclrtGetMemUceInfo get UCE ERROR, retSize is %d",
-          memUceInfo_.retSize);
+      ASCEND_LOGE("AclrtGetMemUceInfo get UCE ERROR, retSize is %d", memUceInfo_.retSize);
       set_mem_uce_info(memUceInfo_);
       return true;
     } else {
-      err_msg = "AclrtGetMemUceInfo get UCE ERROR, retSize is " +
-          std::to_string(memUceInfo_.retSize);
+      err_msg = "AclrtGetMemUceInfo get UCE ERROR, retSize is " + std::to_string(memUceInfo_.retSize);
     }
   } else {
     static c10_npu::acl::AclErrorCode err_map;
-    err_msg = std::string(__func__) + ":" + __FILE__ + ":" +
-        std::to_string(__LINE__) + " NPU error, error code is " +
+    err_msg = std::string(__func__) + ":" + __FILE__ + ":" + std::to_string(__LINE__) + " NPU error, error code is " +
         std::to_string(err) + PTA_ERROR(ErrCode::ACL) +
-        (err_map.error_code_map.find(err) != err_map.error_code_map.end()
-             ? "\n[Error]: " + err_map.error_code_map[err]
-             : ".") +
+        (err_map.error_code_map.find(err) != err_map.error_code_map.end() ? "\n[ERROR]: " + err_map.error_code_map[err]
+                                                                          : ".") +
         "\n" + c10_npu_get_error_message();
     if (check_error) {
       TORCH_CHECK(false, err_msg);
@@ -385,8 +348,7 @@ std::string handleSuspectDeviceMemError(int errorCode) {
 }
 
 std::string handleLinkError(int errorCode) {
-  std::string link_error_name =
-      ShouldAppendDeviceErrorVerbose() ? "UB LINK ERROR" : "HCCS LINK ERROR";
+  std::string link_error_name = ShouldAppendDeviceErrorVerbose() ? "UB LINK ERROR" : "HCCS LINK ERROR";
   ASCEND_LOGE("getRepoStopFlag in Run, throw %s.", link_error_name.c_str());
   return link_error_name;
 }
@@ -418,8 +380,7 @@ std::string getDeviceErrorMessage(int errorCode) {
     return device_error_msg;
   }
 
-  std::string device_error_verbose =
-      cacheDeviceErrorVerboseMsg(device_error_msg);
+  std::string device_error_verbose = cacheDeviceErrorVerboseMsg(device_error_msg);
   return device_error_verbose.empty() ? device_error_msg : device_error_verbose;
 }
 
@@ -428,8 +389,7 @@ bool isCannOOM(const std::string& errMsg) {
   const char* oom_error_code = "EL0004";
   // Use OR matching for keyword and error code to be compatible with different
   // CANN versions
-  if (errMsg.find(oom_error_code) != std::string::npos ||
-      errMsg.find(oom_error_msg) != std::string::npos) {
+  if (errMsg.find(oom_error_code) != std::string::npos || errMsg.find(oom_error_msg) != std::string::npos) {
     return true;
   }
   return false;

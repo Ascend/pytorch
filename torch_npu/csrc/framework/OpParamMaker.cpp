@@ -458,15 +458,14 @@ int ExecFunc(c10_npu::queue::QueueParas* in, aclrtStream stream) {
                SUSPECT_REMOTE_ERROR,
                SUSPECT_REMOTE_ERROR_V2})) {
         ret = c10_npu::acl::AclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
+        // Device errors bypass LOG(ERROR), so keep their diagnostics in plog.
+        const std::string errorMsg = std::string(e.what()).substr(0, 512);
+        ASCEND_LOGE("Custom hand error:%s", errorMsg.c_str());
+        TORCH_NPU_DISPATCH_LOGIL("ExecFunc: Op %s Run, Custom hand error:%s.", cur_paras->opType, e.what());
       } else {
         ret = ACL_ERROR_INVALID_PARAM;
         LOG(ERROR) << e.what();
       }
-      // Keep only 512 characters to avoid failure of copying and inability to
-      // print.
-      std::string errorMsg = std::string(e.what()).substr(0, 512);
-      ASCEND_LOGE("Custom hand error:%s", errorMsg.c_str());
-      TORCH_NPU_DISPATCH_LOGIL("ExecFunc: Op %s Run, Custom hand error:%s.", cur_paras->opType, e.what());
     }
     if (ret != ACL_ERROR_NONE) {
       ASCEND_LOGE("Custom hand fail! name=%s, ret=%d", cur_paras->opType, ret);
@@ -567,15 +566,14 @@ int ExecFuncOpApi(c10_npu::queue::QueueParas* in, aclrtStream stream) {
              SUSPECT_REMOTE_ERROR,
              SUSPECT_REMOTE_ERROR_V2})) {
       ret = c10_npu::acl::AclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
+      // Device errors bypass LOG(ERROR), so keep their diagnostics in plog.
+      const std::string errorMsg = std::string(e.what()).substr(0, 512);
+      ASCEND_LOGE("Custom hand error:%s", errorMsg.c_str());
+      TORCH_NPU_DISPATCH_LOGIL("ExecFuncOpApi: Op %s Run, Custom hand error:%s.", cur_paras->opType, e.what());
     } else {
       ret = ACL_ERROR_INVALID_PARAM;
       LOG(ERROR) << e.what();
     }
-    // Keep only 512 characters to avoid failure of copying and inability to
-    // print.
-    std::string errorMsg = std::string(e.what()).substr(0, 512);
-    ASCEND_LOGE("Custom hand error:%s", errorMsg.c_str());
-    TORCH_NPU_DISPATCH_LOGIL("ExecFuncOpApi: Op %s Run, Custom hand error:%s.", cur_paras->opType, e.what());
   }
   if (ret != ACL_ERROR_NONE) {
     ASCEND_LOGE("Custom hand fail! name=%s, ret=%d", cur_paras->opType, ret);

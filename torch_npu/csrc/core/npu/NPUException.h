@@ -34,9 +34,8 @@
       TORCH_NPU_WARN(                                                         \
           "NPU warning, error code is ",                                      \
           Error,                                                              \
-          "[Error]: ",                                                        \
           (err_map.error_code_map.find(Error) != err_map.error_code_map.end() \
-               ? "\n[Error]: " + err_map.error_code_map[Error]                \
+               ? "\n[ERROR]: " + err_map.error_code_map[Error]                \
                : "."),                                                        \
           "\n",                                                               \
           c10_npu::c10_npu_get_error_message());                              \
@@ -131,7 +130,7 @@ inline const char* getErrorFunction(const char* /* msg */, const char* args) {
         error_code,                                                               \
         PTA_ERROR(ErrCode::ACL),                                                  \
         (err_map.error_code_map.find(error_code) != err_map.error_code_map.end()  \
-             ? "\n[Error]: " + err_map.error_code_map[error_code]                 \
+             ? "\n[ERROR]: " + err_map.error_code_map[error_code]                 \
              : "."),                                                              \
         "\n",                                                                     \
         c10_npu::c10_npu_get_error_message());                                    \
@@ -193,7 +192,7 @@ inline const char* getErrorFunction(const char* /* msg */, const char* args) {
             (device_error_msg.empty() ? getErrorFunction(#err_code, ##__VA_ARGS__) : device_error_msg) +           \
             ", error code is " + std::to_string(error_code) + PTA_ERROR(ErrCode::ACL) +                            \
             (err_map.error_code_map.find(error_code) != err_map.error_code_map.end()                               \
-                 ? "\n[Error]: " + err_map.error_code_map[error_code]                                              \
+                 ? "\n[ERROR]: " + err_map.error_code_map[error_code]                                              \
                  : ".") +                                                                                          \
             "\n" + c10_npu::c10_npu_get_error_message();                                                           \
         if (c10_npu::isCannOOM(retmsg)) {                                                                          \
@@ -242,7 +241,7 @@ inline const char* getErrorFunction(const char* /* msg */, const char* args) {
             Error,                                                                                                  \
             OPS_ERROR(ErrCode::ACL),                                                                                \
             (err_map.error_code_map.find(Error) != err_map.error_code_map.end()                                     \
-                 ? "\n[Error]: " + err_map.error_code_map[Error]                                                    \
+                 ? "\n[ERROR]: " + err_map.error_code_map[Error]                                                    \
                  : "."),                                                                                            \
             "\n",                                                                                                   \
             c10_npu::c10_npu_get_error_message());                                                                  \
