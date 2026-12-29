@@ -96,40 +96,40 @@ void MsptiActivityDisableMarkerDomain(const char* name) {
   }
 }
 
-bool MsptiActivityEnable(msptiActivityKind kind) {
+msptiResult MsptiActivityEnable(msptiActivityKind kind) {
   using Func = msptiResult (*)(msptiActivityKind);
   static Func func = nullptr;
   static bool noFuncFlag = false;
   if (noFuncFlag) {
-    return false;
+    return MSPTI_ERROR_INNER;
   }
   if (func == nullptr) {
     func = (Func)TORCH_NPU_GET_FUNC(msptiActivityEnable);
     if (func == nullptr) {
       ASCEND_LOGW("Failed to get func msptiActivityEnable");
       noFuncFlag = true;
-      return false;
+      return MSPTI_ERROR_INNER;
     }
   }
-  return func(kind) == MSPTI_SUCCESS;
+  return func(kind);
 }
 
-bool MsptiActivityDisable(msptiActivityKind kind) {
+msptiResult MsptiActivityDisable(msptiActivityKind kind) {
   using Func = msptiResult (*)(msptiActivityKind);
   static Func func = nullptr;
   static bool noFuncFlag = false;
   if (noFuncFlag) {
-    return false;
+    return MSPTI_ERROR_INNER;
   }
   if (func == nullptr) {
     func = (Func)TORCH_NPU_GET_FUNC(msptiActivityDisable);
     if (func == nullptr) {
       ASCEND_LOGW("Failed to get func msptiActivityDisable");
       noFuncFlag = true;
-      return false;
+      return MSPTI_ERROR_INNER;
     }
   }
-  return func(kind) == MSPTI_SUCCESS;
+  return func(kind);
 }
 
 bool MsptiActivityRegisterCallbacks(

@@ -26,6 +26,9 @@ struct MsptiEvent {
   std::string kernelType;
   std::string commName;
   int64_t streamId = 0;
+  uint64_t bytes = 0;
+  uint32_t memsetValue = 0;
+  bool isAsync = false;
 };
 
 class MsptiActivityProfiler : public NPUActivityProfiler {

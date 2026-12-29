@@ -107,7 +107,10 @@ class TORCH_NPU_API NPUActivityProfilerPlugin : public libkineto::IActivityProfi
 
  private:
   std::string name_{"mspti"};
-  std::set<libkineto::ActivityType> avail_{libkineto::ActivityType::CONCURRENT_KERNEL};
+  std::set<libkineto::ActivityType> avail_{
+      libkineto::ActivityType::CONCURRENT_KERNEL,
+      libkineto::ActivityType::GPU_MEMCPY,
+      libkineto::ActivityType::GPU_MEMSET};
 };
 
 } // namespace profiler

@@ -15,8 +15,8 @@ bool MsptiActivityIsEnabled(msptiActivityKind kind);
 
 C10_NPU_API void MsptiActivityDisableMarkerDomain(const char* name);
 
-bool MsptiActivityEnable(msptiActivityKind kind);
-bool MsptiActivityDisable(msptiActivityKind kind);
+msptiResult MsptiActivityEnable(msptiActivityKind kind);
+msptiResult MsptiActivityDisable(msptiActivityKind kind);
 bool MsptiActivityRegisterCallbacks(
     msptiBuffersCallbackRequestFunc funcBufferRequested,
     msptiBuffersCallbackCompleteFunc funcBufferCompleted);

@@ -129,6 +129,15 @@ typedef enum {
     MSPTI_ACTIVITY_OBJECT_FORCE_INT = 0x7fffffff
 } msptiActivityObjectKind;
 
+typedef enum {
+    MSPTI_ACTIVITY_MEMCPY_KIND_UNKNOWN = 0,
+    MSPTI_ACTIVITY_MEMCPY_KIND_HTOH = 1,
+    MSPTI_ACTIVITY_MEMCPY_KIND_HTOD = 2,
+    MSPTI_ACTIVITY_MEMCPY_KIND_DTOH = 3,
+    MSPTI_ACTIVITY_MEMCPY_KIND_DTOD = 4,
+    MSPTI_ACTIVITY_MEMCPY_KIND_DEFAULT = 5
+} msptiActivityMemcpyKind;
+
 START_PACKED_ALIGNMENT
 
 typedef union PACKED_ALIGNMENT {
@@ -156,6 +165,42 @@ typedef struct PACKED_ALIGNMENT {
 typedef struct PACKED_ALIGNMENT {
     msptiActivityKind kind;
 } msptiActivity;
+
+typedef struct PACKED_ALIGNMENT {
+    msptiActivityKind kind;
+    uint64_t start;
+    uint64_t end;
+    struct {
+        uint32_t processId;
+        uint32_t threadId;
+    } pt;
+    uint64_t correlationId;
+    const char *name;
+} msptiActivityApi;
+
+typedef struct PACKED_ALIGNMENT {
+    msptiActivityKind kind;
+    uint32_t value;
+    uint64_t bytes;
+    uint64_t start;
+    uint64_t end;
+    uint32_t deviceId;
+    uint32_t streamId;
+    uint64_t correlationId;
+    uint8_t isAsync;
+} msptiActivityMemset;
+
+typedef struct PACKED_ALIGNMENT {
+    msptiActivityKind kind;
+    msptiActivityMemcpyKind copyKind;
+    uint64_t bytes;
+    uint64_t start;
+    uint64_t end;
+    uint32_t deviceId;
+    uint32_t streamId;
+    uint64_t correlationId;
+    uint8_t isAsync;
+} msptiActivityMemcpy;
 
 typedef struct PACKED_ALIGNMENT {
     /**
