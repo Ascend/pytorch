@@ -1,7 +1,7 @@
 # Distributed card requirements - 分布式用例卡数需求规则
 #
 # 背景: nightly-a3 的 distributed 类目自 commit 31599ab875 起运行在 2 卡机
-# (现 linux-aarch64-a3-800i-pytorch-fed-2) 上，需要 >=4 卡的上游 pytorch 分布式用例
+# (现 linux-aarch64-a3-800i-pytorch-test-feds-16) 上，需要 >=4 卡的上游 pytorch 分布式用例
 # 会被 "Need at least N accelerator devices" 跳过。经对比 8 卡机基准流水线
 # (run 36400454513) 与 2 卡机流水线 (run 36573421155)，共识别出 121 个此类用例
 # (114 个需 4 卡、7 个需 8 卡)，其中 79 个在 8 卡机上真实通过。
@@ -45,8 +45,8 @@ default_runner_cards: 2
 # 高卡分组路由表（cards -> runner）。当前 workflow 只接线 4 卡/8 卡两个
 # 测试 job；新增其他卡数需要同步在 workflow 里加对应的 test job。
 card_runners:
-  4: linux-aarch64-a3-800i-pytorch-fed-4
-  8: linux-aarch64-a3-800i-pytorch-fed-8
+  4: linux-aarch64-a3-800i-pytorch-test-feds-16
+  8: linux-aarch64-a3-800i-pytorch-test-feds-16
 
 # 高卡组每分片用例数上限（114 个 4 卡用例 -> 2 个分片，串行执行；
 # 单机下分片只影响单 job 时长与重跑粒度，不影响总时长）

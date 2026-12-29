@@ -444,7 +444,7 @@ jobs:
             num_shards: ${{ needs.shard-a3.outputs.num_shards }}
             matrix_json: ${{ needs.shard-a3.outputs.shards_json }}
             max_workers: '32'
-            runner_label: 'linux-aarch64-a3-800i-2-cn12-001'
+            runner_label: 'linux-aarch64-a3-800i-pytorch-test-feds-16'
     uses: ./.github/workflows/_blacklist_test-category.yml
     secrets: inherit
     with:
@@ -581,7 +581,7 @@ jobs:
       artifact_name: cases-shards-pass-a3
 
   # Serialized after test-a3 on purpose: both jobs target the same single a3
-  # machine (linux-aarch64-a3-800i-2-cn12-001), so running them concurrently
+  # machine (linux-aarch64-a3-800i-pytorch-test-feds-16), so running them concurrently
   # just makes the two shard matrices compete for the same runner. The
   # `!cancelled()` guard keeps this job running when test-a3 failed or was
   # skipped (blacklisted cases are expected to fail; pass cases are an
@@ -605,7 +605,7 @@ jobs:
             num_shards: ${{ needs.shard-pass-a3.outputs.num_shards }}
             matrix_json: ${{ needs.shard-pass-a3.outputs.shards_json }}
             max_workers: '32'
-            runner_label: 'linux-aarch64-a3-800i-2-cn12-001'
+            runner_label: 'linux-aarch64-a3-800i-pytorch-test-feds-16'
     uses: ./.github/workflows/_blacklist_test-category.yml
     secrets: inherit
     with:

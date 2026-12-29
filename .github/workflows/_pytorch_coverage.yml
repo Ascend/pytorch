@@ -108,7 +108,7 @@ jobs:
       device_env: 'privateuse1'
       # A3 collect on the fed pool (fed-2); shard runner labels come
       # from nightly_test_categories.yml (fed-8 / fed-2).
-      runner_label: 'linux-aarch64-a3-800i-pytorch-fed-2'
+      runner_label: 'linux-aarch64-a3-800i-pytorch-test-feds-16'
       docker_image: swr.cn-north-4.myhuaweicloud.com/frameworkptadapter/pytorch:torch-npu-test-aarch64-cann-a3-py3.11-torch-master-cann9.3.0.p253-202612070226-f0010549
       # Same dedicated Guiyang wheels bucket as the build job above.
       wheels_obs_endpoint: 'obs.cn-southwest-2.myhuaweicloud.com'

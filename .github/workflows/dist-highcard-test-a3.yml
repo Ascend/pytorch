@@ -345,7 +345,7 @@ jobs:
       full_scan: true
       skip_list: .github/config/blacklist_testccases
       skip_list_platform: a3
-      runner_label: 'linux-aarch64-a3-800i-pytorch-fed-8'
+      runner_label: 'linux-aarch64-a3-800i-pytorch-test-feds-16'
       device_env: 'privateuse1,cpu'
       artifact_suffix: '-raw'
       wheels_obs_endpoint: 'obs.cn-southwest-2.myhuaweicloud.com'
@@ -583,8 +583,8 @@ jobs:
               json.dumps(stats, indent=2, ensure_ascii=False), encoding="utf-8")
 
           # ---- 输出 ----
-          runner_4 = card_runners.get(4, "linux-aarch64-a3-800i-pytorch-fed-4")
-          runner_8 = card_runners.get(8, "linux-aarch64-a3-800i-pytorch-fed-8")
+          runner_4 = card_runners.get(4, "linux-aarch64-a3-800i-pytorch-test-feds-16")
+          runner_8 = card_runners.get(8, "linux-aarch64-a3-800i-pytorch-test-feds-16")
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as h:
               h.write(f"shards_4card={json.dumps(shard_lists.get(4, []))}\n")
               h.write(f"shards_8card={json.dumps(shard_lists.get(8, []))}\n")
