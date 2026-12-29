@@ -1,4 +1,3 @@
-import unittest
 from unittest.mock import MagicMock
 
 from torch_npu.profiler.analysis.prof_bean._torch_op_node import TorchOpNode
@@ -79,7 +78,12 @@ class TestTorchOpNode(TestCase):
         self.assertEqual(self.level1_node2.host_total_dur, 40)
         self.assertEqual(self.level1_node2.child_node_list, [self.level2_node])
 
-    @unittest.skip("skip test_match_child_node now")
+    def test_host_self_dur_counts_overlapping_children_once(self):
+        parent = TorchOpNode(MagicMock(ts=10, end_ns=100, dur=90))
+        parent.add_child_node(TorchOpNode(MagicMock(ts=20, end_ns=60), parent))
+        parent.add_child_node(TorchOpNode(MagicMock(ts=50, end_ns=110), parent))
+        self.assertEqual(parent.host_self_dur, 10)
+
     def test_match_child_node(self):
         self.assertEqual(self.root_node.match_child_node(0), None)
         self.assertEqual(self.root_node.match_child_node(35), None)

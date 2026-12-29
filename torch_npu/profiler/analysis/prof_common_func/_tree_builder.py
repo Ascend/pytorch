@@ -14,15 +14,24 @@ class TreeBuilder:
         event_list.sort(key=lambda x: x.ts)
         root_node = TorchOpNode()
         last_node = root_node
+        last_step_node = None
         index = 0
         all_node_list[index] = root_node
         for event in event_list:
+            is_step = event.is_torch_op and TorchOpNode.PROFILER_STEP_MARKER in event.name
+            if is_step and last_step_node is not None:
+                # An operator can outlive its step. Skip the entire previous step subtree.
+                last_node = last_step_node.parent_node
             while last_node:
                 if last_node != root_node and event.ts > last_node.end_time:
+                    if last_node is last_step_node:
+                        last_step_node = None
                     last_node = last_node.parent_node
                     continue
                 if event.is_torch_op:
                     tree_node = TorchOpNode(event, last_node)
+                    if is_step:
+                        last_step_node = tree_node
                     last_node.add_child_node(tree_node)
                     last_node = tree_node
                     index += 1

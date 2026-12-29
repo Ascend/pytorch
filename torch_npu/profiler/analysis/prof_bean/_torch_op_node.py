@@ -6,6 +6,8 @@ __all__ = []
 
 
 class TorchOpNode:
+    PROFILER_STEP_MARKER = "ProfilerStep#"
+
     def __init__(self, event=None, parent_node=None):
         self._event = event
         self._parent_node = parent_node
@@ -43,8 +45,19 @@ class TorchOpNode:
 
     @property
     def host_self_dur(self):
-        # Time unit is ns
-        return self._event.dur - sum([node.event.dur for node in self._child_list])
+        remaining = self._event.dur
+        if not self._child_list:
+            return max(remaining, 0)
+        # Children are ordered by start time. Deduct only their coverage within this node.
+        covered_until = self.start_time
+        end = self.end_time
+        for child in self._child_list:
+            start = max(covered_until, child.start_time)
+            stop = min(end, child.end_time)
+            if stop > start:
+                remaining -= stop - start
+                covered_until = stop
+        return max(remaining, 0)
 
     @property
     def host_total_dur(self):
@@ -68,7 +81,7 @@ class TorchOpNode:
         return self._corr_id_self
 
     def is_profiler_step(self) -> bool:
-        return self._event.name.find("ProfilerStep#") != -1
+        return self.PROFILER_STEP_MARKER in self._event.name
 
     def add_child_node(self, child_node):
         self._child_list.append(child_node)
@@ -84,7 +97,8 @@ class TorchOpNode:
                 left = mid
             else:
                 right = mid - 1
-        return self._child_list[left] if self._child_list[left].end_time > ts_time else None
+        child = self._child_list[left]
+        return child if child.start_time <= ts_time < child.end_time else None
 
     def update_corr_id_total(self, corr_id: int):
         self._corr_id_total.append(corr_id)
