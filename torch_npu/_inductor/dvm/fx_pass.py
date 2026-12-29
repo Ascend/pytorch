@@ -1,6 +1,14 @@
 from dataclasses import dataclass
+from numbers import Integral
 
 import torch
+from torch._inductor.pattern_matcher import (
+    Arg,
+    CallFunction,
+    MULTIPLE,
+    PatternMatcherPass,
+    register_graph_pattern,
+)
 from torch.fx import GraphModule, Node
 from torch._subclasses import FakeTensor
 from torch._prims_common import elementwise_dtypes, ELEMENTWISE_TYPE_PROMOTION_KIND
@@ -9,6 +17,56 @@ from .op_emitter import _is_last2_transpose_tensor
 
 aten = torch.ops.aten
 prims = torch.ops.prims
+
+
+_FULL_EXPAND_PASS = PatternMatcherPass(pass_name="dvm_full_expand")
+
+
+@register_graph_pattern(
+    CallFunction(
+        aten.expand.default,
+        CallFunction(
+            aten.full.default,
+            Arg(),
+            Arg(),
+            _users=MULTIPLE,
+        ),
+        Arg(),
+        _users=MULTIPLE,
+    ),
+    pass_dict=_FULL_EXPAND_PASS,
+)
+def _fold_full_expand(match, full_size, fill_value, expand_size):
+    full_size = list(full_size)
+    expand_size = list(expand_size)
+    target = match.output_node()
+    full = target.args[0]
+
+    target.target = aten.full.default
+    target.args = (
+        [
+            full_size[i - len(expand_size)]
+            if isinstance(dim, Integral) and dim == -1
+            else dim
+            for i, dim in enumerate(expand_size)
+        ],
+        fill_value,
+    )
+    target.kwargs = dict(full.kwargs)
+    if (val := target.meta.get("val")) is not None:
+        target.meta["val"] = val.new_empty(val.shape)
+    if not full.users:
+        match.graph.erase_node(full)
+
+
+def fold_full_expand(gm: GraphModule) -> GraphModule:
+    """Fold ``full(...).expand(size)`` in the private DVM codegen graph."""
+    changed = False
+    while _FULL_EXPAND_PASS.apply(gm):
+        changed = True
+    if changed:
+        gm.graph.lint()
+    return gm
 
 
 def need_fallback_gm(gm: torch.fx.GraphModule) -> bool:
