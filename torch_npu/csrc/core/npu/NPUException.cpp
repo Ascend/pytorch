@@ -340,7 +340,7 @@ bool checkUceErrAndRepair(bool check_error, std::string& err_msg) {
         std::to_string(__LINE__) + " NPU error, error code is " +
         std::to_string(err) + PTA_ERROR(ErrCode::ACL) +
         (err_map.error_code_map.find(err) != err_map.error_code_map.end()
-             ? "\n[Error]: " + err_map.error_code_map[err]
+             ? "\n[ERROR]: " + err_map.error_code_map[err]
              : ".") +
         "\n" + c10_npu_get_error_message();
     if (check_error) {
