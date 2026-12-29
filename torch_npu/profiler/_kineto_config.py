@@ -115,8 +115,7 @@ class _NPUExperimentalConfig(ExperimentalConfig):
     def _get_device_config(self, **overrides):
         options = self._device_options | overrides
         # Drop unsupported options before legacy validation can enable related features.
-        for key, default in (("msprof_tx", False), ("gc_detect_threshold", None),
-                             ("ftrace", None), ("ftrace_period", 0), ("ftrace_bufsize", 0)):
+        for key, default in (("msprof_tx", False), ("gc_detect_threshold", None)):
             value = options.pop(key, default)
             if type(value) is not type(default) or value != default:
                 print_warn_msg(f"ACLprof does not support {key}, ignoring this option.")
@@ -183,6 +182,10 @@ class _NPUExperimentalConfig(ExperimentalConfig):
             "mstx_domain_exclude": device._mstx_domain_exclude,
             "sys_io": device._sys_io, "sys_interconnection": device._sys_interconnection,
         }
+        if device._ftrace:
+            config["ftrace"] = experimental["_ftrace"] = device._ftrace
+            config["ftrace_period"] = experimental["_ftrace_period"] = device._ftrace_period
+            config["ftrace_bufsize"] = experimental["_ftrace_bufsize"] = device._ftrace_bufsize
         if device.op_type_include:
             config["op_type_include"] = ",".join(device.op_type_include)
             experimental["_op_type_include"] = config["op_type_include"]

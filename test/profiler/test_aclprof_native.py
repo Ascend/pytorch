@@ -113,6 +113,22 @@ class TestAclprofNative(TestCase):
         payload = json.loads(_custom_profiler_config(prof.experimental_config))
         self.assertNotIn("op_type_include", payload)
 
+    def test_ftrace_reaches_aclprof_config(self):
+        options = dict(ftrace=["sched/sched_switch", "sched/sched_switch"], ftrace_period=10, ftrace_bufsize=1024)
+        expected = dict(ftrace=["sched/sched_switch"], ftrace_period=10, ftrace_bufsize=1024)
+        with tempfile.TemporaryDirectory() as directory:
+            handler = tensorboard_trace_handler(directory, analyse_flag=False)
+            profiles = (
+                torch.profiler.profile(experimental_config=_NPUExperimentalConfig(backend="aclprof", **options)),
+                torch.profiler.profile(experimental_config=_NPUExperimentalConfig(**options), on_trace_ready=handler),
+            )
+            for prof in profiles:
+                payload = json.loads(_custom_profiler_config(prof.experimental_config))
+                for key, value in expected.items():
+                    self.assertEqual(payload[key], value)
+            for key, value in expected.items():
+                self.assertEqual(handler._aclprof_config["experimental_config"]["_" + key], value)
+
     def test_binding_preserves_native_config_state(self):
         cfg = _NPUExperimentalConfig(profiler_level="Level1", enable_cuda_sync_events=True)
         before = cfg.__getstate__()
@@ -139,8 +155,7 @@ class TestAclprofNative(TestCase):
             patch("torch_npu.profiler._kineto_config.print_warn_msg") as device_warn,
         ):
             handler = tensorboard_trace_handler(directory, analyse_flag=False)
-            unsupported = dict(msprof_tx=True, gc_detect_threshold=0,
-                               ftrace=["sched/sched_switch"], ftrace_period=10, ftrace_bufsize=1024)
+            unsupported = dict(msprof_tx=True, gc_detect_threshold=0)
             prof = torch.profiler.profile(
                 experimental_config=_NPUExperimentalConfig(**unsupported),
                 on_trace_ready=handler, with_modules=True,
