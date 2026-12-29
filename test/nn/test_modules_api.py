@@ -7,7 +7,7 @@ Add validation cases for torch.nn.models APIs on NPU:
 import torch
 import torch.nn as nn
 from torch.testing._internal.common_utils import run_tests, TestCase
-import torch_npu
+import torch_npu  # noqa: F401
 
 device = torch.device("npu:0")
 
@@ -77,6 +77,41 @@ class TestNPUModuleAPIs(TestCase):
         for sub in m:
             for p in sub.parameters():
                 self.assertEqual(p.device, device)
+
+    def test_module_to_with_same_named_cast_weight(self):
+        """Check that Module.to/npu never calls an overridden cast_weight."""
+        class CastWeightLinear(nn.Linear):
+            def cast_weight(self, input):
+                raise AssertionError(
+                    "Module.to/npu must not dispatch to the overridden "
+                    f"cast_weight, got {type(input).__name__}: {input!r}"
+                )
+
+        class CastWeightAttribute(nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.cast_weight = torch.ones(1, device="cpu")
+
+        m = CastWeightLinear(10, 10)
+        m.to(device)
+        self.assertEqual(m.weight.device, device)
+
+        # Move back to cpu so that .npu() exercises a real cpu -> npu migration.
+        m.cpu()
+        self.assertEqual(m.weight.device, torch.device("cpu"))
+        m.npu()
+        self.assertEqual(m.weight.device, device)
+
+        container = nn.Module()
+        container.child = CastWeightLinear(10, 10)
+        container.to(device)
+        self.assertEqual(container.child.weight.device, device)
+
+        m_attribute = CastWeightAttribute()
+        m_attribute.to(device)
+        # to(device) migrates parameters and buffers only; this plain Tensor
+        # attribute must stay on cpu, neither cast nor called as cast_weight.
+        self.assertEqual(m_attribute.cast_weight.device, torch.device("cpu"))
 
 
 if __name__ == "__main__":

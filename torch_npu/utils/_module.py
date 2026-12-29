@@ -38,7 +38,7 @@ def npu(self, device=None):
         device = torch.device("npu")
     if torch_npu.npu.is_available():
         with torch.no_grad():
-            self.cast_weight(device)
+            cast_weight(self, device)
     return self._apply(lambda t: t.npu(device))
 
 
@@ -60,7 +60,7 @@ def to(self, *args, **kwargs):
             )
     if torch_npu.npu.is_available():
         with torch.no_grad():
-            self.cast_weight(device)
+            cast_weight(self, device)
 
     def convert(t):
         try:
@@ -176,7 +176,7 @@ def cast_weight(self, device):
 
     for sub_module in self.children():
         if isinstance(sub_module, torch.nn.Module):
-            sub_module.cast_weight(device)
+            cast_weight(sub_module, device)
 
 
 def _ddp_init_helper(
