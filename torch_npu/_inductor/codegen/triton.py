@@ -47,6 +47,7 @@ from torch._inductor.codegen.triton_utils import (
 )
 from torch._inductor.dependencies import MemoryDep
 from torch._inductor.ir import IRNode
+from torch._inductor.loop_body import LoopBody
 from torch._inductor.runtime import triton_heuristics
 from torch._inductor.runtime.hints import DeviceProperties, ReductionHint
 from torch._inductor.shape_propagation import get_broadcasted_shape
@@ -77,7 +78,9 @@ from .loop_emitter import LoopEmitter
 from .kernel_analysis import (
     CannotPlanReduction,
     IndexAnalysis,
+    ORDINARY_REDUCTION_KINDS,
     ReductionAnalysis,
+    reduction_acc_dtype,
 )
 from .split_tiling import SplitTiling, _low_axis_ids
 from .triton_utils import get_axis_dtype, NPUKernelType
@@ -157,12 +160,11 @@ class NPUIterationRangesRoot(IterationRangesRoot):
 #    A2/A3 use the default template, which compiles through the SIMD pipeline.
 # 2. On Ascend 950, all community kernels use pure SIMT, including kernels
 #    emitted after linear planning fails.
-# 3. Linear kernels prefer pure SIMT for simple indirect sums. Residual loop
-#    projections, other indirect indexing and LoopBody ops.masked select
-#    both modes unless determinism is required.
+# 3. Residual loop projections, indirect indexing and LoopBody ops.masked
+#    select both modes for Linear kernels unless determinism is required.
 #    Tail masks and ops.where alone keep the default template.
 def _select_npu_kernel_type(
-    features, *, coordinate_plan: CoordinatePlan | None = None, simt_only_indirect_sum: bool = False,
+    features, *, coordinate_plan: CoordinatePlan | None = None,
 ) -> NPUKernelType:
     if not npu_config.is_ascend950:
         return NPUKernelType.SIMT_TEMPLATE
@@ -170,8 +172,6 @@ def _select_npu_kernel_type(
     if coordinate_plan is None:
         return NPUKernelType.SIMT_ONLY
 
-    if simt_only_indirect_sum:
-        return NPUKernelType.SIMT_ONLY
     if (
         features.contains_op("indirect_indexing")
         or features.contains_op("masked")
@@ -182,6 +182,26 @@ def _select_npu_kernel_type(
             return NPUKernelType.SIMT_TEMPLATE
         return NPUKernelType.SIMD_SIMT_MIX
     return NPUKernelType.SIMT_TEMPLATE
+
+
+def _single_reduction_pass_nodes(node_schedule):
+    """Return nodes in the sole active reduction pass, or None for multi-pass schedules."""
+    passes = []
+    current = []
+    enabled = True
+    for entry in node_schedule:
+        if entry is DisableReduction:
+            if enabled and current:
+                passes.append(current)
+                current = []
+            enabled = False
+        elif entry is EnableReduction:
+            enabled = True
+        elif enabled:
+            current.append(entry)
+    if enabled and current:
+        passes.append(current)
+    return passes[0] if len(passes) == 1 else None
 
 
 class _NPUTritonKernelBase(triton_kernel_with_load_scope(TritonKernel)):
@@ -302,7 +322,6 @@ class NPULinearTritonKernel(_NPUTritonKernelBase):
         optimize_mask=True,
         fixed_config: FixedTritonConfig | None = None,
         allow_grouped_autotune: bool = True,
-        simt_only_indirect_sum: bool = False,
         coordinate_plan=None,
         planned_roots=None,
         **kwargs,
@@ -327,9 +346,7 @@ class NPULinearTritonKernel(_NPUTritonKernelBase):
             **kwargs,
         )
         self.cse = NPULinearTritonCSE(self.newvar_prefix, self.suffix)
-        self.npu_kernel_type = _select_npu_kernel_type(
-            self.features, coordinate_plan=coordinate_plan, simt_only_indirect_sum=simt_only_indirect_sum,
-        )
+        self.npu_kernel_type = _select_npu_kernel_type(self.features, coordinate_plan=coordinate_plan)
         self.node_schedule = self.features.node_schedule
         self.reduction_plans = MappingProxyType(
             ReductionAnalysis.plan_schedule(
@@ -383,6 +400,88 @@ class NPULinearTritonKernel(_NPUTritonKernelBase):
                 for root in self._planned_roots if root.role == "reduction"
             )
             and self.select_persistent_reduction(self.features)
+            and not self._prefer_loop_for_indirect_outer_reduction()
+        )
+
+    def _prefer_loop_for_indirect_outer_reduction(self) -> bool:
+        """Prefer an R loop for indirect outer reductions.
+
+        Tiling R lets the autotuner trade reduction width for more independent
+        rows or wider contiguous X loads within a single reduction pass.
+        """
+        roots = self._planned_roots
+        if len(roots) < 3:
+            return False
+
+        *outer, x, r = roots
+        sizevars = V.graph.sizevars
+        if (
+            x.role != "spatial"
+            or r.role != "reduction"
+            or not self.features.contains_op("indirect_indexing")
+            or not sizevars.statically_known_geq(r.extent, 16)
+        ):
+            return False
+
+        pass_nodes = _single_reduction_pass_nodes(self.features.node_schedule)
+        if pass_nodes is None:
+            return False
+
+        reduction_nodes = [node for node in pass_nodes if node.is_reduction()]
+        if not reduction_nodes:
+            return False
+        reduction_names = {node.get_name() for node in reduction_nodes}
+        node_maps = {m.node_name: m for m in self.coordinate_plan.node_maps}
+        for node in pass_nodes:
+            if node.is_reduction():
+                continue
+            mapping = node_maps.get(node.get_name())
+            reads_reduction = (
+                not node.ancestors.isdisjoint(reduction_names)
+                or any(dep.name in reduction_names for dep in node.read_writes.reads)
+            )
+            if (
+                mapping is not None
+                and len(mapping.new_iter_vars) + len(mapping.new_reduce_vars) == len(roots)
+                and reads_reduction
+            ):
+                return False
+
+        acc_bytes = 0
+        for node in reduction_nodes:
+            body = node._body
+            if any(
+                getattr(getattr(fn, "clone", None), "func", None) is LoopBody.bind_scan_shim
+                for fn in body.submodules.values()
+            ):
+                return False
+            if any(
+                subblock.graph.find_nodes(op="call_method", target="reduction")
+                for subblock in body.subblocks.values()
+            ):
+                return False
+            ops_in_node = body.root_block.graph.find_nodes(op="call_method", target="reduction")
+            if not ops_in_node:
+                return False
+            for op in ops_in_node:
+                if op.args[3] not in ORDINARY_REDUCTION_KINDS:
+                    return False
+                acc_bytes = max(
+                    acc_bytes,
+                    reduction_acc_dtype(op.args[1]).itemsize,
+                    reduction_acc_dtype(op.args[2]).itemsize,
+                )
+
+        outer_rows = sympy.prod(root.extent for root in outer)
+        # Require room to batch rows and at least 128 bytes of accumulators along X.
+        if (
+            not sizevars.statically_known_geq(outer_rows, 16 * npu_config.num_vector_core)
+            or not sizevars.statically_known_geq(x.extent * acc_bytes, 128)
+        ):
+            return False
+
+        return SplitTiling.has_indirect_outer_reduction_accesses(
+            self.coordinate_plan, roots, self.features, sizevars
         )
 
     @classmethod

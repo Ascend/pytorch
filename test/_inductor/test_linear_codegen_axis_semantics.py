@@ -492,7 +492,7 @@ class TestCoordinateSemantics(unittest.TestCase):
                     args += (
                         16,
                         ops.index_expr(ModularIndexing(q, 1, 6), torch.int32),
-                        1,
+                        4,
                     )
                 return ops.store("out", q, getattr(ops, kind)(*args))
 
@@ -503,6 +503,11 @@ class TestCoordinateSemantics(unittest.TestCase):
                 [value[1:3] for value in result["out"]],
                 [(1234, 100 * q + q % 6) for q in range(24)],
             )
+            if kind == "rand_eager":
+                self.assertEqual(
+                    [value[3:] for value in result["out"]],
+                    [(16, q % 6, 4) for q in range(24)],
+                )
 
     def test_sort_preserves_stability_and_logical_output_positions(self):
         def fn(i, r):

@@ -114,7 +114,8 @@ class TestNpuLaunchWrappers(unittest.TestCase):
 
         x = torch.arange(10, device="npu", dtype=torch.int64)
         with (
-            config.patch("fx_graph_cache", False),
+            # Compile in the parent process so the tiling mocks apply even with a warm worker pool.
+            config.patch(fx_graph_cache=False, compile_threads=1),
             mock.patch.object(npu_config, "fasta_autotune", False),
             mock.patch.object(TileGenerator, "descend_split_tiling", tilings),
             mock.patch.object(NPUCachingAutotuner, "run", observe),

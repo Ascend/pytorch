@@ -60,7 +60,7 @@ class TestGenericIndexingNPU(unittest.TestCase):
         self.assertEqual(result.data_ptr(), x.data_ptr())
         self.assertEqual(alias.data_ptr(), x.data_ptr())
 
-    def test_dynamic_gather_sum_uses_linear_simt(self):
+    def test_dynamic_gather_sum_uses_linear_mix(self):
         def fn(x, index):
             return torch.gather(x, 1, index).sum(-1) + 2
 
@@ -79,7 +79,7 @@ class TestGenericIndexingNPU(unittest.TestCase):
                 x = torch.randn(rows, 29, device="npu")
                 index = torch.randint(29, (rows, columns), device="npu")
                 torch.testing.assert_close(compiled(x, index), fn(x, index))
-        self.assertEqual(set(modes), {"simt_only" if npu_config.is_ascend950 else "simt_template"})
+        self.assertEqual(set(modes), {"simd_simt_mix" if npu_config.is_ascend950 else "simt_template"})
 
 
 if __name__ == "__main__":

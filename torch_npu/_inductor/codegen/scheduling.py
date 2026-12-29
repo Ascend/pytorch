@@ -24,7 +24,7 @@ from torch._inductor.virtualized import V
 from torch._inductor.dependencies import StarDep, WeakDep
 from torch.utils._ordered_set import OrderedSet
 
-from .access_facts import CannotPlanAccess, has_simple_indirect_sum, is_low_precision_copy
+from .access_facts import CannotPlanAccess, is_low_precision_copy
 from .axis_analysis import NPUAxisAnalyzer, UNSUPPORTED_LINEAR_OPS
 from .codegen_contracts import AnalysisDiagnostic
 from .kernel_analysis import CannotPlanReduction
@@ -394,13 +394,7 @@ class NPUTritonScheduling(_NPUTritonSchedulingBase):
         except CannotPlanRoots as error:
             raise UnsupportedLinearSchedule(f"{error.diagnostic.stage}: {error}") from error
 
-        # Use the original bodies for both probe and emission, before reindexing.
-        simt_only_indirect_sum = (
-            npu_config.is_ascend950
-            and kernel_features.is_reduction()
-            and any(has_simple_indirect_sum(node._body) for node in kernel_features.scheduler_nodes())
-        )
-        return coordinate, roots, simt_only_indirect_sum
+        return coordinate, roots
 
     @contextlib.contextmanager
     def _install_coordinate_plan(self, kernel_features, nodes, coordinate):
@@ -482,7 +476,7 @@ class NPUTritonScheduling(_NPUTritonSchedulingBase):
         return self._publish_node_schedule(kernel_features, nodes, origin_node, source)
 
     def _schedule_source(self, kernel_features, nodes, *, source_only=False):
-        coordinate, roots, simt_only = self._coordinate_plan(kernel_features)
+        coordinate, roots = self._coordinate_plan(kernel_features)
 
         def prepare(**options):
             with self._candidate_argument_scope() as accept:
@@ -490,8 +484,7 @@ class NPUTritonScheduling(_NPUTritonSchedulingBase):
                     try:
                         source = self._codegen_schedule_source(
                             features, coordinate, roots,
-                            check_ttir=not source_only or config.benchmark_kernel,
-                            simt_only_indirect_sum=simt_only, **options,
+                            check_ttir=not source_only or config.benchmark_kernel, **options,
                         )
                     except (CannotPlanAccess, CannotPlanReduction, CannotPlanRoots) as error:
                         return None, error
@@ -816,11 +809,9 @@ class NPUTritonScheduling(_NPUTritonSchedulingBase):
 
     @contextlib.contextmanager
     def _combo_member_kernel(self, member, plan, kernel_options):
-        features, coordinate, roots, simt_only = plan
+        features, coordinate, roots = plan
         with self._install_coordinate_plan(features, member.get_nodes(), coordinate) as installed:
-            yield self._create_schedule_kernel(
-                installed, coordinate, roots, simt_only_indirect_sum=simt_only, **kernel_options
-            )
+            yield self._create_schedule_kernel(installed, coordinate, roots, **kernel_options)
 
     def _plan_combo_partitions(self, members, custom_algorithm, kernel_options, source_only):
         plans, probes, node_info = {}, {}, {}

@@ -190,8 +190,7 @@ class TestLoopBodyScope(unittest.TestCase):
         features = SIMDKernelFeatures([node], sympy.Integer(24))
         result = object()
 
-        def assemble(working, coordinate, roots, *, check_ttir, simt_only_indirect_sum):
-            self.assertFalse(simt_only_indirect_sum)
+        def assemble(working, coordinate, roots, *, check_ttir):
             self.assertIs(working, features)
             self.assertIs(node._body, original)
             self.assertIs(node._body.root_block.graph, original.root_block.graph)
@@ -246,8 +245,7 @@ class TestLoopBodyScope(unittest.TestCase):
         self.graph.wrapper_code = SimpleNamespace(lines=["existing"], computed_sizes=OrderedSet())
         seen = []
 
-        def assemble(working, coordinate, roots, *, check_ttir=True, simt_only_indirect_sum):
-            self.assertFalse(simt_only_indirect_sum)
+        def assemble(working, coordinate, roots, *, check_ttir=True):
             self.assertEqual(check_ttir, not source_only)
             self.assertIsNot(node._body, original[0])
             self.assertEqual(metrics.generated_kernel_count, before_count)
@@ -271,7 +269,7 @@ class TestLoopBodyScope(unittest.TestCase):
             with (
                 self.subTest(source_only=source_only),
                 mock.patch.object(
-                    self.backend, "_coordinate_plan", return_value=(selected, (), False),
+                    self.backend, "_coordinate_plan", return_value=(selected, ()),
                 ) as select,
                 mock.patch.object(self.backend, "_codegen_schedule_source", assemble),
                 mock.patch.object(self.backend, "_publish_node_schedule") as publish,
@@ -327,7 +325,7 @@ class TestLoopBodyScope(unittest.TestCase):
         with (
             mock.patch.object(
                 self.backend,
-                "_coordinate_plan", return_value=(plan, (), False),
+                "_coordinate_plan", return_value=(plan, ()),
             ) as select,
             mock.patch.object(self.backend, "_codegen_schedule_source", side_effect=errors) as emit,
             self.assertRaises(UnsupportedLinearSchedule) as raised,
@@ -512,7 +510,7 @@ class TestLoopBodyScope(unittest.TestCase):
 
         with (
             mock.patch.object(second, "restore_loop_state", restore_then_fail),
-            mock.patch.object(self.backend, "_coordinate_plan", return_value=(plan, (), False)),
+            mock.patch.object(self.backend, "_coordinate_plan", return_value=(plan, ())),
             mock.patch.object(self.backend, "_codegen_schedule_source", side_effect=assemble),
             mock.patch.object(self.backend, "_publish_node_schedule") as publish,
             self.assertRaisesRegex(RuntimeError, "restore fault"),

@@ -21,6 +21,21 @@ class CannotPlanReduction(ValueError):
         super().__init__(reason)
 
 
+ORDINARY_REDUCTION_KINDS = frozenset({"sum", "prod", "min", "max", "any", "xor_sum"})
+
+
+def reduction_acc_dtype(dtype, *, upcast_low_precision=True):
+    """Match the community Triton accumulator type without querying V.graph."""
+    import torch
+    from torch._prims_common import is_integer_dtype
+
+    if is_integer_dtype(dtype) and dtype.is_signed and dtype.itemsize <= 4:
+        return torch.int32
+    if upcast_low_precision and dtype in (torch.float16, torch.bfloat16):
+        return torch.float32
+    return dtype
+
+
 def _reduction_axis_order(axes, reduction_axes):
     if (
         len(set(axes)) != len(axes)
@@ -346,21 +361,6 @@ class ReductionAnalysis:
     ):
         """Validate collective inputs, logical coordinates and execution coverage."""
         import torch
-        from torch._prims_common import is_integer_dtype
-
-        def upcast_acc_dtype(dtype):
-            # Match the community Triton rule with the precision switch
-            # supplied explicitly; its helper otherwise queries V.graph.
-            if is_integer_dtype(dtype) and dtype.is_signed and dtype.itemsize <= 4:
-                return torch.int32
-            # Community reduction() explicitly promotes small floating values
-            # before calling the accumulator helper, even if load upcasting is
-            # disabled. scan() uses only the configured compute-type upcast.
-            if (
-                upcast_low_precision or fact.kind != "scan"
-            ) and dtype in (torch.float16, torch.bfloat16):
-                return torch.float32
-            return dtype
 
         if type(upcast_low_precision) is not bool:
             raise CannotPlanReduction(
@@ -412,7 +412,7 @@ class ReductionAnalysis:
             if root.program_block is not None:
                 validity.append(root.index < (root.program_id + 1) * root.program_block)
         kind = fact.kind
-        ordinary = {"sum", "prod", "min", "max", "any", "xor_sum"}
+        ordinary = ORDINARY_REDUCTION_KINDS
         arg = kind in {
             "argmax",
             "argmin",
@@ -432,7 +432,14 @@ class ReductionAnalysis:
         if not fact.source_dtypes or not fact.dtypes:
             raise CannotPlanReduction("dtype", "reduction dtype is missing")
         dtype = getattr(torch, fact.source_dtypes[0].removeprefix("torch."))
-        acc_dtype = str(upcast_acc_dtype(dtype))
+        # Community reduction() explicitly promotes small floating values
+        # before calling the accumulator helper, even if load upcasting is
+        # disabled. scan() uses only the configured compute-type upcast.
+        acc_dtype = str(
+            reduction_acc_dtype(
+                dtype, upcast_low_precision=upcast_low_precision or fact.kind != "scan"
+            )
+        )
         if kind in ordinary:
             if len(inputs) != 1:
                 raise CannotPlanReduction(
@@ -524,7 +531,12 @@ class ReductionAnalysis:
             algorithm=algorithm,
             accumulation_dtypes=(
                 tuple(
-                    str(upcast_acc_dtype(getattr(torch, d.removeprefix("torch."))))
+                    str(
+                        reduction_acc_dtype(
+                            getattr(torch, d.removeprefix("torch.")),
+                            upcast_low_precision=upcast_low_precision,
+                        )
+                    )
                     for d in fact.dtypes
                 )
                 if kind == "scan"

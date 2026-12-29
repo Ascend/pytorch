@@ -54,9 +54,6 @@ UNSUPPORTED_LINEAR_OPS = frozenset(
         # The binary search reads boundaries and an optional sorter inside
         # a helper. AccessAnalysis cannot bind those table accesses yet.
         "bucketize",
-        # Linear codegen plans the scalar seed load but does not verify the counter
-        # assigned to each output lane after tiling (tid/vec for rand_eager).
-        "rand", "randn", "randint64", "rand_eager",
     }
 )
 
@@ -867,6 +864,12 @@ class NPUAxisAnalyzer:
                         )
                     if kind == "reduction":
                         kind = "reduction:" + op.args[3]
+                    if kind in ("rand", "randn", "randint64", "rand_eager"):
+                        # The logical counter (including rand_eager's tid) can
+                        # have different projections from the store address.
+                        access_index_names.update(source_index_names(op))
+                        operations.append((site, kind))
+                        continue
                     if kind == "store_reduction":
                         expr = body.indexing_exprs[op.args[2].args[0]]
                         if expr.free_symbols.intersection(opaque):

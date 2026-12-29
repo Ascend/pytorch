@@ -101,6 +101,17 @@ def _low_axis_ids(indexing, axis_symbols):
     return tuple(axis for axis, _ in axis_symbols if axis in selected)
 
 
+def _materialized_stores(accesses):
+    scheduler = getattr(V.graph, "scheduler", None)
+    fused_names = OrderedSet(node.get_name() for node in accesses.nodes)
+    for node, entry, index in accesses.stores:
+        if scheduler is not None and scheduler.can_buffer_be_removed_through_fusion(
+            entry.buffer_name, fused_names
+        ):
+            continue
+        yield node, entry, index
+
+
 # 1. Bind each indirect to its producer's dependencies. Classify every
 #    external load site before aggregating, even for identical addresses.
 # 2. Exclude a store only when fusion proves the buffer can be removed.
@@ -119,15 +130,10 @@ def _collect_access_strides(accesses, mappings, analyzer):
         analyze_access_strides(index, variables, indirect.get(node.get_name(), {}), analyzer)
         for node, index in accesses.loads
     ]
-    scheduler = V.graph.scheduler
-    fused_names = OrderedSet(node.get_name() for node in accesses.nodes)
-    stores = []
-    for node, entry, index in accesses.stores:
-        if scheduler is not None and scheduler.can_buffer_be_removed_through_fusion(
-            entry.buffer_name, fused_names
-        ):
-            continue
-        stores.append(analyze_access_strides(index, variables, indirect.get(node.get_name(), {}), analyzer))
+    stores = [
+        analyze_access_strides(index, variables, indirect.get(node.get_name(), {}), analyzer)
+        for node, _, index in _materialized_stores(accesses)
+    ]
     return reads, stores
 
 
@@ -179,12 +185,10 @@ def _segmented_reads_allow_swap(accesses, reads, stores, analyzer):
     return all(analyzer._known(read.strides[larger] > read.strides[smaller]) for read in reads)
 
 
-# When at least one joint X/R read is contiguous along X, choose R's position
-# from the complete stride order or from the local X/R pair.
-# 1. A direct X-contiguous read covering all axes determines R's position
-#    in descending stride order, e.g. 1024*r + 128*y + x gives [R, Y, X].
-#    Full orders must agree and preserve the spatial order. A conflict ends
-#    selection, even if a local swap alone would have kept X innermost.
+# Choose R's position from a full read order or a local X/R pair.
+# 1. Full X-contiguous reads must preserve the spatial order. Move R
+#    across the spatial suffix they all put after R in descending stride
+#    order. For example, RYX and YRX agree on crossing X only, giving YRX.
 # 2. With only local evidence, insert R immediately before X. This includes
 #    indirect tables whose base depends only on the fixed outer prefix,
 #    e.g. 544*idx[z] + 32*r + x gives [Z, R, X].
@@ -195,7 +199,8 @@ def _segmented_reads_allow_swap(accesses, reads, stores, analyzer):
 def _x_contiguous_reduction_axes(roots, reads, stores, analyzer):
     *outer, x, r = (root.index for root in roots)
     spatial = (*outer, x)
-    preferred = None
+    full_reads = []
+    r_positions = set()
     direct_orders = []
     fixed = set()
     for read in reads:
@@ -213,17 +218,26 @@ def _x_contiguous_reduction_axes(roots, reads, stores, analyzer):
         if read.kinds[x] == AxisStride.CONTIGUOUS and len(read.strides) == len(roots):
             if not order or order[-1] != x or tuple(v for v in order if v != r) != spatial:
                 return None
-            if preferred is not None and preferred != order:
-                return None
-            preferred = order
+            full_reads.append(read)
+            r_positions.add(order.index(r))
         else:
             direct_orders.append((read, order))
 
-    candidate = preferred or (*outer, r, x)
-    if not fixed.issubset(candidate[:candidate.index(r)]):
+    position = max(r_positions, default=len(outer))
+    if len(r_positions) > 1:
+        # Hints can rank a full order. When merging different orders, keep
+        # R inside every axis it cannot provably cross on all full reads.
+        for i, axis in enumerate(spatial[position:], start=position):
+            if not all(analyzer._known(read.strides[r] > read.strides[axis]) for read in full_reads):
+                position = i + 1
+        if position == len(spatial):
+            return None
+
+    candidate = (*spatial[:position], r, *spatial[position:])
+    if not fixed.issubset(spatial[:position]):
         return None
     for read, order in direct_orders:
-        if preferred is None and read.kinds[x] == AxisStride.BROADCAST:
+        if not full_reads and read.kinds[x] == AxisStride.BROADCAST:
             continue
         if order != tuple(var for var in candidate if var in read.strides):
             return None
@@ -240,10 +254,11 @@ def _x_contiguous_reduction_axes(roots, reads, stores, analyzer):
 #    A read using just X must be contiguous in X. A read using just R
 #    accepts any proven positive integer R stride, including a symbolic
 #    pitch that could be one or larger. Neither establishes an X/R order.
-# 2. Combine direct and indirect reads. Keep R innermost if no joint read
-#    exists, or if any joint read is contiguous along R, even when another
-#    read is contiguous along X. Reject special or unknown joint reads except
-#    for a full direct read with unit X and a positive symbolic row pitch.
+# 2. With no joint read, a materialized store contiguous along X and
+#    strided along R can propose placing R immediately before X.
+#    Otherwise, keep R innermost if any joint read is contiguous along R.
+#    Reject special or unknown joint reads except for a full direct read
+#    with unit X and a positive symbolic row pitch.
 # 3. A joint read contiguous along X proposes X innermost. Every additional
 #    double-strided read must have a larger R stride than X stride.
 # 4. If every read is strided along both axes, move R just before X only
@@ -287,9 +302,14 @@ def _single_reduction_axes(accesses, reads, stores, analyzer):
             return None
         joint.append(read)
 
-    if not joint:
-        return None
-    if any(read.kinds[x] == AxisStride.CONTIGUOUS for read in joint):
+    if joint:
+        prefer_x = any(read.kinds[x] == AxisStride.CONTIGUOUS for read in joint)
+    else:
+        prefer_x = any(
+            store.kinds[x] == AxisStride.CONTIGUOUS and store.kinds[r] == AxisStride.STRIDED
+            for store in stores
+        )
+    if prefer_x:
         return _x_contiguous_reduction_axes(roots, reads, stores, analyzer)
     if len(joint) != len(reads) or not _segmented_reads_allow_swap(accesses, reads, stores, analyzer):
         return None
@@ -882,15 +902,14 @@ class SplitTiling:
             vector = tuple(axis for axis in order if axis == row or axis in vector)
         return _AxisSelection(order, split, vector, whole, secondary)
 
-    @classmethod
-    def execution_for_schedule(
-        cls, coordinate, roots, features, persistent, *,
-        vectorize_welford_rows=False, allow_grouped_autotune=True, shared_combo=False,
-        prefer_contiguous_rows=False,
-    ):
-        """Select execution axes from installed bodies in logical Root coordinates."""
+    @staticmethod
+    def collect_bound_accesses(coordinate, roots, features):
+        """Bind external loads and all stores of scheduled nodes to logical Root coordinates."""
         nodes = list(features.scheduler_nodes())
-        produced = {node.node.name for node in nodes}
+        produced = {
+            node.node.name if node.node is not None else node.get_name()
+            for node in nodes
+        }
         variables = tuple(root.index for root in roots)
         node_maps = {mapping.node_name: mapping for mapping in coordinate.node_maps}
         bound_accesses = _BoundAccesses(roots, nodes)
@@ -919,7 +938,59 @@ class SplitTiling:
                     index = indexing[access.index_name]
                     indices.append(index)
                     bound_accesses.stores.append((node, access, index))
-        indices = tuple(dict.fromkeys(indices))
+        return bound_accesses, tuple(dict.fromkeys(indices))
+
+    @classmethod
+    def has_indirect_outer_reduction_accesses(cls, coordinate, roots, features, sizevars):
+        """Check accesses after the caller has identified the spatial X and sole R roots.
+
+        1. Every materialized store is direct and contiguous or broadcast in X,
+           with at least one X-contiguous output.
+        2. At least one indirect read is X-contiguous, with an index independent
+           of X and a strided or indirect access along R.
+
+        Other reads may be R-contiguous. _single_reduction_axes handles the
+        resulting layout conflict when choosing the physical axis order.
+        """
+        accesses, _ = cls.collect_bound_accesses(coordinate, roots, features)
+        materialized = list(_materialized_stores(accesses))
+        if not materialized or any(
+            entry.mode is not None or not index.free_symbols.isdisjoint(node._body.indirect_vars)
+            for node, entry, index in materialized
+        ):
+            return False
+
+        analyzer = NPUAxisAnalyzer(sizevars)
+        reads, stores = _collect_access_strides(accesses, coordinate.node_maps, analyzer)
+        x, r = (root.index for root in roots[-2:])
+        if (
+            not stores
+            or any(
+                store.kinds[x] not in (AxisStride.CONTIGUOUS, AxisStride.BROADCAST)
+                for store in stores
+            )
+            or not any(store.kinds[x] == AxisStride.CONTIGUOUS for store in stores)
+        ):
+            return False
+
+        return any(
+            read.kinds[x] == AxisStride.CONTIGUOUS
+            and read.indirect_axes
+            and x not in read.indirect_axes
+            and (r in read.indirect_axes or read.kinds[r] == AxisStride.STRIDED)
+            for read in reads
+        )
+
+    @classmethod
+    def execution_for_schedule(
+        cls, coordinate, roots, features, persistent, *,
+        vectorize_welford_rows=False, allow_grouped_autotune=True, shared_combo=False,
+        prefer_contiguous_rows=False,
+    ):
+        """Select execution axes from installed bodies in logical Root coordinates."""
+        bound_accesses, indices = cls.collect_bound_accesses(coordinate, roots, features)
+        nodes = bound_accesses.nodes
+        variables = tuple(root.index for root in roots)
         sizevars = V.graph.sizevars
         template = (
             "persistent_reduction" if persistent

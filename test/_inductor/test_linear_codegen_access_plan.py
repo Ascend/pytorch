@@ -8,6 +8,7 @@ from unittest import mock
 
 import sympy
 import torch
+from torch._inductor.loop_body import MemoryUsageType
 from torch._inductor.virtualized import V, ops
 from torch.utils._sympy.functions import FloorDiv, ModularIndexing
 
@@ -664,6 +665,32 @@ class TestAccessPlans(unittest.TestCase):
         self.assertEqual(plan.pointer_axes, ())
         self.assertEqual(value_transform(plan).broadcast, ())
         self.assertEqual(planned_load(plan, roots, torch.tensor([1234])).item(), 1234)
+
+    def test_rand_counter_can_differ_from_the_store_index(self):
+        def fn(i, r):
+            q = i[0]
+            offset = 13 + FloorDiv(q, 6) + 4 * ModularIndexing(q, 1, 6)
+            value = ops.rand(ops.load_seed("seeds", 1), ops.value_expr(offset, torch.int32))
+            return ops.store("out", q, value)
+
+        body, roots, _, _, plans = self.prepare(self.node("rng", (24,), fn=fn))
+        self.assertEqual(body.sizes, ((4, 6), ()))
+        row, col = body.iter_vars
+        [counter] = body.memory_usage[MemoryUsageType.INDEX_EXPR]
+        self.assertEqual(body.indexing_exprs[counter.index_name], 13 + row + 4 * col)
+        seed = next(plan for plan in plans if plan.key.kind == "load_seed")
+        self.assertEqual(planned_load(seed, roots, torch.tensor([17, 23])).item(), 23)
+
+    def test_rand_tensor_seed_and_runtime_offset_keep_scalar_loads(self):
+        def fn(i, r):
+            seed = ops.to_dtype(ops.load("seed", sympy.S.Zero), torch.int32)
+            offset = ops.to_dtype(ops.load("offset", sympy.S.Zero), torch.int32)
+            counter = ops.add(ops.index_expr(i[0], torch.int32), offset)
+            return ops.store("out", i[0], ops.rand(seed, counter))
+
+        _, _, layout, _, plans = self.prepare(self.node("rng", (8,), fn=fn))
+        axes = {plan.key.buffer: plan.pointer_axes for plan in plans}
+        self.assertEqual(axes, {"seed": (), "offset": (), "out": layout.axes})
 
     def test_residual_and_signed_strides_retain_exact_addresses(self):
         def fn(i, r):

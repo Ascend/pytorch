@@ -402,6 +402,63 @@ class TestSelectionMigration(unittest.TestCase):
             with self.subTest(address=address):
                 self.assertEqual(self.single_reduction_order(roots, (address,), (store,)), expected)
 
+    def test_single_reduction_crosses_only_the_common_spatial_suffix(self):
+        roots = SplitTiling.build_roots(plan_for((16, 4, 32), (8,)), self.sizevars)
+        z, y, x, r = (root.index for root in roots)
+        store = 128 * z + 32 * y + x
+        rzyx = 2048 * r + store
+        zryx = 1024 * z + 128 * r + 32 * y + x
+        zyrx = 1024 * z + 256 * y + 32 * r + x
+        for reads, expected in (
+            ((rzyx, zryx, 32 * r + x), ("s:0", "r:0", "s:1", "s:2")),
+            ((rzyx, zryx, zyrx), ("s:0", "s:1", "r:0", "s:2")),
+            ((rzyx, zryx, 8 * x + r), None),
+            ((rzyx, zryx, 2048 * r + 512 * y + 32 * z + x), None),
+        ):
+            for order in itertools.permutations(reads):
+                with self.subTest(reads=order):
+                    self.assertEqual(self.single_reduction_order(roots, order, (store,)), expected)
+
+    def test_single_reduction_merges_only_proven_stride_relations(self):
+        roots = SplitTiling.build_roots(plan_for((16, 4, 32), (8,)), self.sizevars)
+        z, y, x, r = (root.index for root in roots)
+        store = 128 * z + 32 * y + x
+        pitch = sympy.Symbol("pitch", integer=True, positive=True)
+        self.sizevars.shape_env.backed_var_to_val[pitch] = sympy.Integer(128)
+        guards = tuple(self.sizevars.shape_env.guards)
+        # The hint suggests ZRYX. Only the last pitch proves R can cross Y.
+        for stride, expected in (
+            (pitch, None),
+            (pitch + 1, ("s:0", "s:1", "r:0", "s:2")),
+            (pitch + 32, ("s:0", "r:0", "s:1", "s:2")),
+        ):
+            reads = (2048 * r + store, 1024 * z + stride * r + 32 * y + x)
+            with self.subTest(stride=stride):
+                self.assertEqual(self.single_reduction_order(roots, reads, (store,)), expected)
+        self.assertEqual(tuple(self.sizevars.shape_env.guards), guards)
+
+    def test_single_reduction_broadcast_reads_follow_full_store(self):
+        roots = SplitTiling.build_roots(plan_for((3, 4, 36), (100,)), self.sizevars)
+        z, y, x, r = (root.index for root in roots)
+        row = 4 * z + y
+        reads = (row, 100 * row + r, 100 * z + r, x)
+        full = 3600 * row + 36 * r + x
+        compact = 36 * row + x
+        expected = ("s:0", "s:1", "r:0", "s:2")
+        for stores in ((full, full), (full, compact), (compact, full)):
+            with self.subTest(stores=stores):
+                self.assertEqual(self.single_reduction_order(roots, reads, stores), expected)
+
+        for name, inputs, stores in (
+            ("compact only", reads, (compact,)),
+            ("R without X", reads, (2 * r, compact)),
+            ("R-contiguous input", (*reads, 100 * x + r), (full,)),
+            ("conflicting output", reads, (full, 100 * x + r)),
+            ("incompatible outer order", reads, (full, 432 * r + compact)),
+        ):
+            with self.subTest(name=name):
+                self.assertIsNone(self.single_reduction_order(roots, inputs, stores))
+
     def test_contiguous_outer_reduction_requires_compatible_accesses(self):
         roots = SplitTiling.build_roots(plan_for((1024, 128), (8,)), self.sizevars)
         y, x, r = (root.index for root in roots)
@@ -410,15 +467,19 @@ class TestSelectionMigration(unittest.TestCase):
         # Partial reads, including a broadcast in X, do not vote on R placement.
         expected = ("s:0", "r:0", "s:1")
         self.assertEqual(self.single_reduction_order(roots, (read, read + 1, r), (store,)), expected)
+        # YRX and RYX both put R outside X. The output still uses YX.
+        other = 131072 * r + 128 * y + x
+        for reads in ((read, other), (other, read), (other, read, other)):
+            self.assertEqual(self.single_reduction_order(roots, reads, (store,)), expected)
+        self.assertEqual(self.single_reduction_order(roots, (store,), (read,)), expected)
         dynamic_batch = SplitTiling.build_roots(
             plan_for((sympy.Symbol("s0", integer=True, positive=True), 128), (8,)),
             self.sizevars,
         )
         self.assertEqual(self.single_reduction_order(dynamic_batch, (read,), (store,)), expected)
         for name, reads, stores in (
-            ("no full input", (store,), (read,)),
             ("conflicting input", (read, 1024 * y + 8 * x + r), ()),
-            ("conflicting full orders", (read, 131072 * r + 128 * y + x), (store,)),
+            ("conflicting store with mixed reads", (read, other), (y + 1024 * x,)),
             ("conflicting store", (read,), (y + 1024 * x,)),
             ("indistinguishable strides", (read,), (y + x,)),
             ("projected", (read,), (ModularIndexing(x, 2, 7),)),
@@ -696,8 +757,8 @@ class TestRootsFromRecapturedBody(unittest.TestCase):
 
         coordinate = self.plan([self.node("out", (4,))])
         for reduction, operations, expected in (
-            ((), ("masked", "indirect"), True),
-            ((), ("bucketize", "rand", "randn", "randint64", "rand_eager"), False),
+            ((), ("masked", "indirect", "rand", "randn", "randint64", "rand_eager"), True),
+            ((), ("bucketize",), False),
             ((5,), ("scan", "reduction:prod", "reduction:xor_sum"), True),
             ((5,), ("sort",), False),
             ((3, 5), ("scan",), False),

@@ -246,30 +246,6 @@ def has_segmented_reduction_input(body: LoopBody, analyzer: NPUAxisAnalyzer) -> 
     return not intervals and cursor == body.var_ranges[r]
 
 
-def has_simple_indirect_sum(body: LoopBody) -> bool:
-    """Match the linear kernel's SIMT heuristic within one root block."""
-    if not body.indirect_vars:
-        return False
-    for op in body.root_block.graph.nodes:
-        if op.op != "call_method" or op.target != "reduction" or op.args[3] != "sum":
-            continue
-        value = op.args[4]
-        if not isinstance(value, torch.fx.Node):
-            continue
-        # Match a load or one add/mul with a load operand. Looking through a
-        # cast, a masked block or a fused producer would narrow the MIX search.
-        operands = (value,)
-        if value.op == "call_method" and value.target in ("add", "mul"):
-            operands = value.all_input_nodes
-        for operand in operands:
-            if operand.op != "call_method" or operand.target != "load":
-                continue
-            address = body.indexing_exprs[operand.args[2].args[0]]
-            if address.free_symbols.intersection(body.indirect_vars):
-                return True
-    return False
-
-
 def collect_indirect_dependencies(symbols, available, opaque):
     """Close indirect dependencies through both value producers and bounds."""
     used = set(symbols)

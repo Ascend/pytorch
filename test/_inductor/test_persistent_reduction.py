@@ -311,7 +311,7 @@ class TestPersistentSumPadding(unittest.TestCase):
 
         source = "\n".join(sources)
         self.assertIn("@triton_heuristics.persistent_reduction(", source)
-        self.assertIn("'npu_kernel_type': 'simt_only'", source)
+        self.assertIn("'npu_kernel_type': 'simd_simt_mix'", source)
         self.assertRegex(source, rf"R[\d_]+BLOCK_SUB: tl.constexpr = {width}\b")
 
     def test_embedding_variance_non_power_of_two_reduction(self):
@@ -339,7 +339,7 @@ class TestPersistentSumPadding(unittest.TestCase):
         torch.testing.assert_close(actual.cpu(), embedding_sum(table, indices), atol=1e-4, rtol=1e-4)
         source = "\n".join(sources)
         self.assertIn("@triton_heuristics.persistent_reduction(", source)
-        self.assertIn("'npu_kernel_type': 'simt_only'", source)
+        self.assertIn("'npu_kernel_type': 'simd_simt_mix'", source)
         self.assertRegex(source, r"R[\d_]+BLOCK_SUB: tl.constexpr = 229\b")
 
     def test_indexed_count_nonzero_non_power_of_two_reduction(self):
