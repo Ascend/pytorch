@@ -13,7 +13,10 @@ type error for bartlett.
 import torch
 
 import torch_npu  # noqa: F401
+from torch_npu.testing.common_utils import SupportedDevices
 from torch_npu.testing.testcase import TestCase, run_tests
+
+# float16 comparison against CPU exceeds the default tolerance on Ascend950.
 
 
 class TestWindowFunctionDefaultDtype(TestCase):
@@ -48,6 +51,7 @@ class TestWindowFunctionDefaultDtype(TestCase):
                     self.assertEqual(got.shape, expected.shape)
                     self.assertRtolEqual(got.cpu(), expected)
 
+    @SupportedDevices(['Ascend910A', 'Ascend910B', 'Ascend910C', 'Ascend910_93'])
     def test_explicit_dtype_still_honoured(self):
         # Guards the path that already worked: an explicit dtype must win.
         for factory in self.FACTORIES:

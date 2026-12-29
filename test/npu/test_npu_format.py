@@ -1,7 +1,11 @@
 import torch
 import torch_npu
-from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu._C import _weak_ref_tensor
+from torch_npu.testing.common_utils import SupportedDevices
+from torch_npu.testing.testcase import TestCase, run_tests
+
+# Internal formats are rejected on Ascend950 (aclnn only), so the cases relying
+# on them are skipped there.
 
 
 class TestNPUFormat(TestCase):
@@ -11,6 +15,7 @@ class TestNPUFormat(TestCase):
         self.assertEqual(torch_npu.Format.NCHW.value, 0)
         self.assertEqual(torch_npu.Format.NHWC.value, 1)
 
+    @SupportedDevices(['Ascend910A', 'Ascend910B', 'Ascend910C', 'Ascend910_93'])
     def test_npu_format_cast(self):
         """test npu_format_cast"""
         tensor = torch.ones(2, 2).npu()
@@ -55,6 +60,7 @@ class TestNPUFormat(TestCase):
         self.assertEqual(fmt1, torch_npu.Format.NCHW)
         self.assertEqual(fmt1, 0)
 
+    @SupportedDevices(['Ascend910A', 'Ascend910B', 'Ascend910C', 'Ascend910_93'])
     def test_get_npu_format_weak_ref(self):
         """test get_npu_format"""
         torch_npu.npu.config.allow_internal_format = True

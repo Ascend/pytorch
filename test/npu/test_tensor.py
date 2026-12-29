@@ -14,8 +14,12 @@ from torch.testing import make_tensor
 from torch.testing._internal.common_utils import DeterministicGuard
 
 import torch_npu
+from torch_npu.testing.common_utils import SupportedDevices
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.decorator import Dtypes, instantiate_tests
+
+# Storage replacement on an existing tensor is rejected on Ascend950, so this
+# case is skipped there.
 
 
 @instantiate_tests
@@ -97,6 +101,7 @@ class TestTensor(TestCase):
         t1.set_(t2)
         self.assertEqual(t1.storage()._cdata, t2.storage()._cdata)
 
+    @SupportedDevices(['Ascend910A', 'Ascend910B', 'Ascend910C', 'Ascend910_93'])
     def test_tensor_set_with_new_storage(self):
         cpu_t_1 = torch.range(0, 15, dtype=torch.float)
         cpu_t_2 = cpu_t_1.reshape((4, 4))

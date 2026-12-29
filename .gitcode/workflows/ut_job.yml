@@ -29,6 +29,30 @@ on:
         required: false
         type: string
         default: "npu=1"
+      runs_on_arch:
+        required: false
+        type: string
+        default: "default"
+      arch:
+        required: false
+        type: string
+        default: "arm"
+      docker_org:
+        required: false
+        type: string
+        default: "frameworkptadapter"
+      NPU_CORE:
+        required: false
+        type: string
+        default: ""
+      time_json_suffix:
+        required: false
+        type: string
+        default: ""
+      ut_job_name:
+        required: false
+        type: string
+        default: "UT_JOB"
       UNIFIED:
         required: false
         type: string
@@ -45,12 +69,13 @@ jobs:
       repository: read
       id-token: write
     select: selected_by_default
-    runs-on: [ self-hosted, default, "${{ inputs.runs_on_device }}" ]
+    runs-on: [ self-hosted, default, "${{ inputs.runs_on_arch }}", "${{ inputs.runs_on_device }}" ]
     container:
-      image: swr.cn-north-4.myhuaweicloud.com/frameworkptadapter/${{ inputs.CP_DOCKER_IMG }}
+      image: swr.cn-north-4.myhuaweicloud.com/${{ inputs.docker_org }}/${{ inputs.CP_DOCKER_IMG }}
     env:
       TEST_RANK: ${{ inputs.TEST_RANK }}
       TEST_WORLD_SIZE: ${{ inputs.TEST_WORLD_SIZE }}
+      RUNS_ON_ARCH: ${{ inputs.arch }}
     steps:
       - name: Resolve python version
         id: resolve_pyver
@@ -71,7 +96,7 @@ jobs:
       - name: Download build artifact
         uses: download-artifact
         with:
-          name: torch_npu-${{ inputs.torch_branch }}-arm
+          name: torch_npu-${{ inputs.torch_branch }}-${{ inputs.arch }}
           path: ./
 
       - name: download modify_files.txt artifact
@@ -104,7 +129,12 @@ jobs:
             url_base="https://pytorch-package.obs.cn-north-4.myhuaweicloud.com/pta/torch/master/${nightly_date}"
           fi
 
-          torch_url="${url_base}/torch-${ver}%2Bcpu-cp311-cp311-manylinux_2_28_aarch64.whl"
+          if [[ "${RUNS_ON_ARCH}" == 'x86' ]]; then
+            wheel_plat="manylinux_2_28_x86_64"
+          else
+            wheel_plat="manylinux_2_28_aarch64"
+          fi
+          torch_url="${url_base}/torch-${ver}%2Bcpu-cp311-cp311-${wheel_plat}.whl"
           echo "torch_url=${torch_url}"
           pip"${{ steps.resolve_pyver.outputs.py_version }}" install $torch_url
           pip"${{ steps.resolve_pyver.outputs.py_version }}" install -r test/requirements.txt
@@ -194,7 +224,10 @@ jobs:
           source /usr/local/Ascend/cann/set_env.sh
           source /usr/local/Ascend/nnal/atb/set_env.sh
           pip"${{ steps.resolve_pyver.outputs.py_version }}" install torch_npu*.whl
-          if [[ ${{ steps.resolve_pyver.outputs.py_version }} == '3.11' ]]; then
+          if [[ "${RUNS_ON_ARCH}" == 'x86' ]]; then
+            pip"${{ steps.resolve_pyver.outputs.py_version }}" install https://repo.oepkgs.net/openeuler/ascend/pytorch/vllm/torch/Torch-MLIR/x86/Python311/torch_mlir_core-0.0.1-cp311-cp311-linux_x86_64.whl
+            pip"${{ steps.resolve_pyver.outputs.py_version }}" install https://mirrors.huaweicloud.com/ascend/repos/pypi/triton-ascend/triton_ascend-3.2.2-cp311-cp311-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl
+          elif [[ ${{ steps.resolve_pyver.outputs.py_version }} == '3.11' ]]; then
             pip"${{ steps.resolve_pyver.outputs.py_version }}" install https://repo.oepkgs.net/openeuler/ascend/pytorch/vllm/torch/Torch-MLIR/aarch64/Python311/torch_mlir-0.0.1-cp311-cp311-linux_aarch64.whl
             pip"${{ steps.resolve_pyver.outputs.py_version }}" install https://mirrors.huaweicloud.com/ascend/repos/pypi/triton-ascend/triton_ascend-3.2.2-cp311-cp311-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl
           else
@@ -207,7 +240,35 @@ jobs:
           echo ${PATH}
           echo "------------------------------------------------------------------------------------"
           cd ci
-          time_json_prefix=${{ atomgit.event.pull_request.base.ref }}
+          ut_report_dir="${ATOMGIT_WORKSPACE}/ut_report"
+          ut_rank=${{ inputs.TEST_RANK }}
+          ut_job_name="${{ inputs.ut_job_name }}"
+          ut_log="${ut_report_dir}/ut_rank${ut_rank}.log"
+          ut_html="${ut_report_dir}/ut_report_rank${ut_rank}.html"
+          ut_json="${ut_report_dir}/ut_report_rank${ut_rank}.json"
+          ut_py="python${{ steps.resolve_pyver.outputs.py_version }}"
+          run_ut() {
+              mkdir -p "${ut_report_dir}"
+              # 接了 tee 后管道退出码是 tee 的（平台 shell 不一定开 pipefail），
+              # 用 PIPESTATUS[0] 取回 python 真实退出码，失败时仍以原退出码退出
+              set +e
+              "$@" 2>&1 | tee "${ut_log}"
+              ut_rc=${PIPESTATUS[0]}
+              set -e
+              if [ -e ${ATOMGIT_WORKSPACE}/temp_time_data.json ]; then
+                  cp ${ATOMGIT_WORKSPACE}/temp_time_data.json ${ut_report_dir}/temp_time_data_rank${ut_rank}.json
+              fi
+              ${ut_py} "${ATOMGIT_WORKSPACE}/.gitcode/scripts/ut_html_report.py" \
+                  --log "${ut_log}" --output "${ut_html}" \
+                  --output-json "${ut_json}" \
+                  --job "${ut_job_name}" --rank "${ut_rank}" --rc "${ut_rc}" \
+                  || echo "ut html report failed"
+              if [ "${ut_rc}" -ne 0 ]; then
+                  exit ${ut_rc}
+              fi
+              return 0
+          }
+          time_json_prefix=${{ atomgit.event.pull_request.base.ref }}${{ inputs.time_json_suffix }}
           if [[ "${{ inputs.UNIFIED }}" == "yes" ]]; then
               # 统一分片：core/select/inductor 合并为同一清单，按统一 rank/world_size 切分
               # 与 inductor 专用任务保持一致：inductor 用例在 CI 环境下行为不同，统一清单包含
@@ -220,18 +281,18 @@ jobs:
               if [[ "${{ inputs.FORCE_INDUCTOR }}" == "yes" ]]; then
                   unified_args="${unified_args} --force_inductor"
               fi
-              python"${{ steps.resolve_pyver.outputs.py_version }}" access_control_test.py ${unified_args} 2>&1
+              run_ut python"${{ steps.resolve_pyver.outputs.py_version }}" access_control_test.py ${unified_args}
           elif [[ ${{ atomgit.event.pull_request.base.ref }} == 'master' && ${{ inputs.torch_branch }} != 'master' ]]; then
               onetrack_branch=${{ inputs.torch_branch }}
               onetrack_branch=${onetrack_branch%.0}
               echo "onetrack_branch=${onetrack_branch}"
-              time_json_prefix=v${{ inputs.torch_branch }}
+              time_json_prefix=v${{ inputs.torch_branch }}${{ inputs.time_json_suffix }}
               echo "time_json_prefix=${time_json_prefix}"
               wget -c -q --no-check-certificate https://pta-pr.obs.cn-north-4.myhuaweicloud.com/pta/timing/${time_json_prefix}_time_data.json -O ${ATOMGIT_WORKSPACE}/time_data.json || { rm -f ${ATOMGIT_WORKSPACE}/time_data.json; echo "${time_json_prefix}_time_data.json download failed"; }
-              python"${{ steps.resolve_pyver.outputs.py_version }}" access_control_test.py --between_version="min=${onetrack_branch}" --rank=${{ env.TEST_RANK }} --world_size=${{ env.TEST_WORLD_SIZE }} --npu_core=${{ inputs.NPU_CORE }} 2>&1
+              run_ut python"${{ steps.resolve_pyver.outputs.py_version }}" access_control_test.py --between_version="min=${onetrack_branch}" --rank=${{ env.TEST_RANK }} --world_size=${{ env.TEST_WORLD_SIZE }} --npu_core=${{ inputs.NPU_CORE }}
           else
               wget -c -q --no-check-certificate https://pta-pr.obs.cn-north-4.myhuaweicloud.com/pta/timing/${time_json_prefix}_time_data.json -O ${ATOMGIT_WORKSPACE}/time_data.json || { rm -f ${ATOMGIT_WORKSPACE}/time_data.json; echo "${time_json_prefix}_time_data.json download failed"; }
-              python"${{ steps.resolve_pyver.outputs.py_version }}" access_control_test.py  --rank=${{ env.TEST_RANK }} --world_size=${{ env.TEST_WORLD_SIZE }} --npu_core=${{ inputs.NPU_CORE }} 2>&1
+              run_ut python"${{ steps.resolve_pyver.outputs.py_version }}" access_control_test.py  --rank=${{ env.TEST_RANK }} --world_size=${{ env.TEST_WORLD_SIZE }} --npu_core=${{ inputs.NPU_CORE }}
           fi
 
           ls -al ${ATOMGIT_WORKSPACE}
@@ -247,6 +308,14 @@ jobs:
                   echo "time data merge or copy failed, skip upload"
               fi
           fi
+
+      - name: Upload UT report
+        if: ${{ always() }}
+        uses: upload-artifact
+        with:
+          name: ut-report-${{ inputs.ut_job_name }}-rank${{ inputs.TEST_RANK }}
+          path: ut_report/
+          retention-days: 5
 
       - name: oidc-auth
         uses: huaweicloud-oidc-auth

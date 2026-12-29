@@ -25,7 +25,11 @@ fast_mode, and edge cases.
 import torch
 from torch.autograd import gradcheck, gradgradcheck
 
+from torch_npu.testing.common_utils import SupportedDevices
 from torch_npu.testing.testcase import TestCase, run_tests
+
+# DT_DOUBLE has no aclnn implementation; aclop used to cover it on Ascend910 but
+# is disabled on Ascend950 (aclnn only), so this case is skipped there.
 
 
 class TestGradcheck(TestCase):
@@ -177,6 +181,7 @@ class TestGradcheck(TestCase):
         result = gradcheck(f, x, nondet_tol=1.0)
         self.assertTrue(result)
 
+    @SupportedDevices(['Ascend910A', 'Ascend910B', 'Ascend910C', 'Ascend910_93'])
     def test_gradcheck_check_backward_ad_false(self):
         """check_backward_ad=False skips backward AD check."""
         torch.manual_seed(42)

@@ -12,10 +12,14 @@ from torch.testing._internal.common_utils import (
 )
 
 import torch_npu
+from torch_npu.testing.common_utils import SupportedDevices
 from torch_npu.testing.testcase import TestCase, run_tests
 from version_mark import runIfVersion
 
 torch_npu.npu.set_device("npu:0")
+
+# Internal formats are rejected on Ascend950 (aclnn only), so the case relying
+# on them is skipped there.
 
 
 # acl format
@@ -127,6 +131,7 @@ class TestSerialization(TestCase):
             self.assertEqual(str(y.device), "npu:0")
             self.assertRtolEqual(x.cpu() if x.is_npu else x, y.cpu())
 
+    @SupportedDevices(['Ascend910A', 'Ascend910B', 'Ascend910C', 'Ascend910_93'])
     def test_save_npu_format(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             path = os.path.join(tmpdir, 'data.pt')

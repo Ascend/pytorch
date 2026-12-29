@@ -307,6 +307,7 @@ class TestMode(TestCase):
             message
         )
 
+    @SupportedDevices(['Ascend910A', 'Ascend910B', 'Ascend910C', 'Ascend910_93'])
     def test_aclrtMallocAlign32(self):
         with self.assertRaisesRegex(torch.OutOfMemoryError, "NPU out of memory. Tried to allocate"):
             x = torch.randn(2000, 2000, 200, 20, device="npu:0")

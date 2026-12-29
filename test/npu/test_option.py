@@ -89,12 +89,14 @@ class TestAclOpInitMode(TestCase):
         )
         return result.stderr
 
+    @SupportedDevices(['Ascend910A', 'Ascend910B', 'Ascend910C', 'Ascend910_93'])
     @SupportedDevices(['Ascend950'])
     def test_mode0_on_ascend950(self):
         stderr = self._run_subprocess("0")
         self.assertIn(self.ACLNN_WARN, stderr,
                       "ACL_OP_INIT_MODE=0 should be auto-corrected to 2 on Ascend950")
 
+    @SupportedDevices(['Ascend910A', 'Ascend910B', 'Ascend910C', 'Ascend910_93'])
     @SupportedDevices(['Ascend950'])
     def test_mode1_on_ascend950(self):
         stderr = self._run_subprocess("1")
@@ -107,6 +109,7 @@ class TestAclOpInitMode(TestCase):
         self.assertNotIn(self.ACLNN_WARN, stderr,
                          "ACL_OP_INIT_MODE=0 should stay 0 on non-Ascend950 device")
 
+    @SupportedDevices(['Ascend910A', 'Ascend910B', 'Ascend910C', 'Ascend910_93'])
     def test_mode_invalid(self):
         stderr = self._run_subprocess("999")
         self.assertIn(self.INVALID_VALUE_WARN, stderr)

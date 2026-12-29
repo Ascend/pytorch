@@ -11,6 +11,11 @@ Add validation cases for quantized tensor creation APIs on NPU:
 import torch
 from torch.testing._internal.common_utils import TestCase, run_tests
 
+from torch_npu.testing.common_utils import SupportedDevices
+
+# _empty_affine_quantized has no aclnn implementation yet; aclop is disabled on
+# Ascend950 (aclnn only), so these cases are skipped there.
+
 
 device_type = (
     acc.type if (acc := torch.accelerator.current_accelerator()) else "cpu"
@@ -32,6 +37,7 @@ class TestQuantizedTensorCreation(TestCase):
             device=device_type,
         )
 
+    @SupportedDevices(['Ascend910A', 'Ascend910B', 'Ascend910C', 'Ascend910_93'])
     def test_empty_affine_quantized_properties(self):
         """Verify tensor properties and per-tensor affine quantization metadata."""
         tensor = self._create_tensor((2, 3, 4))
@@ -44,6 +50,7 @@ class TestQuantizedTensorCreation(TestCase):
         self.assertEqual(tensor.q_scale(), self.SCALE)
         self.assertEqual(tensor.q_zero_point(), self.ZERO_POINT)
 
+    @SupportedDevices(['Ascend910A', 'Ascend910B', 'Ascend910C', 'Ascend910_93'])
     def test_empty_affine_quantized_zero_numel(self):
         """Verify creation of quantized tensors containing a zero-sized dimension."""
         shapes = ((0, 2, 3), (3, 0, 2))
@@ -60,6 +67,7 @@ class TestQuantizedTensorCreation(TestCase):
                 self.assertEqual(tensor.q_scale(), self.SCALE)
                 self.assertEqual(tensor.q_zero_point(), self.ZERO_POINT)
 
+    @SupportedDevices(['Ascend910A', 'Ascend910B', 'Ascend910C', 'Ascend910_93'])
     def test_empty_affine_quantized_parameters(self):
         """Verify creation with different affine quantization parameters."""
         test_cases = (

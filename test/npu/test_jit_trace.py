@@ -1,6 +1,7 @@
 import torch
 
 import torch_npu
+from torch_npu.testing.common_utils import SupportedDevices
 from torch_npu.testing.testcase import TestCase, run_tests
 from version_mark import runIfVersion
 
@@ -9,10 +10,14 @@ FORMAT_ND = 2
 FORMAT_Z = 4
 FORMAT_NZ = 29
 
+# The traced npu ops below have no aclnn implementation yet; aclop is disabled on
+# Ascend950 (aclnn only), so these cases are skipped there.
+
 
 @runIfVersion(max="2.15")
 class TestJitTrace(TestCase):
 
+    @SupportedDevices(['Ascend910A', 'Ascend910B', 'Ascend910C', 'Ascend910_93'])
     def test_trace_npu_max(self):
         class NpuModel(torch.nn.Module):
             def __init__(self):
@@ -30,6 +35,7 @@ class TestJitTrace(TestCase):
         output2 = trace_model(example_input)
         self.assertRtolEqual(output1, output2)
 
+    @SupportedDevices(['Ascend910A', 'Ascend910B', 'Ascend910C', 'Ascend910_93'])
     def test_trace_npu_silu_(self):
         class NpuModel(torch.nn.Module):
             def __init__(self):
@@ -50,6 +56,7 @@ class TestJitTrace(TestCase):
         output2 = trace_model(example_input3)
         self.assertRtolEqual(output1, output2)
 
+    @SupportedDevices(['Ascend910A', 'Ascend910B', 'Ascend910C', 'Ascend910_93'])
     def test_trace_npu_slice_out(self):
         class NpuModel(torch.nn.Module):
             def __init__(self):
@@ -72,6 +79,7 @@ class TestJitTrace(TestCase):
         output2 = trace_model(example_input, out3)
         self.assertRtolEqual(output1, output2)
 
+    @SupportedDevices(['Ascend910A', 'Ascend910B', 'Ascend910C', 'Ascend910_93'])
     def test_trace_npu_bert_apply_adam_out(self):
         class NpuModel(torch.nn.Module):
             def __init__(self):
@@ -126,6 +134,7 @@ class TestJitTrace(TestCase):
         output2 = trace_model(grad, var_in, m_in, v_in)
         self.assertRtolEqual(output1, output2)
 
+    @SupportedDevices(['Ascend910A', 'Ascend910B', 'Ascend910C', 'Ascend910_93'])
     def test_trace_npu_silu_and_npu_max(self):
         class NpuModel(torch.nn.Module):
             def __init__(self):

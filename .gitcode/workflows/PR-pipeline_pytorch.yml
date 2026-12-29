@@ -50,6 +50,7 @@ env:
   img_2_13_0_arm_test: "pytorch_2.13.0_aarch64_test:cann-9.2.0-20261203"
   img_2_14_0_arm_test: "pytorch_2.14.0_aarch64_test:cann-9.2.0-20261203"
   img_2_15_0_arm_test: "pytorch_2.15.0_aarch64_test:cann-9.2.0-20261202"
+  img_a5_x86_test: "pytorch_master_a5_x86_64_test:cann-9.2.0-20261225"
 
 stages:
   stage_1:
@@ -387,6 +388,7 @@ stages:
         if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && env.target_branch == 'v2.7.1' }}
         uses: .gitcode/workflows/ut_job.yml
         with:
+          ut_job_name: "UT_A3_part_1"
           torch_branch: ${{ atomgit.event.pull_request.base.ref }}
           CP_DOCKER_IMG: "pytorch_2.7.1_a3_aarch64_builder:20260804"
           TEST_RANK: "1"
@@ -401,6 +403,7 @@ stages:
         if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && env.target_branch == 'v2.7.1' }}
         uses: .gitcode/workflows/ut_job.yml
         with:
+          ut_job_name: "UT_A3_part_2"
           torch_branch: ${{ atomgit.event.pull_request.base.ref }}
           CP_DOCKER_IMG: "pytorch_2.7.1_a3_aarch64_builder:20260804"
           TEST_RANK: "2"
@@ -426,6 +429,7 @@ stages:
         if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && env.target_branch != 'master' && jobs.get_count.outputs.core > '0' }}
         uses: .gitcode/workflows/ut_job.yml
         with:
+          ut_job_name: "UT_core_part_1"
           torch_branch: ${{ atomgit.event.pull_request.base.ref }}
           CP_DOCKER_IMG: ${{ jobs.img_select.outputs.img_arm_test }}
           TEST_RANK: "1"
@@ -440,6 +444,7 @@ stages:
         if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && env.target_branch != 'master' && jobs.get_count.outputs.core > '1' }}
         uses: .gitcode/workflows/ut_job.yml
         with:
+          ut_job_name: "UT_core_part_2"
           torch_branch: ${{ atomgit.event.pull_request.base.ref }}
           CP_DOCKER_IMG: ${{ jobs.img_select.outputs.img_arm_test }}
           TEST_RANK: "2"
@@ -454,11 +459,56 @@ stages:
         if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && env.target_branch != 'master' && jobs.get_count.outputs.core > '2' }}
         uses: .gitcode/workflows/ut_job.yml
         with:
+          ut_job_name: "UT_core_part_3"
           torch_branch: ${{ atomgit.event.pull_request.base.ref }}
           CP_DOCKER_IMG: ${{ jobs.img_select.outputs.img_arm_test }}
           TEST_RANK: "3"
           TEST_WORLD_SIZE: "3"
           NPU_CORE: "yes"
+
+      UT_A5_part_1:
+        # [TEMP][#2026-12-23-pr-gate-a5-core-ut] A5 灰度：失败不阻断门禁、其余 job 照常跑完 → 正式方案：排队用例稳定后（约一周）删掉本行与 continue-on-error 恢复强制成功
+        continue-on-error: true
+        permissions:
+          repository: read
+          id-token: write
+        name: UT_A5_part_1
+        if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && env.target_branch == 'master' }}
+        uses: .gitcode/workflows/ut_job.yml
+        with:
+          ut_job_name: "UT_A5_part_1"
+          torch_branch: ${{ atomgit.event.pull_request.base.ref }}
+          CP_DOCKER_IMG: ${{ env.img_a5_x86_test }}
+          TEST_RANK: "1"
+          TEST_WORLD_SIZE: "2"
+          NPU_CORE: "yes"
+          runs_on_arch: "x86"
+          runs_on_device: "A5=1"
+          arch: "x86"
+          docker_org: "atlas-ci"
+          time_json_suffix: "_a5"
+
+      UT_A5_part_2:
+        # [TEMP][#2026-12-23-pr-gate-a5-core-ut] A5 灰度：失败不阻断门禁、其余 job 照常跑完 → 正式方案：排队用例稳定后（约一周）删掉本行与 continue-on-error 恢复强制成功
+        continue-on-error: true
+        permissions:
+          repository: read
+          id-token: write
+        name: UT_A5_part_2
+        if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && env.target_branch == 'master' }}
+        uses: .gitcode/workflows/ut_job.yml
+        with:
+          ut_job_name: "UT_A5_part_2"
+          torch_branch: ${{ atomgit.event.pull_request.base.ref }}
+          CP_DOCKER_IMG: ${{ env.img_a5_x86_test }}
+          TEST_RANK: "2"
+          TEST_WORLD_SIZE: "2"
+          NPU_CORE: "yes"
+          runs_on_arch: "x86"
+          runs_on_device: "A5=1"
+          arch: "x86"
+          docker_org: "atlas-ci"
+          time_json_suffix: "_a5"
 
       UT_select_01:
         permissions:
@@ -468,6 +518,7 @@ stages:
         if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && env.target_branch != 'master' && jobs.get_count.outputs.select > '0' }}
         uses: .gitcode/workflows/ut_job.yml
         with:
+          ut_job_name: "UT_select_01"
           torch_branch: ${{ atomgit.event.pull_request.base.ref }}
           CP_DOCKER_IMG: ${{ jobs.img_select.outputs.img_arm_test }}
           NPU_CORE: "no"
@@ -482,6 +533,7 @@ stages:
         if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && env.target_branch != 'master' && jobs.get_count.outputs.select == '2' }}
         uses: .gitcode/workflows/ut_job.yml
         with:
+          ut_job_name: "UT_select_02"
           torch_branch: ${{ atomgit.event.pull_request.base.ref }}
           CP_DOCKER_IMG: ${{ jobs.img_select.outputs.img_arm_test }}
           NPU_CORE: "no"
@@ -549,6 +601,7 @@ stages:
         if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && env.target_branch == 'master' && jobs.get_count.outputs.total >= '1' }}
         uses: .gitcode/workflows/ut_job.yml
         with:
+          ut_job_name: "UT_unified_1"
           torch_branch: ${{ atomgit.event.pull_request.base.ref }}
           CP_DOCKER_IMG: ${{ jobs.img_select.outputs.img_arm_test }}
           TEST_RANK: "1"
@@ -564,6 +617,7 @@ stages:
         if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && env.target_branch == 'master' && jobs.get_count.outputs.total >= '2' }}
         uses: .gitcode/workflows/ut_job.yml
         with:
+          ut_job_name: "UT_unified_2"
           torch_branch: ${{ atomgit.event.pull_request.base.ref }}
           CP_DOCKER_IMG: ${{ jobs.img_select.outputs.img_arm_test }}
           TEST_RANK: "2"
@@ -579,6 +633,7 @@ stages:
         if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && env.target_branch == 'master' && jobs.get_count.outputs.total >= '3' }}
         uses: .gitcode/workflows/ut_job.yml
         with:
+          ut_job_name: "UT_unified_3"
           torch_branch: ${{ atomgit.event.pull_request.base.ref }}
           CP_DOCKER_IMG: ${{ jobs.img_select.outputs.img_arm_test }}
           TEST_RANK: "3"
@@ -594,6 +649,7 @@ stages:
         if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && env.target_branch == 'master' && jobs.get_count.outputs.total >= '4' }}
         uses: .gitcode/workflows/ut_job.yml
         with:
+          ut_job_name: "UT_unified_4"
           torch_branch: ${{ atomgit.event.pull_request.base.ref }}
           CP_DOCKER_IMG: ${{ jobs.img_select.outputs.img_arm_test }}
           TEST_RANK: "4"
@@ -609,6 +665,7 @@ stages:
         if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && env.target_branch == 'master' && jobs.get_count.outputs.total >= '5' }}
         uses: .gitcode/workflows/ut_job.yml
         with:
+          ut_job_name: "UT_unified_5"
           torch_branch: ${{ atomgit.event.pull_request.base.ref }}
           CP_DOCKER_IMG: ${{ jobs.img_select.outputs.img_arm_test }}
           TEST_RANK: "5"
@@ -624,6 +681,7 @@ stages:
         if : ${{ jobs.Detect_file_changes.outputs.need_build_ut == 'yes' && env.target_branch == 'master' && jobs.get_count.outputs.total >= '6' }}
         uses: .gitcode/workflows/ut_job.yml
         with:
+          ut_job_name: "UT_unified_6"
           torch_branch: ${{ atomgit.event.pull_request.base.ref }}
           CP_DOCKER_IMG: ${{ jobs.img_select.outputs.img_arm_test }}
           TEST_RANK: "6"
@@ -762,3 +820,43 @@ post:
             token: ${{ secrets.GIT_TOKEN }}
             pr_number: ${{ atomgit.event.pull_request.number }}
             apply_label: 'true'
+
+    ut_report:
+      name: UT_report
+      select: always
+      runs-on: [ self-hosted, default, x86, cpu=2 ]
+      container:
+        image: swr.cn-north-4.myhuaweicloud.com/pytorch_images_x86/pytorchx86:v_03
+      steps:
+        - name: checkout
+          uses: checkout
+
+        # 未触发 UT（only-doc 等）时目录缺失，脚本会输出"未找到任何 UT 报告"
+        - name: Download all UT reports
+          uses: download-artifact
+          continue-on-error: true
+          with:
+            pattern: "ut-report-*"
+            path: ut-reports
+
+        - name: Generate aggregated HTML report
+          run: |
+            python3 .gitcode/scripts/ut_html_report.py \
+              --aggregate-dir ut-reports \
+              --output-html ut-report.html \
+              --output-json ut-report.json \
+              --output-markdown ut-report.md \
+              --title "UT 测试报告（PR ${{ env.pr_id }}）"
+            cat ut-report.md >> "$ATOMGIT_STEP_SUMMARY"
+
+        - name: Upload aggregated UT report
+          if: ${{ always() }}
+          uses: upload-artifact
+          with:
+            name: ut-report
+            path: |
+              ut-report.html
+              ut-report.json
+              ut-report.md
+            retention-days: 5
+            overwrite: true
