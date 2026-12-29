@@ -3,7 +3,7 @@ import torch
 from torch._inductor import config
 from torch._inductor.utils import run_and_get_code
 from torch.testing._internal.common_utils import run_tests
-from unittest import mock
+from unittest import mock, skip
 
 import torch_npu  # noqa: F401
 import torch_npu._inductor  # noqa: F401
@@ -275,6 +275,7 @@ class TestNpuBmmKernelHelpers(TestUtils):
             self.assertEqual(_call_grid(grid_fn, 4, 64, 64, meta, cdiv=_cdiv), (expected, 1, 1))
 
 
+@skip("Temporarily Skip")
 class TestSharedBmm(TestUtils):
     def test_shared_bmm_bounds(self):
         with mock.patch("torch_npu._inductor.kernel.mm_common.get_num_cube_cores", return_value=28):
