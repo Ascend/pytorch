@@ -3,6 +3,7 @@ from torch._dynamo.device_interface import DeviceInterface, \
     caching_worker_current_devices, caching_worker_device_properties
 
 from torch_npu._C import _npu_getCurrentRawStream as get_npu_stream
+from torch_npu._C import _npu_maybeExchangeDevice
 from ..npu.streams import Event, Stream
 from ..npu import current_device, set_device, device_count, stream, current_stream, \
     set_stream, synchronize
@@ -112,7 +113,9 @@ class NpuInterface(DeviceInterface):
 
     @staticmethod
     def maybe_exchange_device(device: int) -> int:
-        return device
+        if device < 0:
+            return device
+        return _npu_maybeExchangeDevice(device)
 
     @staticmethod
     def is_bf16_supported(including_emulation: bool = False):
