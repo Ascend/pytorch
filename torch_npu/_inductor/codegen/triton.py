@@ -1410,8 +1410,10 @@ class NPUIndexTritonKernel(TritonKernel):
                 )
             elif isinstance(original_index, sympy.Integer):
                 line = f"tl.load({var} + tl.arange(0,1) +  ({original_index}))"
-                full_list = ["1"] * (len(self.tiling_axis) if self.tiling_axis else 1)
-                append_broadcast = f"[{', '.join(full_list)} ]"
+                ndim = self.triton_tensor_ndim() or 1
+                if ndim > 1:
+                    full_list = ["1"] * ndim
+                    append_broadcast = f"[{', '.join(full_list)} ]"
             else:
                 index_str = indexing.index_str
                 mask_str = indexing.mask_str
@@ -1448,10 +1450,11 @@ class NPUIndexTritonKernel(TritonKernel):
         result_var = self.cse.generate(load_buffer, line, dtype=dtype)
         if not (isinstance(result_var, TritonCSEVariable)):
             raise RuntimeError("assert isinstance(result_var, TritonCSEVariable)")
+        load_var = result_var
         result_var.mask_vars = indexing.mask_vars  # type: ignore[assignment]
 
         if append_broadcast and append_broadcast != '[]':
-            line = f"tl.broadcast_to({result_var}, {append_broadcast})"
+            line = f"tl.reshape({result_var}, {append_broadcast})"
             result_var = self.cse.generate(load_buffer, line, dtype=dtype)
         # triton can handle broadcast
         elif index_analyze.need_permute:
@@ -1462,6 +1465,8 @@ class NPUIndexTritonKernel(TritonKernel):
             load_buffer.writeline(advance_block_ptr)
 
         if not self.inside_reduction or (not indexing.has_rmask() and not has_rindex):
+            # The reshape's CSE key contains the lane name. Keep both when hoisted.
+            self.outside_loop_vars.add(load_var)
             self.outside_loop_vars.add(result_var)
 
         return result_var
