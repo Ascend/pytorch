@@ -1,4 +1,4 @@
-# FAQs
+# Troubleshooting
 
 ## Build Issues
 
@@ -160,7 +160,7 @@ Build error: unable to correctly recognize the symbolic link.
 Error message
 
 ```text
-/home/pytorch/third_party/torchair/torchair/third_party/ascend/include/ascendcl/external/acl/error_codes/rt_error_codes.h:1:1: error: expected unqualified-id before ‘.’ token
+/home/pytorch/third_party/torchair/torchair/third_party/ascend/include/ascendcl/external/acl/error_codes/rt_error_codes.h:1:1: error: expected unqualified-id before '.' token
 ```
 
 **Possible Cause**
@@ -319,7 +319,7 @@ Query the installed TorchNPU version.
     The output shows the TorchNPU installation package version number as follows.
 
     ```bash
-    torch_npu     2.12.0
+    torch_npu     2.15.0.post1
     ```
 
 2. Query the corresponding TorchNPU version based on the TorchNPU installation package version number. For details about the compatibility, see [TorchNPU Version Compatibility Table](https://gitcode.com/Ascend/pytorch/blob/master/COMPATIBILITY.md#torchnpu-%E7%89%88%E6%9C%AC%E9%85%8D%E5%A5%97%E8%A1%A8).

@@ -5,4 +5,4 @@
 - [Building libtorch\_npu](building_libtorch_npu.md)
 - [Building with Clang](building_with_clang.md)
 - [Querying Versions](check_installed_versions.md)
-- [FAQs](faq.md)
+- [Troubleshooting](troubleshooting.md)

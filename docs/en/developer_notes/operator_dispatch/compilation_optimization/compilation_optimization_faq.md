@@ -8,15 +8,15 @@
 
     Yes, it can be migrated. Pay attention to the glibc version. Python compiled on a lower glibc version can be migrated to a higher version, but the reverse is not possible.
 
-- “Error while loading shared libraries: libomp.so: cannot open shared object file: No such file or directory.”
+- "Error while loading shared libraries: libomp.so: cannot open shared object file: No such file or directory."
 
     PyTorch uses OpenMP by default during build. The PyTorch runtime environment requires installing the Bisheng compiler package and setting the `LD_LIBRARY_PATH` environment variable so that the dynamic library `libomp.so` can be correctly located.
 
-- “fatal error: 'filesystem' file not found.”
+- "fatal error: 'filesystem' file not found."
 
     The gcc version is too low. Run the `gcc --version` command to check the version, and upgrade to gcc 8 or later. For details, see [Installing GCC](https://ubuntu.com/developers/docs/howto/gcc-setup/).
 
-- “Error while loading shared libraries: libomp.so: cannot open shared object file: No such file or directory.”
+- "Error while loading shared libraries: libomp.so: cannot open shared object file: No such file or directory."
 
     TorchNPU uses OpenMP by default during build. The TorchNPU runtime environment requires installing the Bisheng compiler package and setting the `LD_LIBRARY_PATH` environment variable so that the dynamic library `libomp.so` can be correctly located.
 

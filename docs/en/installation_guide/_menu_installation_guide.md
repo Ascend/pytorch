@@ -7,4 +7,4 @@
   - [Building libtorch\_npu](references/building_libtorch_npu.md)
   - [Building with Clang](references/building_with_clang.md)
   - [Querying Versions](references/check_installed_versions.md)
-  - [FAQs](references/faq.md)
+  - [Troubleshooting](references/troubleshooting.md)

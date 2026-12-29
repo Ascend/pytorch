@@ -2,7 +2,7 @@
 
 Source-code installation applies to customization scenarios. For example, after developing custom operator adaptation, you can select the desired branch version and compile the PyTorch framework and the TorchNPU plugin yourself.
 
-## Preparation Before Installation
+## Pre-installation Preparation
 
 ### Hardware Compatibility
 
@@ -64,14 +64,14 @@ For the specific steps, see the [PyTorch official website](https://github.com/py
 
 To shorten the source build time, you can configure Ninja, Mold, and CCache by referring to [Build Acceleration](build_acceleration.md), or compile only the required targets.
 
-The following steps use the installation of PyTorch 2.14.0 and Python 3.10.0 as an example.
+The following steps use the installation of PyTorch 2.15.0 and Python 3.14.0 as an example.
 
 - **Method 1 (Recommended): Container Scenario**
     
     1. Download the TorchNPU source code.
 
         ```bash
-        git clone https://gitcode.com/Ascend/pytorch.git -b v2.14.0-26.3.0 --depth 1
+        git clone https://gitcode.com/Ascend/pytorch.git -b v2.15.0-26.3.0 --depth 1
         ```
 
     2. Build and start the container.
@@ -81,7 +81,7 @@ The following steps use the installation of PyTorch 2.14.0 and Python 3.10.0 as 
         ```bash
         cd pytorch/docker/devel
         export DOCKER_BUILDKIT=1
-        docker build -t manylinux-builder:v1 .
+        docker build --build-arg PY_VERSION=3.14 --build-arg TORCH_VERSION=2.15.0 -t manylinux-builder:v1 .
         ```
 
         Or directly use the one-click container creation script builder.sh.
@@ -89,12 +89,12 @@ The following steps use the installation of PyTorch 2.14.0 and Python 3.10.0 as 
         ```bash
         cd pytorch/docker/devel
         export DOCKER_BUILDKIT=1
-        bash builder.sh --cann
+        bash builder.sh --cann --python 3.14 --torch-version 2.15.0
         ```
 
         > [!NOTE]
         >
-        > - The Dockerfile automatically pulls the corresponding image based on the current architecture (ARM/X86).
+        > - The Dockerfile automatically pulls the corresponding image based on the current architecture (ARM/x86).
         > - If you need to specify more specific build parameters, refer to the README in the directory (pytorch/docker/devel).
         > - Be careful not to omit the "." at the end of the command.
 
@@ -116,17 +116,17 @@ The following steps use the installation of PyTorch 2.14.0 and Python 3.10.0 as 
        Before compilation, pay attention to whether the torch version installed in the environment is consistent with the TorchNPU version to be compiled. To change the version, use the following command:
 
        ```bash
-       pip3 install torch==2.14.0+cpu --extra-index-url https://download.pytorch.org/whl/cpu # Install the CPU version of torch as needed
+       pip3 install torch==2.15.0+cpu --extra-index-url https://download.pytorch.org/whl/cpu # Install the CPU version of torch as needed
        ```
 
         After environment preparation is complete, use the following command to compile:
 
         ```bash
         cd /home/pytorch
-        bash ci/build.sh --python=3.10
+        bash ci/build.sh --python=3.14
         ```
 
-        To specify another Python version, use --python=3.10, --python=3.11, --python=3.12, --python=3.13, or --python=3.14.
+        To specify another Python version, use --python=3.11, --python=3.12, --python=3.13, or --python=3.14.
         > [!NOTE]
         > 
         > - The Release version is compiled by default. To compile the Debug version, set the environment variable `DEBUG=1` when executing the build command.
@@ -137,15 +137,15 @@ The following steps use the installation of PyTorch 2.14.0 and Python 3.10.0 as 
     4. Install the generated TorchNPU plugin package in the runtime environment. If you install as a non-root user, append `--user` to the command.
 
         ```bash
-        pip3 install --upgrade dist/torch_npu-2.14.0-cp310-cp310-manylinux_2_28_aarch64.whl
+        pip3 install --upgrade dist/torch_npu-2.15.0-cp314-cp314-manylinux_2_28_aarch64.whl
         ```
 
         Change the TorchNPU package name in the command based on the actual situation.
 
-    5. Install the dependency file requirements_2.14.txt in the pytorch directory of the runtime environment.
+    5. Install the dependency file requirements_2.15.txt in the pytorch directory of the runtime environment.
 
         ```bash
-        pip3 install -r requirements_2.14.txt
+        pip3 install -r requirements_2.15.txt
         ```
 
 - **Method 2: Physical Machine and Virtual Machine Scenarios**
@@ -182,21 +182,21 @@ The following steps use the installation of PyTorch 2.14.0 and Python 3.10.0 as 
 
                     |PyTorch Version|System Architecture|gcc Version|cmake Version|
                     |--|--|--|--|
-                    |2.7.1|X86_64|11.2.0|3.18.4|
+                    |2.7.1|x86_64|11.2.0|3.18.4|
                     |2.7.1|AArch64|11.2.0|3.31.1|
-                    |2.9.0|X86_64|13.3.0|3.18.4|
+                    |2.9.0|x86_64|13.3.0|3.18.4|
                     |2.9.0|AArch64|13.3.0|4.0.3|
-                    |2.10.0|X86_64|13.3.0|3.18.4|
+                    |2.10.0|x86_64|13.3.0|3.18.4|
                     |2.10.0|AArch64|13.3.0|4.0.3|
-                    |2.11.0|X86_64|13.3.0|3.18.4|
+                    |2.11.0|x86_64|13.3.0|3.18.4|
                     |2.11.0|AArch64|13.3.0|4.3.2|
-                    |2.12.0|X86_64|13.3.0|3.18.4|
+                    |2.12.0|x86_64|13.3.0|3.18.4|
                     |2.12.0|AArch64|13.3.0|4.3.2|
-                    |2.13.0|X86_64|13.3.0|3.18.4|
+                    |2.13.0|x86_64|13.3.0|3.18.4|
                     |2.13.0|AArch64|13.3.0|4.3.2|
-                    |2.14.0|X86_64|13.3.0|3.18.4|
+                    |2.14.0|x86_64|13.3.0|3.18.4|
                     |2.14.0|AArch64|13.3.0|4.4.3|
-                    |2.15.0|X86_64|13.3.1|3.18.4.post1|
+                    |2.15.0|x86_64|13.3.1|3.18.4.post1|
                     |2.15.0|AArch64|13.3.1|4.4.5|
 
                     > [!NOTE]
@@ -217,10 +217,10 @@ The following steps use the installation of PyTorch 2.14.0 and Python 3.10.0 as 
             If you install as a non-root user, append `--user` to the command, for example: **pip3 install pyyaml --user**.
 
     2. Compile and generate the Whl installation package of the TorchNPU plugin.
-        1. Download the v2.14.0-26.3.0 branch code and enter the root directory of the TorchNPU plugin.
+        1. Download the v2.15.0-26.3.0 branch code and enter the root directory of the TorchNPU plugin.
 
             ```bash
-            git clone -b v2.14.0-26.3.0 https://gitcode.com/Ascend/pytorch.git
+            git clone -b v2.15.0-26.3.0 https://gitcode.com/Ascend/pytorch.git
             cd pytorch
             ```
 
@@ -229,16 +229,16 @@ The following steps use the installation of PyTorch 2.14.0 and Python 3.10.0 as 
             Before compilation, pay attention to whether the torch version installed in the environment is consistent with the TorchNPU version to be compiled. To change the version, use the following command:
 
             ```bash
-            pip3 install torch==2.14.0+cpu --extra-index-url https://download.pytorch.org/whl/cpu # Install the CPU version of torch as needed
+            pip3 install torch==2.15.0+cpu --extra-index-url https://download.pytorch.org/whl/cpu # Install the CPU version of torch as needed
             ```
 
             After environment preparation is complete, use the following command to compile:
 
             ```bash
-            bash ci/build.sh --python=3.10
+            bash ci/build.sh --python=3.14
             ```
 
-            To specify another Python version, use --python=3.10, --python=3.11, --python=3.12, --python=3.13, or --python=3.14.
+            To specify another Python version, use --python=3.11, --python=3.12, --python=3.13, or --python=3.14.
             > [!NOTE]
             > 
             > - The Release version is compiled by default. To compile the Debug version, set the environment variable `DEBUG=1` when executing the build command.
@@ -249,15 +249,15 @@ The following steps use the installation of PyTorch 2.14.0 and Python 3.10.0 as 
     3. Install the generated TorchNPU plugin package in the pytorch/dist directory. If you install as a non-root user, append `--user` to the command.
 
         ```bash
-        pip3 install --upgrade dist/torch_npu-2.14.0-cp310-cp310-manylinux_2_28_aarch64.whl
+        pip3 install --upgrade dist/torch_npu-2.15.0-cp314-cp314-manylinux_2_28_aarch64.whl
         ```
 
         Change the TorchNPU package name in the command based on the actual situation.
 
-    4. Install the dependency file requirements.txt in the pytorch directory.
+    4. Install the dependency file requirements_2.15.txt in the pytorch directory.
 
         ```bash
-        pip3 install -r requirements.txt
+        pip3 install -r requirements_2.15.txt
         ```
 
 <!-- npu="950" id11 -->
@@ -266,7 +266,7 @@ The following steps use the installation of PyTorch 2.14.0 and Python 3.10.0 as 
 By default, the source compilation does not build the device-side signal kernel (`libtorch_npu_symm_mem.so`) of NPUSHMEM symmetric memory. To use the three signal synchronization interfaces `put_signal`, `wait_signal`, and `barrier` in `torch.distributed._symmetric_memory` (the `SymmetricMemory` handle returned by `symm_mem.rendezvous`; for interface usage, see [NPUSHMEM Symmetric Memory](../../developer_notes/distributed/communication_strategy/npushmem_ops.md)), you must configure the compilation environment variables before executing the compilation command (`bash ci/build.sh`). If the installation package does not contain this signal kernel, calling the preceding three interfaces at runtime reports an error and prompts you to recompile.
 
 - **Scope of support**: Currently, only <term>Ascend 950PR&950DT products</term> are supported (corresponding to the compilation target architecture `dav-3510`), and this feature applies only to Python Whl package building (the `BUILD_LIBTORCH` mode is not supported).
-- **Toolchain requirements**: The build environment must have CANN 9.2.0 or later Toolkit installed (including the matching `bisheng` compiler, the device linker `ld.lld`, and the ACL runtime header files and libraries), and the CANN environment variables must be loaded before compilation.
+- **Toolchain requirements**: The build environment must have CANN 9.3.0 or later Toolkit installed (including the matching `bisheng` compiler, the device linker `ld.lld`, and the ACL runtime header files and libraries), and the CANN environment variables must be loaded before compilation.
 
 The related compilation environment variables are described as follows:
 
@@ -276,10 +276,10 @@ The related compilation environment variables are described as follows:
 |`ASCEND_HOME_PATH`|Optional|Installation root directory of the CANN Toolkit, used to locate the `bisheng` compiler, the device linker `ld.lld`, and the ACL header files and libraries. It is automatically set after the CANN `set_env.sh` script is executed. If it is not set, an attempt is made to infer it from the installation directory where `bisheng` is located.|
 |`BISHENG`|Optional|Full path of the `bisheng` compiler executable file. If it is not set, it is searched automatically in `ASCEND_HOME_PATH/bin`, `ASCEND_HOME_PATH/compiler/ccec_compiler/bin`, and `PATH` in sequence by default. If `bisheng` is not in the preceding default paths, you can specify it explicitly (if an invalid path is explicitly specified, the build directly reports an error).|
 
-Before executing `bash ci/build.sh` in a container or physical machine/virtual machine environment, configure the environment variables and compile as follows (using Python 3.10 as an example):
+Before executing `bash ci/build.sh` in a container or physical machine/virtual machine environment, configure the environment variables and compile as follows (using Python 3.14 as an example):
 
 ```bash
-# 1. Load the CANN environment variables (replace with the actual path of set_env.sh; CANN 9.2.0 or later is required)
+# 1. Load the CANN environment variables (replace with the actual path of set_env.sh; CANN 9.3.0 or later is required)
 source /usr/local/Ascend/cann/set_env.sh
 
 # 2. Enable the symmetric memory signal kernel compilation and specify the target architecture (currently only dav-3510 is supported)
@@ -289,12 +289,12 @@ export NPU_SYMM_MEM_ARCH=dav-3510
 # export BISHENG=/usr/local/Ascend/cann/compiler/ccec_compiler/bin/bisheng
 
 # 3. Execute the TorchNPU compilation
-bash ci/build.sh --python=3.10
+bash ci/build.sh --python=3.14
 ```
 
 > [!NOTE]
 >
-> - The build environment does not need a physical NPU card. The Whl package can be built in a compilation container or on a compilation machine with the CANN 9.2.0 or later Toolkit and `bisheng` installed, and then installed to the <term>Ascend 950PR&950DT products</term> runtime environment.
+> - The build environment does not need a physical NPU card. The Whl package can be built in a compilation container or on a compilation machine with the CANN 9.3.0 or later Toolkit and `bisheng` installed, and then installed to the <term>Ascend 950PR&950DT products</term> runtime environment.
 > - If `NPU_SYMM_MEM_ARCH` is set (such as `dav-3510`) but `BISHENG` is not explicitly specified and usable `bisheng`, `ld.lld`, or matching ACL interfaces are missing in the environment, CMake outputs a prompt and skips the signal kernel compilation, and continues to generate a normal Whl package. After compilation, you can check the build log or confirm whether `torch_npu/lib/libtorch_npu_symm_mem.so` is included in the artifacts.
 <!-- end id11 -->
 
@@ -320,16 +320,16 @@ To view the versions of the installed Python, PyTorch, and TorchNPU installation
 
 After the installation is complete, run `cd test` in the root directory of the source code to enter the test directory, and further verify whether the TorchNPU plugin functions properly by running UT tests.
 
-1. Install the UT test dependency file requirements_2.14.txt.
+1. Install the UT test dependency file requirements_2.15.txt.
 
     ```bash
     cd test
-    pip3 install -r requirements_2.14.txt
+    pip3 install -r requirements_2.15.txt
     ```
 
     > [!NOTE]
     >
-    > The dependency file name corresponds to the PyTorch version (for example, requirements_2.14.txt corresponds to PyTorch 2.14.0). Select the corresponding requirements file based on the actually installed version.
+    > The dependency file name corresponds to the PyTorch version (for example, requirements_2.15.txt corresponds to PyTorch 2.15.0). Select the corresponding requirements file based on the actually installed version.
 
 2. Run the UT tests, taking test_autocast.py as an example.
 

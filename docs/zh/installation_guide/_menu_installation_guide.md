@@ -7,4 +7,4 @@
   - [编译libtorch\_npu](references/building_libtorch_npu.md)
   - [使用Clang编译](references/building_with_clang.md)
   - [查询版本](references/check_installed_versions.md)
-  - [问题处理](references/faq.md)
+  - [问题处理](references/troubleshooting.md)

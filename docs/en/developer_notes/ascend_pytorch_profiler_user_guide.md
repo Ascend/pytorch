@@ -1628,7 +1628,7 @@ Same as record_shapes, when with\_stack is enabled, the upper-layer application 
 
 In the profiling result in Figure 3, the time period of the Python GC layer is the execution time of this GC.
 
-When GC is executed, the current process is blocked and must wait for GC to complete. If GC takes too long, you can adjust the GC parameters (refer to gc.set\_threshold in [Garbage Collector](https://docs.python.org/zh-cn/3/library/gc.html)) to alleviate the process blocking caused by GC.
+When GC is executed, the current process is blocked and must wait for GC to complete. If GC takes too long, you can adjust the GC parameters (refer to gc.set\_threshold in [Garbage Collector](https://docs.python.org/3/library/gc.html)) to alleviate the process blocking caused by GC.
 
 **kernel\_details.csv**
 

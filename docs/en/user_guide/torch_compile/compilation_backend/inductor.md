@@ -14,7 +14,10 @@ The Inductor backend supports three operator compilers, which can be selected ba
 
 > [!NOTICE]
 >
-> - When compiling TorchNPU from source, the system installs the matching version of Triton-Ascend by default. For more information about Triton-Ascend, refer to [Triton-Ascend](https://triton-ascend.readthedocs.io/en/latest/).<br>
+> - Before using the Inductor backend, install the Triton-Ascend version matching your PyTorch version. This version supports only PyTorch 2.10.0 and 2.13.0. For Triton-Ascend installation instructions:
+>   - When building from source or installing online (pip), the matching Triton-Ascend version is installed by default.
+>   - For offline installation (.whl), install it by running the commands in the [Quick Installation](https://www.hiascend.com/developer/software/ai-frameworks/pytorch/download) document.
+> - For more information about Triton-Ascend, refer to [Triton-Ascend](https://triton-ascend.readthedocs.io/en/v3.6.0/).<br>
 > - Before importing torch, you can also select the compiler mode through the TORCHINDUCTOR_NPU_BACKEND environment variable. For details, see [TORCHINDUCTOR_NPU_BACKEND](../../../api/environment_variable/inductor/TORCHINDUCTOR_NPU_BACKEND.md).
 
 ## Compiler

@@ -9,7 +9,7 @@ libtorch\_npu is the C++ version of the TorchNPU plugin, which includes the head
 3. Obtain the libtorch\_npu source code.
 
     ```bash
-    git clone -b master https://gitcode.com/Ascend/pytorch.git
+    git clone -b v2.15.0-26.3.0 https://gitcode.com/Ascend/pytorch.git
     cd pytorch
     git submodule update --init --recursive
     ```
@@ -100,4 +100,4 @@ Take the "pytorch/examples/libtorch\_resnet" model under the master branch of th
 
     > [!NOTE]
     >
-    > In the aarch64 environment, an error is reported that the torch.libs/\*.so library does not exist. See [torch.libs/libopenblasp-r0-56e95da7.3.24.so does not exist](../references/faq.md#issue-1-torchlibslibopenblasp-r0-56e95da7324so-link-error-or-missing-libgfortran).
+    > In the aarch64 environment, an error is reported that the torch.libs/\*.so library does not exist. See [torch.libs/libopenblasp-r0-56e95da7.3.24.so does not exist](../references/troubleshooting.md#issue-1-torchlibslibopenblasp-r0-56e95da7324so-link-error-or-missing-libgfortran).
