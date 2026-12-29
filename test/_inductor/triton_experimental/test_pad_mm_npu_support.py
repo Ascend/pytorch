@@ -10,8 +10,15 @@ bmm with ``shape_padding=True``, which is the configuration that used to crash
 on the addmm benchmark path.
 """
 
+import contextlib
 import inspect
+import os
 from unittest import mock
+
+# Match the other triton_experimental tests: the e2e cases exercise the real
+# NpuInterface.supports_pad_mm() gate, which only returns True while
+# triton_experimental is the loaded backend.
+os.environ.setdefault("TORCHINDUCTOR_NPU_BACKEND", "triton_experimental")
 
 import torch
 import torch_npu  # noqa: F401
@@ -20,6 +27,7 @@ from torch._inductor.fx_passes import pad_mm
 from torch._subclasses.fake_tensor import FakeTensorMode
 from torch.testing._internal.common_utils import TestCase, run_tests
 
+from torch_npu._inductor.triton_experimental import config as ncfg
 from torch_npu._inductor.triton_experimental.overrides import (
     _install_pad_mm_npu_support,
 )
@@ -62,6 +70,27 @@ class TestPadMmNpuSupport(TestCase):
     def _install(self):
         self._require_npu()
         _install_pad_mm_npu_support()
+
+    @contextlib.contextmanager
+    def _pad_mm_opt_in(self):
+        """Switch the real pad_mm opt-in on for an end-to-end compile.
+
+        ``NpuInterface.supports_pad_mm()`` is dynamic: upstream torch only
+        admits pad_mm when triton_experimental is the loaded backend and
+        ``disable_pad_mm`` is False. The module-level env above loads that
+        backend for real, so patching only the config switch exercises the
+        real capability gate instead of mocking supports_pad_mm().
+        """
+        from torch_npu.utils._dynamo import _InductorNpuRegistry
+
+        self._install()
+        self.assertEqual(
+            _InductorNpuRegistry._loaded_backend,
+            "triton_experimental",
+            "e2e tests require the triton_experimental backend",
+        )
+        with ncfg.patch(disable_pad_mm=False):
+            yield
 
     def test_check_device_accepts_fake_npu_tensors(self):
         self._install()
@@ -367,18 +396,33 @@ class TestPadMmNpuSupport(TestCase):
             self.assertEqual(bench.keywords.get("device_type"), "npu")
 
     def _compile_and_assert(self, fn, args, expected):
-        with inductor_config.patch(shape_padding=True, deterministic=False):
-            out = torch.compile(fn, dynamic=False)(*args)
-        self.assertEqual(out, expected)
+        """Compile under the real opt-in and require the pad_mm benchmark.
+
+        A result-only check also passes when can_pad() rejects the operands and
+        the pass never fires, so assert the upstream benchmark counter too.
+        """
+        from torch._dynamo.utils import counters
+        from torch._inductor.utils import fresh_cache
+
+        old_count = counters["inductor"].get("pad_mm_bench", 0)
+        counters["inductor"]["pad_mm_bench"] = 0
+        torch._dynamo.reset()
+        try:
+            with self._pad_mm_opt_in(), fresh_cache(), inductor_config.patch(
+                shape_padding=True, deterministic=False
+            ):
+                out = torch.compile(fn, dynamic=False)(*args)
+            self.assertEqual(out, expected)
+            self.assertGreaterEqual(counters["inductor"]["pad_mm_bench"], 1)
+        finally:
+            counters["inductor"]["pad_mm_bench"] = old_count
 
     def test_e2e_mm_padding_compiles(self):
-        self._install()
         a = torch.randn(65, 129, device="npu", dtype=torch.bfloat16)
         b = torch.randn(129, 67, device="npu", dtype=torch.bfloat16)
         self._compile_and_assert(lambda x, y: x @ y, (a, b), a @ b)
 
     def test_e2e_addmm_padding_compiles(self):
-        self._install()
         bias = torch.randn(65, 67, device="npu", dtype=torch.bfloat16)
         a = torch.randn(65, 129, device="npu", dtype=torch.bfloat16)
         b = torch.randn(129, 67, device="npu", dtype=torch.bfloat16)
@@ -389,19 +433,12 @@ class TestPadMmNpuSupport(TestCase):
         )
 
     def test_e2e_bmm_padding_compiles(self):
-        self._install()
         a = torch.randn(2, 65, 129, device="npu", dtype=torch.bfloat16)
         b = torch.randn(2, 129, 67, device="npu", dtype=torch.bfloat16)
         self._compile_and_assert(torch.bmm, (a, b), torch.bmm(a, b))
 
     def test_e2e_mm_padding_enters_benchmark(self):
-        """Opt-in must actually run the pass and its NPU benchmark.
-
-        A result-only check also passes when can_pad() rejects the operands and
-        the pass never fires (e.g. a missing DeviceInterface.supports_pad_mm on
-        newer torch), so assert the upstream benchmark counter instead.
-        """
-        self._install()
+        """Real opt-in must run the pass and its NPU benchmark."""
         from torch._dynamo.utils import counters
         from torch._inductor.utils import fresh_cache
 
@@ -411,12 +448,35 @@ class TestPadMmNpuSupport(TestCase):
         counters["inductor"]["pad_mm_bench"] = 0
         torch._dynamo.reset()
         try:
-            with fresh_cache(), inductor_config.patch(
+            with self._pad_mm_opt_in(), fresh_cache(), inductor_config.patch(
                 shape_padding=True, deterministic=False
             ):
                 out = torch.compile(lambda x, y: x @ y, dynamic=False)(a, b)
             self.assertEqual(out, a @ b)
             self.assertGreaterEqual(counters["inductor"]["pad_mm_bench"], 1)
+        finally:
+            counters["inductor"]["pad_mm_bench"] = old_count
+
+    def test_e2e_mm_padding_skips_benchmark_without_opt_in(self):
+        """An opt-out (TE still loaded, disable_pad_mm=True) must stay off."""
+        if not hasattr(pad_mm, "_pad_pass_measured"):
+            self.skipTest("torch baseline has no supports_pad_mm gate")
+        from torch._dynamo.utils import counters
+        from torch._inductor.utils import fresh_cache
+
+        a = torch.randn(73, 137, device="npu", dtype=torch.bfloat16)
+        b = torch.randn(137, 71, device="npu", dtype=torch.bfloat16)
+        old_count = counters["inductor"].get("pad_mm_bench", 0)
+        counters["inductor"]["pad_mm_bench"] = 0
+        torch._dynamo.reset()
+        try:
+            self._install()
+            with ncfg.patch(disable_pad_mm=True), fresh_cache(), inductor_config.patch(
+                shape_padding=True, deterministic=False
+            ):
+                out = torch.compile(lambda x, y: x @ y, dynamic=False)(a, b)
+            self.assertEqual(out, a @ b)
+            self.assertEqual(counters["inductor"]["pad_mm_bench"], 0)
         finally:
             counters["inductor"]["pad_mm_bench"] = old_count
 
