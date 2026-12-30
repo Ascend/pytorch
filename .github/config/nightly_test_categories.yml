@@ -38,7 +38,7 @@ categories:
     workers: 32
     execution: concurrent
     # runner: linux-aarch64-a3-800i-8-cn12-001
-    runner: linux-aarch64-a3-800i-pytorch-test-fed-16
+    runner: linux-aarch64-a3-800i-pytorch-test-feds-16
     paths:
       - test/nn
       - test/optim
@@ -69,7 +69,7 @@ categories:
     workers: 32
     execution: concurrent
     # runner: linux-aarch64-a3-800i-8-cn12-001
-    runner: linux-aarch64-a3-800i-pytorch-test-fed-16
+    runner: linux-aarch64-a3-800i-pytorch-test-feds-16
     paths:
       - test/torch_np
       - test/complex_tensor
@@ -112,7 +112,7 @@ categories:
     workers: 1
     execution: serial
     # runner: linux-aarch64-a3-800i-2-cn12-001
-    runner: linux-aarch64-a3-800i-pytorch-test-fed-16
+    runner: linux-aarch64-a3-800i-pytorch-test-feds-16
     paths:
       - test/distributed
 
@@ -120,7 +120,7 @@ categories:
     workers: 16
     execution: concurrent
     # runner: linux-aarch64-a3-800i-8-cn12-001
-    runner: linux-aarch64-a3-800i-pytorch-test-fed-16
+    runner: linux-aarch64-a3-800i-pytorch-test-feds-16
     paths:
       - test/fx
       - test/dynamo
@@ -177,4 +177,4 @@ categories:
     workers: 32
     execution: concurrent
     # runner: linux-aarch64-a3-800i-8-cn12-001
-    runner: linux-aarch64-a3-800i-pytorch-test-fed-16
+    runner: linux-aarch64-a3-800i-pytorch-test-feds-16
