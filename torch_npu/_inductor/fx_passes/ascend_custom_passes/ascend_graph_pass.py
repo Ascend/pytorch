@@ -1776,7 +1776,8 @@ def _hashable_const_key(value):
 
 
 def _collect_mutation_buffer_ids(graph):
-    """Collect the ids of every node referenced by a mutation or triton kernel op.
+    """Collect buffer ids that must stay distinct for mutation and reinplacing.
+    For auto_functionalized_v2, only the writable bases need protection.
     Matches triton_kernel_wrapper_mutation, triton_kernel_wrapper_functional and
     ATen in-place ops (detected through both __name__ and _schema.name).
     Walks args/kwargs (including nested dict/list) rather than relying on node.users."""
@@ -1806,6 +1807,13 @@ def _collect_mutation_buffer_ids(graph):
 
     ids = set()
     for n in graph.nodes:
+        if (
+            n.op == "call_function"
+            and n.target is torch.ops.higher_order.auto_functionalized_v2
+        ):
+            # Sharing a base across calls forces reinplacing to clone it.
+            _collect_nodes(n.kwargs.get("_all_bases", ()), ids)
+            continue
         if not _is_mutation_node(n):
             continue
         for a in n.args:
