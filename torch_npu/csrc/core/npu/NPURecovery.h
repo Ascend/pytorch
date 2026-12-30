@@ -18,3 +18,21 @@ void check_and_update_npu_tensor_for_copy(const at::TensorList& dsts, const at::
 TORCH_NPU_API void bind_npu_recovery_functions(PyObject* module);
 #endif
 } // namespace c10_npu
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+// C API for external callers via dlopen(libtorch_npu.so) + dlsym.
+// Sets the current device (aclrtSetDevice) for the calling thread.
+// Returns 0 on success, 1 on failure.
+TORCH_NPU_API int torch_npu_set_device(int device_id);
+
+// C API for external callers via dlopen(libtorch_npu.so) + dlsym.
+// Aborts all tasks on the given device in the current process.
+// Returns 0 on success, 1 on failure.
+TORCH_NPU_API int torch_npu_stop_device(int device_id);
+
+#ifdef __cplusplus
+}
+#endif
