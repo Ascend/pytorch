@@ -2,7 +2,7 @@ categories:
   core:
     workers: 32
     execution: concurrent
-    runner: linux-aarch64-a3-800i-8-cn12-001
+    runner: linux-aarch64-a3-800i-pytorch-test-feds-16
     files:
     - test/autograd/test_functional.py
     - test/complex_tensor/test_complex_tensor.py
@@ -30,7 +30,7 @@ categories:
   tensor:
     workers: 32
     execution: concurrent
-    runner: linux-aarch64-a3-800i-8-cn12-001
+    runner: linux-aarch64-a3-800i-pytorch-test-feds-16
     files:
     - test/test_binary_ufuncs.py
     - test/test_bmm_outer_product.py
@@ -53,14 +53,14 @@ categories:
   distributed:
     workers: 1
     execution: serial
-    runner: linux-aarch64-a3-800i-8-cn12-001
+    runner: linux-aarch64-a3-800i-pytorch-test-feds-16
     files:
     - test/distributed/pipelining/test_transformer.py
     - test/distributed/pipelining/test_unflatten.py
   graph:
     workers: 32
     execution: concurrent
-    runner: linux-aarch64-a3-800i-8-cn12-001
+    runner: linux-aarch64-a3-800i-pytorch-test-feds-16
     files:
     - test/dynamo/test_deviceguard.py
     - test/dynamo/test_dynamo_ops.py
@@ -79,7 +79,7 @@ categories:
   others:
     workers: 32
     execution: concurrent
-    runner: linux-aarch64-a3-800i-8-cn12-001
+    runner: linux-aarch64-a3-800i-pytorch-test-feds-16
     files:
     - test/profiler/test_profiler.py
 case_whitelist:

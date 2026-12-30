@@ -489,7 +489,7 @@ jobs:
       matrix_json: '[1,2,3,4]'
       max_workers: ${{ inputs.max_workers || '1' }}
       docker_image: swr.cn-north-4.myhuaweicloud.com/frameworkptadapter/pytorch:torch-npu-test-aarch64-cann-a3-py3.11-torch-master-cann9.3.0.p253-202612070226-f0010549
-      runner_label: linux-aarch64-a3-800i-8-cn12-001
+      runner_label: linux-aarch64-a3-800i-pytorch-test-feds-16
       device_env: 'privateuse1,cpu'
       # Temporarily disabled 2026-11-25 (not needed for now);
       # flip back to true to re-enable.
@@ -598,7 +598,7 @@ jobs:
             --torch-npu-short "${NPU_SHORT}" \
             --shard-matrix-json '["reg-1","reg-2","reg-3","reg-4"]' \
             --docker-image swr.cn-north-4.myhuaweicloud.com/frameworkptadapter/pytorch:torch-npu-test-aarch64-cann-a3-py3.11-torch-master-cann9.3.0.p253-202612070226-f0010549 \
-            --runner linux-aarch64-a3-800i-8-cn12-001 \
+            --runner linux-aarch64-a3-800i-pytorch-test-feds-16 \
             --cases-by-file-dir ../cases-by-file
           # 把“首轮失败、重试后成功”的不稳定用例并入同一份报告（无则跳过）。
           python3 ../.github/scripts/append_flaky_summary.py \
