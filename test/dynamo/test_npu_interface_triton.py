@@ -8,6 +8,7 @@ import torch_npu  # noqa: F401  (registers the npu device interface chain)
 # torch_npu.utils._dynamo_device first re-enters the dynamo registration chain
 # while that module is still initializing (circular import).
 from torch_npu.testing.testcase import TestCase, run_tests
+from torch_npu._compat.version import CURRENT_VERSION
 from torch_npu.utils._dynamo import _dynamo_register_interface_for_device
 from torch_npu.utils._dynamo_device import NpuInterface
 
@@ -38,7 +39,8 @@ class TestNpuInterfaceTritonCapability(TestCase):
         self.assertTrue(NpuInterface.is_triton_capable(torch.device("npu:0")))
 
     def test_raise_if_triton_unavailable_passes_when_backend_present(self):
-        self._triton_unavailable_error()
+        if CURRENT_VERSION < (2, 14):
+            self._triton_unavailable_error()
         triton_backends = _triton_backends()
         if triton_backends is None:
             self.skipTest("triton package is not installed")
@@ -48,8 +50,9 @@ class TestNpuInterfaceTritonCapability(TestCase):
         NpuInterface.raise_if_triton_unavailable()
         NpuInterface.raise_if_triton_unavailable(torch.device("npu:0"))
 
-    def test_raise_if_triton_unavailable_raises_when_backend_missing(self):
-        TritonUnavailableError = self._triton_unavailable_error()
+    def test_raise_if_triton_unavailable_when_backend_missing(self):
+        if CURRENT_VERSION < (2, 14):
+            TritonUnavailableError = self._triton_unavailable_error()
         triton_backends = _triton_backends()
         if triton_backends is None:
             self.skipTest("triton package is not installed")
@@ -59,16 +62,24 @@ class TestNpuInterfaceTritonCapability(TestCase):
             if name != "ascend"
         }
         with mock.patch.object(triton_backends, "backends", without_ascend):
-            with self.assertRaises(TritonUnavailableError):
-                NpuInterface.raise_if_triton_unavailable()
+            if CURRENT_VERSION >= (2, 14):
+                self.assertIsNone(NpuInterface.raise_if_triton_unavailable())
+                self.assertIsNone(
+                    NpuInterface.raise_if_triton_unavailable(torch.device("npu:0"))
+                )
+            else:
+                with self.assertRaises(TritonUnavailableError):
+                    NpuInterface.raise_if_triton_unavailable()
 
-    def test_raise_if_triton_unavailable_raises_when_backend_unimportable(self):
-        # Covers the except (ImportError, AttributeError) fallback without
-        # depending on triton being absent from the host.
-        TritonUnavailableError = self._triton_unavailable_error()
+    def test_raise_if_triton_unavailable_when_backend_unimportable(self):
+        if CURRENT_VERSION < (2, 14):
+            TritonUnavailableError = self._triton_unavailable_error()
         with mock.patch.dict(sys.modules, {"triton.backends": None}):
-            with self.assertRaises(TritonUnavailableError):
-                NpuInterface.raise_if_triton_unavailable()
+            if CURRENT_VERSION >= (2, 14):
+                self.assertIsNone(NpuInterface.raise_if_triton_unavailable())
+            else:
+                with self.assertRaises(TritonUnavailableError):
+                    NpuInterface.raise_if_triton_unavailable()
 
     def test_has_triton_for_device_end_to_end(self):
         try:

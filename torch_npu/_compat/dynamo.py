@@ -6,7 +6,26 @@ __all__ = [
     "patch_user_defined_class_variable",
     "compat_attach_dynamo_backend_init",
     "compat_patch_dynamo_optimize",
+    "should_check_triton_ascend_backend",
 ]
+
+
+# TA currently supports PyTorch through 2.13. Newer torch versions use the
+# device-interface hook from has_triton(), but must not require that backend.
+@compat_impl(key="should_check_triton_ascend_backend", ge=(2, 14))
+def should_check_triton_ascend_backend_newer():
+    return False
+
+
+@compat_impl(key="should_check_triton_ascend_backend", lt=(2, 14))
+def should_check_triton_ascend_backend_legacy():
+    return True
+
+
+should_check_triton_ascend_backend = compat_impl_container[
+    "should_check_triton_ascend_backend"
+].resolve()
+
 
 # upstream pytorch#191513 makes PyTorch discover Stream/Event classes from
 #   registered DeviceInterface implementations. torch 2.14 still needs torch_npu
