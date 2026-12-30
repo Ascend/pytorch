@@ -1,8 +1,10 @@
 import contextlib
 import importlib.util
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
 import textwrap
 import unittest
 from types import SimpleNamespace
@@ -16,6 +18,7 @@ from torch.testing._internal.common_utils import run_tests
 
 import torch_npu  # noqa: F401
 from torch_npu._inductor.codegen import cpp_wrapper_npu as cw
+from torch_npu._inductor.runtime.triton_heuristics import resolve_grouped_runtime_block
 
 from testutils import TestUtils
 
@@ -31,7 +34,7 @@ def te_cpp_wrapper():
 CUBIN_PATH_NAME = "cubin_path"
 
 
-def make_plan():
+def make_plan(*, grid_target=8, block_sub=16, rule_options=()):
     return {
         "best_by_group": {"0": {"variant_id": "v0", "policy_id": "p0"}},
         "variant_order": ("v0", "v1"),
@@ -40,9 +43,9 @@ def make_plan():
         "policies": {"p0": {
             "static_blocks": (("BLOCK_N", 128),),
             "runtime_block_rules": (
-                ("BLOCK_M", (("op", "ceildiv"), ("axis_name", "m"), ("block_sub", 16))),
+                ("BLOCK_M", (("op", "ceildiv"), ("axis_name", "m"), ("block_sub", block_sub), *rule_options)),
             ),
-            "grid_target": 8,
+            "grid_target": grid_target,
         }},
         "axis_arg_indices": {"m": 1},
         "runtime_block_append_order": ("BLOCK_M",),
@@ -186,6 +189,59 @@ class TestGroupedCodegen(TestUtils):
         for plan in (no_winner, bad_op, no_axis, missing_block):
             with self.assertRaises(RuntimeError):
                 call._generate_grouped_selection(IndentedBuffer(), plan, ["batch", "m", "n"], ("v0",))
+
+    def test_grouped_runtime_block_matches_python(self):
+        compiler = shutil.which("c++")
+        if compiler is None:
+            self.skipTest("a host C++ compiler is required")
+        plan = make_plan(block_sub=32, rule_options=(("representative_numel", 4096), ("max_grid", 4)))
+        plan["policies"]["p0"]["static_blocks"] = ()
+        prefix = IndentedBuffer()
+        make_deferred()._generate_grouped_selection(prefix, plan, ["batch", "m"], ("v0",))
+        source = f"""
+            #include <cstdint>
+            #include <iostream>
+            #include <stdexcept>
+            int main() {{
+                int64_t grouped_group_id = 0, m;
+                while (std::cin >> m) {{
+                    {prefix.getvalue()}
+                    std::cout << BLOCK_M << ' ';
+                }}
+            }}
+        """
+        sizes = (-1, 0, 1, 31, 32, 33, 129, 1025, 4095, 4096, 4097, 2**63 - 1)
+        with tempfile.TemporaryDirectory() as root:
+            binary = os.path.join(root, "grouped_block")
+            subprocess.run(
+                [compiler, "-std=c++17", "-x", "c++", "-", "-o", binary],
+                input=source, text=True, check=True, timeout=60,
+            )
+            result = subprocess.run(
+                [binary], input=" ".join(map(str, sizes)),
+                text=True, capture_output=True, check=True, timeout=10,
+            )
+        expected = [resolve_grouped_runtime_block(m, 8, 32, 4096, 4) for m in sizes]
+        self.assertEqual(list(map(int, result.stdout.split())), expected)
+
+    def test_grouped_runtime_block_optional_fields(self):
+        for options, expected_args in (
+            ({"representative_numel": 4096}, "m, 8, 16"),
+            ({"max_grid": 4}, "m, 8, 16"),
+            ({"representative_numel": 4096, "max_grid": 0}, "m, 8, 16, 4096, 1"),
+        ):
+            with self.subTest(options=options):
+                plan = make_plan(rule_options=options.items())
+                prefix = IndentedBuffer()
+                make_deferred()._generate_grouped_selection(prefix, plan, ["batch", "m"], ("v0",))
+                self.assertIn(f"BLOCK_M = resolve_grouped_runtime_block({expected_args});", prefix.getvalue())
+
+    def test_grouped_runtime_block_rejects_nonpositive_divisors(self):
+        for grid, sub in ((0, 16), (-1, 16), (8, 0), (8, -1)):
+            with self.subTest(grid=grid, sub=sub):
+                plan = make_plan(grid_target=grid, block_sub=sub)
+                with self.assertRaisesRegex(RuntimeError, "positive"):
+                    make_deferred()._generate_grouped_selection(IndentedBuffer(), plan, ["batch", "m"], ("v0",))
 
 
 class TestKernelLoadAndLaunch(TestUtils):

@@ -317,13 +317,18 @@ class DeferredNpuTritonCallWrapper(DeferredTritonCallWrapper):
                 auto resolve_grouped_runtime_block = [](
                     int64_t axis_numel,
                     int64_t expected_grid,
-                    int64_t block_sub
+                    int64_t block_sub,
+                    int64_t representative_numel = 0,
+                    int64_t max_grid = 1
                 ) -> int64_t {
                     if (axis_numel <= 0) return 1;
                     auto ceildiv = [](int64_t value, int64_t divisor) {
-                        return (value + divisor - 1) / divisor;
+                        return 1 + (value - 1) / divisor;
                     };
                     int64_t total_subblocks = ceildiv(axis_numel, block_sub);
+                    if (axis_numel < representative_numel) {
+                        return ceildiv(total_subblocks, max_grid) * block_sub;
+                    }
                     int64_t program_subblocks = ceildiv(
                         total_subblocks, expected_grid
                     );
@@ -375,10 +380,28 @@ class DeferredNpuTritonCallWrapper(DeferredTritonCallWrapper):
                                 f"for {axis_name}"
                             )
                         axis_arg = def_args[axis_arg_indices[axis_name]]
+                        grid_target = int(policy["grid_target"])
+                        block_sub = int(rule["block_sub"])
+                        if grid_target <= 0 or block_sub <= 0:
+                            raise RuntimeError(
+                                "grouped cpp wrapper requires positive "
+                                f"grid_target and block_sub, got {grid_target} "
+                                f"and {block_sub}"
+                            )
+                        args = f"{axis_arg}, {grid_target}, {block_sub}"
+                        representative_numel = rule.get("representative_numel")
+                        max_grid = rule.get("max_grid")
+                        if (
+                            representative_numel is not None
+                            and max_grid is not None
+                        ):
+                            args += (
+                                f", {int(representative_numel)}, "
+                                f"{max(1, int(max_grid))}"
+                            )
                         prefix.writeline(
-                            f"{block_name} = resolve_grouped_runtime_block("
-                            f"{axis_arg}, {int(policy['grid_target'])}, "
-                            f"{int(rule['block_sub'])});"
+                            f"{block_name} = "
+                            f"resolve_grouped_runtime_block({args});"
                         )
                         assigned_blocks.add(block_name)
                     missing_blocks = [

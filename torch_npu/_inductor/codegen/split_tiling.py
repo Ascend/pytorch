@@ -11,6 +11,7 @@ from torch._inductor.runtime.runtime_utils import next_power_of_2
 from torch._inductor.utils import sympy_subs
 from torch._inductor.virtualized import V
 from torch.utils._ordered_set import OrderedSet
+from torch.utils._sympy.functions import Identity
 
 from .triton_utils import get_aligned_numel, get_axis_dtype, get_byte_per_numel
 from .. import config as npu_config
@@ -79,21 +80,24 @@ def _logical_axes(plan):
 
 
 # 1. Assign each address term to the first logical axis it references.
-# 2. Mark that axis low for a single-symbol term with coefficient 1, high otherwise.
+# 2. Mark the axis low only for a bare symbol with coefficient 1, high otherwise.
 # 3. Use low axes with no high marks. If none remain, use all low axes.
 # Multi-R layouts use this set to choose spatial axes when R strides are separated.
 def _low_axis_ids(indexing, axis_symbols):
     """Apply low-minus-high, matching multi-symbol terms in axis order."""
     low, high = set(), set()
     for index in indexing:
-        for term, coefficient in sympy.sympify(index).as_coefficients_dict().items():
+        address = sympy.sympify(index)
+        if address.has(Identity):
+            address = address.replace(Identity, lambda value: value)
+        for term, coefficient in sympy.expand_mul(address).as_coefficients_dict().items():
             symbols = term.free_symbols
             axis = next(
                 (axis for axis, symbol in axis_symbols if symbol in symbols), None
             )
             if axis is None:
                 continue
-            if coefficient == 1 and len(symbols) == 1:
+            if coefficient == 1 and term.is_Symbol:
                 low.add(axis)
             else:
                 high.add(axis)

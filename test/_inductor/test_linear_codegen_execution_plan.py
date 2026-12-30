@@ -15,7 +15,7 @@ from torch._inductor.sizevars import SizeVarAllocator
 from torch._inductor.codegen.simd import DisableReduction, EnableReduction, SIMDKernelFeatures
 from torch._inductor.loop_body import LoopBody, LoopBodyBlock, MemoryUsageType
 from torch._inductor.virtualized import V, ops
-from torch.utils._sympy.functions import FloorDiv, ModularIndexing
+from torch.utils._sympy.functions import FloorDiv, Identity, ModularIndexing
 
 from torch_npu._inductor.codegen.access_facts import (
     AxisStride,
@@ -221,6 +221,32 @@ class TestSelectionMigration(unittest.TestCase):
             ("s:0", "s:1"),
         )
         self.assertEqual(selection.vector_axes, ("s:0", "s:1"))
+
+    def test_projected_and_nonlinear_terms_are_not_unit_stride(self):
+        x, y = sympy.symbols("x y", integer=True, nonnegative=True)
+        axes = (("s:0", x), ("s:1", y))
+        for term in (
+            FloorDiv(x, 2), FloorDiv(x, 4), ModularIndexing(x, 1, 4),
+            ModularIndexing(x, 2, 8), sympy.Max(x, 1), sympy.Min(x, 1), x**2,
+        ):
+            with self.subTest(term=term):
+                self.assertEqual(_low_axis_ids((term,), axes), ())
+                self.assertEqual(_low_axis_ids((x + term, y), axes), ("s:1",))
+                self.assertEqual(_low_axis_ids((x + term,), axes), ("s:0",))
+
+    def test_low_axis_uses_expanded_terms_without_identity(self):
+        x, y = sympy.symbols("x y", integer=True, nonnegative=True)
+        axes = (("s:0", x), ("s:1", y))
+        self.assertEqual(_low_axis_ids((Identity(x),), axes), ("s:0",))
+        self.assertEqual(_low_axis_ids((Identity(FloorDiv(x, 2)),), axes), ())
+        index = sympy.Mul(2, x + y, evaluate=False) - x
+        self.assertEqual(_low_axis_ids((index,), axes), ("s:0",))
+
+    def test_split_prefers_projected_axis_over_unit_stride_axis(self):
+        selection = self.selection(
+            plan_for((64, 64)), cores=32, accesses=lambda axes: (axes[0] + FloorDiv(axes[1], 2),)
+        )
+        self.assertEqual(selection.split_axes, ("s:1",))
 
     def test_reduction_adjacency_follows_read_stride_order(self):
         roots = SplitTiling.build_roots(plan_for((4,), (6, 6)), self.sizevars)
