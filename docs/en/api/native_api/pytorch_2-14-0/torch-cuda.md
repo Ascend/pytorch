@@ -701,6 +701,8 @@
 <!-- end id68 -->
 
 <!-- npu="910b,A3" id248 -->
+**Constraints & Notes**: This API is not compatible with `TASK_QUEUE_ENABLE=2`.
+
 </div>
 <!-- end id248 -->
 

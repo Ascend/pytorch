@@ -3,8 +3,8 @@
 > [!NOTE]
 >
 > - If an API has "Constraints & Notes", it means that the support level of the API on the Ascend NPU differs from the native version. Refer to the specific notes to ensure compatibility with the Ascend NPU platform.
-> - The scope of this support list is subject to the [PyTorch Community Documentation](https://docs.pytorch.org/docs/2.15/). Interfaces not listed in the community documentation are outside the scope of this list. APIs that exist in the community documentation but are not included in this list have not been verified yet. Use them with caution. We will update the document after verification is complete.
-> - Product support scope: This document only provides verified product information. Unverified products are temporarily excluded.
+> - The scope of this support list is subject to the [PyTorch native documentation](https://docs.pytorch.org/docs/2.15/). APIs not listed in the native documentation are outside the scope of this list. APIs that exist in the native documentation but are not included in this list have not been verified yet. Use them with caution. We will update the document after verification is complete.
+> - Product support scope: This document lists only verified products.
 > - When using a supported CUDA API, you need to replace CUDA in the API name with the NPU form before use: replace torch.cuda. with torch_npu.npu. or torch.npu. The two calling methods torch_npu.npu. and torch.npu. are functionally identical. An example is as follows:
 >
 >   `torch.cuda.current_device` --> `torch_npu.npu.current_device`<br>
@@ -144,7 +144,7 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id12 -->
 
-**Constraints & Notes**: When `device` is not set, calling this API implicitly initializes the current `device` (defaults to device 0)
+**Constraints & Notes**: When `device` is not set, calling this API implicitly initializes the current `device` (defaults to device 0).
 
 </div>
 
@@ -168,7 +168,7 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id15 -->
 
-**Constraints & Notes**: When `device` is not set, calling this API implicitly initializes the current `device` (defaults to device 0)
+**Constraints & Notes**: When `device` is not set, calling this API implicitly initializes the current `device` (defaults to device 0).
 
 </div>
 
@@ -278,7 +278,7 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id24 -->
 
-**Constraints & Notes**: The return value of `torch_npu.npu.get_device_capability()` is configured through the environment variable TORCH_NPU_DEVICE_CAPABILITY. It is only used for compatibility with native PyTorch and does not represent the actual capability of the NPU hardware
+**Constraints & Notes**: The return value of `torch_npu.npu.get_device_capability()` is configured through the environment variable TORCH_NPU_DEVICE_CAPABILITY. It is only used for compatibility with native PyTorch and does not represent the actual capability of the NPU hardware.
 
 </div>
 
@@ -329,7 +329,7 @@
 - Supported attribute range: `name`, `total_memory`, `L2_cache_size`, `cube_core_num`, `vector_core_num`, and `ubuf_size`; all other attributes supported on the original CUDA return empty fields.
 - Capacity meaning: `ubuf_size` returns the raw capacity value queried by ACL, indicating the Unified Buffer capacity of each Vector Core, in bytes; it is displayed in KB when the device attribute object is printed.
 - CANN requirement: `ubuf_size` requires CANN version `9.0.0.beta2` or later; when the CANN version is earlier than `9.0.0.beta2`, this attribute is not supported and `None` is returned.
-- Hardware scope: Only Ascend 950DT products return valid values; `None` is returned on other hardware such as Atlas A2 and Atlas A3.
+- Hardware scope: Only <term>Ascend 950DT products</term> return valid values; `None` is returned on other hardware such as <term>Atlas A2 training products</term> and <term>Atlas A3 training products</term>.
 
 </div>
 
@@ -701,6 +701,8 @@
 <!-- end id68 -->
 
 <!-- npu="910b,A3" id248 -->
+**Constraints & Notes**: This API is not compatible with `TASK_QUEUE_ENABLE=2`.
+
 </div>
 <!-- end id248 -->
 
@@ -1189,7 +1191,7 @@
 
 **Constraints & Notes**: 
 
-- `external=True` is supported only on Ascend 950DT products and requires CANN version `9.3.0` or later.
+- `external=True` is supported only on <term>Ascend 950DT products</term> and requires CANN version `9.3.0` or later.
 - Due to the runtime capability limitations of the CANN ACL (Ascend Computing Language), the following constraints apply:
   - `external=True` events do not support executing `record` and `wait` simultaneously within the same graph; you can split them into two graphs to execute `record` and `wait` separately, or use regular events in the same-graph scenario.
   - After the first `record`, an `external=True` event does not support switching between external mode and default mode; use a separate event instance for each mode.
@@ -1395,7 +1397,7 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id135 -->
 
-**Constraints & Notes**: Currently only supports inference scenarios and does not support training scenarios
+**Constraints & Notes**: Currently only supports inference scenarios and does not support training scenarios.
 
 </div>
 
@@ -1419,7 +1421,7 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id138 -->
 
-**Constraints & Notes**: Currently only supports inference scenarios and does not support training scenarios
+**Constraints & Notes**: Currently only supports inference scenarios and does not support training scenarios.
 
 <a class="method_anchor" id="torch_cuda_CUDAGraph_capture_begin"></a>
 
@@ -1441,7 +1443,7 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id141 -->
 
-**Constraints & Notes**: Currently only supports inference scenarios and does not support training scenarios
+**Constraints & Notes**: Currently only supports inference scenarios and does not support training scenarios.
 
 </div>
 
@@ -1465,7 +1467,7 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id144 -->
 
-**Constraints & Notes**: Currently only supports inference scenarios and does not support training scenarios
+**Constraints & Notes**: Currently only supports inference scenarios and does not support training scenarios.
 
 </div>
 
@@ -1489,8 +1491,8 @@
 
 **Constraints & Notes**: 
 
-- Currently only supports inference scenarios and does not support training scenarios
-- The exported file content is in JSON format
+- Currently only supports inference scenarios and does not support training scenarios.
+- The exported file content is in JSON format.
 
 </div>
 <!-- end id147 -->
@@ -1535,7 +1537,7 @@
 - <term>Atlas A3 training products</term>: Supported
 <!-- end id149 -->
 
-**Constraints & Notes**: Currently only supports inference scenarios and does not support training scenarios
+**Constraints & Notes**: Currently only supports inference scenarios and does not support training scenarios.
 
 </div>
 <!-- end id150 -->
@@ -1560,7 +1562,7 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id153 -->
 
-**Constraints & Notes**: Currently only supports inference scenarios and does not support training scenarios
+**Constraints & Notes**: Currently only supports inference scenarios and does not support training scenarios.
 
 </div>
 
@@ -1584,7 +1586,7 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id156 -->
 
-**Constraints & Notes**: Currently only supports inference scenarios and does not support training scenarios
+**Constraints & Notes**: Currently only supports inference scenarios and does not support training scenarios.
 
 </div>
 
@@ -1610,7 +1612,7 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id159 -->
 
-**Constraints & Notes**: Currently only supports inference scenarios and does not support training scenarios
+**Constraints & Notes**: Currently only supports inference scenarios and does not support training scenarios.
 
 </div>
 
@@ -1634,7 +1636,7 @@
 - <term>Ascend 950DT products</term>: Supported
 <!-- end id162 -->
 
-**Constraints & Notes**: Currently only supports inference scenarios and does not support training scenarios
+**Constraints & Notes**: Currently only supports inference scenarios and does not support training scenarios.
 
 </div>
 
@@ -2244,7 +2246,7 @@
 - `snapshot()` returns a snapshot of the NPU memory allocator status filtered by the current memory pool ID, and the return value type is `list`. Unlike the native PyTorch API, the current NPU API does not support the `include_traces` parameter.
 - `torch.npu.use_mem_pool` only routes memory requests in the current thread to the specified memory pool; new threads created in the context do not automatically use the memory pool. Before reclaiming the memory pool, you need to exit the `torch.npu.use_mem_pool` context and release the Tensors that use the memory pool.
 <!-- npu="950" id244 -->
-- Ascend 950DT products support creating memory pools with the default NPU cache allocator, but do not support specifying `NPUPluggableAllocator` through the `allocator` parameter.
+- <term>Ascend 950DT products</term> support creating memory pools with the default NPU cache allocator, but do not support specifying `NPUPluggableAllocator` through the `allocator` parameter.
 <!-- end id244 -->
 
 <a class="method_anchor" id="torch_cuda_MemPool_id"></a>

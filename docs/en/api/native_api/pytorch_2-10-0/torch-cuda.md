@@ -2,7 +2,7 @@
 
 > [!NOTE]
 >
-> - If an API has “Constraints & Notes”, it means that the support level of the API on the Ascend NPU differs from the native version. Refer to the specific notes to ensure compatibility with the Ascend NPU platform.
+> - If an API has "Constraints & Notes", it means that the support level of the API on the Ascend NPU differs from the native version. Refer to the specific notes to ensure compatibility with the Ascend NPU platform.
 > - The scope of this support list is based on the [PyTorch native documentation](https://pytorch.org/docs/2.10/). APIs not listed in the native documentation are outside the scope of this list; APIs that already exist in the native documentation but are not included in this list have not been verified. Use them with caution. We will update the document after verification is complete.
 > - Product support scope: This document only lists verified products.
 > When using a supported CUDA API, you need to replace cuda in the API name with the NPU form before use: replace torch.cuda. with torch_npu.npu. or torch.npu. The two calling methods torch_npu.npu. and torch.npu. are functionally identical. An example is as follows:
@@ -698,6 +698,8 @@
 <!-- end id68 -->
 
 <!-- npu="910b,A3" id242 -->
+**Constraints & Notes**: This API is not compatible with `TASK_QUEUE_ENABLE=2`.
+
 </div>
 <!-- end id242 -->
 

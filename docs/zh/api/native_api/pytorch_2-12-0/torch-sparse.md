@@ -29,7 +29,7 @@
 <!-- npu="910b,A3" id45 -->
 <a class="method_anchor" id="torch_Tensor_is_sparse_csr"></a>
 
-> <font size="3">is_sparse_csr()</font>
+> <font size="3">is_sparse_csr</font>
 
 <div style="margin-left: 2em">
 
