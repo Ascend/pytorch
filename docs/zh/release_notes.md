@@ -2,7 +2,7 @@
 
 ## 关键特性
 
-- **关键API能力对齐竞品实现**：新增[`bernoulli_scalar`](https://gitcode.com/Ascend/pytorch/blob/v2.15.0-26.3.0/docs/zh/api/native_api/pytorch_2-15-0/torch-Tensor.md#torch_Tensor_bernoulli_)、[`torch.nn.TransformerEncoder/Decoder`](https://gitcode.com/Ascend/pytorch/blob/v2.15.0-26.3.0/docs/zh/api/native_api/pytorch_2-15-0/torch-nn.md#transformer-layers)、`torch._assert_async`、[`torch.nn.functional.rms_norm`](https://gitcode.com/Ascend/pytorch/blob/v2.15.0-26.3.0/docs/zh/api/native_api/pytorch_2-15-0/torch-nn-functional.md#torchnnfunctionalrms_norm)、`torch._grouped_mm`等API，对齐业界同类实现（适配PyTorch 2.10.0及以上版本）。
+- **关键API能力对齐竞品实现**：新增[`torch.nn.TransformerEncoder/Decoder`](https://gitcode.com/Ascend/pytorch/blob/v2.15.0-26.3.0/docs/zh/api/native_api/pytorch_2-15-0/torch-nn.md#transformer-layers)、`torch._assert_async`、[`torch.nn.functional.rms_norm`](https://gitcode.com/Ascend/pytorch/blob/v2.15.0-26.3.0/docs/zh/api/native_api/pytorch_2-15-0/torch-nn-functional.md#torchnnfunctionalrms_norm)、`torch._grouped_mm`等API，对齐业界同类实现（适配PyTorch 2.10.0及以上版本）。
 - **[自定义API解耦独立（TACO）](https://gitcode.com/Ascend/taco/blob/master/README.md#使用)**：从TorchNPU解耦为独立Whl包，用户安装TorchNPU后`import taco`即可使用原`torch_npu.npu_*`自定义算子，调用方式兼容原有实现（适配PyTorch 2.10.0及以上版本）。
 - **[TaskQueue释放线程按需启动](https://gitcode.com/Ascend/pytorch/blob/v2.15.0-26.3.0/docs/zh/developer_notes/operator_dispatch/taskqueue/taskqueue_parallel_delivery.md)**：纯opapi场景避免释放线程空转轮询带来的无效CPU消耗，改为首个aclop任务按需创建释放线程，支撑推荐场景性能优化（适配PyTorch 2.10.0及以上版本）。
 - **NpuExtension支持自动启用毕昇编译`.asc`代码**：[`torch_npu.utils.cpp_extension.NpuExtension`](https://gitcode.com/Ascend/op-plugin/blob/26.3.0/examples/cpp_extension_asc/README.md#算子适配开发)支持自动使用毕昇并发编译`.asc`代码，降低自定义算子开发门槛（适配PyTorch 2.10.0及以上版本）。
