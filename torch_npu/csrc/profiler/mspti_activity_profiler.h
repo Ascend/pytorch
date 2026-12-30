@@ -68,6 +68,7 @@ class MsptiActivityProfiler : public NPUActivityProfiler {
   std::atomic<uint64_t> sessionEpoch_{0};
   std::set<libkineto::ActivityType> activities_;
   std::vector<std::string> errors_;
+  bool resourcesActive_ = false;
   int64_t device_ = 0;
   at::CallbackHandle mstxCallback_ = 0;
   bool overheadEnabled_ = false;

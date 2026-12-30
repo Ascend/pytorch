@@ -540,7 +540,7 @@ MsptiActivityProfiler::~MsptiActivityProfiler() {
   // A session can be abandoned without a matching processTrace() (e.g., an
   // exception during profiler teardown). Drain and deactivate before its
   // callback metadata becomes dangling, then release any unconsumed records.
-  if (status_ == libkineto::TraceStatus::RECORDING) {
+  if (resourcesActive_) {
     stop();
   }
   std::lock_guard<std::mutex> lk(g_mtx);
@@ -558,6 +558,7 @@ MsptiActivityProfiler::~MsptiActivityProfiler() {
 void MsptiActivityProfiler::start() {
   if (!at_npu::native::IsSupportMsptiFunc()) {
     errors_.emplace_back("libmspti.so not available - mspti session inactive");
+    status_ = libkineto::TraceStatus::ERROR;
     return;
   }
   std::vector<int32_t> deviceIds;
@@ -576,7 +577,14 @@ void MsptiActivityProfiler::start() {
     // never erase another session's as-yet-unprocessed trace. This also
     // serializes concurrent attempts to start profiling.
     if (g_sessionOwner != nullptr) {
+      if (g_sessionOwner == this && resourcesActive_) {
+        // A repeated start must not turn a live session into ERROR: stop() and
+        // the destructor rely on the active-resource state to tear it down.
+        errors_.emplace_back("mspti: start called while this session is already active");
+        return;
+      }
       errors_.emplace_back("mspti: previous session has not finished processing its trace");
+      status_ = libkineto::TraceStatus::ERROR;
       return;
     }
     g_sessionOwner = this;
@@ -606,6 +614,7 @@ void MsptiActivityProfiler::start() {
   if (!at_npu::native::MsptiSubscribe(&subscriber)) {
     abandonStart();
     errors_.emplace_back("msptiSubscribe failed");
+    status_ = libkineto::TraceStatus::ERROR;
     return;
   }
   if (!at_npu::native::MsptiActivityRegisterCallbacks(bufferRequested, bufferCompleted)) {
@@ -614,6 +623,7 @@ void MsptiActivityProfiler::start() {
     }
     abandonStart();
     errors_.emplace_back("msptiActivityRegisterCallbacks failed");
+    status_ = libkineto::TraceStatus::ERROR;
     return;
   }
   g_subscriber = subscriber;
@@ -621,6 +631,7 @@ void MsptiActivityProfiler::start() {
     std::lock_guard<std::mutex> lk(g_mtx);
     g_acceptRecords = true;
   }
+  resourcesActive_ = true;
   // Teardown remains possible if enabling activities fails partway
   // through start().
   status_ = libkineto::TraceStatus::RECORDING;
@@ -662,9 +673,11 @@ void MsptiActivityProfiler::start() {
 }
 
 void MsptiActivityProfiler::stop() {
-  if (status_ != libkineto::TraceStatus::RECORDING) {
+  if (!resourcesActive_) {
     // start() can fail before a subscriber/session is installed.
-    status_ = libkineto::TraceStatus::PROCESSING;
+    if (status_ != libkineto::TraceStatus::ERROR) {
+      status_ = libkineto::TraceStatus::PROCESSING;
+    }
     return;
   }
   {
@@ -714,7 +727,10 @@ void MsptiActivityProfiler::stop() {
       g_acceptRecords = false;
     }
   }
-  status_ = libkineto::TraceStatus::PROCESSING;
+  resourcesActive_ = false;
+  if (status_ != libkineto::TraceStatus::ERROR) {
+    status_ = libkineto::TraceStatus::PROCESSING;
+  }
 }
 
 void MsptiActivityProfiler::pushCorrelationId(uint64_t id) {
