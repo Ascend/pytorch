@@ -2,7 +2,7 @@ name: Version-CI_Torch-npu
 
 on:
   schedule:
-    - cron: '30 3 * * *'
+    - cron: '0 4 * * *'
   workflow_dispatch:
     inputs:
       mode:

@@ -3,7 +3,7 @@ name: Nightly-CI-Version-pipeline_pytorch_master
 on:
   workflow_dispatch:
   schedule:
-    - cron: '30 3 * * *'
+    - cron: '0 4 * * *'
 
 env:
   SWR_REGISTRY: "swr.cn-north-4.myhuaweicloud.com"
@@ -74,8 +74,6 @@ stages:
           runner_label: "buildkitTest"
           target_platforms: "linux/arm64"
           build_context: ${{ env.BUILD_CONTEXT }}
-          build_args: |
-            CANN_VERSION=9.2.0
 
   stage_publish:
     name: 更新 latest 镜像 tag
