@@ -146,7 +146,7 @@ at::Tensor ascendc_add_good(const at::Tensor &x, const at::Tensor &y)
 > }
 > ```
 
-For custom operator extension development methods, see: [Custom Operator C++ Extension Development Example](https://gitcode.com/Ascend/op-plugin/blob/master/examples/cpp_extension/README_en.md). When a custom C++ extension directly references Python symbols of PyTorch, it is recommended to explicitly link `libtorch_python.so` in the extension's link configuration.
+For custom operator extension development methods, see: [Custom Operator C++ Extension Development Example](https://gitcode.com/Ascend/op-plugin/blob/master/examples/cpp_extension/README.md). When a custom C++ extension directly references Python symbols of PyTorch, it is recommended to explicitly link `libtorch_python.so` in the extension's link configuration.
 
 ### Data Type Capture Examples
 
