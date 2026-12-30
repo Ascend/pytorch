@@ -1,4 +1,5 @@
 import dataclasses
+import sys
 from contextlib import contextmanager, nullcontext
 from itertools import zip_longest
 from typing import Any, Optional, Union
@@ -590,6 +591,25 @@ class DeferredNpuTritonCallWrapper(DeferredTritonCallWrapper):
         {wrapper.generate_launch_preparation(kernel_var_name, params, enable_simt, enable_auto_blockify)}
         }};
         """)
+        if config.cpp.enable_kernel_profile and sys.platform in ["linux", "win32"]:
+            # Upstream's profiling scope emits launchKernel(<args...>) itself.
+            # The NPU launch must keep going through
+            # OpCommand::RunOpApiV2 (task-queue dispatch, profiler
+            # correlation), but that call records a same-name event without
+            # kwargs — suffix it with ".opapi" so the record_function scope
+            # opened above stays the only "kernels_.<name>" trace event and
+            # the only carrier of the "Input Args" kwarg.
+            self.generate_profiled_launch_kernel(
+                prefix,
+                kernel_var_name,
+                call_args,
+                arg_types,
+                arg_signatures,
+                ["launch_call", f'"{kernel_var_name}.opapi"'],
+                "0",
+                "0",
+            )
+            return
         prefix.writeline(
             r"launchKernel({}, {});".format("launch_call", f'"{kernel_var_name}"')
         )
