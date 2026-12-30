@@ -251,10 +251,10 @@ class FlexAttentionConfigGenerator:
 
 
 def prefer_max_tiling_without_benchmark() -> bool:
+    """Only Inductor max-autotune flags opt FlexAttention into tiling benchmarks."""
     return (
         not getattr(inductor_config, "max_autotune", False)
         and not getattr(inductor_config, "max_autotune_gemm", False)
-        and not getattr(npu_config, "aggresive_autotune", False)
     )
 
 

@@ -50,7 +50,7 @@ TorchNPU环境变量请参考《[TorchNPU环境变量参考](https://www.hiascen
 | 环境变量名称 | 简介 |
 | --- | --- |
 | FASTAUTOTUNE | 控制是否使用fast autotune，默认值为0 |
-| INDUCTOR_ASCEND_AGGRESSIVE_AUTOTUNE | 控制是否启用batch profiler，默认值为0 |
+| INDUCTOR_ASCEND_AGGRESSIVE_AUTOTUNE | 控制是否启用batch profiler，默认值为1 |
 | TORCHINDUCTOR_COMPILE_THREADS | 多进程编译进程数量，与社区保持一致，默认值为32 |
 | TORCHNPU_PRECOMPILE_THREADS | 设置预编译线程数。未设置时，默认值为 `max(os.cpu_count() // max(compile_threads, 2), 32)`，其中 `compile_threads` 是 Inductor 的编译进程数。 |
 

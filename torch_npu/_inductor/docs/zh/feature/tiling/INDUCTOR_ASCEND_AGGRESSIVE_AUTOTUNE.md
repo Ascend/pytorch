@@ -2,7 +2,7 @@
 
 ## 功能
 
-控制是否启用batch profiler，默认值为0。
+控制是否启用batch profiler，默认值为1。
 
 - "0"为关闭
 - "1"为开启

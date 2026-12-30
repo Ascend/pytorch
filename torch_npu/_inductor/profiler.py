@@ -1,3 +1,5 @@
+import ctypes
+import functools
 import os
 import shutil
 import subprocess
@@ -139,12 +141,22 @@ def simple_trace_handler(dir_name: str = None, worker_name: str = None):
     return prof_analyzer.trace_ready
 
 
+@functools.cache
+def _load_mspti():
+    """Keep MSPTI resident for batch autotune without changing LD_PRELOAD."""
+    ascend_home = os.getenv("ASCEND_HOME_PATH") or os.getenv("ASCEND_TOOLKIT_HOME")
+    if not ascend_home:
+        raise RuntimeError("Set ASCEND_HOME_PATH or ASCEND_TOOLKIT_HOME to load MSPTI.")
+    lib_path = os.path.join(ascend_home, "tools", "mspti", "lib64", "libmspti.so")
+    return ctypes.CDLL(lib_path, mode=ctypes.RTLD_GLOBAL)
+
+
 def mspti_batch_benchmark(kernel_funcs: List[Callable], warmup=5, active=30,
                           profiling_clear_l2=False, filter_list=None):
     if KernelMonitor is None:
         raise ImportError('mspti package not found.')
     if 'libmspti.so' not in os.getenv('LD_PRELOAD', ''):
-        raise RuntimeError('libmspti.so not set in LD_PRELOAD, please set libmspti.so in LD_PRELOAD to use mspti.')
+        _load_mspti()
     if profiling_clear_l2:
         cache = triton.runtime.driver.active.get_empty_cache_for_benchmark()
     else:
@@ -160,16 +172,28 @@ def mspti_batch_benchmark(kernel_funcs: List[Callable], warmup=5, active=30,
             return
         all_kernel_durations.append(data.end - data.start)
 
+    from mspti import MsptiResult
+
     monitor = KernelMonitor()
     torch.npu.synchronize()
-    monitor.start(callback)
-    for fn in kernel_funcs:
-        for _ in range(warmup + active):
-            if profiling_clear_l2:
-                cache.zero_()
-            fn()
-    torch.npu.synchronize()
-    monitor.stop()
+    start_result = monitor.start(callback)
+    if start_result != MsptiResult.MSPTI_SUCCESS:
+        # MSPTI can start the session before registering the callback fails.
+        if getattr(monitor, "user_cb", None) is callback:
+            monitor.stop()
+        raise RuntimeError(f"Failed to start MSPTI KernelMonitor: {start_result}.")
+
+    try:
+        for fn in kernel_funcs:
+            for _ in range(warmup + active):
+                if profiling_clear_l2:
+                    cache.zero_()
+                fn()
+        torch.npu.synchronize()
+    finally:
+        stop_result = monitor.stop()
+    if stop_result != MsptiResult.MSPTI_SUCCESS:
+        raise RuntimeError(f"Failed to stop MSPTI KernelMonitor: {stop_result}.")
 
     if len(all_kernel_durations) != kernel_cnt * (warmup + active):
         raise RuntimeError("A call to kernel_func should result in exactly one kernel record."
