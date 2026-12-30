@@ -5,16 +5,16 @@
 </p>
 
 <p align="center">
-  English | <a href="./README.zh.md">简体中文</a>
+  English | <a href="./README.zh-CN.md">简体中文</a>
 </p>
 
 <p align="center">
   <a href="#supported-pytorch-versions">Supported Versions</a> ·
   <a href="#installation">Installation</a> ·
   <a href="#quick-start">Quick Start</a> ·
-  <a href="./COMPATIBILITY.en.md">Version Compatibility</a> ·
-  <a href="./SUPPORT.en.md">Support</a> ·
-  <a href="./CONTRIBUTING.en.md">Contribution</a> ·
+  <a href="./COMPATIBILITY.md">Version Compatibility</a> ·
+  <a href="./SUPPORT.md">Support</a> ·
+  <a href="./CONTRIBUTING.md">Contribution</a> ·
   <a href="https://www.hiascend.com/developer/software/ai-frameworks/pytorch/document">Docs</a> ·
   <a href="https://www.hiascend.com/en/developer/software/ai-frameworks/pytorch">Community</a>
 </p>
@@ -70,7 +70,7 @@ TorchNPU fully inherits and reuses the mature capabilities of upstream PyTorch a
 
 This branch adapts to multiple PyTorch versions from a single source tree. The list of supported PyTorch versions is declared in [version.txt](./version.txt), which is the single source of truth and is updated synchronously with version adaptation.
 
-For the version compatibility of released packages (TorchNPU/PyTorch/CANN/Python), see [Version Compatibility](./COMPATIBILITY.en.md).
+For the version compatibility of released packages (TorchNPU/PyTorch/CANN/Python), see [Version Compatibility](./COMPATIBILITY.md).
 
 ## Installation
 
@@ -150,7 +150,7 @@ Each SIG has its own regular meetings, mailing lists, and contribution guides. C
 
 ## Security Statement
 
-For system security hardening, recommended running user, file permission control, and other information about TorchNPU, see [Security Statement](SECURITYNOTE.en.md).
+For system security hardening, recommended running user, file permission control, and other information about TorchNPU, see [Security Statement](SECURITYNOTE.md).
 
 ## Disclaimer
 

@@ -1,85 +1,84 @@
-# Mamba-Codestral-7B 微调训练
+# Mamba-Codestral-7B Finetuning Training
 
-本 README 说明如何使用 **Mamba-Codestral-7B-v0.1** 模型权重，结合 **LlamaFactory** 提供的 `c4_demo.jsonl` 示例数据，完成数据下载、预处理与训练启动（含 eager / torch.compile 两种模式）。
-
----
-
-## 目录
-
-- [1. 模型权重](#1-模型权重)
-- [2. 数据获取](#2-数据获取)
-- [3. 数据预处理](#3-数据预处理)
-- [4. 模型训练](#4-模型训练)
-  - [4.1 eager mode（默认）](#41-eager-mode默认)
-  - [4.2 启用 torchcompile（可选）](#42-启用-torchcompile可选)
+This README describes how to use the **Mamba-Codestral-7B-v0.1** model weights with the `c4_demo.jsonl` sample data provided by **LlamaFactory** to complete data download, preprocessing, and training startup (including both eager and torch.compile modes).
 
 ---
 
-### 环境配置
+## Table of Contents
 
-本项目依赖已整理到 `requirements.txt`，可直接安装：
+- [1. Model Weights](#1-model-weights)
+- [2. Data Acquisition](#2-data-acquisition)
+- [3. Data Preprocessing](#3-data-preprocessing)
+- [4. Model Training](#4-model-training)
+  - [4.1 eager mode (default)](#41-eager-mode-default)
+  - [4.2 Enable torch.compile (optional)](#42-enable-torchcompile-optional)
+
+---
+
+### Environment Setup
+
+The dependencies for this project are listed in `requirements.txt`. Install them directly:
 
 ```bash
 pip install -r ../utils/requirements.txt
 ```
 
-## 1. 模型权重
+## 1. Model Weights
 
-- Hugging Face 模型：**mistralai/Mamba-Codestral-7B-v0.1**  
+- Hugging Face model: **mistralai/Mamba-Codestral-7B-v0.1**  
   https://huggingface.co/mistralai/Mamba-Codestral-7B-v0.1
 
-- 可使用如下的自定义脚本下载
+- Download it with the following custom script:
 
 ```bash
 python ../utils/download_hf.py --model mistralai/Mamba-Codestral-7B-v0.1 --save_path ./Mamba-Codestral-7B-v0.1
 ```
 
-## 2. 数据获取
+## 2. Data Acquisition
 
-训练数据集来自 LlamaFactory 仓库示例数据，可直接在如下连接获取：
+The training dataset comes from sample data in the LlamaFactory repository and can be obtained directly from the following link:
 
 - `c4_demo.json`  
   https://github.com/hiyouga/LlamaFactory/blob/main/data/c4_demo.jsonl
 
-或直接下载 raw 文件到本地：
+Or download the raw file directly to local storage:
 
 ```bash
 wget -O c4_demo.json \
 https://github.com/hiyouga/LlamaFactory/blob/main/data/c4_demo.jsonl
 ```
 
-## 3. 数据预处理
+## 3. Data Preprocessing
 
-在`train_mamba2_7B.py`中已经对数据进行了处理
+Data has already been preprocessed in `train_mamba2_7B.py`.
 
-## 4. 模型训练
+## 4. Model Training
 
-训练脚本：`run_mamba2.sh`，脚本支持在 GPU 和 NPU 训练
+Training script: `run_mamba2.sh`. The script supports training on both GPU and NPU.
 
-开始训练前，请修改脚本中的路径参数：
+Before starting training, modify the path parameters in the script:
 
-- 模型权重路径
-- 训练数据路径
+- Model weights path
+- Training data path
 
-### 4.1 eager mode（默认）
+### 4.1 eager mode (default)
 
 ```bash
 bash run_mamba2.sh
 ```
 
-### 4.2 启用 `torch.compile`（可选）
+### 4.2 Enable `torch.compile` (optional)
 
-可通过添加 `--enable_compile` 选项运行图模式
-当在 GPU 上训练时，默认后端使用triton；当在 NPU 上训练时，可进一步指定后端为 mlir 或 dvm，默认使用 mlir。
+Add the `--enable_compile` option to run in graph mode. When training on a GPU, the default backend is triton. When training on an NPU, specify the backend as mlir or dvm; mlir is used by default.
 
-**默认后端（mlir，可不写 --npu-backend）：**
+**Default backend (mlir; `--npu-backend` can be omitted):**
 
 ```bash
 bash run_mamba2.sh \
   --enable_compile
 ```
 
-**显式指定后端为 mlir：**
+**Explicitly set the backend to mlir:**
 
 ```bash
 bash run_mamba2.sh \
@@ -87,7 +86,7 @@ bash run_mamba2.sh \
   --npu-backend mlir
 ```
 
-**切换后端为 dvm：**
+**Switch the backend to dvm:**
 
 ```bash
 bash run_mamba2.sh \
@@ -95,7 +94,7 @@ bash run_mamba2.sh \
   --npu-backend dvm
 ```
 
-当在 NPU 上训练时，可通过 `--mfusion` 参数开启 MFusion 图算融合优化功能, 配合不同的NPU图模式后端, 进一步提升模型的性能，使用示例如下
+When training on an NPU, use the `--mfusion` parameter to enable the MFusion graph-operator fusion optimization, which works with different NPU graph-mode backends to further improve model performance. The usage example is as follows:
 
 ```bash
 bash run_mamba2.sh \
@@ -104,9 +103,9 @@ bash run_mamba2.sh \
   --mfusion
 ```
 
-### 4.3 采集profile文件（可选）
+### 4.3 Collect profile files (optional)
 
-脚本已支持 `--enable_profiler` 这样的开关，开启方式为：
+The script already supports a switch such as `--enable_profiler`. Enable it as follows:
 
 ```bash
 bash run_mamba2.sh \
@@ -115,4 +114,4 @@ bash run_mamba2.sh \
   --profiler_end_step 6 \
 ```
 
-可以通过 `--profiler_start_step` 和 `--profiler_end_step` 分别设置profile开始和结束步数。
+Use `--profiler_start_step` and `--profiler_end_step` to set the start and end steps of the profiler, respectively.

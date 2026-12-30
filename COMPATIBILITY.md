@@ -1,30 +1,30 @@
-# 版本配套
+# Version Compatibility
 
-TorchNPU需与特定版本的PyTorch、CANN、Python及固件与驱动配合使用。各版本间的匹配关系由昇腾社区统一维护，建议优先使用推荐版本组合以确保最佳兼容性和性能。请访问[版本配套查询助手](https://www.hiascend.com/developer/download/compatibility)，根据所使用的昇腾硬件和CANN版本，查询配套的固件与驱动（Ascend HDK）版本。
+TorchNPU must be used together with specific versions of PyTorch, CANN, Python, and firmware and driver. The matching relationships between versions are maintained by the Ascend community. Use the recommended version combinations to ensure optimal compatibility and performance. Visit the [Version Compatibility Query Assistant](https://www.hiascend.com/developer/download/compatibility) to query the firmware and driver (Ascend HDK) versions that match the Ascend hardware and CANN version you use.
 
-## 推荐版本组合
+## Recommended Version Combination
 
-|    组件    |               推荐版本               |
+|    Component    |               Recommended Version               |
 |:--------:|:--------------------------------:|
-| TorchNPU |              2.15.0.post1（安装包版本）             |
+| TorchNPU |              2.15.0.post1 (package version)             |
 | PyTorch  |              2.15.0              |
 |   CANN   |              9.3.X               |
 |  Python  |     3.11 / 3.12 / 3.13 / 3.14    |
 
-## TorchNPU 版本配套表
+## TorchNPU Version Compatibility Table
 
-下表中的TorchNPU版本与TorchNPU安装包版本采用不同的命名规则：
+The TorchNPU version and the TorchNPU package version in the following table use different naming rules:
 
-- **TorchNPU版本**：标识产品的发布版本，采用独立于PyTorch的版本编号，如`26.2.X`、`26.1.X`。正式版本通常使用三段数字，历史预发布版本包含`RC`标识，如`6.0.RC3`。同一个TorchNPU产品版本可以配套多个PyTorch版本，因此会发布多个不同版本号的安装包。
-- **TorchNPU安装包版本**：以配套的PyTorch版本号为基础，通常采用`{PyTorch版本}`或`{PyTorch版本}.postN`的形式。`.postN`用于区分同一PyTorch版本下安装包的后续发布，`N`为发布序号，不能直接换算为TorchNPU产品版本。历史预发布安装包还可能包含`rc`标识。使用`pip`安装或查询`torch_npu`时，应使用安装包版本号。
+- **TorchNPU version**: Identifies the release version of the product and uses a version number independent of PyTorch, such as `26.2.X` and `26.1.X`. A formal version usually uses three numbers, and a historical pre-release version contains the `RC` identifier, such as `6.0.RC3`. A TorchNPU product version can be used with multiple PyTorch versions, so multiple packages with different version numbers are released.
+- **TorchNPU package version**: Based on the matched PyTorch version and usually takes the form of `{PyTorch version}` or `{PyTorch version}.postN`. `.postN` distinguishes subsequent releases of the package under the same PyTorch version, where `N` is the release sequence number and cannot be directly converted to the TorchNPU product version. A historical pre-release package may also contain the `rc` identifier. When you use `pip` to install or query `torch_npu`, use the package version number.
 
-例如，TorchNPU `26.2.X`配套PyTorch `2.7.1`时，安装包版本为`2.7.1.post11`；配套PyTorch `2.13.0`时，安装包版本为`2.13.0`。TorchNPU产品版本、安装包版本及依赖版本的对应关系以下表为准。
+For example, when TorchNPU `26.2.X` is used with PyTorch `2.7.1`, the package version is `2.7.1.post11`; when it is used with PyTorch `2.13.0`, the package version is `2.13.0`. The mapping between the TorchNPU product version, the package version, and the dependency versions is defined in the following table.
 
-以下为当前活跃版本的匹配关系：
+The following is the matching relationship of the currently active versions:
 
-> 26.2.X的安装包版本及CANN `9.2.X`配套范围依据[发行版说明](https://gitcode.com/Ascend/pytorch/releases)。
+> The package versions of 26.2.X and the matching scope of CANN `9.2.X` are defined in the [Release Notes](https://gitcode.com/Ascend/pytorch/releases).
 
-| TorchNPU版本 | TorchNPU安装包版本 | PyTorch版本 | CANN版本 |
+| TorchNPU Version | TorchNPU Package Version | PyTorch Version | CANN Version |
 |:---:|:---:|:---:|:---:|
 | 26.3.0 | 2.15.0.post1 | 2.15.0 | CANN 9.3.0 |
 | 26.3.0 | 2.14.0.post2 | 2.14.0 | CANN 9.3.0 |
@@ -73,9 +73,9 @@ TorchNPU需与特定版本的PyTorch、CANN、Python及固件与驱动配合使�
 | 6.0.0 | 2.1.0.post10 | 2.1.0 | CANN 8.0.0 |
 
 <details>
-<summary>点击展开历史版本（含 EOL）</summary>
+<summary>Click to expand historical versions (including EOL)</summary>
 
-| TorchNPU版本 | TorchNPU安装包版本 | PyTorch版本 | CANN版本 |
+| TorchNPU Version | TorchNPU Package Version | PyTorch Version | CANN Version |
 |:---:|:---:|:---:|:---:|
 | 6.0.RC3 | 2.4.0 | 2.4.0 | CANN 8.0.RC3 |
 | 6.0.RC3 | 2.3.1.post2 | 2.3.1 | CANN 8.0.RC3 |
@@ -102,10 +102,10 @@ TorchNPU需与特定版本的PyTorch、CANN、Python及固件与驱动配合使�
 | 5.0.RC1 | 1.8.1.post1 | 1.8.1 | CANN 6.3.RC1 |
 | 3.0.0 | 1.5.0.post8 | 1.5.0 | CANN 6.0.1 |
 | 3.0.0 | 1.8.1 | 1.8.1 | CANN 6.0.1 |
-| 3.0.0 | 1.11.0.rc2（beta） | 1.11.0 | CANN 6.0.1 |
+| 3.0.0 | 1.11.0.rc2 (beta) | 1.11.0 | CANN 6.0.1 |
 | 3.0.RC3 | 1.5.0.post7 | 1.5.0 | CANN 6.0.RC1 |
 | 3.0.RC3 | 1.8.1.rc3 | 1.8.1 | CANN 6.0.RC1 |
-| 3.0.RC3 | 1.11.0.rc1（beta） | 1.11.0 | CANN 6.0.RC1 |
+| 3.0.RC3 | 1.11.0.rc1 (beta) | 1.11.0 | CANN 6.0.RC1 |
 | 3.0.RC2 | 1.5.0.post6 | 1.5.0 | CANN 5.1.RC2 |
 | 3.0.RC2 | 1.8.1.rc2 | 1.8.1 | CANN 5.1.RC2 |
 | 3.0.RC1 | 1.5.0.post5 | 1.5.0 | CANN 5.1.RC1 |
@@ -116,9 +116,9 @@ TorchNPU需与特定版本的PyTorch、CANN、Python及固件与驱动配合使�
 
 </details>
 
-## PyTorch与Python版本配套表
+## PyTorch and Python Version Compatibility Table
 
-|   PyTorch版本   |                           Python版本                           |
+|   PyTorch Version   |                           Python Version                           |
 |:--------------:|:-------------------------------------------------------------:|
 | PyTorch 2.15.0 |       Python 3.11, Python 3.12, Python 3.13, Python 3.14      |
 | PyTorch 2.14.0 | Python3.10, Python3.11, Python 3.12, Python 3.13, Python 3.14 |
@@ -137,12 +137,12 @@ TorchNPU需与特定版本的PyTorch、CANN、Python及固件与驱动配合使�
 | PyTorch 2.1.0  |         Python3.8, Python3.9, Python3.10, Python 3.11         |
 | PyTorch 1.11.0 |     Python3.7(>=3.7.5), Python3.8, Python3.9, Python3.10      |
 
-## 硬件支持
+## Hardware Support
 
-TorchNPU支持如下昇腾产品系列：
+TorchNPU supports the following Ascend product series:
 
-|     产品系列      |
+|     Product Series      |
 |:-------------:|
-| Ascend 950DT系列产品 |
-| Atlas A3训练系列产品 |
-| Atlas A2训练系列产品 |
+| Ascend 950DT products |
+| Atlas A3 training products |
+| Atlas A2 training products |

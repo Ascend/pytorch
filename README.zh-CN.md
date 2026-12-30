@@ -12,9 +12,9 @@
   <a href="#支持版本">支持版本</a> ·
   <a href="#安装">安装</a> ·
   <a href="#快速开始">快速开始</a> ·
-  <a href="./COMPATIBILITY.md">版本配套</a> ·
-  <a href="./SUPPORT.md">支持说明</a> ·
-  <a href="./CONTRIBUTING.md">贡献指南</a> ·
+  <a href="./COMPATIBILITY.zh-CN.md">版本配套</a> ·
+  <a href="./SUPPORT.zh-CN.md">支持说明</a> ·
+  <a href="./CONTRIBUTING.zh-CN.md">贡献指南</a> ·
   <a href="https://www.hiascend.com/developer/software/ai-frameworks/pytorch/document">文档</a> ·
   <a href="https://www.hiascend.com/cn/developer/software/ai-frameworks/pytorch">社区</a>
 </p>
@@ -72,7 +72,7 @@ TorchNPU 充分继承和复用上游 PyTorch 的大量成熟功能，并在此�
 
 当前分支以单一源码适配多个 PyTorch 版本，所支持的 PyTorch 版本清单声明在 [version.txt](./version.txt) 中，该文件是版本支持的唯一来源，随版本适配同步更新。
 
-已发布软件包的版本配套关系（TorchNPU / PyTorch / CANN / Python）请参见[版本配套](./COMPATIBILITY.md)。
+已发布软件包的版本配套关系（TorchNPU / PyTorch / CANN / Python）请参见[版本配套](./COMPATIBILITY.zh-CN.md)。
 
 ## 安装
 
@@ -152,7 +152,7 @@ Ascend for PyTorch 社区由技术委员会（Technical Committee，TC）统筹�
 
 ## 安全声明
 
-TorchNPU 的系统安全加固、运行用户建议和文件权限控制等内容，请参见 [安全声明](SECURITYNOTE.md)。
+TorchNPU 的系统安全加固、运行用户建议和文件权限控制等内容，请参见 [安全声明](SECURITYNOTE.zh-CN.md)。
 
 ## 免责声明
 

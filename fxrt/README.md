@@ -2,7 +2,7 @@
 
 FXRT is a lightweight, high-performance runtime for the inference phase. It lowers PyTorch graphs (via `torch.compile`) onto its own IR and runtime, executing them on the Ascend backend. It focuses on inference latency and memory reuse, with native support for zero-copy view operators.
 
-> 中文文档：[README_CN.md](./README_CN.md)
+> 中文文档：[README_CN.md](./README_CN.zh-CN.md)
 
 ## Table of Contents
 

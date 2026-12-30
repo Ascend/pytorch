@@ -1,76 +1,76 @@
-# torch version compatibility check工具
+# torch version compatibility check tool
 
-## 工具背景
+## Tool Background
 
-torch_npu master用**一个代码分支**同时支持多个上游 PyTorch 版本（当前支持下限 2.13）。为了让业务代码不散落版本判断，所有版本差异都被隔离在统一的「兼容适配层」：
+torch_npu master uses a single code branch to support multiple upstream PyTorch versions simultaneously (the current supported lower limit is 2.13). To keep version checks out of business code, all version differences are isolated in a unified compatibility adapter layer:
 
-- **Python 侧**：`torch_npu/_compat/` 下的包装函数，运行时读取 `torch.__version__` 判断；
-- **C++ 侧**：`torch_npu/csrc/_compat/` 下的头文件与编译期宏，构建时读取 `TORCH_VERSION_MAJOR / TORCH_VERSION_MINOR` 判断。
+- **Python side**: wrapper functions under `torch_npu/_compat/`, which read `torch.__version__` at runtime.
+- **C++ side**: header files and compile-time macros under `torch_npu/csrc/_compat/`, which read `TORCH_VERSION_MAJOR / TORCH_VERSION_MINOR` at build time.
 
-**核心原则：业务代码优先调用_compat层提供的统一接口/符号，不写版本判断。** 版本差异只存在于 `_compat` 层内。
+**Core principle: business code should preferentially call the unified interfaces/symbols provided by the _compat layer and should not write version checks.** Version differences exist only within the `_compat` layer.
 
-### Python 侧方案
+### Python Side Solution
 
-Python 兼容点都遵循「包装函数 + 运行时 if」模式：
+Python compatibility points follow the "wrapper function + runtime if" pattern:
 
-1. 在 `_compat` 的某个模块里新增一个包装函数；
-2. 函数内部用 `if CURRENT_VERSION >= (X, Y)` 走新/旧 API；
-3. 业务代码只 `from torch_npu._compat.xxx import 包装函数` 并调用，不感知版本。
+1. Add a wrapper function to a module under `_compat`.
+2. Inside the function, use `if CURRENT_VERSION >= (X, Y)` to call the new or old API.
+3. Business code only needs `from torch_npu._compat.xxx import wrapper_function` and calls it, without being aware of versions.
 
-示例（以下为演示用的通用模式，`COMPAT(>= 2.14)` 仅示意）：
+Example (the following is a general pattern for demonstration, where `COMPAT(>= 2.14)` is only illustrative):
 
 ```mermaid
 flowchart TD
-    ROOT["业务代码调用<br/>some_compat_wrapper(*args)"]
+    ROOT["business code calls<br/>some_compat_wrapper(*args)"]
     V["version.py<br/>CURRENT_VERSION = _parse(torch.__version__)"]
     D{"CURRENT_VERSION >= (2,14)?"}
-    D -- "是" --> B1["new_api(*args)<br/>2.14+ 新接口"]
-    D -- "否" --> B2["old_api(*args)<br/>旧接口"]
-    B1 --> UPNEW["上游 PyTorch >= 2.14"]
-    B2 --> UPOLD["上游 PyTorch <= 2.13"]
+    D -- "Yes" --> B1["new_api(*args)<br/>2.14+ new interface"]
+    D -- "No" --> B2["old_api(*args)<br/>old interface"]
+    B1 --> UPNEW["upstream PyTorch >= 2.14"]
+    B2 --> UPOLD["upstream PyTorch <= 2.13"]
     ROOT --> D
-    V -. 提供版本号 .-> D
+    V -. provides the version number .-> D
 ```
 
-Python 侧标注规范（写在每个兼容块上方）：
+Python side annotation specification (written above each compatibility block):
 
 ```python
-# COMPAT(>= 2.14): 上游某接口签名变化说明
-# CAN REMOVE when MIN_SUPPORTED >= (2, 14): 直接用新接口
-# 注：CAN REMOVE 是给维护者的文档提示，check_compat 工具不强制校验它。
+# COMPAT(>= 2.14): description of the upstream interface signature change
+# CAN REMOVE when MIN_SUPPORTED >= (2, 14): use the new interface directly
+# Note: CAN REMOVE is a documentation hint for maintainers and is not enforced by the check_compat tool.
 def some_compat_wrapper(*args):
     if CURRENT_VERSION >= (2, 14):
         return new_api(*args)
     return old_api(*args)
 ```
 
-### C++ 侧方案
+### C++ Side Solution
 
-C++ 兼容点遵循「头文件 + 编译期宏」模式：
+C++ compatibility points follow the "header file + compile-time macro" pattern:
 
-1. `#include <torch_npu/csrc/_compat/version.h>`；
-2. 在 `_compat` 头文件里用 `#if TORCH_NPU_VERSION_GE(X, Y)` 分出新旧实现；
-3. 业务代码只 include 这个头文件、统一使用别名/函数，不写 `#if`。
+1. `#include <torch_npu/csrc/_compat/version.h>`.
+2. In the `_compat` header file, use `#if TORCH_NPU_VERSION_GE(X, Y)` to separate the new and old implementations.
+3. Business code only includes this header file and uniformly uses the aliases/functions, without writing `#if`.
 
-示例（以下为演示用的通用模式，`TORCH_NPU_VERSION_GE(2, 14)` 仅示意）：
+Example (the following is a general pattern for demonstration, where `TORCH_NPU_VERSION_GE(2, 14)` is only illustrative):
 
 ```mermaid
 flowchart TD
-    ROOT["业务代码 include<br/>torch_npu/csrc/_compat/xxx.h"]
-    V["version.h<br/>TORCH_NPU_VERSION_GE(MAJOR, MINOR)<br/>基于 &lt;torch/version.h&gt;"]
+    ROOT["business code includes<br/>torch_npu/csrc/_compat/xxx.h"]
+    V["version.h<br/>TORCH_NPU_VERSION_GE(MAJOR, MINOR)<br/>based on &lt;torch/version.h&gt;"]
     D{"TORCH_NPU_VERSION_GE(2, 14)?"}
-    D -- "1（是）" --> B1["2.14+ 新实现"]
-    D -- "0（否）" --> B2["旧实现"]
-    B1 --> UPNEW["上游 PyTorch >= 2.14"]
-    B2 --> UPOLD["上游 PyTorch <= 2.13"]
+    D -- "1 (Yes)" --> B1["2.14+ new implementation"]
+    D -- "0 (No)" --> B2["old implementation"]
+    B1 --> UPNEW["upstream PyTorch >= 2.14"]
+    B2 --> UPOLD["upstream PyTorch <= 2.13"]
     ROOT --> D
-    V -. 编译期提供宏 .-> D
+    V -. provides the macro at compile time .-> D
 ```
 
-C++ 侧标注规范：
+C++ side annotation specification:
 
 ```cpp
-// COMPAT(>= 2.14): 上游某符号变化说明
+// COMPAT(>= 2.14): description of the upstream symbol change
 // CAN REMOVE the version branches below when MIN_SUPPORTED >= (2, 14)
 #if TORCH_NPU_VERSION_GE(2, 14)
 using SomeType = new_type;
@@ -79,23 +79,23 @@ using SomeType = old_type;
 #endif
 ```
 
-## 工具使用方法
+## Tool Usage
 
-本工具通过静态分析代码，对以下几个方面做检查，并给出报告，在对源码的改动涉及多版本兼容性变更时，应通过本工具进行检查：
+This tool checks the following aspects through static code analysis and generates a report. When a source code change involves multi-version compatibility changes, run this tool to check:
 
-- 版本一致性——最小支持的版本号在version.py、version.h、version.txt三处一致，且任何COMPAT 阈值不能超过version.txt最大值；
-- 无过期代码逻辑，版本分支阈值<=最小版本号的为无效代码，需要移除；
-- 每个版本分支代码必须带有COMPAT(>= X.Y)注释，且注释逻辑必须与分支逻辑一致。
+- Version consistency: the minimum supported version is consistent across version.py, version.h, and version.txt, and no COMPAT threshold can exceed the maximum value in version.txt.
+- No outdated code logic: version branches whose threshold is smaller than or equal to the minimum version are invalid code and must be removed.
+- Each version branch must carry a COMPAT(>= X.Y) comment, and the comment logic must be consistent with the branch logic.
 
-### 运行方式
+### How to Run
 
-- 直接执行：
+- Run directly:
 
 ```python
 python tools/compat_check/version_compat_check.py
 ```
 
-- 或者通过指定参数额外输出报告：
+- Or specify a parameter to output an additional report:
 
 ```python
 python tools/compat_check/version_compat_check.py --report=check_compat_report_v1.txt

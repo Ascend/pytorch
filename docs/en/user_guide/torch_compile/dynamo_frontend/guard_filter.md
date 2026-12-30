@@ -258,7 +258,7 @@ compiled = torch.compile(
 ## Constraints
 
 - PyTorch version: Must be 2.10.0 or later.
-- TorchNPU version: You must install the version matching the PyTorch version. For details, refer to [Version Compatibility](../../../../../COMPATIBILITY.en.md#torchnpu-version-mapping-table).
+- TorchNPU version: You must install the version matching the PyTorch version. For details, refer to [Version Compatibility](../../../../../COMPATIBILITY.md#torchnpu-version-compatibility-table).
 
 ## Related Documentation
 

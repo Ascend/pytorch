@@ -1,20 +1,20 @@
-# 支持说明
+# Support Description
 
-## 版本支持矩阵
+## Version Support Matrix
 
-TorchNPU各软件包版本的支持状态如下：
+The support status of each TorchNPU package version is as follows:
 
-| TorchNPU软件包版本 | 当前状态 |    发布时间    | 后续状态                 |   EOL日期    |
+| TorchNPU Package Version | Current Status | Release Date | Subsequent Status | EOL Date |
 |:-------------:|:----:|:----------:|:---------------------|:----------:|
-|    2.17.0     |  计划  |    未发布     | 预计2027/06发布          |     -      |
-|    2.16.0     |  计划  |    未发布     | 预计2027/03发布          |     -      |
-|    2.15.0     |  开发  | 2026/12/19 | 预计2027/06/19起进入维护状态  |     -      |
-|    2.14.0     |  开发  | 2026/10/15 | 预计2027/04/15起进入维护状态  |     -      |
-|    2.13.0     |  开发  | 2026/10/15 | 预计2027/04/15起进入维护状态  |     -      |
-|    2.12.0     |  开发  | 2026/07/26 | 预计2027/01/26起进入维护状态  |     -      |
-|    2.11.0     |  开发  | 2026/07/26 | 预计2027/01/26起进入维护状态  |     -      |
-|    2.10.0     |  开发  | 2026/04/30 | 预计2027/07/15起进入维护状态  |     -      |
-|     2.9.0     |  维护  | 2026/01/15 | 预计2027/01/15起进入EOL状态 |     -      |
+|    2.17.0     |  Planned  |    Not released     | Scheduled for release in 2027/06          |     -      |
+|    2.16.0     |  Planned  |    Not released     | Scheduled for release in 2027/03          |     -      |
+|    2.15.0     |  Development  | 2026/12/19 | Scheduled to enter maintenance on 2027/06/19  |     -      |
+|    2.14.0     |  Development  | 2026/10/15 | Scheduled to enter maintenance on 2027/04/15  |     -      |
+|    2.13.0     |  Development  | 2026/10/15 | Scheduled to enter maintenance on 2027/04/15  |     -      |
+|    2.12.0     |  Development  | 2026/07/26 | Scheduled to enter maintenance on 2027/01/26  |     -      |
+|    2.11.0     |  Development  | 2026/07/26 | Scheduled to enter maintenance on 2027/01/26  |     -      |
+|    2.10.0     |  Development  | 2026/04/30 | Scheduled to enter maintenance on 2027/07/15  |     -      |
+|     2.9.0     |  Maintenance  | 2026/01/15 | Scheduled to enter EOL on 2027/01/15 |     -      |
 |     2.8.0     | EOL  | 2025/10/15 | -                    | 2026/10/15 |
 |     2.7.1     |  EOL  | 2025/10/15 | - |     2026/10/15       |
 |     2.6.0     |  EOL  | 2025/07/25 | - |     2026/07/25       |
@@ -28,13 +28,13 @@ TorchNPU各软件包版本的支持状态如下：
 |     1.8.1     | EOL  | 2022/4/10  | -                    | 2023/4/10  |
 |     1.5.0     | EOL  | 2021/7/29  | -                    | 2022/7/29  |
 
-## 维护策略
+## Maintenance Policy
 
-TorchNPU版本的维护阶段如下：
+The maintenance phases of a TorchNPU version are as follows:
 
-| 状态          | 时间            | 说明                               |
+| Status          | Time            | Description                               |
 |:------------|:--------------|:---------------------------------|
-| 计划          | 版本首次发布前0~3 个月 | 计划特性、前期开发                        |
-| 开发          | 版本首次发布后0~6个月  | 开发新特性并修复问题，定期发布新版本               |
-| 维护          | 版本首次发布后6~12个月 | 对重大BUG进行修复，不合入新特性，并视BUG的影响发布补丁版本 |
-| 生命周期终止（EOL） | 版本首次发布后12个月以上 | 版本不再接受任何修改                       |
+| Planned          | 0 to 3 months before the first release | Plans features and performs early development                        |
+| Development          | 0 to 6 months after the first release  | Develops new features and fixes issues, and releases new versions regularly               |
+| Maintenance          | 6 to 12 months after the first release | Fixes major bugs, does not introduce new features, and releases patch versions depending on the impact of bugs |
+| End of Life (EOL) | More than 12 months after the first release | The version no longer accepts any changes                       |

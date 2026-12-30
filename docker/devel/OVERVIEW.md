@@ -1,6 +1,6 @@
 # TorchNPU devel
 
-> English | [中文](./OVERVIEW.zh.md)
+> English | [中文](./OVERVIEW.zh-CN.md)
 
 ## Quick Reference
 
@@ -21,7 +21,7 @@ The `torch-npu-devel` image is a development image designed for compiling TorchN
 
 > Driver is not included in the image and must be installed on the host in advance.
 
-For more details on the Dockerfile and build scripts, see [README](https://gitcode.com/Ascend/pytorch/blob/master/docker/devel/README.md).
+For more details on the Dockerfile and build scripts, see [README](README.md).
 
 ---
 
@@ -46,7 +46,7 @@ Tags follow the format:
 
 ### Latest Version (Pre-installed PyTorch 2.14.0)
 
-The following table lists all images of the latest released version with pre-installed PyTorch 2.14.0. For tags associated with historical versions, please refer to [Supported Tags](https://gitcode.com/Ascend/pytorch/blob/master/docker/devel/supported_tags.md).
+The following table lists all images of the latest released version with pre-installed PyTorch 2.14.0. For tags associated with historical versions, please refer to [Supported Tags](supported_tags.md).
 
 | Tag | Dockerfile | Image Contents |
 |---|---|---|
@@ -162,7 +162,7 @@ The `torch-npu-devel` image is built from the `pytorch/docker/devel` directory, 
 | Compile TorchNPU wheel only | `builder` | manylinux + Python + gcc-toolset + cmake + PyTorch CPU dependencies, no CANN; no NPU driver required |
 | Compile and run on NPU | `dev` | Adds CANN (Toolkit + Ops, optional NNAL) on top of `builder`; requires NPU driver installed on the host |
 
-For the build process, parameters, and script usage, see the [README.md](https://gitcode.com/Ascend/pytorch/blob/master/docker/devel/README.md) in the image. The following example adds user software on top of the `dev` image:
+For the build process, parameters, and script usage, see the [README.md](README.md) in the image. The following example adds user software on top of the `dev` image:
 
 ```bash
 # Use the TorchNPU devel image as the base image and add user software

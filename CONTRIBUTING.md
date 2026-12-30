@@ -1,442 +1,442 @@
-# TorchNPU 贡献指南
+# TorchNPU Contribution Guide
 
-感谢您考虑为 TorchNPU 做出贡献！我们欢迎任何形式的贡献，包括错误修复、功能增强、文档改进等。无论您是经验丰富的开发者还是第一次参与开源项目，您的帮助都是非常宝贵的。
+Thank you for considering contributing to TorchNPU! We welcome all forms of contributions, including bug fixes, feature enhancements, and documentation improvements. Whether you are an experienced developer or participating in an open source project for the first time, your help is greatly appreciated.
 
-## 项目介绍
+## Project Introduction
 
-TorchNPU 是基于 Ascend NPU 的深度学习适配插件，针对华为昇腾 NPU 进行了深度优化适配。本项目提供与上游 PyTorch 的 API 兼容性，并充分发挥昇腾芯片的计算能力。
+TorchNPU is a deep learning adaptation plugin based on Ascend NPU, deeply optimized and adapted for Huawei Ascend NPU. This project provides API compatibility with upstream PyTorch and fully leverages the computing power of Ascend chips.
 
-### 项目架构
+### Project Architecture
 
 ```text
 pytorch
-├── docs/                           # 项目文档
-├── ci/                             # CI 构建脚本
-├── tools/                          # 开发工具
-├── cmake/                          # CMake 配置
-├── torch_npu/                      # NPU 核心适配模块
-│   ├── csrc/                       # C++ 后端实现
-│   ├── distributed/                # 分布式 Python 接口
-│   ├── _inductor/                  # Inductor 后端适配
-│   ├── dynamo/                     # Dynamo 编译器适配
-│   ├── npu/                        # NPU Python 接口
-│   ├── profiler/                   # 性能分析 Python 接口
-│   ├── _afd/                       # AFD Python 接口
-│   ├── _logging/                   # 日志模块 Python 接口
-│   ├── asd/                        # 异步检测工具
-│   ├── contrib/                    # 贡献的扩展模块
-│   ├── onnx/                       # ONNX 适配
-│   └── optim/                      # 优化器适配
-├── third_party/                    # 第三方依赖
-├── torchnpugen/                    # 代码生成工具
-├── examples/                       # 示例代码
-└── test/                           # 测试用例
+├── docs/                           # Project documentation
+├── ci/                             # CI build scripts
+├── tools/                          # Development tools
+├── cmake/                          # CMake configuration
+├── torch_npu/                      # NPU core adaptation module
+│   ├── csrc/                       # C++ backend implementation
+│   ├── distributed/                # Distributed Python interfaces
+│   ├── _inductor/                  # Inductor backend adaptation
+│   ├── dynamo/                     # Dynamo compiler adaptation
+│   ├── npu/                        # NPU Python interfaces
+│   ├── profiler/                   # Profiling Python interfaces
+│   ├── _afd/                       # AFD Python interfaces
+│   ├── _logging/                   # Logging module Python interfaces
+│   ├── asd/                        # Asynchronous detection tool
+│   ├── contrib/                    # Contributed extension modules
+│   ├── onnx/                       # ONNX adaptation
+│   └── optim/                      # Optimizer adaptation
+├── third_party/                    # Third-party dependencies
+├── torchnpugen/                    # Code generation tool
+├── examples/                       # Sample code
+└── test/                           # Test cases
 ```
 
-### 核心模块说明
+### Core Module Descriptions
 
-| 模块                         | 说明                                                                       |
+| Module | Description |
 |----------------------------|--------------------------------------------------------------------------|
-| `torch_npu/csrc/core/npu`  | NPU 核心组件：事件管理(NPUEvent)、流管理(NPUStream)、图执行(NPUGraph)、设备守卫(NPUGuard)、内存管理 |
-| `torch_npu/csrc/aten`      | ATen 算子 NPU 后端：算子注册、调度、实现适配                                              |
-| `torch_npu/csrc/framework` | 算子命令框架：OpCommand、Kernel 调度、算子构建器                                         |
-| `torch_npu/npu/aclnn`      | ACLNN 算子 Python 接口：AscendCL NPU 算子库封装                                    |
-| `torch_npu/npu/amp`        | 自动混合精度：GradScaler、FP16/BF16 支持                                           |
-| `torchnpugen`              | 代码生成工具：自动微分代码生成、代码模板                                                     |
-| `examples`                 | 示例代码：分布式通信、模型推理、ResNet 示例                                                |
-| `third_party/op-plugin`    | 算子插件：自定义算子实现、TorchNPU 算子覆盖                                               |
-| `test/npu`                 | NPU 功能测试：设备管理、内存分配、算子测试                                                  |
+| `torch_npu/csrc/core/npu` | NPU core components: event management (NPUEvent), stream management (NPUStream), graph execution (NPUGraph), device guard (NPUGuard), and memory management |
+| `torch_npu/csrc/aten` | ATen operator NPU backend: operator registration, dispatch, and implementation adaptation |
+| `torch_npu/csrc/framework` | Operator command framework: OpCommand, kernel dispatch, and operator builder |
+| `torch_npu/npu/aclnn` | ACLNN operator Python interface: wrapper for the AscendCL NPU operator library |
+| `torch_npu/npu/amp` | Automatic mixed precision: GradScaler and FP16/BF16 support |
+| `torchnpugen` | Code generation tool: automatic differentiation code generation and code templates |
+| `examples` | Sample code: distributed communication, model inference, and ResNet samples |
+| `third_party/op-plugin` | Operator plugin: custom operator implementation and TorchNPU operator overrides |
+| `test/npu` | NPU functional tests: device management, memory allocation, and operator tests |
 
-## 贡献概览
+## Contribution Overview
 
-### 贡献方式
+### Ways to Contribute
 
-我们热情期待您的加入！每一个贡献都是推动 TorchNPU 进步的重要力量：
+We look forward to your participation! Every contribution is an important force driving TorchNPU forward:
 
-- **反馈问题**：报告 Bug 或提交功能建议，帮助我们发现并解决问题
-- **提交方案**：提出技术方案或架构设计，为项目演进提供方向指引
-- **贡献代码**：提交代码修复或新功能实现，直接参与项目开发
-- **完善文档**：改进文档或补充缺失内容，提升项目可读性
-- **代码审查**：审查 Pull Request，帮助提升代码质量
-- **协助社区**：解答他人问题、分享解决方案，帮助更多开发者
-- **分享传播**：在博客、社交媒体上分享项目，扩大社区影响力
+- **Report issues**: Report bugs or submit feature suggestions to help us find and resolve problems.
+- **Propose solutions**: Propose technical solutions or architecture designs to guide the project's evolution.
+- **Contribute code**: Submit code fixes or new feature implementations and participate directly in project development.
+- **Improve documentation**: Improve the documentation or add missing content to make the project easier to read.
+- **Review code**: Review pull requests to help improve code quality.
+- **Help the community**: Answer questions and share solutions to help more developers.
+- **Share and promote**: Share the project on blogs and social media to expand community influence.
 
-### 沟通渠道
+### Communication Channels
 
-我们为您提供多种沟通渠道，方便您参与社区互动：
+We provide multiple communication channels so that you can participate in community interaction:
 
-- **[Issues](https://gitcode.com/Ascend/pytorch/issues)**：用于报告 Bug、提出功能建议
-- **[Pull Requests](https://gitcode.com/Ascend/pytorch/pulls)**：用于代码审查和讨论
-- **[SIG](https://gitcode.com/Ascend/community/tree/master/AscendForPyTorch/sigs)**：按技术领域划分的社区协作组织，负责代码评审和技术决策
+- **[Issues](https://gitcode.com/Ascend/pytorch/issues)**: Use them to report bugs and propose feature suggestions.
+- **[Pull Requests](https://gitcode.com/Ascend/pytorch/pulls)**: Use them for code review and discussion.
+- **[SIG](https://gitcode.com/Ascend/community/tree/master/AscendForPyTorch/sigs)**: Community collaboration organizations divided by technical domain, responsible for code review and technical decisions.
 
-### 贡献场景
+### Contribution Scenarios
 
-提交 Issue 是参与贡献的第一步。在 [创建 Issue](https://gitcode.com/Ascend/pytorch/issues/create/choose) 时，请选择对应的模板：
+Submitting an issue is the first step in contributing. When [creating an issue](https://gitcode.com/Ascend/pytorch/issues/create/choose), select the corresponding template:
 
-#### Bug Report（缺陷报告）
+#### Bug Report
 
-发现 Bug 时，请使用 🐛 Bug report 模板提交 Issue，模板包含以下必填项：
+When you find a bug, submit an issue using the 🐛 Bug report template. The template contains the following required fields:
 
-- **环境信息**：操作系统、昇腾硬件信息、CANN 软件版本、已安装的对应软件版本
-- **🐛 问题描述**：清晰简洁地描述 Bug 的具体现象与出现场景；若可复现，请提供**最小可复现示例**（剔除无关代码与业务依赖、可直接运行），并粘贴包含**完整堆栈（Full Traceback）**的报错信息
+- **Environment information**: operating system, Ascend hardware information, CANN software version, and the corresponding installed software versions.
+- **🐛 Problem description**: describe the specific symptoms and reproduction scenarios of the bug clearly and concisely. If the bug is reproducible, provide a **minimal reproducible sample** (removing unrelated code and business dependencies so that it can run directly), and paste the error message that contains the **full traceback**.
 
-> ⚠️ 请注意脱敏：提交前移除 API 密钥、密码、私有地址、个人数据等敏感信息，必要时用 `<TOKEN>` 等占位符替代。
+> ⚠️ Remember to remove sensitive information: before submitting, remove API keys, passwords, private addresses, personal data, and other sensitive information. Use placeholders such as `<TOKEN>` when necessary.
 
-#### Feature Request（需求建议）
+#### Feature Request
 
-有新功能建议或性能优化想法时，请使用 ✨ Feature request 模板提交，模板包含以下字段：
+When you have suggestions for new features or ideas for performance optimization, submit them using the ✨ Feature request template. The template contains the following fields:
 
-- **💻 需求背景、当前现状、期望实现的功能内容、具体的设计方案、以及测试方案**（必填）：说明需求场景、当前无法满足的原因、提议的功能内容与设计思路，可附相关 Issue/PR 链接
-- **替代方案**：描述你考虑过的其他实现方案
-- **补充说明**：其他相关说明或截图
+- **💻 Requirement background, current status, the feature content you want to implement, the specific design plan, and the test plan** (required): describe the requirement scenario, the reason why it currently cannot be met, and the proposed feature content and design approach. You can attach related issue or PR links.
+- **Alternatives**: describe other implementation approaches you have considered.
+- **Additional notes**: other relevant notes or screenshots.
 
-#### RFC（方案提案）
+#### RFC (Proposal)
 
-如有较大的架构变更或技术方案，请使用 📜 RFC（Request for Comments）模板发起 RFC，经社区讨论和评审后推进实施。RFC 模板为结构化文档，主要章节包括：
+For significant architecture changes or technical plans, start an RFC using the 📜 RFC (Request for Comments) template and proceed with implementation after community discussion and review. The RFC template is a structured document whose main sections include:
 
-- **概述**：简介、动机、目标与非目标
-- **用例分析**：场景用例、关键性能指标、安全隐私及 DFX 要求
-- **方案设计**：总体方案、技术选型、功能与性能设计、安全隐私与 DFX 设计、编程与调用设计（含接口定义）
-- **测试设计**：单元测试、集成测试、端到端测试
-- **缺点和风险**：Breaking Change、性能回退、实现成本、兼容性等
-- **现有技术**：参考其他项目/社区的类似设计
-- **未解决问题**：待社区讨论决策的开放问题
+- **Overview**: introduction, motivation, goals, and non-goals.
+- **Use case analysis**: scenario use cases, key performance indicators, and security, privacy, and DFX requirements.
+- **Design**: overall design, technology selection, function and performance design, security, privacy, and DFX design, and programming and invocation design (including interface definitions).
+- **Test design**: unit tests, integration tests, and end-to-end tests.
+- **Disadvantages and risks**: breaking changes, performance regressions, implementation cost, compatibility, and so on.
+- **Existing technologies**: reference similar designs in other projects or communities.
+- **Open questions**: open issues awaiting community discussion and decision.
 
-## 贡献流程
+## Contribution Workflow
 
-为确保贡献顺利进行，请按照以下流程操作：
+To ensure that your contribution proceeds smoothly, follow the workflow below:
 
-### 第一步：签署 CLA
+### Step 1: Sign the CLA
 
-在您第一次向 TorchNPU 社区提交代码之前，需要签署 CLA（Contributor License Agreement）。
+Before you submit code to the TorchNPU community for the first time, sign the CLA (Contributor License Agreement).
 
-- **个人贡献者**：请参考 [ICLA 在线文档](https://clasign.osinfra.cn/sign-cla/690ca9ddf91c03dee6082ab1/individual)
-- **企业贡献者**：请参考 [CCLA 在线文档](https://clasign.osinfra.cn/sign-cla/690ca9ddf91c03dee6082ab1/employee)
+- **Individual contributors**: refer to the [ICLA online documentation](https://clasign.osinfra.cn/sign-cla/690ca9ddf91c03dee6082ab1/individual).
+- **Enterprise contributors**: refer to the [CCLA online documentation](https://clasign.osinfra.cn/sign-cla/690ca9ddf91c03dee6082ab1/employee).
 
-### 第二步：提交 Issue
+### Step 2: Submit an Issue
 
-在开始开发之前，请先提交 Issue 描述您要解决的问题或建议的功能，以便社区了解和讨论。Issue 的详细格式要求请参考[贡献场景](#贡献场景)。
+Before you start development, submit an issue describing the problem you want to solve or the feature you suggest, so that the community can understand and discuss it. For the detailed format requirements of issues, refer to [Contribution Scenarios](#contribution-scenarios).
 
-### 第三步：社区讨论
+### Step 3: Community Discussion
 
-提交 Issue 后，请在社区中进行讨论，确认方案可行后再开始开发。
+After submitting the issue, discuss it in the community and confirm that the approach is feasible before you start development.
 
-#### 认领任务
+#### Claim a Task
 
-如果您要修复某个 Bug，请在对应 Issue 下评论 `/assign` 认领该任务，避免多人重复开发。
+To fix a bug, comment `/assign` under the corresponding issue to claim the task and avoid duplicate development by multiple people.
 
-#### SIG 评审
+#### SIG Review
 
-以下类型的修改需要通过 SIG（Special Interest Group）机制进行社区评审：
+The following types of changes require community review through the SIG (Special Interest Group) mechanism:
 
-- **Patch 替换**：对 TorchNPU 原生接口的 patch 替换
-- **头文件宏更新**：新增或修改宏定义
-- **API 接口变更**：新增、修改或删除公共 API
-- **核心组件变更**：内存管理、设备管理等核心模块的修改
-- **RFC 提案**：涉及重大架构变更或技术方案，需先发起 RFC 征集社区意见
+- **Patch replacement**: replacing patches of TorchNPU native interfaces.
+- **Header macro updates**: adding or modifying macro definitions.
+- **API interface changes**: adding, modifying, or deleting public APIs.
+- **Core component changes**: modifications to core modules such as memory management and device management.
+- **RFC proposals**: for significant architecture changes or technical plans, start an RFC first to collect community feedback.
 
-SIG 是按技术领域划分的社区协作组织，负责代码评审和技术决策。详细的 SIG 列表请参考 [Ascend 社区 SIG 页面](https://gitcode.com/Ascend/community/tree/master/AscendForPyTorch/sigs)。涉及以上类型的修改，请在 PR 中通过 SIG 机制申报社区评审。
+SIGs are community collaboration organizations divided by technical domain, responsible for code review and technical decisions. For the detailed SIG list, refer to the [Ascend community SIG page](https://gitcode.com/Ascend/community/tree/master/AscendForPyTorch/sigs). For changes of the types above, apply for community review through the SIG mechanism in the PR.
 
-### 第四步：Fork 与克隆
+### Step 4: Fork and Clone
 
-1. **Fork 仓库**：在 GitCode 平台点击仓库右上角 "Fork" 按钮，在您的个人账号下创建一份仓库副本
+1. **Fork the repository**: On the GitCode platform, click the "Fork" button in the upper-right corner of the repository to create a copy under your personal account.
 
-2. **克隆到本地**：
+2. **Clone it locally**:
 
    ```bash
    git clone https://gitcode.com/<your-username>/pytorch.git
    cd pytorch
    ```
 
-3. **创建开发分支**：
+3. **Create a development branch**:
 
    ```bash
    git checkout -b {new_branch_name} origin/master
    ```
 
-### 第五步：代码开发
+### Step 5: Code Development
 
-请遵循以下编码风格，使 TorchNPU 易于开发、审查和维护。
+Follow the coding styles below to keep TorchNPU easy to develop, review, and maintain.
 
-#### 编码指南
+#### Coding Guidelines
 
-- **Python**：建议使用 [PEP 8 编码样式](https://pep8.org/)
-- **C++**：建议使用 [Google C++ 编码指南](http://google.github.io/styleguide/cppguide.html)
+- **Python**: It is recommended to use the [PEP 8 style guide](https://pep8.org/).
+- **C++**: It is recommended to use the [Google C++ Style Guide](http://google.github.io/styleguide/cppguide.html).
 
-#### 重构指南
+#### Refactoring Guidelines
 
-我们鼓励开发人员重构代码以消除代码异味。所有的代码都应该符合编码风格和测试风格的需求。
+We encourage developers to refactor code to eliminate code smells. All code should conform to the coding style and test style requirements.
 
-#### 环境搭建
+#### Environment Setup
 
-详细的安装指导（包括各版本依赖、环境要求等）请参考[昇腾社区安装指南](https://www.hiascend.com/document/detail/zh/Pytorch/master/installguide/ref/docs/zh/installation_guide/references/building_from_source.md)。
+For detailed installation instructions (including dependencies of each version and environment requirements), refer to the [Ascend community installation guide](https://www.hiascend.com/document/detail/zh/Pytorch/master/installguide/ref/docs/zh/installation_guide/references/building_from_source.md).
 
-快速构建命令：
+Quick build commands:
 
 ```bash
-# 安装依赖并编译
+# Install dependencies and compile
 bash ci/build.sh --python=3.10
 
-# 针对指定的 PyTorch 版本构建（支持 2.13 及以上，可用版本以 version.txt 为准）
-# --torch 的值即要构建的包版本，可带 post 号（如 2.13.0.post1 表示 2.13 主线的 post 构建）
-# 要求环境中已安装对应 major.minor 的 PyTorch
+# Build for a specific PyTorch version (2.13 and later are supported; the available versions are listed in version.txt)
+# The value of --torch is the package version to build, and it can carry a post number (for example, 2.13.0.post1 means the post build of the 2.13 mainline)
+# The corresponding major.minor PyTorch must already be installed in the environment
 bash ci/build.sh --python=3.10 --torch=2.14.0
 
-# 或使用 CMake 手动编译
+# Or compile manually with CMake
 mkdir build && cd build
 cmake ..
 make -j$(nproc)
 ```
 
-如需加快编译速度，项目已内置 Ninja、Mold 链接器、CCache 的自动检测逻辑，使用方法请参见[编译加速](docs/zh/installation_guide/references/build_acceleration.md)。
+To speed up compilation, the project has built-in automatic detection logic for Ninja, the Mold linker, and CCache. For usage instructions, refer to [Compilation Acceleration](docs/en/installation_guide/references/build_acceleration.md).
 
-### 第六步：本地静态检查
+### Step 6: Local Static Checks
 
-完成代码开发后，请在本地运行静态检查，确保代码风格和质量符合要求。详细操作请参考 [附录 A：本地静态检查](#附录-a本地静态检查)。
+After you finish the code development, run static checks locally to ensure that the code style and quality meet the requirements. For detailed steps, refer to [Appendix A: Local Static Checks](#appendix-a-local-static-checks).
 
-### 使用 Clang 编译
+### Building with Clang
 
-使用 Clang 进行编译的方法，请参见[使用 Clang 编译](docs/zh/installation_guide/references/building_with_clang.md)。
+For the method of compiling with Clang, refer to [Building with Clang](docs/en/installation_guide/references/building_with_clang.md).
 
-### 第七步：本地功能验证
+### Step 7: Local Functional Verification
 
-请编写并运行单元测试，确保代码功能正确。如有新增功能，需同步新增对应的测试用例。详细操作请参考 [附录 B：单元测试与功能验证](#附录-b单元测试与功能验证)。
+Write and run unit tests to ensure that the code functions correctly. If you add new features, add the corresponding test cases. For detailed steps, refer to [Appendix B: Unit Tests and Functional Verification](#appendix-b-unit-tests-and-functional-verification).
 
-### 第八步：提交 Pull Request
+### Step 8: Submit a Pull Request
 
-1. **推送代码到远程仓库**：
+1. **Push the code to the remote repository**:
 
    ```bash
    git add .
    git status
-   git commit -m "feat(module): 简要描述变更内容"
-   git commit -s --amend  # 添加详细描述
+   git commit -m "feat(module): *briefly describe the change*"
+   git commit -s --amend  # Add a detailed description
    git push origin {new_branch_name}
    ```
 
-   > **说明**：一个 PR 对应一个提交是本项目的推荐做法。若开发过程中产生了多个增量提交，请在推送前使用 `git rebase -i` 将它们压缩为单个提交，保持提交历史清晰。
+   > **Note**: One PR corresponding to one commit is the recommended practice for this project. If you produce multiple incremental commits during development, use `git rebase -i` to squash them into a single commit before pushing to keep the commit history clean.
 
-2. **创建 Pull Request**
+2. **Create a pull request**
 
-在 GitCode 上创建 Pull Request，根据 [PR 模板](./.gitcode/PULL_REQUEST_TEMPLATE.md) 完整填写：
+Create a pull request on GitCode and complete it based on the [PR template](./.gitcode/PULL_REQUEST_TEMPLATE.md):
 
-- 合入来源
-- 修改方案
-- 资料变更
-- 接口变更
-- 功能验证
-- CheckList
+- Merge source
+- Modification plan
+- Documentation changes
+- Interface changes
+- Functional verification
+- Checklist
 
-确认信息完整准确后提交 Pull Request，等待代码审查。
+After confirming that the information is complete and accurate, submit the pull request and wait for code review.
 
-### 第九步：触发门禁检查
+### Step 9: Trigger Gate Checks
 
-提交 PR 后，在 PR 评论区输入 `compile` 即可触发门禁检查。更多 Bot 命令说明请参考 [Ascend 社区 Bot 使用指南](https://gitcode.com/Ascend/infrastructure/blob/master/docs/robot/robot%E4%BD%BF%E7%94%A8%E6%8C%87%E5%8D%97.md)。
+After submitting the PR, type `compile` in the PR comment area to trigger the gate checks. For more information about bot commands, refer to the [Ascend community Bot usage guide](https://gitcode.com/Ascend/infrastructure/blob/master/docs/robot/robot%E4%BD%BF%E7%94%A8%E6%8C%87%E5%8D%97.md).
 
-门禁异常主要包含如下几种，请根据相关提示解决：
+Gate failures mainly include the following types. Resolve them based on the relevant prompts:
 
-- **编译异常**：请检查代码编译失败的原因，解决问题后重新编译
-- **静态检查异常**：请依照提示查找代码中的问题并解决（如代码风格、潜在 Bug 等）
-- **UT 测试未通过**：请根据提示查找测试用例不通过项并检查原因
+- **Compilation failure**: find the cause of the compilation failure, resolve it, and recompile.
+- **Static check failure**: follow the prompts to find and fix the problems in the code (such as code style and potential bugs).
+- **UT test failure**: follow the prompts to find the failing test cases and check the cause.
 
-### 第十步：代码审查与合入
+### Step 10: Code Review and Merge
 
-#### PR 合入要求
+#### PR Merge Requirements
 
-**合入检查清单**（详细要求参考 [PR 模板](./.gitcode/PULL_REQUEST_TEMPLATE.md)）：
+**Merge checklist** (for detailed requirements, refer to the [PR template](./.gitcode/PULL_REQUEST_TEMPLATE.md)):
 
-- [ ] 代码编译通过
-- [ ] 静态检查通过（CppLint、CppCheck 等）
-- [ ] UT 测试用例通过
-- [ ] 代码风格符合规范（PEP 8、Google C++ Style）
-- [ ] 提交信息规范（符合 Conventional Commits）
-- [ ] PR 标题正确使用类型标签（feat、fix、refactor、docs、test 等）
-- [ ] 代码注释完备，正确记录错误日志
-- [ ] 代码实现进行了返回值、空指针等校验
+- [ ] Code compilation passes.
+- [ ] Static checks pass (CppLint, CppCheck, and so on).
+- [ ] UT test cases pass.
+- [ ] The code style conforms to the specifications (PEP 8, Google C++ Style).
+- [ ] Commit messages follow the specification (conform to Conventional Commits).
+- [ ] The PR title uses the type labels correctly (feat, fix, refactor, docs, test, and so on).
+- [ ] Code comments are complete and error logs are recorded correctly.
+- [ ] The code implementation validates return values, null pointers, and so on.
 
-#### 代码审查流程
+#### Code Review Workflow
 
-1. **Reviewer 审查**：对应模块的 reviewer 审查代码后，在 PR 评论区输入 `/lgtm` 表示认可
-2. **Committer 审批**：对应模块的 committer 审查通过后，在 PR 评论区输入 `/approve` 表示同意合入
-3. **自动合入**：PR 满足合入条件后，机器人会自动合入代码
+1. **Reviewer review**: after the reviewer of the corresponding module reviews the code, they type `/lgtm` in the PR comment area to indicate approval.
+2. **Committer approval**: after the committer of the corresponding module approves the review, they type `/approve` in the PR comment area to indicate agreement to merge.
+3. **Automatic merge**: after the PR meets the merge conditions, the bot merges the code automatically.
 
-> **提示**：完整的 reviewer 和 committer 名单可以在 PR 的第一条评论中点击对应链接查看。
+> **Tip**: The complete list of reviewers and committers is available by clicking the corresponding links in the first comment of the PR.
 
-## 进阶指南
+## Advanced Guide
 
-### AI 辅助研发
+### AI-Assisted Development
 
-TorchNPU 项目鼓励使用 AI 辅助研发与文档开发，以提升贡献效率。我们提供了昇腾官方的 agent-skills 仓库，其中包含一系列适用于昇腾生态的 AI Agent Skill 配置，可帮助您在开发中更好地利用 AI 编码助手。
+The TorchNPU project encourages the use of AI to assist development and documentation work to improve contribution efficiency. We provide the official Ascend agent-skills repository, which contains a series of AI Agent Skill configurations for the Ascend ecosystem and helps you make better use of AI coding assistants during development.
 
-- **agent-skills 仓库**：[https://gitcode.com/Ascend/agent-skills](https://gitcode.com/Ascend/agent-skills)
-- 该仓库提供了昇腾芯片场景下常用的 Skill 模板和工具，可用于代码生成、问题诊断、性能分析等场景。
-- 仓库中的 skills 持续更新中，同时欢迎贡献新的 Skill 或对现有 Skill 提出改进建议。
+- **agent-skills repository**: [https://gitcode.com/Ascend/agent-skills](https://gitcode.com/Ascend/agent-skills)
+- This repository provides Skill templates and tools commonly used in Ascend chip scenarios, which you can use for code generation, problem diagnosis, performance analysis, and other scenarios.
+- The skills in the repository are being continuously updated. You are also welcome to contribute new skills or propose improvements to existing skills.
 
-使用 AI 辅助研发时请注意：
+Keep the following in mind when using AI-assisted development:
 
-- AI 生成的代码仍需人工审查，确保代码质量、安全性和正确性。
-- 遵循项目的[编码指南](#第五步代码开发)和[附录 B：单元测试与功能验证](#附录-b单元测试与功能验证)。
-- 提交的代码需通过门禁检查（编译、静态检查、UT 测试等）。
+- Code generated by AI still requires manual review to ensure its quality, security, and correctness.
+- Follow the project's [Coding Guidelines](#step-5-code-development) and [Appendix B: Unit Tests and Functional Verification](#appendix-b-unit-tests-and-functional-verification).
+- The submitted code must pass the gate checks (compilation, static checks, UT tests, and so on).
 
-### 文档开发说明
+### Documentation Development Notes
 
-#### 文档承载方式
+#### How Documentation Is Hosted
 
-本项目的文档采用 Markdown 格式，存放于仓库的 `docs/zh/` 目录下，随代码一同托管在 GitCode 平台。
+The documentation of this project uses Markdown format and is stored in the `docs/zh/` directory of the repository, hosted on the GitCode platform together with the code.
 
-> **注意**：文档承载在长稳版本的分支中，如 `v2.7.1`。如果您需要查看或修改文档，请切换到对应的长稳版本分支进行操作。
+> **Note**: The documentation is hosted in long-term stable release branches, such as `v2.7.1`. To view or modify the documentation, switch to the corresponding long-term stable release branch.
 
-文档主要包含以下类目：
+The documentation mainly contains the following categories:
 
-- **安装指南**（`installation_guide/`）：环境准备、源码编译、pip 安装等说明。
-- **快速入门**（`quick_start/`）：快速上手教程。
-- **原生 API 文档**（`native_apis/`）：各版本 TorchNPU 原生 API 支持情况。
-- **框架特性指南**（`framework_feature_guide_pytorch/`）：NPU 图模式、Inductor、内存优化等特性说明。
-- **环境变量参考**（`environment_variable_reference/`）：NPU 相关环境变量说明。
-- **故障排除**（`troubleshooting/`）：常见问题及错误码分析。
-- **安全声明**（`SECURITYNOTE.md`）：安全相关说明。
-- **贡献指南**（`CONTRIBUTING.md`）：本文档。
+- **Installation guide** (`installation_guide/`): instructions for environment preparation, source compilation, pip installation, and so on.
+- **Quick start** (`quick_start/`): tutorials for getting started quickly.
+- **Native API documentation** (`native_apis/`): the native API support status of each TorchNPU version.
+- **Framework feature guide** (`framework_feature_guide_pytorch/`): descriptions of features such as NPU graph mode, Inductor, and memory optimization.
+- **Environment variable reference** (`environment_variable_reference/`): descriptions of NPU-related environment variables.
+- **Troubleshooting** (`troubleshooting/`): analysis of common issues and error codes.
+- **Security statement** (`SECURITYNOTE.md`): security-related instructions.
+- **Contribution guide** (`CONTRIBUTING.md`): this document.
 
-#### 如何提交文档
+#### How to Submit Documentation
 
-文档的提交流程与代码提交一致，请参考[贡献流程](#贡献流程)：
+The documentation submission workflow is the same as the code submission workflow. Refer to [Contribution Workflow](#contribution-workflow):
 
-1. Fork 仓库并在本地创建分支。
-2. 在 `docs/zh/` 目录下新增或修改对应的 Markdown 文件。
-3. 编写文档时注意：
-   - 使用清晰、准确的中文表述。
-   - 代码示例需确保可运行。
-   - 遵循现有文档的格式和风格。
-4. 提交 Pull Request，并在 PR 描述中说明文档变更内容。
+1. Fork the repository and create a branch locally.
+2. Add or modify the corresponding Markdown files in the `docs/zh/` directory.
+3. Keep the following in mind when writing documentation:
+   - Use clear and accurate Chinese wording.
+   - Ensure that code samples are runnable.
+   - Follow the format and style of the existing documentation.
+4. Submit a pull request and describe the documentation changes in the PR description.
 
-#### CI 文档检查
+#### CI Documentation Checks
 
-提交文档的 Pull Request 后，CI 门禁会自动对变更的 Markdown 文件进行以下检查：
+After you submit a pull request for documentation, the CI gate automatically performs the following checks on the changed Markdown files:
 
-- **换行符检查（NEWLINE）**：确保文件末尾有且仅有一个换行符，且文件不包含多余的空行。
-- **尾随空格检查（SPACES）**：确保每行末尾没有多余的空格。
-- **制表符检查（TABS）**：确保文件中使用空格缩进而非制表符（Tab）。
-- **拼写检查（CODESPELL）**：通过 codespell 工具检查英文拼写错误。
+- **Newline check (NEWLINE)**: ensure that the file ends with exactly one newline character and does not contain extra blank lines.
+- **Trailing space check (SPACES)**: ensure that there is no extra whitespace at the end of each line.
+- **Tab check (TABS)**: ensure that the file uses space indentation instead of tabs.
+- **Spelling check (CODESPELL)**: use the codespell tool to check for English spelling errors.
 
-## 社区准则
+## Community Guidelines
 
-### 行为准则
+### Code of Conduct
 
-我们致力于为所有参与者提供一个友好、安全、包容的环境：
+We are committed to providing a friendly, safe, and inclusive environment for all participants:
 
-- **尊重差异**：尊重不同的观点和经验，包容多元文化
-- **开放心态**：接受建设性的批评，持续学习和进步
-- **聚焦贡献**：关注对社区最有利的事情，推动项目发展
-- **同理心**：对其他社区成员表示同理心，互帮互助
+- **Respect differences**: respect different viewpoints and experiences and embrace diverse cultures.
+- **Open-mindedness**: accept constructive criticism and keep learning and improving.
+- **Focus on contribution**: focus on what benefits the community most and drive the project forward.
+- **Empathy**: show empathy toward other community members and help each other.
 
-## 问题咨询
+## Q&A
 
-我们热烈欢迎每一位开发者积极参与社区讨论！期待与您共同成长：
+We warmly welcome every developer to participate in community discussions and look forward to growing together with you:
 
-- **发现未解决的问题**：欢迎在 Issue 中发表评论，展示您的解决方案
-- **遇到长期未处理的问题**：建议在解决前进行预检查，避免重复工作
-- **成功解决了自己报告的问题**：也请分享您的解决方案，让社区一起学习和进步
+- **Found an unresolved problem**: you are welcome to comment in the issue and present your solution.
+- **Encountered a problem that has not been handled for a long time**: perform a pre-check before solving it to avoid duplicate work.
+- **Solved a problem you reported yourself**: share your solution so that the community can learn and improve together.
 
-有任何疑问，随时欢迎在社区中交流讨论，期待您的精彩贡献！
+If you have any questions, you are always welcome to communicate and discuss them in the community. We look forward to your great contributions!
 
-## 附录 A：本地静态检查
+## Appendix A: Local Static Checks
 
-项目使用 [lintrunner](https://github.com/suo/lintrunner) 进行静态检查，支持在本地运行与 CI 完全一致的检查项，包括 Python 代码风格（Flake8、Ruff、PYFMT）、C++ 格式（ClangFormat、ClangTidy）、拼写检查（Codespell）等。
+The project uses [lintrunner](https://github.com/suo/lintrunner) for static checks and supports running the exact same checks locally as in CI, including Python code style (Flake8, Ruff, PYFMT), C++ formatting (ClangFormat, ClangTidy), spelling checks (Codespell), and so on.
 
-### 安装依赖
+### Install Dependencies
 
 ```bash
-# 安装 lintrunner 及 uv（部分 linter 需要）
+# Install lintrunner and uv (required by some linters)
 pip install lintrunner
 pip install uv
 ```
 
-### 初始化（首次使用或更新时执行一次）
+### Initialization (run once on first use or after an update)
 
 ```bash
-# 下载 lintrunner 所需的外部二进制工具（clang-format、clang-tidy 等）
+# Download the external binary tools required by lintrunner (clang-format, clang-tidy, and so on)
 lintrunner init
 ```
 
-### 执行静态检查
+### Run Static Checks
 
 ```bash
-# 检查当前工作区改动和HEAD提交的文件增量（工作区 + HEAD）
+# Check the file delta of the current workspace changes and the HEAD commit (workspace + HEAD)
 lintrunner
 
-# 仅运行指定检查项
+# Run only the specified checks
 lintrunner --take FLAKE8,RUFF,PYFMT,SPACES,TABS,NEWLINE
 
-# 自动修复可自动修复的问题（formatter 类 linter，如需忽略 PYREFLY）
+# Automatically fix the problems that can be fixed automatically (formatter linters; skip PYREFLY if needed)
 lintrunner --skip PYREFLY -a
 
-# 仅检查当前工作区改动的文件增量
+# Check only the file delta changed in the current workspace
 git diff --name-only HEAD | xargs lintrunner
 ```
 
-> **提示**：`--take` 参数可指定只运行部分检查项，常用项如下：
+> **Tip**: The `--take` argument can specify running only part of the checks. The commonly used items are as follows:
 >
-> | 代码            | 说明                                                             |
+> | Code | Description |
 > |---------------|----------------------------------------------------------------|
-> | `FLAKE8`      | Python 语法与风格检查                                                 |
-> | `RUFF`        | Python 快速 lint 与 import 排序                                     |
-> | `PYFMT`       | Python 代码格式化（usort + ruff-format）                              |
-> | `CLANGFORMAT` | C++ 代码格式化                                                      |
-> | `CLANGTIDY`   | C++ 静态分析                                                       |
-> | `SPACES`      | 行尾空格检查                                                         |
-> | `TABS`        | Tab 字符检查                                                       |
-> | `NEWLINE`     | 文件末尾换行检查                                                       |
-> | `CODESPELL`   | 拼写检查, 如果是误报可以将误报词按照字典序添加至 `tools/linter/dictionary.txt` 后再重新检查 |
+> | `FLAKE8` | Python syntax and style checks |
+> | `RUFF` | Fast Python linting and import sorting |
+> | `PYFMT` | Python code formatting (usort + ruff-format) |
+> | `CLANGFORMAT` | C++ code formatting |
+> | `CLANGTIDY` | C++ static analysis |
+> | `SPACES` | Trailing space check |
+> | `TABS` | Tab character check |
+> | `NEWLINE` | End-of-file newline check |
+> | `CODESPELL` | Spelling check. If a word is a false positive, add it to `tools/linter/dictionary.txt` in lexicographic order and run the check again |
 
-更多执行命令可参照[lintrunner wiki](https://github.com/pytorch/pytorch/wiki/lintrunner)。
+For more commands, refer to the [lintrunner wiki](https://github.com/pytorch/pytorch/wiki/lintrunner).
 
-### 关于流水线中的云端代码检查（codecheck_pre-commit）
+### About the Cloud Code Check in Pipelines (codecheck_pre-commit)
 
-PR 流水线中的 `codecheck_pre-commit` 任务不是本地 pre-commit / lintrunner，而是将 PR 提交至云端代码检查服务执行其自有规则集（含安全类规则）。因此需要注意两点：
+The `codecheck_pre-commit` task in the PR pipeline is not the local pre-commit / lintrunner. Instead, it submits the PR to a cloud code check service that runs its own rule set (including security rules). Therefore, pay attention to the following two points:
 
-1. **本地检查通过不代表该任务通过**：云端规则集不随仓库分发，本地无法预检。例如安全规则 `G.EDV.04` 禁止在 `subprocess` 中使用 `shell=True`（严重级），该规则不在 `.flake8` / lintrunner 配置中；
-2. **失败详情的查看方式**：PR 评论中的"详情"链接需要登录流水线平台。外部贡献者可这样定位问题：登录 GitCode 后打开流水线运行页，进入 `codecheck_pre-commit` 任务日志，找到 `openlibing_url:` 开头的一行，其中的 `entryCheckDashCode` 链接即为检查详情页，可看到规则名称、级别、文件与行号。
+1. **Passing local checks does not mean this task passes**: The cloud rule set is not distributed with the repository, so it cannot be pre-checked locally. For example, the security rule `G.EDV.04` forbids using `shell=True` in `subprocess` (severity level: critical), and this rule is not in the `.flake8` / lintrunner configuration.
+2. **How to view failure details**: The "Details" link in the PR comment requires logging in to the pipeline platform. External contributors can locate the problem as follows: after logging in to GitCode, open the pipeline run page, go to the `codecheck_pre-commit` task log, find the line starting with `openlibing_url:`, and the `entryCheckDashCode` link in that line is the check details page, where you can see the rule name, level, file, and line number.
 
-修复后推送新提交，并在 PR 下评论 `compile` 重新触发流水线（PR 创建者可用；另有 `retry [任务名]`、`stop`）。注意：推送后立即评论 `compile` 可能触发流水线绑定过期提交（提示"获取流水线运行 commitId 不存在"，且各任务长期停留在 QUEUED），此时评论 `stop`、等待约一分钟后再 `compile` 即可恢复。
+After fixing the issues, push a new commit and comment `compile` under the PR to retrigger the pipeline (available to the PR creator; there are also `retry [task name]` and `stop`). Note: Commenting `compile` immediately after pushing may trigger the pipeline to bind to a stale commit (with the prompt "The commitId for the pipeline run does not exist" and all tasks staying in QUEUED for a long time). In this case, comment `stop`, wait about one minute, and then comment `compile` again to recover.
 
-## 附录 B：单元测试与功能验证
+## Appendix B: Unit Tests and Functional Verification
 
-### 单元测试指南
+### Unit Test Guidelines
 
-- **Python**：建议使用 [pytest](http://pytest.org/en/latest/)
-- **C++**：建议使用 [Googletest Primer](https://github.com/google/googletest/blob/main/docs/primer.md)
+- **Python**: It is recommended to use [pytest](http://pytest.org/en/latest/).
+- **C++**: It is recommended to use the [Googletest Primer](https://github.com/google/googletest/blob/main/docs/primer.md).
 
-测试用例的设计意图应该通过它的注释名称来反映。
+The design intent of a test case should be reflected in its comment name.
 
-### 功能验证指导
+### Functional Verification Guide
 
-**测试用例位置**：
+**Test case locations**:
 
-- `test/npu/` - NPU 功能测试
-- `test/nn/` - 网络层测试
-- `test/distributed/` - 分布式测试
-- `test/dynamo/` - 编译器测试
+- `test/npu/` - NPU functional tests
+- `test/nn/` - network layer tests
+- `test/distributed/` - distributed tests
+- `test/dynamo/` - compiler tests
 
-**运行测试**（详细说明参考 [测试文档](./test/README.md)）：
+**Run tests** (for detailed instructions, refer to the [test documentation](./test/README.md)):
 
 ```bash
-# 安装测试依赖
+# Install test dependencies
 pip3 install -r test/requirements.txt
 
-# 补全测试文件
+# Synchronize the test files
 cd test
 bash get_synchronized_files.sh
 
-# 运行单个测试文件
+# Run a single test file
 python test_autocast.py
 
-# 或使用 run_test.py
+# Or use run_test.py
 python run_test.py -i test_autocast
 
-# 运行指定用例
+# Run a specified test case
 python test_autocast.py -v -k test_autocast_nn_fp32
 
-# 运行全量 UT
+# Run the full UT
 cd ..
 python ci/access_control_test.py --all
 ```

@@ -1,42 +1,42 @@
-# 飞行记录器分析
+# Flight Recorder Analysis
 
-训练任务卡住是阻塞AI大规模分布式集群训练任务的主要和关键问题，当前需要等待集合通信超时才能感知，影响集群可用性。框架需要支持检测训练任务卡住问题，做到提前识别并保存必要的诊断信息，提高问题定位效率和集群设备可用性。当HeartbeatMonitor长时间未检测到心跳时，即可认为训练任务已经卡住，需要触发诊断信息保存。
-主要功能包括：解析多个 rank 的跟踪数据文件、重建进程组和成员关系、检测通信不匹配（类型、大小、状态等、提供详细的错误报告和调试信息
+A training task getting stuck is a major and critical problem that blocks AI large-scale distributed cluster training. Currently, you have to wait for the collective communication to time out to detect it, which affects cluster availability. The framework must support detecting stuck training tasks, identify them in advance, and save the necessary diagnostic information to improve problem locating efficiency and cluster device availability. When HeartbeatMonitor does not detect heartbeats for a long time, the training task is considered stuck, and diagnostic information saving is triggered.
+Main functions include: parsing trace data files of multiple ranks, rebuilding process groups and member relationships, detecting communication mismatches (type, size, status, and so on), and providing detailed error reports and debugging information.
 
-# 使用方法
+# Usage
 
-## 1 飞行记录器开启方法
+## 1 Enabling the Flight Recorder
 
-按照如下方法设置环境变量开启飞行记录器
+Set the environment variables as follows to enable the Flight Recorder.
 
 ```shell
-export TORCH_HCCL_ENABLE_MONITORING=1 #用于检测是否开启卡住问题检测
-export TORCH_HCCL_DUMP_ON_TIMEOUT=1 # 用于控制是否保存诊断信息
-export TORCH_HCCL_TRACE_BUFFER_SIZE=1 # 用于控制保存的集合通信状态数量
-export TORCH_HCCL_HEARTBEAT_TIMEOUT_SEC=20 # 用于控制心跳超时时间，即训练业务多久未下发集合通信算子时需要判定为卡住，默认10分钟，单位s。（需要小于HCCL_EXEC_TIMEOUT，避免集合通信先报超时错误）
-export TORCH_HCCL_DEBUG_INFO_TEMP_FILE=/tmp/  #保存诊断信息的文件路径
+export TORCH_HCCL_ENABLE_MONITORING=1 # whether to enable stuck-task detection
+export TORCH_HCCL_DUMP_ON_TIMEOUT=1 # whether to save diagnostic information
+export TORCH_HCCL_TRACE_BUFFER_SIZE=1 # number of collective communication states to save
+export TORCH_HCCL_HEARTBEAT_TIMEOUT_SEC=20 # heartbeat timeout, that is, how long the training service has not delivered a collective communication operator before it is determined to be stuck. The default is 10 minutes, in seconds. (It must be smaller than HCCL_EXEC_TIMEOUT to avoid the collective communication reporting a timeout error first.)
+export TORCH_HCCL_DEBUG_INFO_TEMP_FILE=/tmp/  # file path for saving diagnostic information
 ```
 
-## 2 工具使用方法
+## 2 Tool Usage
 
 ```shell
 python fr_trace.py <trace_dir> [options]
 ```
 
-## 3 入参说明
+## 3 Input Parameter Description
 
-| 参数名 | 含义 | 使用限制 |
+| Parameter | Meaning | Usage Restriction |
 | --- | --- | --- |
-| `trace_dir` | 包含跟踪文件的目录，每个 rank 一个文件，命名格式为 `<prefix>_<rank>`。 | 可选。数据类型：string |
-| `--selected-ranks` | 指定需要展示跟踪的 rank 列表。 | 可选。数据类型：int 列表。必须与 `--just-print-entries` 同时使用。 |
-| `--allow-incomplete-ranks` | 允许对不完整的 rank 数据进行尽力分析并输出结果。 | 可选。无参数值。默认关闭。 |
-| `--pg-filters` | 指定需要展示的进程组（PG）的过滤条件列表，可以是 PG 名称或描述。 | 可选。数据类型：string 列表。必须与 `--just-print-entries` 同时使用。 |
-| `-o`, `--output` | 指定输出文件路径。 | 可选。数据类型：string。默认无输出文件。 |
-| `-p`, `--prefix` | 指定文件名前缀，用于提取 rank。如果不指定，将尝试推断一个公共前缀。 | 可选。数据类型：string。默认无前缀。 |
-| `-j`, `--just-print-entries` | 仅打印跟踪条目，不进行完整分析。 | 可选。无参数值。默认关闭。 |
-| `-v`, `--verbose` | 启用详细日志输出。 | 可选。无参数值。默认关闭。 |
+| `trace_dir` | Directory containing the trace files, one file per rank, with the naming format `<prefix>_<rank>`. | Optional. Data type: string |
+| `--selected-ranks` | Specifies the list of ranks whose traces are to be displayed. | Optional. Data type: int list. Must be used together with `--just-print-entries`. |
+| `--allow-incomplete-ranks` | Allows best-effort analysis of incomplete rank data and outputs the result. | Optional. No parameter value. Disabled by default. |
+| `--pg-filters` | Specifies the list of filter conditions for the process groups (PGs) to be displayed, which can be PG names or descriptions. | Optional. Data type: string list. Must be used together with `--just-print-entries`. |
+| `-o`, `--output` | Specifies the output file path. | Optional. Data type: string. No output file by default. |
+| `-p`, `--prefix` | Specifies the file name prefix used to extract the rank. If not specified, a common prefix is inferred. | Optional. Data type: string. No prefix by default. |
+| `-j`, `--just-print-entries` | Only prints the trace entries without performing a full analysis. | Optional. No parameter value. Disabled by default. |
+| `-v`, `--verbose` | Enables verbose log output. | Optional. No parameter value. Disabled by default. |
 
-## 使用示例
+## Usage Example
 
 ```bash
 python script.py trace_dir --selected-ranks 0 1 2 --allow-incomplete-ranks --pg-filters pg1 pg2 -o output.pkl -p prefix_ -j -v

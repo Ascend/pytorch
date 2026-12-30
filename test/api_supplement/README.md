@@ -1,19 +1,19 @@
-# Ascend/pytorch API一致性测试用例补充规范
+# Ascend/pytorch API Consistency Test Case Supplement Specification
 
-## 1. 背景与目标
+## 1. Background and Goals
 
-当前 PyTorch 与 Ascend/pytorch 中存在大量 API 未补充测试用例。为系统化补齐覆盖，需在仓库 `test/` 目录下**单独新增一个目录**，专门用于新增 API 测试用例，要求覆盖**功能、内存、确定性**等维度，目录按 `torch.nn.XX`、`torch.jit.xx` 等命名空间逐级创建，最终**每个 API 对应一个测试文件**。
+There are currently a large number of APIs in PyTorch and Ascend/pytorch that do not have test cases. To fill the coverage systematically, add a separate directory under the `test/` directory of the repository, dedicated to new API test cases. The test cases must cover dimensions such as **functionality, memory, and determinism**, the directories are created level by level according to namespaces such as `torch.nn.XX` and `torch.jit.xx`, and finally **each API corresponds to one test file**.
 
-同时要求添加标签或标记，使这些用例**不在常规 CI 中实际执行**，仅在全量回归或指定的 Nightly 任务中触发。
+At the same time, add tags or markers so that these test cases **do not actually run in regular CI** and are triggered only in full regression or designated Nightly tasks.
 
-## 2. 目录规范
+## 2. Directory Specification
 
-- 顶层目录建议为 `test/api_supplement/`，并提供 README 说明用途和运行方式。
-- 按 API 公开命名空间逐级建目录，将点号 `.` 替换为路径分隔符 `/`，目录和文件名不得使用点号。
-- 类方法目录应包含模块名（如适用）、类名和方法名；继承方法按实际被看护的 API 对象确定路径。
-- 同一 API 的功能、内存、确定性等用例放在同一文件中，不按看护维度拆分文件。
+- The top-level directory is recommended to be `test/api_supplement/`, with a README that explains its purpose and how to run it.
+- Create directories level by level according to the public API namespace, replace the dot `.` with the path separator `/`, and do not use dots in directory or file names.
+- A class method directory must contain the module name (if applicable), class name, and method name; the path of an inherited method is determined by the API object actually covered.
+- Test cases for the same API, covering functionality, memory, determinism, and so on, are placed in the same file, and files are not split by coverage dimension.
 
-例如，`torch.nn.functional.relu` 与 `torch.jit.script` 的目录结构如下：
+For example, the directory structure of `torch.nn.functional.relu` and `torch.jit.script` is as follows:
 
 ```text
 test/
@@ -27,46 +27,46 @@ test/
             └── test_torch_jit_script.py
 ```
 
-## 3. 命名规范
+## 3. Naming Specification
 
-### 3.1 文件命名
+### 3.1 File Naming
 
-文件名采用 `test_<api_full_name_underscored>.py`，即 API 全名中的点号替换为下划线。类名等标识保留公开大小写，不强制转为小写。
+The file name uses the format `test_<api_full_name_underscored>.py`, replacing dots in the API full name with underscores. Identifiers such as class names keep their public case and are not forced to lowercase.
 
-### 3.2 测试方法命名
+### 3.2 Test Method Naming
 
-测试方法使用小写字母和下划线，采用 `test_<api_name>[_<dimension>...]_<scenario>` 格式。`scenario` 描述 dtype、shape、参数或场景；常规功能用例不添加额外维度字段。
+Test methods use lowercase letters and underscores, following the `test_<api_name>[_<dimension>...]_<scenario>` format. `scenario` describes the dtype, shape, parameter, or scenario; regular functional test cases do not add extra dimension fields.
 
-特殊看护维度必须使用以下标准字段：
+Special coverage dimensions must use the following standard fields:
 
-| 看护维度 | 命名字段 | 示例 |
+| Coverage Dimension | Naming Field | Example |
 | --- | --- | --- |
-| 反向 | `backward` | `test_relu_backward_fp32` |
-| 内存 | `memory` | `test_relu_memory_repeated_calls` |
-| 确定性 | `deterministic` | `test_relu_deterministic_fixed_seed` |
-| 边界值 | `boundary` | `test_relu_boundary_empty_tensor` |
-| 小值域 | `small` | `test_relu_small_fp16` |
+| Backward | `backward` | `test_relu_backward_fp32` |
+| Memory | `memory` | `test_relu_memory_repeated_calls` |
+| Deterministic | `deterministic` | `test_relu_deterministic_fixed_seed` |
+| Boundary | `boundary` | `test_relu_boundary_empty_tensor` |
+| Small value range | `small` | `test_relu_small_fp16` |
 
-多维度字段按 `backward`、`memory`、`deterministic`、`boundary`、`small` 的顺序组合，不得使用 `mem`、`bwd`、`det`、`edge` 等缩写。
+Multi-dimension fields are combined in the order `backward`, `memory`, `deterministic`, `boundary`, `small`, and abbreviations such as `mem`, `bwd`, `det`, `edge` must not be used.
 
-## 4. 用例编写与看护要求
+## 4. Test Case Writing and Coverage Requirements
 
-### 4.1 基本要求
+### 4.1 Basic Requirements
 
-- 使用 `unittest`、仓库提供的 `TestCase` 和 `run_tests()`，禁止使用 pytest API。
-- 使用 `self.device_name` 等设备抽象，不得在业务逻辑中硬编码设备；用例应具备 NPU/CUDA 可移植性。
-- 数值或状态结果应与 CPU Golden 或明确的原生契约对比，浮点结果使用仓库认可的精度比较方法。
-- 不得仅验证接口可调用、不报错、shape/dtype 正确或数值有限，必须验证 API 的实际语义。
+- Use `unittest`, the `TestCase` provided by the repository, and `run_tests()`. Using the pytest API is prohibited.
+- Use device abstractions such as `self.device_name`; do not hardcode devices in business logic. Test cases must be portable across NPU/CUDA.
+- Numerical or state results must be compared with the CPU Golden or an explicit native contract; floating-point results use the repository-approved precision comparison method.
+- Do not verify only that an API is callable, does not error, has the correct shape/dtype, or has finite values; the actual semantics of the API must be verified.
 
-### 4.2 最小示例
+### 4.2 Minimal Example
 
-以下示例参考 `torch/optim` 用例，演示统一触发标记、NPU 优先/GPU 回退和 CPU Golden 对比。示例仅展示最小结构，正式提交仍需补齐适用的看护维度。
+The following example refers to the `torch/optim` test cases and demonstrates unified trigger markers, NPU-first/GPU fallback, and CPU Golden comparison. The example shows only the minimal structure; when submitting formally, complete the applicable coverage dimensions.
 
 ```python
 # -*- coding: utf-8 -*-
 """API: torch.nn.functional.relu
-覆盖：正常输入的功能正确性，NPU/GPU 与 CPU Golden 对比。
-未覆盖：其他维度仅作示例，正式用例需按规范补齐或说明原因。
+Coverage: functional correctness for normal inputs, comparing NPU/GPU with CPU Golden.
+Not covered: other dimensions are examples only; complete them or explain the reason in the formal test case according to the specification.
 """
 import os
 import unittest
@@ -116,63 +116,63 @@ if __name__ == "__main__":
     run_tests()
 ```
 
-未检测到可用的 NPU 或 GPU 时，示例直接抛出 `RuntimeError`，不得回退 CPU。
+When no available NPU or GPU is detected, the example raises `RuntimeError` directly and must not fall back to CPU.
 
-### 4.3 覆盖维度
+### 4.3 Coverage Dimensions
 
-每个 API 至少覆盖功能；其他维度按 API 特性补充。不适用或未覆盖时必须说明原因。
+Each API must cover functionality at least; other dimensions are added according to the API characteristics. When a dimension is not applicable or not covered, the reason must be stated.
 
-| 维度 | 核心要求 |
+| Dimension | Core Requirement |
 | --- | --- |
-| 功能 | 覆盖正常输入、适用的 dtype/shape、关键参数及模块的 training/eval 模式。 |
-| 内存 | 检查连续调用后的内存趋势或 in-place 存储复用，避免明显泄漏或异常占用。 |
-| 确定性 | 固定输入、设备和随机种子，多次执行结果一致或满足精度要求。 |
-| 反向 | 对支持反向传播的 API，验证梯度 shape、dtype 和数值。 |
-| 边界值 | 覆盖适用的空输入、极值、边界 shape 和参数边界。 |
-| 小值域 | 对存在精度或溢出风险的 API，覆盖接近零等小值域输入。 |
+| Functionality | Cover normal inputs, applicable dtype/shape, key parameters, and the training/eval modes of the module. |
+| Memory | Check the memory trend after repeated calls or in-place storage reuse to avoid obvious leaks or abnormal usage. |
+| Deterministic | Fix the input, device, and random seed, and verify that multiple runs produce consistent results or meet the precision requirement. |
+| Backward | For APIs that support backpropagation, verify the gradient shape, dtype, and values. |
+| Boundary | Cover applicable empty inputs, extreme values, boundary shapes, and parameter boundaries. |
+| Small value range | For APIs with precision or overflow risks, cover small value range inputs such as values close to zero. |
 
-### 4.4 API 契约与语义
+### 4.4 API Contract and Semantics
 
-- **参数与场景**：明确 API 全名和签名，覆盖默认/显式传参、参数类型、枚举选项、正常及异常场景。异常行为必须符合原生语义，不得凭空要求抛异常。
-- **覆盖矩阵**：分析空/非空、枚举选项、参数类型、传参与不传参、等价类/边界值、正常传参、异常传参、混合设备类型。各项标记“已覆盖”“不适用”或“未覆盖”，并关联实际测试方法。
-- **状态与计算**：有状态 API 应验证调用前后状态、返回值、重复调用及引用关系；计算类 API 应验证实际数值、状态更新或理论结果。
-- **序列化与 Hook**：按适用情况覆盖序列化结构、保存加载往返、加载后连续执行，以及 Hook 的触发、顺序、参数、注销和非法回调。
-- **继承与版本**：明确看护基类、子类或重载行为，不得以基类用例代替所有子类看护；版本相关行为以目标 PyTorch 版本为准并注明约束。
-- **设备差异**：专用设备不可用时，只能跳过确实无法执行的场景并说明原因，设备无关行为和可验证的异常契约仍应保留。
+- **Parameters and scenarios**: Specify the full API name and signature, and cover default/explicit arguments, parameter types, enumeration options, normal and abnormal scenarios. Abnormal behavior must conform to the native semantics; do not require exceptions to be raised without reason.
+- **Coverage matrix**: Analyze empty/non-empty, enumeration options, parameter types, passing/not passing arguments, equivalence classes/boundary values, normal arguments, abnormal arguments, and mixed device types. Mark each item as "covered", "not applicable", or "not covered", and associate it with the actual test method.
+- **State and computation**: Stateful APIs must verify the state before and after calls, return values, repeated calls, and reference relationships; computation APIs must verify the actual values, state updates, or theoretical results.
+- **Serialization and Hook**: As applicable, cover the serialization structure, save/load round trips, continuous execution after loading, and the triggering, order, parameters, unregistration, and invalid callbacks of Hooks.
+- **Inheritance and versions**: Specify the guarded base class, subclass, or overload behavior; do not replace the coverage of all subclasses with base class test cases; version-related behavior follows the target PyTorch version, and constraints must be noted.
+- **Device differences**: When a dedicated device is unavailable, skip only the scenarios that truly cannot run and explain the reason; device-independent behavior and verifiable exception contracts must still be preserved.
 
-### 4.5 文件头说明
+### 4.5 File Header Notes
 
-文件头使用简体中文列出测试目的、API 全名与签名、覆盖矩阵、对应测试方法、未覆盖项及原因。说明必须与实际用例一致，不得标记未实际执行的覆盖项。
+The file header lists the test purpose, full API name and signature, coverage matrix, corresponding test methods, uncovered items, and reasons in Simplified Chinese. The description must be consistent with the actual test cases, and covered items that are not actually executed must not be marked.
 
-## 5. 合入规范
+## 5. Merge Specification
 
-提交前完成以下自检：
+Complete the following self-checks before submission:
 
-- [ ] 目录、文件名和测试方法命名符合规范，每个 API 对应一个独立文件。
-- [ ] 覆盖维度完整，文件头矩阵与实际用例一致，不适用和未覆盖项均有原因。
-- [ ] 已按 API 特性验证功能、状态、数值、序列化、Hook、继承及版本相关语义。
-- [ ] NPU/GPU 环境具备时分别完成全量验证；缺少环境、失败和跳过项均如实说明。
-- [ ] PR 中提供覆盖清单、测试命令、执行环境和实际结果，不得仅提供收集成功结果。
+- [ ] Directory, file name, and test method naming conforms to the specification, and each API corresponds to one independent file.
+- [ ] The coverage dimensions are complete, the file header matrix is consistent with the actual test cases, and all not-applicable and not-covered items have reasons.
+- [ ] Functionality, state, values, serialization, Hook, inheritance, and version-related semantics have been verified according to the API characteristics.
+- [ ] When NPU/GPU environments are available, full verification is completed separately; missing environments, failures, and skipped items are all reported truthfully.
+- [ ] The PR provides the coverage list, test commands, execution environment, and actual results; do not provide only the collection success results.
 
-## 6. 触发规范
+## 6. Trigger Specification
 
-### 6.1 常规 CI 与全量回归（待接入）
+### 6.1 Regular CI and Full Regression (to be integrated)
 
-新增用例通过 `RUN_SUPPLEMENT_API_TESTS` 等统一标记控制。常规 CI 不设置该变量，用例不得实际执行，该目录下用例自动遵循此规则；全量回归或指定 Nightly 任务设置该变量为 `1`，确保用例真正运行而非仅被收集。
+New test cases are controlled by unified markers such as `RUN_SUPPLEMENT_API_TESTS`. Regular CI does not set this variable, so the test cases must not actually run, and test cases in this directory follow this rule automatically; full regression or designated Nightly tasks set this variable to `1` to ensure that the test cases actually run rather than being merely collected.
 
-### 6.2 Nightly 分层执行
+### 6.2 Nightly Tiered Execution
 
-Nightly 提供以下执行范围，未指定时默认执行 `full`：
+Nightly provides the following execution scopes; when not specified, `full` runs by default:
 
-| 范围 | 执行要求 |
+| Scope | Execution Requirement |
 | --- | --- |
-| `full` | 默认执行全部非黑名单用例，包含白名单用例且不得重复执行。 |
-| `whitelist` | 批量执行高优 API，支持单独或按需触发；名单应精确匹配并记录调整原因。 |
-| `blacklist` | 默认全量排除慢用例和特殊用例，分别通过慢用例任务或满足环境条件的专用任务执行。 |
+| `full` | By default, run all non-blacklist test cases, including whitelist test cases, without running them twice. |
+| `whitelist` | Run high-priority APIs in batches, with standalone or on-demand triggering supported; the list must match precisely and record the reasons for adjustment. |
+| `blacklist` | By default, exclude slow test cases and special test cases from the full run, and run them respectively through slow test case tasks or dedicated tasks that meet the environment conditions. |
 
-统一要求：
+Unified requirements:
 
-- 批量策略按目录、API、看护维度或历史耗时稳定分组，并利用标准命名字段筛选和统计。
-- 黑名单优先级高于白名单；每个条目记录用例全名、原因、执行方式和负责人，慢用例尽量附历史耗时。
-- 黑名单用例不得永久失去看护，特殊用例不得在环境不满足时进入默认全量。
-- 各批次输出计划数、实际执行数、通过数、失败数和跳过数；所有跳过项必须有明确原因，单批失败不得导致其他批次结果丢失。
+- The batch strategy groups stably by directory, API, coverage dimension, or historical duration, and uses the standard naming fields for filtering and statistics.
+- The blacklist has higher priority than the whitelist; each entry records the full test case name, reason, execution method, and owner, and slow test cases include the historical duration whenever possible.
+- Blacklist test cases must not permanently lose coverage, and special test cases must not enter the default full run when the environment is not satisfied.
+- Each batch outputs the planned count, actually executed count, passed count, failed count, and skipped count; all skipped items must have clear reasons, and a single batch failure must not cause the results of other batches to be lost.

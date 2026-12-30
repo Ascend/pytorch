@@ -1,81 +1,80 @@
-# SDXL 微调训练
+# SDXL Finetuning Training
 
-本 README 说明如何使用 **SD3** 模型权重，完成数据下载、预处理与训练启动（含 eager / torch.compile 两种模式）。
-
----
-
-## 目录
-
-- [SDXL 微调训练](#sdxl-微调训练)
-  - [目录](#目录)
-  - [1. 模型权重](#1-模型权重)
-    - [环境提示](#环境提示)
-  - [2. 数据获取](#2-数据获取)
-  - [3. 模型训练](#3-模型训练)
-    - [3.1 eager mode（默认）](#31-eager-mode默认)
-    - [3.2 启用 `torch.compile`（可选）](#32-启用-torchcompile可选)
+This README describes how to use the **SD3** model weights to complete data download, preprocessing, and training startup (including both eager and torch.compile modes).
 
 ---
 
-## 1. 模型权重
+## Table of Contents
 
-- Hugging Face 模型：**stabilityai/stable-diffusion-3-medium-diffusers**  
-  https://huggingface.co/stabilityai/stable-diffusion-3-medium-diffusers
+- [SDXL Finetuning Training](#sdxl-finetuning-training)
+  - [Table of Contents](#table-of-contents)
+  - [1. Model Weights](#1-model-weights)
+    - [Environment Note](#environment-note)
+  - [2. Data Acquisition](#2-data-acquisition)
+  - [3. Model Training](#3-model-training)
+    - [3.1 eager mode (default)](#31-eager-mode-default)
+    - [3.2 Enable `torch.compile` (optional)](#32-enable-torchcompile-optional)
 
-- 可使用如下的自定义脚本下载
+---
+
+## 1. Model Weights
+
+- Hugging Face model: **stabilityai/stable-diffusion-3-medium-diffusers**  
+  https://huggingface.co/stabilityai/stable-diffusion-3-medium-diffusers
+
+- Download it with the following custom script:
 
 ```bash
 python ../utils/download_hf.py --model stabilityai/stable-diffusion-3-medium-diffusers --save_path ./stable-diffusion-3-medium-diffusers
 ```
 
-### 环境提示
+### Environment Note
 
-本项目依赖已整理到 `requirements.txt`，可直接安装：
+The dependencies for this project are listed in `requirements.txt`. Install them directly:
 
 ```bash
 pip install -r ../utils/requirements.txt
 ```
 
-## 2. 数据获取
+## 2. Data Acquisition
 
-训练数据集链接如下：
+The training dataset link is as follows:
 
 https://huggingface.co/datasets/AdamLucek/oldbookillustrations-small/tree/main/data
 
-- 可使用以下命令获取
+- Obtain it with the following command:
 
 ```bash
 wget https://huggingface.co/datasets/AdamLucek/oldbookillustrations-small/resolve/main/data/train-00000-of-00001.parquet
 ```
 
-## 3. 模型训练
+## 3. Model Training
 
-训练脚本：`run_sd3.sh`，脚本支持在 GPU 和 NPU 训练
+Training script: `run_sd3.sh`. The script supports training on both GPU and NPU.
 
-开始训练前，请修改脚本中的路径参数：
+Before starting training, modify the path parameters in the script:
 
-- 模型权重路径
-- 训练数据路径
+- Model weights path
+- Training data path
 
-### 3.1 eager mode（默认）
+### 3.1 eager mode (default)
 
 ```bash
 bash run_sd3.sh
 ```
 
-### 3.2 启用 `torch.compile`（可选）
+### 3.2 Enable `torch.compile` (optional)
 
-可通过添加 `--enable_compile` 选项运行图模式
-当在 GPU 上训练时，默认后端使用triton；当在 NPU 上训练时，可进一步指定后端为 mlir 或 dvm，默认使用 mlir。
+Add the `--enable_compile` option to run in graph mode. When training on a GPU, the default backend is triton. When training on an NPU, specify the backend as mlir or dvm; mlir is used by default.
 
-**默认后端（mlir，可不写 --npu-backend）：**
+**Default backend (mlir; `--npu-backend` can be omitted):**
 
 ```bash
 bash run_sd3.sh \
   --enable_compile
 ```
 
-**显式指定后端为 mlir：**
+**Explicitly set the backend to mlir:**
 
 ```bash
 bash run_sd3.sh \
@@ -83,7 +82,7 @@ bash run_sd3.sh \
   --npu-backend mlir
 ```
 
-**切换后端为 dvm：**
+**Switch the backend to dvm:**
 
 ```bash
 bash run_sd3.sh \
@@ -91,7 +90,7 @@ bash run_sd3.sh \
   --npu-backend dvm
 ```
 
-当在 NPU 上训练时，可通过 `--mfusion` 参数开启 MFusion 图算融合优化功能, 配合不同的NPU图模式后端, 进一步提升模型的性能，使用示例如下
+When training on an NPU, use the `--mfusion` parameter to enable the MFusion graph-operator fusion optimization, which works with different NPU graph-mode backends to further improve model performance. The usage example is as follows:
 
 ```bash
 bash run_sd3.sh \
@@ -100,9 +99,9 @@ bash run_sd3.sh \
   --mfusion
 ```
 
-### 3.3 采集profile文件（可选）
+### 3.3 Collect profile files (optional)
 
-脚本已支持 `--enable_profiler` 这样的开关，开启方式为：
+The script already supports a switch such as `--enable_profiler`. Enable it as follows:
 
 ```bash
 bash run_sd3.sh \
@@ -111,4 +110,4 @@ bash run_sd3.sh \
   --profiler_end_step 6 \
 ```
 
-可以通过 `--profiler_start_step` 和 `--profiler_end_step` 分别设置profile开始和结束步数。
+Use `--profiler_start_step` and `--profiler_end_step` to set the start and end steps of the profiler, respectively.

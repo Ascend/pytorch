@@ -1,6 +1,6 @@
 # TorchNPU
 
-> English | [中文](./OVERVIEW.zh.md)
+> English | [中文](./OVERVIEW.zh-CN.md)
 
 The plugin is a deep learning adaptation framework based on Atlas, enabling Atlas NPUs to support the PyTorch framework and providing users of the PyTorch framework with the powerful computing power of Atlas AI processors.
 
@@ -37,7 +37,7 @@ Tags follow the format:
 
 ### Tag list for version 26.2.0
 
-As shown below are all the image tags of the latest 26.2.0 version released by TorchNPU. For all the historical versions, please refer to [Supported Tags](https://gitcode.com/Ascend/pytorch/blob/master/docker/supported_tags.md)
+As shown below are all the image tags of the latest 26.2.0 version released by TorchNPU. For all the historical versions, please refer to [Supported Tags](supported_tags.md)
 
 - `2.14.0-cann9.2.0-310p-ubuntu22.04-py3.12`
 - `2.14.0-cann9.2.0-310p-openeuler24.03-py3.12`

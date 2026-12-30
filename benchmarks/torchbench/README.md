@@ -1,61 +1,61 @@
 # Torchbenchmark
 
-## 简介
+## Overview
 
-为了评测图模式能力，pytorch社区在CI HUD中提供了图模式应用在torchbench仓库和huggingface仓库的多个模型的加速效果。参考社区的实现，benchmarks提供了对部分指定模型的支持。用户可按照此README进行NPU图模式测试。
+To evaluate graph-mode capability, the pytorch community provides, on the CI HUD, the acceleration results of graph mode applied to multiple models in the torchbench and huggingface repositories. Referencing the community implementation, benchmarks provides support for a set of specified models. Follow this README to run NPU graph-mode tests.
 
 ## Torchbench
 
-## 准备环境
+## Prepare the Environment
 
-1. 下载pytorch源码
+1. Download the pytorch source code
 
     ```shell
     git clone https://gitcode.com/Ascend/pytorch.git
     cd pytorch
     ```
 
-2. 进入`benchmarks/torchbench`目录，安装requirements.txt中的依赖包
+2. Go to the `benchmarks/torchbench` directory and install the dependency packages in requirements.txt
 
     ```shell
     cd benchmarks/torchbench
     pip install -r requirements.txt
     ```
 
-3. 安装torch和torch_npu
+3. Install torch and torch_npu
 
     ```shell
     pip install torch torch_npu
     ```
 
-4. 安装triton-ascend（使用triton后端时需要）
+4. Install triton-ascend (required when using the triton backend)
 
     ```shell
     pip install triton-ascend
     ```
 
-5. 安装torch_mlir和akg（使用mlir或akg后端时需要）
+5. Install torch_mlir and akg (required when using the mlir or akg backend)
 
-    torch_mlir获取地址：
+    torch_mlir download URL:
 
     ```text
     https://repo.oepkgs.net/ascend/pytorch/vllm/torch/Torch-MLIR/
     ```
 
-    akg获取地址：
+    akg download URL:
 
     ```text
     https://repo.mindspore.cn/mindspore/akg/newest/scheduler/
     ```
 
-    下载完成后安装：
+    After the download completes, install them:
 
     ```shell
     pip install torch_mlir
     pip install akg
     ```
 
-6. 在`benchmarks/torchbench`目录，下载pytorch/benchmark源码，并切换至指定commit id
+6. In the `benchmarks/torchbench` directory, download the pytorch/benchmark source code and switch to the specified commit id
 
     ```shell
     git clone https://github.com/pytorch/benchmark.git --depth=1
@@ -65,13 +65,13 @@
     cd ..
     ```
 
-新增模型需要的 Python 依赖见本目录的 `requirements.txt`。其余环境准备步骤保持不变。
+For the Python dependencies required by newly added models, see `requirements.txt` in this directory. Keep the rest of the environment preparation steps unchanged.
 
-## 准备数据集
+## Prepare the Dataset
 
-`TORCHBENCH_DATA_PATH` 用于指定 TorchBench 数据目录。PTA 会用它覆盖 TorchBench 的 `DATA_PATH`，供使用该目录的模型查找数据；它不会下载数据或改变模型计算。未设置时使用 TorchBench 默认目录。少数数据使用固定路径，见第 3 步的特别说明。
+`TORCHBENCH_DATA_PATH` specifies the TorchBench data directory. PTA uses it to override TorchBench's `DATA_PATH` so that models using that directory can locate data; it does not download data or change model computation. When it is not set, the default TorchBench directory is used. A few datasets use fixed paths; see the special note in step 3.
 
-1. 部分模型需要少量数据集，名单如下
+1. Some models require a small number of datasets. The list is as follows:
 
     ```text
     INPUT_TARBALLS:
@@ -82,18 +82,18 @@
         - speech_transformer_inputs.tar.gz
         - coco128.tar.gz
         - Background_Matting_inputs.tar.gz
-        - coco2017-minimal.tar.gz  # 需放到指定路径，见第 3 步
-    # 其它数据文件
+        - coco2017-minimal.tar.gz  # place in the specified path; see step 3
+    # other data files
         - obs.pkl
         - sam_vit_h_4b8939.pth
         - truck.jpg
         - pizza.jpg
     ```
 
-2. 下载数据集可以使用下方 URL
+2. Use the following URLs to download the datasets
 
     ```text
-    # 直接访问，即可下载数据集
+    # access directly to download the datasets
     https://ossci-datasets.s3.amazonaws.com/torchbench/data/Super_SloMo_inputs.tar.gz
     https://ossci-datasets.s3.amazonaws.com/torchbench/data/pytorch_stargan_inputs.tar.gz
     https://ossci-datasets.s3.amazonaws.com/torchbench/data/LearningToPaint_inputs.tar.gz
@@ -108,13 +108,13 @@
     https://ossci-datasets.s3.amazonaws.com/torchbench/models/maml_omniglot/batch.pt
     ```
 
-3. 在 `benchmarks/torchbench` 目录下执行以下命令。下载文件放在当前目录，数据集解压到 `./dataset`；然后使用环境变量 `TORCHBENCH_DATA_PATH` 指定数据集目录。
+3. Run the following commands in the `benchmarks/torchbench` directory. Put the downloaded files in the current directory and extract the datasets to `./dataset`; then use the `TORCHBENCH_DATA_PATH` environment variable to specify the dataset directory.
 
     ```shell
-    # 创建数据集./dataset目录
+    # create the ./dataset directory
     mkdir -p ./dataset
 
-    # 解压普通数据集
+    # extract the common datasets
     tar -xvzf Super_SloMo_inputs.tar.gz -C ./dataset
     tar -xvzf pytorch_stargan_inputs.tar.gz -C ./dataset
     tar -xvzf LearningToPaint_inputs.tar.gz -C ./dataset
@@ -122,63 +122,63 @@
     tar -xvzf coco128.tar.gz -C ./dataset
     tar -xvzf Background_Matting_inputs.tar.gz -C ./dataset
 
-    # 其它数据文件直接放到数据集目录
+    # put other data files directly into the dataset directory
     cp obs.pkl sam_vit_h_4b8939.pth truck.jpg pizza.jpg ./dataset/
 
-    # coco2017-minimal 与 MAML Omniglot 使用固定路径，不放在 ./dataset
+    # coco2017-minimal and MAML Omniglot use fixed paths and are not placed in ./dataset
     mkdir -p benchmark/torchbenchmark/data/.data
     tar -xvzf coco2017-minimal.tar.gz -C benchmark/torchbenchmark/data/.data
     mkdir -p benchmark/torchbenchmark/models/maml_omniglot
     cp batch.pt benchmark/torchbenchmark/models/maml_omniglot/batch.pt
 
-    # 指定数据目录
+    # specify the data directory
     export TORCHBENCH_DATA_PATH="./dataset"
     ```
 
-## 运行测试
+## Run Tests
 
-1. 精度和端到端总时间验证
+1. Accuracy and end-to-end total time verification
 
     ```shell
-    # 不使能--only，默认运行torchbench_models_list.txt目录下的所有模型
+    # without --only, all models in torchbench_models_list.txt run by default
     python3 torchbench.py --accuracy --cold-start-latency --train --float32 --backend inductor --iterations 50
 
-    # 使能--only，运行指定模型
+    # with --only, run the specified model
     python3 torchbench.py --accuracy --cold-start-latency --train --float32 --backend inductor --only BERT_pytorch --iterations 50
 
-    # 使能--model-list，运行自定义清单中的模型
+    # with --model-list, run the models in a custom list
     python3 torchbench.py --accuracy --cold-start-latency --train --float32 --backend inductor --model-list /path/to/models.txt --iterations 50
     ```
 
-    执行上述命令后，会在终端界面分别打印出模型执行（eager模式和图模式）的单步"端到端时间"、单步loss、"端到端时间"平均值以及eager模式和图模式精度比较的结果（pass_accuracy or fail_accuracy）
+    After running the commands above, the terminal prints the per-step "end-to-end time" of model execution (eager mode and graph mode), the per-step loss, the average "end-to-end time", and the accuracy comparison result between eager mode and graph mode (pass_accuracy or fail_accuracy).
 
-    对inference-only模型，即使使用`--training`，也会自动切换为推理执行，避免训练初始化在不支持训练的模型上失败。
+    For inference-only models, even when `--training` is used, execution automatically switches to inference to avoid training initialization failing on models that do not support training.
 
-2. 编译总时间验证
+2. Total compilation time verification
 
     ```shell
-    # 添加参数--dump-compile-time，会在模型测试结束后输出编译时间的测量结果
+    # add --dump-compile-time to output the compilation time measurement after the model test finishes
     python3 torchbench.py --accuracy --cold-start-latency --train --float32 --backend inductor --iterations 50 --dump-compile-time
     ```
 
-    执行上述命令后，会在终端界面打印出图模式下的算子编译时间
+    After running the commands above, the terminal prints the operator compilation time in graph mode.
 
-3. 算子总时间验证
+3. Total operator time verification
 
-    算子时间验证需要开启profile工具，添加参数`--enable-profiler`。该参数不指定等级时默认使用`level0`，profile结果默认输出路径为`./profile`，用户指定输出路径可使用参数`--prof-output-path`。
+    Operator time verification requires enabling the profiler tool by adding the `--enable-profiler` parameter. When the level is not specified, this parameter uses `level0` by default. The default output path of the profiler results is `./profile`; to specify the output path, use the `--prof-output-path` parameter.
 
     ```shell
-    # 不指定profile输出路径
+    # without specifying the profile output path
     python3 torchbench.py --accuracy --cold-start-latency --train --float32 --backend inductor --iterations 50 --enable-profiler
 
-    # 指定profile输出路径
+    # specify the profile output path
     python3 torchbench.py --accuracy --cold-start-latency --train --float32 --backend inductor --iterations 50 --enable-profiler --prof-output-path 'your/path/for/profile/output/'
 
-    # 指定profile等级
+    # specify the profile level
     python3 torchbench.py --accuracy --cold-start-latency --train --float32 --backend inductor --iterations 50 --enable-profiler=0
     ```
 
-    `./profile`下的目录结构示例如下，`step_trace_time.csv`文件中记录了模型执行（eager模式和图模式）的单步算子时间
+    An example of the directory structure under `./profile` is as follows. The `step_trace_time.csv` file records the per-step operator time of model execution (eager mode and graph mode).
 
     ```text
     ./profile
@@ -194,96 +194,97 @@
     | ······
     ```
 
-4. 执行模式指定
+4. Specify the execution mode
 
-    TorchBench默认同时执行eager和compile模式，可通过`--execution-mode`指定执行模式。设置为`eager`时只执行eager预热和时延测量，不构建编译模型；设置为`both`时保持默认行为。使用示例如下
+    TorchBench runs both eager and compile modes by default. Use `--execution-mode` to specify the execution mode. When it is set to `eager`, only eager warmup and latency measurement run, and no compiled model is built; when it is set to `both`, the default behavior is kept. The usage example is as follows:
 
     ```shell
-    # 只测量eager性能
+    # measure eager performance only
     python3 torchbench.py --performance --training --float32 --backend inductor --iterations 50 --execution-mode eager
 
-    # 同时测量eager和compile性能
+    # measure both eager and compile performance
     python3 torchbench.py --performance --training --float32 --backend inductor --iterations 50 --execution-mode both
     ```
 
-5. NPU图模式后端指定
-    当前NPU图模式后端通过`--npu-backend`参数指定，支持`mlir`、`dvm`、`akg`、`triton`和`triton_experimental`五种模式；不显式指定时，会默认选择端到端时间加速比最大的图模式后端。其中`triton`对应默认 Triton 后端，`triton_experimental`对应独立的实验性 Triton 后端。使用示例如下
+5. Specify the NPU graph-mode backend
+
+    The NPU graph-mode backend is currently specified with the `--npu-backend` parameter, which supports five modes: `mlir`, `dvm`, `akg`, `triton`, and `triton_experimental`. When it is not specified explicitly, the graph-mode backend with the largest end-to-end time speedup ratio is selected by default. `triton` corresponds to the default Triton backend, and `triton_experimental` corresponds to the standalone experimental Triton backend. The usage example is as follows:
 
     ```shell
     python3 torchbench.py --accuracy --cold-start-latency --train --float32 --backend inductor --npu-backend mlir --only BERT_pytorch --iterations 50
 
-    # 使用triton_experimental后端
+    # use the triton_experimental backend
     python3 torchbench.py --accuracy --cold-start-latency --train --float32 --backend inductor --npu-backend triton_experimental --only nvidia_deeprecommender --iterations 50 --disable-aclgraph --dynamic-shapes
     ```
 
-    当前可通过 `--mfusion` 参数开启 MFusion 图算融合优化功能, 配合不同的NPU图模式后端, 进一步提升模型的性能，使用示例如下
+    The `--mfusion` parameter can be used to enable the MFusion graph-operator fusion optimization, which works with different NPU graph-mode backends to further improve model performance. The usage example is as follows:
 
     ```shell
     python3 torchbench.py --accuracy --cold-start-latency --train --float32 --backend inductor --npu-backend mlir --mfusion --only BERT_pytorch --iterations 50
     ```
 
-6. Aclgraph使能关闭与模式指定
+6. Enable or disable aclgraph and specify its mode
 
-    当前NPU图模式后端在静态shape的条件下默认开启aclgraph，如果需要关闭aclgraph，可添加参数`--disable-aclgraph`。该参数同时会关闭Triton cudagraphs和cudagraph_trees，避免关闭aclgraph后仍进入graph捕获。示例如下
+    The NPU graph-mode backend currently enables aclgraph by default under static-shape conditions. To disable aclgraph, add the `--disable-aclgraph` parameter. This parameter also disables Triton cudagraphs and cudagraph_trees to avoid entering graph capture after aclgraph is disabled. The example is as follows:
 
     ```shell
     python3 torchbench.py --accuracy --cold-start-latency --train --float32 --backend inductor --npu-backend mlir --only BERT_pytorch --iterations 50 --disable-aclgraph
     ```
 
-    aclgraph支持两种模式，分别是`max-autotune`和`reduce-overhead`，默认是`reduce-overhead`模式。用户可通过参数`--aclgraph-mode`指定aclgraph模式。示例如下
+    aclgraph supports two modes: `max-autotune` and `reduce-overhead`. The default is `reduce-overhead`. Use the `--aclgraph-mode` parameter to specify the aclgraph mode. The example is as follows:
 
     ```shell
     python3 torchbench.py --accuracy --cold-start-latency --train --float32 --backend inductor --npu-backend mlir --only BERT_pytorch --iterations 50 --aclgraph-mode reduce-overhead
     ```
 
-7. 动态shape指定
+7. Specify dynamic shapes
 
-    当前NPU图模式后端默认执行静态shape，用户可通过参数`--dynamic-shapes`开启动态shape模式，或者可以通过参数`--dynamic-batch-only`仅针对输入数据的batch轴开启动态shape。示例如下
+    The NPU graph-mode backend currently runs static shapes by default. Use the `--dynamic-shapes` parameter to enable dynamic-shape mode, or use the `--dynamic-batch-only` parameter to enable dynamic shapes only for the batch axis of the input data. The examples are as follows:
 
     ```shell
-    # 开启动态shape模式
+    # enable dynamic-shape mode
     python3 torchbench.py --accuracy --cold-start-latency --train --float32 --backend inductor --npu-backend mlir --only BERT_pytorch --iterations 50 --dynamic-shapes
 
-    # 仅针对输入数据的batch轴开启动态shape
+    # enable dynamic shapes only for the batch axis of the input data
     python3 torchbench.py --accuracy --cold-start-latency --train --float32 --backend inductor --npu-backend mlir --only BERT_pytorch --iterations 50 --dynamic-batch-only
     ```
 
-8. eager与aot\_eager精度对比定位
+8. Locate accuracy differences between eager and aot\_eager
 
     ```shell
-    # 不使能--only，默认运行torchbench_models_list.txt目录下的所有模型
+    # without --only, all models in torchbench_models_list.txt run by default
     python3 torchbench.py --precision-checker --train --float32 --backend aot_eager
 
-    # 使能--only，运行指定模型
+    # with --only, run the specified model
     python3 torchbench.py --precision-checker --train --float32 --backend aot_eager --only BERT_pytorch
 
-    # 使能--model-list，运行自定义清单中的模型
+    # with --model-list, run the models in a custom list
     python3 torchbench.py --precision-checker --train --float32 --backend aot_eager --model-list /path/to/models.txt
     ```
 
-    执行上述命令之后，会在终端界面打印出网络模型各模块的精度对比结果。当前工具仅支持eager与aot_eager模式对比。
+    After running the commands above, the terminal prints the accuracy comparison results of each module of the network model. The tool currently supports comparison between eager and aot_eager modes only.
 
-## 结果展示
+## Results Display
 
-1. 执行下述命令，测试精度、编译时间、端到端总时间，并保存日志
+1. Run the following command to test accuracy, compilation time, and end-to-end total time, and save the log:
 
     ```shell
     python3 torchbench.py --accuracy --cold-start-latency --train --float32 --backend inductor --iterations 50 --dump-compile-time 2>&1 | tee models.log
     ```
 
-2. 执行下述命令，打开profile，获取算子总时间
+2. Run the following command to enable the profiler and obtain the total operator time:
 
     ```shell
     python3 torchbench.py --accuracy --cold-start-latency --train --float32 --backend inductor --iterations 50 --enable-profiler
     ```
 
-3. 执行下述命令，获得模型的测试结果，默认输出到`./analysis.xlsx`文件中
+3. Run the following command to obtain the model test results, which are output to the `./analysis.xlsx` file by default:
 
     ```shell
     python3 extract_log.py --log_file models.log
     ```
 
-4. `./analysis.xlsx`文件的基本内容如下，展示了模型名称，图模式与eager模式的精度比较结果，算子编译时间（ms），eager模式的端到端时间（ms），图模式的端到端时间（ms），端到端时间加速比，eager模式的算子时间（ms），图模式的算子时间（ms），算子时间加速比
+4. The basic content of the `./analysis.xlsx` file is as follows. It shows the model name, the accuracy comparison result between graph mode and eager mode, the operator compilation time (ms), the eager-mode end-to-end time (ms), the graph-mode end-to-end time (ms), the end-to-end time speedup ratio, the eager-mode operator time (ms), the graph-mode operator time (ms), and the operator time speedup ratio.
 
 | model_name | accuracy | op_compile_time | eager_E2E_avg_time | compile_E2E_avg_time | E2E_speed_up_rate | eager_OP_avg_time | compile_OP_avg_time | OP_speed_up_rate |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -291,105 +292,105 @@
 
 ## HuggingFace
 
-## 准备环境
+## Prepare the Environment
 
-1. 下载pytorch源码
+1. Download the pytorch source code
 
     ```shell
     git clone https://gitcode.com/Ascend/pytorch.git
     cd pytorch
     ```
 
-2. 进入`benchmarks/torchbench`目录，安装requirements.txt中的依赖包
+2. Go to the `benchmarks/torchbench` directory and install the dependency packages in requirements.txt
 
     ```shell
     cd benchmarks/torchbench
     pip install -r requirements.txt
     ```
 
-3. 安装torch和torch_npu
+3. Install torch and torch_npu
 
     ```shell
     pip install torch torch_npu
     ```
 
-4. 安装triton-ascend（使用triton后端时需要）
+4. Install triton-ascend (required when using the triton backend)
 
     ```shell
     pip install triton-ascend
     ```
 
-5. 安装torch_mlir和akg（使用mlir或akg后端时需要）
+5. Install torch_mlir and akg (required when using the mlir or akg backend)
 
-    torch_mlir获取地址：
+    torch_mlir download URL:
 
     ```text
     https://repo.oepkgs.net/ascend/pytorch/vllm/torch/Torch-MLIR/
     ```
 
-    akg获取地址：
+    akg download URL:
 
     ```text
     https://repo.mindspore.cn/mindspore/akg/newest/scheduler/
     ```
 
-    下载完成后安装：
+    After the download completes, install them:
 
     ```shell
     pip install torch_mlir
     pip install akg
     ```
 
-## 运行测试
+## Run Tests
 
-1. NPU图模式后端指定
+1. Specify the NPU graph-mode backend
 
-    当前NPU图模式后端通过`--npu-backend`参数指定，支持`mlir`、`dvm`、`akg`、`triton`和`triton_experimental`五种模式。其中`triton`对应默认 Triton 后端，`triton_experimental`对应独立的实验性 Triton 后端。使用示例如下
+    The NPU graph-mode backend is currently specified with the `--npu-backend` parameter, which supports five modes: `mlir`, `dvm`, `akg`, `triton`, and `triton_experimental`. `triton` corresponds to the default Triton backend, and `triton_experimental` corresponds to the standalone experimental Triton backend. The usage example is as follows:
 
     ```shell
     python3 huggingface.py --accuracy --cold-start-latency --train --float32 --backend inductor --npu-backend mlir --only AlbertForMaskedLM --iterations 50
     ```
 
-    当前可通过 `--mfusion` 参数开启 MFusion 图算融合优化功能, 配合不同的NPU图模式后端, 进一步提升模型的性能，使用示例如下
+    The `--mfusion` parameter can be used to enable the MFusion graph-operator fusion optimization, which works with different NPU graph-mode backends to further improve model performance. The usage example is as follows:
 
     ```shell
     python3 huggingface.py --accuracy --cold-start-latency --train --float32 --backend inductor --npu-backend mlir --mfusion --only AlbertForMaskedLM --iterations 50
     ```
 
-2. 精度和端到端总时间验证
+2. Accuracy and end-to-end total time verification
 
     ```shell
-    # 不使能--only，默认运行huggingface_models_list.txt目录下的所有模型
+    # without --only, all models in huggingface_models_list.txt run by default
     python3 huggingface.py --accuracy --cold-start-latency --train --float32 --backend inductor --npu-backend mlir --iterations 50
 
-    # 使能--only，运行指定模型
+    # with --only, run the specified model
     python3 huggingface.py --accuracy --cold-start-latency --train --float32 --backend inductor --npu-backend mlir --only AlbertForMaskedLM --iterations 50
     ```
 
-    执行上述命令后，会在终端界面分别打印出模型执行（eager模式和图模式）的单步"端到端时间"、单步loss、"端到端时间"平均值以及eager模式和图模式精度比较的结果（pass_accuracy or fail_accuracy）
+    After running the commands above, the terminal prints the per-step "end-to-end time" of model execution (eager mode and graph mode), the per-step loss, the average "end-to-end time", and the accuracy comparison result between eager mode and graph mode (pass_accuracy or fail_accuracy).
 
-3. 编译总时间验证
+3. Total compilation time verification
 
     ```shell
-    # 添加参数--dump-compile-time，会在模型测试结束后输出编译时间的测量结果
+    # add --dump-compile-time to output the compilation time measurement after the model test finishes
     python3 huggingface.py --accuracy --cold-start-latency --train --float32 --backend inductor --npu-backend mlir --iterations 50 --dump-compile-time
     ```
 
-    执行上述命令后，会在终端界面打印出图模式下的算子编译时间。
+    After running the commands above, the terminal prints the operator compilation time in graph mode.
 
-4. 算子总时间验证
+4. Total operator time verification
 
-    算子时间验证需要开启profile工具，添加参数`--enable-profiler`，profile结果默认输出路径为`./profile`，用户指定输出路径可使用参数`--prof-output-path`。
+    Operator time verification requires enabling the profiler tool by adding the `--enable-profiler` parameter. The default output path of the profiler results is `./profile`; to specify the output path, use the `--prof-output-path` parameter.
 
     ```shell
-    # 不指定profile输出路径
+    # without specifying the profile output path
     python3 huggingface.py --accuracy --cold-start-latency --train --float32 --backend inductor --npu-backend mlir --iterations 50 --enable-profiler
 
-    # 指定profile输出路径
+    # specify the profile output path
     python3 huggingface.py --accuracy --cold-start-latency --train --float32 --backend inductor --npu-backend mlir --iterations 50 --enable-profiler --prof-output-path 'your/path/for/profile/output/'
     ```
 
-    `./profile`下的目录结构示例如下，`step_trace_time.csv`文件中记录了模型执行（eager模式和图模式）的单步算子时间
+    An example of the directory structure under `./profile` is as follows. The `step_trace_time.csv` file records the per-step operator time of model execution (eager mode and graph mode).
 
     ```text
     ./profile
@@ -405,41 +406,41 @@
     | ······
     ```
 
-5. Aclgraph使能关闭与模式指定
+5. Enable or disable aclgraph and specify its mode
 
-    当前NPU图模式后端在静态shape的条件下默认开启aclgraph，如果需要关闭aclgraph，可添加参数`--disable-aclgraph`。示例如下
+    The NPU graph-mode backend currently enables aclgraph by default under static-shape conditions. To disable aclgraph, add the `--disable-aclgraph` parameter. The example is as follows:
 
     ```shell
     python3 huggingface.py --accuracy --cold-start-latency --train --float32 --backend inductor --npu-backend mlir --only AlbertForMaskedLM --iterations 50 --disable-aclgraph
     ```
 
-    aclgraph支持两种模式，分别是`max-autotune`和`reduce-overhead`，默认是`reduce-overhead`模式。用户可通过参数`--aclgraph-mode`指定aclgraph模式。示例如下
+    aclgraph supports two modes: `max-autotune` and `reduce-overhead`. The default is `reduce-overhead`. Use the `--aclgraph-mode` parameter to specify the aclgraph mode. The example is as follows:
 
     ```shell
     python3 huggingface.py --accuracy --cold-start-latency --train --float32 --backend inductor --npu-backend mlir --only AlbertForMaskedLM --iterations 50 --aclgraph-mode reduce-overhead
     ```
 
-## 结果展示
+## Results Display
 
-1. 执行下述命令，测试精度、编译时间、端到端总时间，并保存日志
+1. Run the following command to test accuracy, compilation time, and end-to-end total time, and save the log:
 
     ```shell
     python3 huggingface.py --accuracy --cold-start-latency --train --float32 --backend inductor --npu-backend mlir --iterations 50 --dump-compile-time 2>&1 | tee models.log
     ```
 
-2. 执行下述命令，打开profile，获取算子总时间
+2. Run the following command to enable the profiler and obtain the total operator time:
 
     ```shell
     python3 huggingface.py --accuracy --cold-start-latency --train --float32 --backend inductor --npu-backend mlir --iterations 50 --enable-profiler
     ```
 
-3. 执行下述命令，获得模型的测试结果，默认输出到`./analysis.xlsx`文件中
+3. Run the following command to obtain the model test results, which are output to the `./analysis.xlsx` file by default:
 
     ```shell
     python3 extract_log.py --log_file models.log
     ```
 
-4. `./analysis.xlsx`文件的基本内容如下，展示了模型名称，图模式与eager模式的精度比较结果，算子编译时间（ms），eager模式的端到端时间（ms），图模式的端到端时间（ms），端到端时间加速比，eager模式的算子时间（ms），图模式的算子时间（ms），算子时间加速比
+4. The basic content of the `./analysis.xlsx` file is as follows. It shows the model name, the accuracy comparison result between graph mode and eager mode, the operator compilation time (ms), the eager-mode end-to-end time (ms), the graph-mode end-to-end time (ms), the end-to-end time speedup ratio, the eager-mode operator time (ms), the graph-mode operator time (ms), and the operator time speedup ratio.
 
 | model_name | accuracy | op_compile_time | eager_E2E_avg_time | compile_E2E_avg_time | E2E_speed_up_rate | eager_OP_avg_time | compile_OP_avg_time | OP_speed_up_rate |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -447,105 +448,105 @@
 
 ## TIMM
 
-## 准备环境
+## Prepare the Environment
 
-1. 下载pytorch源码
+1. Download the pytorch source code
 
     ```shell
     git clone https://gitcode.com/Ascend/pytorch.git
     cd pytorch
     ```
 
-2. 进入`benchmarks/torchbench`目录，安装requirements.txt中的依赖包
+2. Go to the `benchmarks/torchbench` directory and install the dependency packages in requirements.txt
 
     ```shell
     cd benchmarks/torchbench
     pip install -r requirements.txt
     ```
 
-3. 安装torch和torch_npu
+3. Install torch and torch_npu
 
     ```shell
     pip install torch torch_npu
     ```
 
-4. 安装triton-ascend（使用triton后端时需要）
+4. Install triton-ascend (required when using the triton backend)
 
     ```shell
     pip install triton-ascend
     ```
 
-5. 安装torch_mlir和akg（使用mlir或akg后端时需要）
+5. Install torch_mlir and akg (required when using the mlir or akg backend)
 
-    torch_mlir获取地址：
+    torch_mlir download URL:
 
     ```text
     https://repo.oepkgs.net/ascend/pytorch/vllm/torch/Torch-MLIR/
     ```
 
-    akg获取地址：
+    akg download URL:
 
     ```text
     https://repo.mindspore.cn/mindspore/akg/newest/scheduler/
     ```
 
-    下载完成后安装：
+    After the download completes, install them:
 
     ```shell
     pip install torch_mlir
     pip install akg
     ```
 
-## 运行测试
+## Run Tests
 
-1. NPU图模式后端指定
+1. Specify the NPU graph-mode backend
 
-    当前NPU图模式后端通过`--npu-backend`参数指定，支持`mlir`、`dvm`、`akg`、`triton`四种模式，使用示例如下
+    The NPU graph-mode backend is currently specified with the `--npu-backend` parameter, which supports four modes: `mlir`, `dvm`, `akg`, and `triton`. The usage example is as follows:
 
     ```shell
     python3 timm_models.py --accuracy --cold-start-latency --train --float32 --backend inductor --npu-backend mlir --only adv_inception_v3 --iterations 50
     ```
 
-    当前可通过 `--mfusion` 参数开启 MFusion 图算融合优化功能, 配合不同的NPU图模式后端, 进一步提升模型的性能，使用示例如下
+    The `--mfusion` parameter can be used to enable the MFusion graph-operator fusion optimization, which works with different NPU graph-mode backends to further improve model performance. The usage example is as follows:
 
     ```shell
     python3 timm_models.py --accuracy --cold-start-latency --train --float32 --backend inductor --npu-backend mlir --mfusion --only adv_inception_v3 --iterations 50
     ```
 
-2. 精度和端到端总时间验证
+2. Accuracy and end-to-end total time verification
 
     ```shell
-    # 不使能--only，默认运行timm_models_list.txt目录下的所有模型
+    # without --only, all models in timm_models_list.txt run by default
     python3 timm_models.py --accuracy --cold-start-latency --train --float32 --backend inductor --npu-backend mlir --iterations 50
 
-    # 使能--only，运行指定模型
+    # with --only, run the specified model
     python3 timm_models.py --accuracy --cold-start-latency --train --float32 --backend inductor --npu-backend mlir --only adv_inception_v3 --iterations 50
     ```
 
-    执行上述命令后，会在终端界面分别打印出模型执行（eager模式和图模式）的单步"端到端时间"、单步loss、"端到端时间"平均值以及eager模式和图模式精度比较的结果（pass_accuracy or fail_accuracy）
+    After running the commands above, the terminal prints the per-step "end-to-end time" of model execution (eager mode and graph mode), the per-step loss, the average "end-to-end time", and the accuracy comparison result between eager mode and graph mode (pass_accuracy or fail_accuracy).
 
-3. 编译总时间验证
+3. Total compilation time verification
 
     ```shell
-    # 添加参数--dump-compile-time，会在模型测试结束后输出编译时间的测量结果
+    # add --dump-compile-time to output the compilation time measurement after the model test finishes
     python3 timm_models.py --accuracy --cold-start-latency --train --float32 --backend inductor --npu-backend mlir --iterations 50 --dump-compile-time
     ```
 
-    执行上述命令后，会在终端界面打印出图模式下的算子编译时间。
+    After running the commands above, the terminal prints the operator compilation time in graph mode.
 
-4. 算子总时间验证
+4. Total operator time verification
 
-    算子时间验证需要开启profile工具，添加参数`--enable-profiler`，profile结果默认输出路径为`./profile`，用户指定输出路径可使用参数`--prof-output-path`。
+    Operator time verification requires enabling the profiler tool by adding the `--enable-profiler` parameter. The default output path of the profiler results is `./profile`; to specify the output path, use the `--prof-output-path` parameter.
 
     ```shell
-    # 不指定profile输出路径
+    # without specifying the profile output path
     python3 timm_models.py --accuracy --cold-start-latency --train --float32 --backend inductor --npu-backend mlir --iterations 50 --enable-profiler
 
-    # 指定profile输出路径
+    # specify the profile output path
     python3 timm_models.py --accuracy --cold-start-latency --train --float32 --backend inductor --npu-backend mlir --iterations 50 --enable-profiler --prof-output-path 'your/path/for/profile/output/'
     ```
 
-    `./profile`下的目录结构示例如下，`step_trace_time.csv`文件中记录了模型执行（eager模式和图模式）的单步算子时间
+    An example of the directory structure under `./profile` is as follows. The `step_trace_time.csv` file records the per-step operator time of model execution (eager mode and graph mode).
 
     ```text
     ./profile
@@ -561,41 +562,41 @@
     | ······
     ```
 
-5. Aclgraph使能关闭与模式指定
+5. Enable or disable aclgraph and specify its mode
 
-    当前NPU图模式后端在静态shape的条件下默认开启aclgraph，如果需要关闭aclgraph，可添加参数`--disable-aclgraph`。示例如下
+    The NPU graph-mode backend currently enables aclgraph by default under static-shape conditions. To disable aclgraph, add the `--disable-aclgraph` parameter. The example is as follows:
 
     ```shell
     python3 timm_models.py --accuracy --cold-start-latency --train --float32 --backend inductor --npu-backend mlir --only adv_inception_v3 --iterations 50 --disable-aclgraph
     ```
 
-    aclgraph支持两种模式，分别是`max-autotune`和`reduce-overhead`，默认是`reduce-overhead`模式。用户可通过参数`--aclgraph-mode`指定aclgraph模式。示例如下
+    aclgraph supports two modes: `max-autotune` and `reduce-overhead`. The default is `reduce-overhead`. Use the `--aclgraph-mode` parameter to specify the aclgraph mode. The example is as follows:
 
     ```shell
     python3 timm_models.py --accuracy --cold-start-latency --train --float32 --backend inductor --npu-backend mlir --only adv_inception_v3 --iterations 50 --aclgraph-mode reduce-overhead
     ```
 
-## 结果展示
+## Results Display
 
-1. 执行下述命令，测试精度、编译时间、端到端总时间，并保存日志
+1. Run the following command to test accuracy, compilation time, and end-to-end total time, and save the log:
 
     ```shell
     python3 timm_models.py --accuracy --cold-start-latency --train --float32 --backend inductor --npu-backend mlir --iterations 50 --dump-compile-time 2>&1 | tee models.log
     ```
 
-2. 执行下述命令，打开profile，获取算子总时间
+2. Run the following command to enable the profiler and obtain the total operator time:
 
     ```shell
     python3 timm_models.py --accuracy --cold-start-latency --train --float32 --backend inductor --npu-backend mlir --iterations 50 --enable-profiler
     ```
 
-3. 执行下述命令，获得模型的测试结果，默认输出到`./analysis.xlsx`文件中
+3. Run the following command to obtain the model test results, which are output to the `./analysis.xlsx` file by default:
 
     ```shell
     python3 extract_log.py --log_file models.log
     ```
 
-4. `./analysis.xlsx`文件的基本内容如下，展示了模型名称，图模式与eager模式的精度比较结果，算子编译时间（ms），eager模式的端到端时间（ms），图模式的端到端时间（ms），端到端时间加速比，eager模式的算子时间（ms），图模式的算子时间（ms），算子时间加速比
+4. The basic content of the `./analysis.xlsx` file is as follows. It shows the model name, the accuracy comparison result between graph mode and eager mode, the operator compilation time (ms), the eager-mode end-to-end time (ms), the graph-mode end-to-end time (ms), the end-to-end time speedup ratio, the eager-mode operator time (ms), the graph-mode operator time (ms), and the operator time speedup ratio.
 
 | model_name | accuracy | op_compile_time | eager_E2E_avg_time | compile_E2E_avg_time | E2E_speed_up_rate | eager_OP_avg_time | compile_OP_avg_time | OP_speed_up_rate |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |

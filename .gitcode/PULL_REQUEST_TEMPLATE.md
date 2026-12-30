@@ -1,35 +1,41 @@
 <!--
-PR描述模板更新日期：20260203
+PR template update date: 20260203
 -->
 
-# 【合入来源】
-> <font color="red">**如有社区issue，请关联issue链接**</font>\
-> <font color="red">**请勿携带内部流程信息（需求链接、问题单、内部issue等）**</font>
+# [Merge Source]
 
-- [ ] 需求
-- [ ] 问题单
-- [ ] issue/工单
-- [ ] 重构优化
-- [ ] 资料更新
+> <font color="red">**If there is a community issue, link to the issue**</font>\
+> <font color="red">**Do not include internal process information (requirement links, problem tickets, internal issues, and so on)**</font>
 
-# 【修改方案】
-> 请描述修改内容的具体实现，涉及哪些组件之间进行交互，可以用1、2、3、...进行罗列\
-> 如果是需求或者重构类的PR，需要补充详细设计文档（说明上下游组件关系、时序图、类图、DFX能力等内容）
+- [ ] Requirement
+- [ ] Problem ticket
+- [ ] Issue/work order
+- [ ] Refactoring and optimization
+- [ ] Documentation update
 
-# 【资料变更】
-> 请确认是否涉及资料变更。如涉及，需要在PR中体现，并简要说明修改内容。如不涉及，需填写“不涉及”
+# [Modification Plan]
 
-# 【接口变更】
-> 请确认是否涉及跨代码仓或者客户面可见的接口变更。如涉及，需要详细说明接口以及对应的变更内容，同时需要在资料中体现。如不涉及，需填写“不涉及”
+> Describe the specific implementation of the changes, including which components interact with each other. You can list them as 1, 2, 3, ...\
+> For PRs of the requirement or refactoring type, add a detailed design document (describing upstream and downstream component relationships, sequence diagrams, class diagrams, DFX capabilities, and so on)
 
-# 【功能验证】
-> 说明测试场景，测试方法。如果本次测试方式与常规单元测试不同，请详细说明您的测试步骤\
-> 新增/变更内容是否已新增/适配UT测试用例看护，并补充测试自验证截图
+# [Documentation Changes]
 
-# 【CheckList】
-> PR提交人对以下CheckList自检项进行全量自检，自检通过或不涉及，均修改 [ ] 为 [x]
+> Confirm whether documentation changes are involved. If so, reflect them in the PR and briefly describe the changes. If not, fill in "Not applicable"
 
-- [ ] 代码注释完备，正确记录错误日志
-- [ ] 代码实现进行了返回值、空指针等校验
-- [ ] PR标题正确使用类型标签，如：feat、fix、refactor、docs、test等
-- [ ] PR持续集成流水线（CI）执行通过，代码检查无异常
+# [Interface Changes]
+
+> Confirm whether interface changes across code repositories or visible to customers are involved. If so, describe the interfaces and the corresponding changes in detail and reflect them in the documentation. If not, fill in "Not applicable"
+
+# [Functional Verification]
+
+> Describe the test scenarios and test methods. If the test method differs from conventional unit tests, describe your test steps in detail\
+> Confirm whether new or changed content has new or adapted UT test cases, and add self-verification screenshots for the tests
+
+# [Checklist]
+
+> The PR submitter performs a full self-check of the following Checklist items, and changes [ ] to [x] for items that pass or do not apply
+
+- [ ] Code comments are complete and error logs are recorded correctly
+- [ ] The code implementation validates return values, null pointers, and so on
+- [ ] The PR title uses the type labels correctly, such as feat, fix, refactor, docs, test, and so on
+- [ ] The PR continuous integration (CI) pipeline passes and the code check has no exceptions

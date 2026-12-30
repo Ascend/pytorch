@@ -37,7 +37,7 @@ Tag 遵循以下格式：
 
 ### 26.2.0版本Tag列表
 
-如下所示是TorchNPU最新发布的26.2.0版本的所有镜像tags，历史版本所有的Tag请参考[Supported Tags](https://gitcode.com/Ascend/pytorch/blob/master/docker/supported_tags.md)
+如下所示是TorchNPU最新发布的26.2.0版本的所有镜像tags，历史版本所有的Tag请参考[Supported Tags](supported_tags.zh-CN.md)
 
 - `2.14.0-cann9.2.0-310p-ubuntu22.04-py3.12`
 - `2.14.0-cann9.2.0-310p-openeuler24.03-py3.12`

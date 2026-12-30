@@ -1,70 +1,70 @@
-# 简介
+# Introduction
 
-test目录为PTA相关的测试用例。
+The test directory contains test cases related to PTA.
 
-## 安装依赖
+## Install Dependencies
 
 `pip3 install -r requirements.txt`
 
-## 补全脚本
+## Complete the Scripts
 
-该操作需要联网
+This operation requires network access.
 
 ```shell
 cd test
 bash get_synchronized_files.sh
 ```
 
-通过以上操作，会自动补齐testfiles_synchronized.txt和testfolder_synchronized.txt中的文件或文件夹。
+The operations above automatically complete the files or folders listed in testfiles_synchronized.txt and testfolder_synchronized.txt.
 
-## 跳过失败用例
+## Skip Failing Test Cases
 
 `export DISABLED_TESTS_FILE=./unsupported_test_cases/.pytorch-disabled-tests.json`
 
-如果不是在test目录下运行测试用例，需要传入.pytorch-disabled-tests.json的绝对路径。
+If the test cases are not run from the test directory, pass the absolute path of .pytorch-disabled-tests.json.
 
-## 执行方式
+## Execution Methods
 
-### 执行单个测试脚本
+### Run a Single Test Script
 
-运行以test开头的文件。以test_autocast.py为例：
+Run files whose names start with test. Take test_autocast.py as an example:
 
-方式一：
+Method 1:
 
 `python test_autocast.py`
 
-方式二：
+Method 2:
 
 `python run_test.py -i test_autocast`
 
-说明：部分以test开头的脚本不是直接运行的脚本，比如jit中的测试脚本是通过test_jit.py执行的。
+Note: Some scripts whose names start with test are not run directly. For example, the test scripts under jit run through test_jit.py.
 
-### 执行具体的用例
+### Run Specific Test Cases
 
-通过-k参数传入具体的用例名。以test_autocast.py为例：
+Pass the specific test case name through the -k parameter. Take test_autocast.py as an example:
 
-方式一：
+Method 1:
 
 `python test_autocast.py -v -k test_autocast_nn_fp32`
 
-方式二：
+Method 2:
 
 `python run_test.py -v -i test_autocast -- -k test_autocast_nn_fp32`
 
-### 执行全量UT的方式
+### Run the Full UT Suite
 
 ```shell
-# 进入到test目录的上一级
+# go to the parent directory of the test directory
 cd ../
 ```
 
-运行非分布式全量用例：
+Run the full non-distributed test cases:
 
 ```shell
 python ci/access_control_test.py --all
 ```
 
-运行分布式全量用例：
+Run the full distributed test cases:
 
 ```shell
 python ci/access_control_test.py --distributed
@@ -72,17 +72,17 @@ python ci/access_control_test.py --distributed
 
 ## FAQ
 
-1. 报错："dictionary changed size during iteration".
+1. Error: "dictionary changed size during iteration".
 
-    如果python 环境是3.8.1版本，报错在unitest/case.py中，可考虑是sys.modules被修改导致的。第三方包可能会有对sys.modules的修改，比如beartype。 
-    此问题为python 3.8.1版本/3.9.0版本的已知bug，可按照 https://github.com/python/cpython/issues/73806 中修改方式修改，将
+    If the Python environment is version 3.8.1 and the error occurs in unitest/case.py, the cause may be that sys.modules has been modified. Third-party packages may modify sys.modules, for example, beartype.
+    This is a known bug in Python 3.8.1/3.9.0. Apply the fix described at https://github.com/python/cpython/issues/73806: change
     `for v in sys.modules.values()` 
-    改为
+    to
     `for v in list(sys.modules.values())`
 
-    可用于复现问题的用例：
+    Test case that reproduces the problem:
     `python test_jit.py -v -k test_annotated_empty_dict`
 
-2. test_public_bindings.py 用例的功能
+2. Purpose of the test_public_bindings.py test case
 
-    该用例是为了校验接口的公开规范性，如果该用例报错，请确认报错的接口是否要公开，并按照报错的提示进行修改。
+    This test case verifies the public API specification. If it reports an error, confirm whether the reported API should be public, and modify it according to the error message.

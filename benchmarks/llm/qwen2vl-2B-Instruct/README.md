@@ -1,40 +1,40 @@
-# qwen2vl-2B-Instruct 微调训练
+# qwen2vl-2B-Instruct Finetuning Training
 
-本 README 说明如何使用 **qwen2vl-2B-Instruct** 模型权重，结合 **pixparse/cc12m-wds** 提供的 `cc12images` 示例数据，完成数据下载、预处理与训练启动（含 eager / torch.compile 两种模式）。
-
----
-
-## 目录
-
-- [1. 模型权重](#1-模型权重)
-- [2. 数据获取和预处理](#2-数据获取和预处理)
-- [3. 模型训练](#3-模型训练)
-  - [3.1 eager mode（默认）](#31-eager-mode默认)
-  - [3.2 启用 torchcompile（可选）](#32-启用-torchcompile可选)
-  - [3.3 采集profile文件（可选）](#33-采集profile文件可选)
+This README describes how to use the **qwen2vl-2B-Instruct** model weights with the `cc12images` sample data provided by **pixparse/cc12m-wds** to complete data download, preprocessing, and training startup (including both eager and torch.compile modes).
 
 ---
 
-## 1. 模型权重
+## Table of Contents
 
-- Hugging Face 模型：**mistralai/Mamba-Codestral-7B-v0.1**  
+- [1. Model Weights](#1-model-weights)
+- [2. Data Acquisition and Preprocessing](#2-data-acquisition-and-preprocessing)
+- [3. Model Training](#3-model-training)
+  - [3.1 eager mode (default)](#31-eager-mode-default)
+  - [3.2 Enable torch.compile (optional)](#32-enable-torchcompile-optional)
+  - [3.3 Collect profile files (optional)](#33-collect-profile-files-optional)
+
+---
+
+## 1. Model Weights
+
+- Hugging Face model: **mistralai/Mamba-Codestral-7B-v0.1**  
   https://huggingface.co/mistralai/Mamba-Codestral-7B-v0.1
 
-- 可使用如下的自定义脚本下载
+- Download it with the following custom script:
 
 ```bash
 python ../utils/download_hf.py --model Qwen/Qwen2-VL-2B-Instruct --save_path ./Qwen2-VL-2B-Instruct
 ```
 
-### 环境提示
+### Environment Note
 
-本项目依赖已整理到 `requirements.txt`，可直接安装：
+The dependencies for this project are listed in `requirements.txt`. Install them directly:
 
 ```bash
 pip install -r ../utils/requirements.txt
 ```
 
-## 2. 数据获取和预处理
+## 2. Data Acquisition and Preprocessing
 
 ```bash
 pip install -U huggingface_hub webdataset pillow
@@ -44,34 +44,33 @@ python build_dataset.py \
   --img-dir ./cc12m_dataset
 ```
 
-## 3. 模型训练
+## 3. Model Training
 
-训练脚本：`run_train.sh`
+Training script: `run_train.sh`
 
-开始训练前，请修改脚本中的路径参数：
+Before starting training, modify the path parameters in the script:
 
-- 模型权重路径
-- 训练数据路径
+- Model weights path
+- Training data path
 
-### 3.1 eager mode（默认）
+### 3.1 eager mode (default)
 
 ```bash
 bash run_train.sh
 ```
 
-### 3.2 启用 `torch.compile`（可选）
+### 3.2 Enable `torch.compile` (optional)
 
-可通过添加 `--enable_compile` 选项运行图模式
-当在 GPU 上训练时，默认后端使用triton；当在 NPU 上训练时，可进一步指定后端为 mlir 或 dvm，默认使用 mlir。
+Add the `--enable_compile` option to run in graph mode. When training on a GPU, the default backend is triton. When training on an NPU, specify the backend as mlir or dvm; mlir is used by default.
 
-**默认后端（mlir，可不写 --npu-backend）：**
+**Default backend (mlir; `--npu-backend` can be omitted):**
 
 ```bash
 bash run_train.sh \
   --enable_compile
 ```
 
-**显式指定后端为 mlir：**
+**Explicitly set the backend to mlir:**
 
 ```bash
 bash run_train.sh \
@@ -79,7 +78,7 @@ bash run_train.sh \
   --npu-backend mlir
 ```
 
-**切换后端为 dvm：**
+**Switch the backend to dvm:**
 
 ```bash
 bash run_train.sh \
@@ -87,7 +86,7 @@ bash run_train.sh \
   --npu-backend dvm
 ```
 
-当在 NPU 上训练时，可通过 `--mfusion` 参数开启 MFusion 图算融合优化功能, 配合不同的NPU图模式后端, 进一步提升模型的性能，使用示例如下
+When training on an NPU, use the `--mfusion` parameter to enable the MFusion graph-operator fusion optimization, which works with different NPU graph-mode backends to further improve model performance. The usage example is as follows:
 
 ```bash
 bash run_train.sh \
@@ -96,9 +95,9 @@ bash run_train.sh \
   --mfusion
 ```
 
-### 3.3 采集profile文件（可选）
+### 3.3 Collect profile files (optional)
 
-脚本已支持 `--enable_profiler` 这样的开关，开启方式为：
+The script already supports a switch such as `--enable_profiler`. Enable it as follows:
 
 ```bash
 bash run_train.sh \
@@ -107,4 +106,4 @@ bash run_train.sh \
   --profiler_end_step 6 \
 ```
 
-可以通过 `--profiler_start_step` 和 `--profiler_end_step` 分别设置profile开始和结束步数。
+Use `--profiler_start_step` and `--profiler_end_step` to set the start and end steps of the profiler, respectively.

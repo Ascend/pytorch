@@ -2,39 +2,39 @@
 
 ---
 
-## 1. 项目概述
+## 1. Project Overview
 
-本项目实现了名为 **SimpleV1SparseDrive** 的模型结构，整体由以下模块组成：
+This project implements a model architecture named **SimpleV1SparseDrive**, which consists of the following modules:
 
-| 模块 | 说明 |
+| Module | Description |
 |------|------|
 | `data_preprocessor` | `BaseDataPreprocessor()` |
-| `img_backbone` | ResNet（包含大量 `BatchNorm2d`） |
+| `img_backbone` | ResNet (with a large number of `BatchNorm2d` layers) |
 | `img_neck` | FPN |
 | `head` | `V1SparseDriveHead` |
-| ├─ `det_head` | Sparse4DHeadLike（含 DeformableFeatureAggregation / FlashAttention / Refinement） |
+| ├─ `det_head` | Sparse4DHeadLike (with DeformableFeatureAggregation / FlashAttention / Refinement) |
 | ├─ `map_head` | Sparse4DHeadLike |
-| └─ `motion_plan_head` | Motion & Planning（含多层 FlashAttention / FFN / refinement） |
-| `depth_branch` | DenseDepthNetLike（3 个 depth layer） |
+| └─ `motion_plan_head` | Motion & Planning (with multi-layer FlashAttention / FFN / refinement) |
+| `depth_branch` | DenseDepthNetLike (3 depth layers) |
 | `grid_mask` | GridMask |
 
 ---
 
-## 2. 环境与依赖
+## 2. Environment and Dependencies
 
-### 2.1 硬件/系统要求
+### 2.1 Hardware/System Requirements
 
-- Ascend NPU 环境已正确安装（驱动 / CANN 等）
+- The Ascend NPU environment is installed correctly (driver / CANN, and so on)
 
-### 2.2 Pip 环境包（已验证可复现）
+### 2.2 Pip Environment Packages (verified reproducible)
 
-- 基础依赖包
+- Basic dependency packages
 
 ```bash
 pip install -r requirement.txt
 ```
 
-- 源码安装mmcv
+- Install mmcv from source
 
 ```bash
 git clone -b 1.x https://github.com/open-mmlab/mmcv.git
@@ -43,28 +43,28 @@ MMCV_WITH_OPS=1 FORCE_NPU=1 python setup.py install
 cd ..
 ```
 
-> 建议固定上述版本以保证结果可复现。
+> It is recommended to pin the versions above to keep the results reproducible.
 
 ---
 
-## 3. 运行训练和验证
+## 3. Run Training and Validation
 
-本工程提供两种运行模式：
+This project provides two run modes:
 
-- **Eager（默认）**：不启用 `torch.compile`，直接动态图执行。
-- **Graph/Compile**：通过 `--compile` 启用 `torch.compile`（Inductor 图模式），首步通常包含编译开销。
+- **Eager (default)**: `torch.compile` is not enabled, and execution runs directly in dynamic-graph mode.
+- **Graph/Compile**: enable `torch.compile` (Inductor graph mode) with `--compile`. The first step usually includes compilation overhead.
 
-> 默认运行 **200 step**（如需修改步数，请按工程内 `config.py` 的参数/配置为准）。
+> Run **200 steps** by default (to change the number of steps, follow the parameters/configuration in `config.py` in this project).
 
-### 3.1 训练（生成日志）
+### 3.1 Training (generate logs)
 
-#### 3.1.1 Eager 模式（默认）
+#### 3.1.1 Eager mode (default)
 
 ```bash
 python train.py 2>&1 | tee eager.log
 ```
 
-#### 3.1.2 Graph / torch.compile 模式
+#### 3.1.2 Graph / torch.compile mode
 
 ```bash
 python train.py --npu-backend dvm --compile 2>&1 | tee compile.log

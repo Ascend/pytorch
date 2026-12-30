@@ -6,7 +6,7 @@
 
 |组件|地址|
 |:---|:---|
-|TorchNPU|请参考《[安全声明](../../../SECURITYNOTE.md)》。|
+|TorchNPU|请参考《[安全声明](../../../SECURITYNOTE.zh-CN.md)》。|
 |OpPlugin|请参考《[安全声明](https://gitcode.com/Ascend/op-plugin/blob/master/docs/zh/SECURITYNOTE.md)》。|
 |TorchAir|请参考《[安全声明](https://gitcode.com/Ascend/torchair/blob/master/SECURITY_README.md)》。|
 |Ascend Extension for TensorPipe|请参考《[安全声明](https://gitcode.com/Ascend/Tensorpipe/blob/master/docs/zh/SECURITYNOTE.md)》。|
