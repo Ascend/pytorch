@@ -1,9 +1,14 @@
+import logging
+
 import torch
 import torch.distributed.launcher.api
 
 import torch_npu
 import torch_npu._compat.distributed  # noqa: F401
 from torch_npu._init.patches.patch_manager import PatchManager
+
+
+logger = logging.getLogger(__name__)
 
 
 # 1. Replace PyTorch internal distributed implementations with NPU/HCCL implementations.
@@ -152,8 +157,17 @@ def apply_distributed_methods_patch():
     1. Internal replacements
     2. Public API aliases
     3. Wrapped functions
+    4. PrivateUse1 symm_mem TP op registrations
     """
     _apply_internal_replacements(torch, torch_npu)
     _apply_public_api_aliases(torch, torch_npu)
     _apply_sharded_grad_scaler_patch(torch)
     _apply_wrapped_functions(torch, torch_npu)
+    try:
+        from torch_npu.distributed.symm_mem import register_npu_symm_mem_ops
+        register_npu_symm_mem_ops()
+    except Exception:
+        logger.debug(
+            "Failed to register NPU symm_mem TP fallback operators",
+            exc_info=True,
+        )
