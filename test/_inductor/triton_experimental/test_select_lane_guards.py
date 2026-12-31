@@ -17,7 +17,11 @@ tile. Every fact both decisions need is captured at load() time:
   * ``mask_term_syms``    - the same, per mask term, so Case B can tell the
     replaced inner mask from the rest,
   * ``has_ptr_broadcast`` - ``indexing()`` emitted ``tl.broadcast_to`` on the
-    address, which gives the pointer a real extent at every non-1 slot.
+    address, which gives the pointer a real extent at every non-1 slot,
+  * ``max_index``/``buffer_len`` - highest address the original affine index
+    selects and the target buffer's static storage length, so the widened
+    tail is only emitted when it stays inside the allocation (unknown/dynamic
+    bounds fail closed).
 
 None of these is recovered by parsing the generated kernel body. The first
 block pins each predicate and each dataflow rule on its own; the second drives
@@ -101,6 +105,10 @@ def _target(lane, index, **facts):
         "mask_term_syms": {},
         "has_ptr_broadcast": False,
         "ptr_expand_shape": (),
+        # Unrelated guard fixtures use generous known bounds; bounds tests
+        # override these explicitly.
+        "max_index": 0,
+        "buffer_len": 1 << 30,
     }
     target.update(facts)
     return target
@@ -217,11 +225,20 @@ class TestSelectLaneGuards(TestCase):
         kernel.cse = SimpleNamespace(varname_map={})
         kernel.range_trees = []
         kernel.range_tree_nodes = {
-            x0: SimpleNamespace(root=SimpleNamespace(is_reduction=False))
+            x0: SimpleNamespace(
+                root=SimpleNamespace(is_reduction=False), length=sympy.Integer(4)
+            )
         }
         kernel.args = SimpleNamespace(input=lambda name: f"in_ptr_{name}")
         result_var = _cse_var("tmp0", frozenset({"x0"}), mask_vars=("x0mask",))
-        with mock.patch.object(npu_triton_codegen.ncfg, "select_extract_slice", True):
+        with (
+            mock.patch.object(npu_triton_codegen.ncfg, "select_extract_slice", True),
+            mock.patch.object(
+                NPUTritonKernel,
+                "_select_lane_static_buffer_length",
+                staticmethod(lambda name: 32),
+            ),
+        ):
             kernel._maybe_record_select_lane_load(
                 "in0",
                 result_var,
@@ -242,6 +259,229 @@ class TestSelectLaneGuards(TestCase):
         self.assertEqual(target["mask_term_syms"], {"x0mask": frozenset({"x0"})})
         self.assertTrue(target["has_ptr_broadcast"])
         self.assertEqual(target["ptr_expand_shape"], ("XBLOCK", "4"))
+        self.assertEqual(target["max_index"], 6)
+        self.assertEqual(target["buffer_len"], 32)
+
+    # -- guard: nonzero offset residue and widened-read bounds -------------
+    def _record_lane_target(
+        self, index, *, x0_len=8, x1_len=8, buffer_len=2048
+    ):
+        kernel = object.__new__(NPUTritonKernel)
+        kernel._npu_linearize = True
+        kernel.inside_reduction = False
+        kernel._npu_select_lane_loads = {}
+        kernel.cse = SimpleNamespace(varname_map={})
+        kernel.range_trees = []
+        kernel.range_tree_nodes = {
+            x0: SimpleNamespace(
+                root=SimpleNamespace(is_reduction=False),
+                length=sympy.sympify(x0_len),
+            ),
+            x1: SimpleNamespace(
+                root=SimpleNamespace(is_reduction=False),
+                length=sympy.sympify(x1_len),
+            ),
+        }
+        kernel.args = SimpleNamespace(input=lambda name: f"in_ptr_{name}")
+        result_var = _cse_var("tmp0", frozenset({"x0"}))
+        with (
+            mock.patch.object(npu_triton_codegen.ncfg, "select_extract_slice", True),
+            mock.patch.object(
+                NPUTritonKernel,
+                "_select_lane_static_buffer_length",
+                staticmethod(lambda name: buffer_len),
+            ),
+        ):
+            kernel._maybe_record_select_lane_load(
+                "in0",
+                result_var,
+                index,
+                prepared_index=index,
+                options=SimpleNamespace(expand_str=None, expand_shape=None),
+            )
+        return kernel._npu_select_lane_loads
+
+    def test_select_lane_offset_guard_rejects_unsafe_residue(self):
+        cases = (
+            ("zero_offset", 2 * x0, True),
+            ("aligned_odd_pair_offset", 2 * x0 + 1, True),
+            ("aligned_even_row_offset", 2 * x0 + 8, True),
+            ("aligned_odd_row_offset", 2 * x0 + 9, True),
+            ("negative_constant_offset", 2 * x0 - 1, False),
+            ("symbolic_mod_residue", 2 * x0 + sympy.Mod(x0, 2), False),
+            ("symbolic_floor_residue", 2 * x0 + sympy.floor(x0 / 2), False),
+            ("k4_nonzero_slice_offset", 4 * x0 + 1, False),
+            ("k8_nonzero_slice_offset", 8 * x0 + 3, False),
+            ("odd_outer_stride_with_slice_offset", 3 * x0 + 2 * x1 + 1, False),
+            ("multi_leaf_zero_offset", 128 * x0 + 2 * x1, True),
+            ("multi_leaf_aligned_odd_offset", 128 * x0 + 2 * x1 + 1, True),
+            ("multi_leaf_negative_offset", 128 * x0 + 2 * x1 - 1, False),
+        )
+        for name, index, expected in cases:
+            with self.subTest(name=name):
+                targets = self._record_lane_target(index)
+                self.assertEqual("tmp0" in targets, expected)
+
+    def test_aligned_pair_reads_select_the_odd_column(self):
+        index = 128 * x0 + 2 * x1 + 1
+        targets = self._record_lane_target(index, x0_len=2, x1_len=64, buffer_len=256)
+        target = targets["tmp0"]
+        self.assertEqual(target["residue"], 1)
+        self.assertEqual(target["slice_offset"], 1)
+        self.assertEqual(target["max_index"], 254)
+        target.update(pointer="in_ptr0", value_axis_syms=frozenset({"x0", "x1"}),
+                      mask_terms=("x0mask",), mask_term_syms={"x0mask": frozenset({"x0"})})
+        line = "tmp0 = tl.load(in_ptr0 + (2*x1 + 128*x0 + 1), x1mask, other=0.0)"
+        kernel = self._rewrite_kernel([line], targets)
+        kernel.overrides.extract_slice = mock.Mock(return_value="EXTRACT_SLICE")
+        code = self._run_rewrite(kernel)
+        self.assertIn("_es_sfull0", code)
+        self.assertEqual(kernel.overrides.extract_slice.call_args.args[1], "[0, 1]")
+        self.assertNotIn("128 * x0 + 1", code)
+        # Boundary: buffer_len=256 (==), 257 (>), 255 (<).
+        self.assertTrue(self._record_lane_target(index, x0_len=2, x1_len=64, buffer_len=257))
+        self.assertFalse(self._record_lane_target(index, x0_len=2, x1_len=64, buffer_len=255))
+
+    def test_aligned_2x2_window_offsets_stay_in_bounds(self):
+        # 2x nearest2d backward (avg_pool2d([2, 2])) emits {0, 1, 8, 9} + 2*x1 + 16*x0
+        # over a (2, 3, 8, 8) buffer (384 elements, x0_len=24, x1_len=4).
+        # All 4 loads fit inside 384 when odd offsets read the aligned pair
+        # starting at base_offset = residue - (residue % 2).
+        for residue, expected_base_off, expected_slice_off, expected_max in (
+            (0, 0, 0, 374),
+            (1, 0, 1, 374),
+            (8, 8, 0, 382),
+            (9, 8, 1, 382),
+        ):
+            index = 16 * x0 + 2 * x1 + residue
+            with self.subTest(residue=residue):
+                targets = self._record_lane_target(
+                    index, x0_len=24, x1_len=4, buffer_len=384
+                )
+                self.assertIn("tmp0", targets)
+                target = targets["tmp0"]
+                self.assertEqual(target["residue"], residue)
+                self.assertEqual(target["slice_offset"], expected_slice_off)
+                self.assertEqual(target["max_index"], expected_max)
+                target.update(
+                    pointer="in_ptr0",
+                    value_axis_syms=frozenset({"x0", "x1"}),
+                    mask_terms=("x0mask",),
+                    mask_term_syms={"x0mask": frozenset({"x0"})},
+                )
+                line = f"tmp0 = tl.load(in_ptr0 + ({residue} + 2*x1 + 16*x0), x1mask, other=0.0)"
+                kernel = self._rewrite_kernel([line], targets)
+                kernel.overrides.extract_slice = mock.Mock(return_value="EXTRACT_SLICE")
+                code = self._run_rewrite(kernel)
+                self.assertIn("_es_sfull0", code)
+                self.assertEqual(
+                    kernel.overrides.extract_slice.call_args.args[1],
+                    f"[0, {expected_slice_off}]",
+                )
+                if expected_base_off:
+                    self.assertIn(f"16 * x0 + {expected_base_off}", code)
+                    if expected_slice_off:
+                        self.assertNotIn(f"16 * x0 + {residue}", code)
+                else:
+                    self.assertNotIn(f"16 * x0 + {residue}", code)
+        # Boundary around 384 for the trailing window loads (+8, +9): 383 fails closed.
+        for residue in (8, 9):
+            index = 16 * x0 + 2 * x1 + residue
+            self.assertFalse(
+                self._record_lane_target(index, x0_len=24, x1_len=4, buffer_len=383)
+            )
+            self.assertTrue(
+                self._record_lane_target(index, x0_len=24, x1_len=4, buffer_len=385)
+            )
+
+    def test_select_lane_recording_requires_static_bounds(self):
+        # Unknown target buffer length fails closed.
+        self.assertEqual(
+            self._record_lane_target(2 * x0, buffer_len=None), {}
+        )
+        # Dynamic leaf extent fails closed.
+        dynamic_len = sympy.Symbol("ks_dynamic", integer=True, positive=True)
+        self.assertEqual(
+            self._record_lane_target(2 * x0, x0_len=dynamic_len), {}
+        )
+        # Static bounds record both facts.
+        targets = self._record_lane_target(2 * x0, x0_len=4, buffer_len=32)
+        self.assertIn("tmp0", targets)
+        self.assertEqual(targets["tmp0"]["max_index"], 6)
+        self.assertEqual(targets["tmp0"]["buffer_len"], 32)
+
+    def test_static_buffer_length_reads_layout_and_fails_closed(self):
+        static_buf = SimpleNamespace(
+            get_layout=lambda: SimpleNamespace(
+                size=(5,), stride=(1,), offset=0
+            )
+        )
+        dynamic_buf = SimpleNamespace(
+            get_layout=lambda: SimpleNamespace(
+                size=(sympy.Symbol("ks0"),), stride=(1,), offset=0
+            )
+        )
+        graph = SimpleNamespace(
+            scheduler=None,
+            try_get_buffer=lambda name: {
+                "static": static_buf,
+                "base": static_buf,
+                "dynamic": dynamic_buf,
+            }.get(name),
+        )
+        with npu_triton_codegen.V.set_graph_handler(graph):
+            self.assertEqual(
+                NPUTritonKernel._select_lane_static_buffer_length("static"), 5
+            )
+            self.assertIsNone(
+                NPUTritonKernel._select_lane_static_buffer_length("dynamic")
+            )
+            self.assertIsNone(
+                NPUTritonKernel._select_lane_static_buffer_length("missing")
+            )
+            graph.scheduler = SimpleNamespace(
+                mutation_real_name={"view": "base"}
+            )
+            self.assertEqual(
+                NPUTritonKernel._select_lane_static_buffer_length("view"), 5
+            )
+
+    def test_select_lane_widened_bounds_guard_skips_rewrite(self):
+        line_a = "tmp0 = tl.load(in_ptr0 + (8*x0), x0mask, other=0.0)"
+        base_a = _target(
+            8, 8 * x0,
+            value_axis_syms=frozenset({"x0"}),
+            mask_term_syms={"x0mask": frozenset({"x0"})},
+            max_index=24,
+        )
+        line_b = "tmp0 = tl.load(in_ptr0 + (2*x1 + 128*x0), x1mask, other=0.0)"
+        base_b = _target(
+            2, 2 * x1 + 128 * x0,
+            mask_terms=("x0mask",),
+            value_axis_syms=frozenset({"x0", "x1"}),
+            mask_term_syms={
+                "x1mask": frozenset({"x1"}), "x0mask": frozenset({"x0"})
+            },
+            max_index=30,
+        )
+        for label, line, base, emitted in (
+            ("A", line_a, base_a, "_es_lane0 = tl.arange(0, 8)"),
+            ("B", line_b, base_b, "_es_sfull"),
+        ):
+            for buffer_len, rewritten in ((32, True), (31, False), (30, False)):
+                with self.subTest(case=label, buffer_len=buffer_len):
+                    target = dict(base, buffer_len=buffer_len)
+                    kernel = self._rewrite_kernel([line], {"tmp0": target})
+                    code = self._run_rewrite(kernel)
+                    if rewritten:
+                        self.assertIn(emitted, code)
+                    else:
+                        self.assertEqual(code, line)
+            for missing in ({"max_index": None}, {"buffer_len": None}):
+                with self.subTest(case=label, missing=sorted(missing)):
+                    target = dict(base, **missing)
+                    kernel = self._rewrite_kernel([line], {"tmp0": target})
+                    self.assertEqual(self._run_rewrite(kernel), line)
 
     def test_indexing_capture_tracks_the_emitted_options(self):
         # The select-lane guards read the captured IndexingOptions. The

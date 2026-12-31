@@ -5583,7 +5583,10 @@ class NPUTritonKernel(TritonKernel):
           * the index is affine with integer coefficients (no ModularIndexing /
             FloorDiv residue after removing the linear terms);
           * the minimum coefficient K is in {2,4,8} and there is NO unit-stride
-            leaf — i.e. the innermost memory run is a strided gather of width K.
+            leaf — i.e. the innermost memory run is a strided gather of width K;
+          * every leaf extent and the target buffer's static storage length are
+            known, so the widened read can be bounds-checked (unknown/dynamic
+            bounds fail closed).
 
         The returned ``result_var`` names the exact load line codegen_body will
         rewrite, so no text classification is needed there. Gated on
@@ -5593,9 +5596,12 @@ class NPUTritonKernel(TritonKernel):
         the address's inner extent, the mask block shapes, the axis-sym fact of
         the loaded value, the per-term mask facts, and whether ``indexing()``
         put a ``tl.broadcast_to`` on the pointer (with the shape it broadcast
-        to). They are read off the load's IndexingOptions, ``mask_vars`` and
-        the CSEProxy-maintained CSE metadata while all of them are live, so the
-        rewrite never has to parse or scan the generated body.
+        to). It also records the highest address the affine index selects and
+        the target buffer's static storage length, so the rewrite only widens
+        when the extra lanes stay inside the allocation. They are read off the
+        load's IndexingOptions, ``mask_vars`` and the CSEProxy-maintained CSE
+        metadata while all of them are live, so the rewrite never has to parse
+        or scan the generated body.
         """
         if not ncfg.select_extract_slice:
             return
@@ -5621,20 +5627,56 @@ class NPUTritonKernel(TritonKernel):
             leaves[sym] = int(coeff)
         if not leaves:
             return
-        # Affine: removing all linear terms must leave a pure constant (no sym).
+        # Affine: removing all linear terms must leave a non-negative integer
+        # constant (negative shifts can underflow below pointer 0).
         residue = index - sum(sympy.Integer(c) * s for s, c in leaves.items())
-        if residue.free_symbols:
+        if not isinstance(residue, (int, sympy.Integer)):
+            return
+        residue = int(residue)
+        if residue < 0:
             return
         if any(c == 1 for c in leaves.values()):
             return  # a unit-stride leaf means the inner run is already contiguous
         k = min(leaves.values())
         if k not in (2, 4, 8):
             return
+        slice_offset = residue % k
+        base_offset = residue - slice_offset
+        # For an odd column of aligned stride-2 pairs (e.g. ``1 + 2*x0 + 16*x1``
+        # or ``9 + 2*x0 + 16*x1``), Case B reads the aligned pair from
+        # ``base_offset`` and selects lane 1 via ``extract_slice``. Only k == 2
+        # with even strides is admitted for a nonzero slice_offset.
+        if slice_offset and (k != 2 or any(c % k for c in leaves.values())):
+            return
+        # Widening reads k contiguous lanes per selected element starting from
+        # ``base_offset``, so the widened tail can cross the allocation end on
+        # the final row. Record static bounds here; unknown extents or dynamic
+        # buffers fail closed.
+        max_index = base_offset
+        for sym, coeff in leaves.items():
+            length = getattr(self.range_tree_nodes.get(sym), "length", None)
+            if not isinstance(length, (int, sympy.Integer)):
+                max_index = None
+                break
+            length = int(length)
+            if length <= 0:
+                max_index = None
+                break
+            max_index += coeff * (length - 1)
+        buffer_len = self._select_lane_static_buffer_length(name)
+        if max_index is None or buffer_len is None:
+            return
+        if max_index + k - 1 >= buffer_len:
+            return
         if not isinstance(prepared_index, sympy.Expr):
             prepared_index = index
         self._npu_select_lane_loads[var_name] = {
             "lane": k,
             "index": prepared_index,
+            "residue": residue,
+            "slice_offset": slice_offset,
+            "max_index": max_index,
+            "buffer_len": buffer_len,
             "pointer": self.args.input(name),
             # Shape facts captured here, while the load's IndexingOptions and
             # CSE variables are still live. The rewrite below must not re-derive
@@ -5656,6 +5698,60 @@ class NPUTritonKernel(TritonKernel):
                 str(e) for e in (getattr(options, "expand_shape", None) or ())
             ),
         }
+
+    @staticmethod
+    def _select_lane_static_buffer_length(name: str) -> int | None:
+        """Static element length reachable from ``name``'s pointer, else None.
+
+        Computes the required storage length of the buffer layout only when
+        size, stride and offset are all static integers. Dynamic or unknown
+        buffers fail closed so the select-lane rewrite cannot widen past them.
+        """
+        try:
+            graph = V.graph
+            scheduler = getattr(graph, "scheduler", None)
+            if scheduler is not None:
+                name = getattr(scheduler, "mutation_real_name", {}).get(name, name)
+            buf = graph.try_get_buffer(name)
+            if buf is None:
+                return None
+            layout = buf.get_layout()
+            size = tuple(layout.size)
+            stride = tuple(layout.stride)
+            offset = layout.offset
+        except Exception:
+            return None
+        if len(size) != len(stride):
+            return None
+        values = (*size, *stride, offset)
+        if not all(isinstance(v, (int, sympy.Integer)) for v in values):
+            return None
+        size = tuple(int(v) for v in size)
+        stride = tuple(int(v) for v in stride)
+        offset = int(offset)
+        if any(v <= 0 for v in size) or any(v < 0 for v in stride) or offset != 0:
+            return None
+        return offset + sum((sz - 1) * st for sz, st in zip(size, stride)) + 1
+
+    @staticmethod
+    def _select_lane_widened_bounds_ok(target, width: int) -> bool:
+        """Whether a ``width``-lane widened read stays inside the buffer."""
+        max_index = target.get("max_index")
+        buffer_len = target.get("buffer_len")
+        if not isinstance(max_index, int) or not isinstance(buffer_len, int):
+            return False
+        if not isinstance(width, int) or isinstance(width, bool):
+            return False
+        if (
+            isinstance(max_index, bool)
+            or isinstance(buffer_len, bool)
+            or max_index < 0
+            or width <= 0
+        ):
+            return False
+        # The original affine index selects up to max_index; widening reads
+        # width - 1 additional elements past it on the final row.
+        return max_index + width - 1 < buffer_len
 
     @staticmethod
     def _shape_inner_extent_is_one(shape) -> bool:
@@ -9205,7 +9301,10 @@ class NPUTritonKernel(TritonKernel):
                     counter += 1
                     changed = True
                 continue
-            if indirect_inner:
+            if indirect_inner or target.get("slice_offset", 0):
+                new_lines.append(line)
+                continue
+            if not self._select_lane_widened_bounds_ok(target, lane):
                 new_lines.append(line)
                 continue
 
@@ -9310,7 +9409,22 @@ class NPUTritonKernel(TritonKernel):
         allowed = (2, 4, 8) if IS_TRITON_36_PLUS else (2,)
         if k not in allowed:
             return None
-        base_index = sympy.expand(prepared_index - coeff * inner_symbol)
+        if not self._select_lane_widened_bounds_ok(target, k):
+            return None
+        slice_offset = target.get("slice_offset", 0)
+        expected_residue = target.get("residue", slice_offset)
+        if slice_offset or expected_residue:
+            const_term = prepared_index.as_coeff_Add()[0]
+            if (
+                not isinstance(const_term, (int, sympy.Integer))
+                or int(const_term) != expected_residue
+            ):
+                return None
+        if slice_offset:
+            if k != target["lane"]:
+                return None
+            offsets = ", ".join(str(slice_offset) if s == inner_slot else "0" for s in range(ndim))
+        base_index = sympy.expand(prepared_index - coeff * inner_symbol - slice_offset)
         if base_index.has(inner_symbol):
             return None
         # Mixed-layout guard: the widened lane vector occupies the inner slot,
