@@ -2085,6 +2085,10 @@ def _memoized_downcast(src, dst_dtype):
         or _is_npugraph_tree_warmup_active()
     ):
         return _to_dtype_preserving_layout(src, dst_dtype)
+    # Inference tensors have no version counter: reading `_version` raises
+    # RuntimeError instead of AttributeError, so skip caching for them.
+    if src.is_inference():
+        return _to_dtype_preserving_layout(src, dst_dtype)
     key = id(src)
     try:
         ver = src._version
