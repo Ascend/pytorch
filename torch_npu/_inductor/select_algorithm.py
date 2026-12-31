@@ -536,7 +536,7 @@ class NPUTritonTemplate(TritonTemplate):
                 node.get_name(): runtime_arg.dtype
                 for node, runtime_arg in zip(runtime_nodes, runtime_args)
             }
-            kernel = NPUTritonTemplateKernel(
+            kernel = self.kernel_type(
                 kernel_name=str(Placeholder.KERNEL_NAME),
                 input_nodes=all_input_nodes,
                 output_node=out_node,
@@ -640,7 +640,7 @@ class NPUTritonTemplate(TritonTemplate):
         with (
             patch.object(V.graph, "get_dtype", self._fake_get_dtype(fake_out)),
             V.graph.set_current_device(layout.device),
-            NPUTritonTemplateKernel(
+            self.kernel_type(
                 kernel_name=kernel_name,
                 output_node=fake_out,
                 workspace_arg=workspace_arg,
@@ -713,7 +713,7 @@ class NPUTritonTemplate(TritonTemplate):
         kernel_hash_name = f"triton_{self.name}_{next(self.index_counter)}"
 
         def make_kernel_render(out_node):
-            kernel = NPUTritonTemplateKernel(
+            kernel = self.kernel_type(
                 kernel_name=str(Placeholder.KERNEL_NAME),
                 output_node=out_node,
                 workspace_arg=workspace_arg,
@@ -1138,12 +1138,15 @@ class NPUTritonTemplateKernel(TritonTemplateKernel):
         if kpack:
             triton_meta["kpack"] = kpack
 
+        if self.triton_meta is None:
+            self.triton_meta = triton_meta
+        else:
+            self.triton_meta.update(triton_meta)
         _add_npu_template_compile_options_to_triton_meta(
-            triton_meta,
+            self.triton_meta,
             self.meta,
             self.compile_option_keys,
         )
-        self.triton_meta = triton_meta
 
         inductor_meta = {
             "kernel_name": str(Placeholder.DESCRIPTIVE_NAME),
@@ -1156,6 +1159,7 @@ class NPUTritonTemplateKernel(TritonTemplateKernel):
             inductor_meta["kernel_num_gb"] = num_gb
 
         _add_npu_template_meta_to_inductor_meta(inductor_meta, self.meta)
+        inductor_meta["config_args"] = self.meta
 
         if npu_config.aggresive_autotune:
             inductor_meta["profile_bandwidth_with_do_bench_using_profiling"] = True
@@ -1164,11 +1168,14 @@ class NPUTritonTemplateKernel(TritonTemplateKernel):
             @triton_heuristics.template(
                 num_stages={self.num_stages},
                 num_warps={self.num_warps},
-                triton_meta={triton_meta!r},
+                triton_meta={self.triton_meta!r},
                 inductor_meta={inductor_meta!r},
             )
             @triton.jit
         """
+
+
+NPUTritonTemplate.kernel_type = NPUTritonTemplateKernel
 
 
 def patch_algorithm_selector() -> None:

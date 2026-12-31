@@ -1,11 +1,13 @@
+import ast
 import contextlib
+import textwrap
 from io import StringIO
 from types import SimpleNamespace
 from unittest import mock
 
 import sympy
 import torch
-from torch._inductor import config
+from torch._inductor import config, ir
 from torch._inductor.codegen.triton import TritonScheduling
 from torch._inductor.select_algorithm import AlgorithmSelectorCache
 from torch._inductor.utils import run_and_get_code
@@ -15,6 +17,7 @@ from torch.testing._internal.common_utils import run_tests
 from testutils import TestUtils
 
 import torch_npu  # noqa: F401
+from torch_npu._inductor import select_algorithm as sa
 from torch_npu._inductor.config import catlass as catlass_config
 from torch_npu._inductor.select_algorithm import (
     NPUTemplateCompileOption,
@@ -210,6 +213,142 @@ class TestIndexDtypeDefine(TestUtils):
         with mock.patch.object(TritonScheduling, "can_use_32bit_indexing", return_value=False):
             with self.assertRaises(NotImplementedError):
                 template._write_index_dtype_define(StringIO(), sympy.Symbol("s0"), {})
+
+
+class TestNPUTritonTemplateHook(TestUtils):
+    def _make_template(self, cls=NPUTritonTemplate):
+        template = object.__new__(cls)
+        template.name = "mm"
+        template.manual_output_buffer = None
+        template.compile_options = NPUTemplateCompileOption()
+        template.grid = lambda *args: (1, 1, 1)
+        template.template = object()
+        template.debug = False
+        template.prologue_loads_all_inputs = False
+        return template
+
+    def test_default_kernel_type(self):
+        self.assertIs(NPUTritonTemplate.kernel_type, sa.NPUTritonTemplateKernel)
+
+    def test_custom_kernel_type_used_by_generate_and_runtime_renderer(self):
+        layout = ir.FixedLayout(torch.device("cpu"), torch.float32, [16])
+        kernel = mock.MagicMock()
+        kernel.__enter__.return_value = kernel
+        kernel.args.input_buffers = {}
+        kernel.args.output_buffers = {}
+        kernel.args.inplace_buffers = {}
+        kernel.args.sizevars = {}
+        kernel.subgraph_bodies = set()
+        kernel.render.return_value.finalize_all.return_value = "code"
+        ctor = mock.MagicMock(return_value=kernel)
+
+        class CustomTemplate(NPUTritonTemplate):
+            pass
+
+        CustomTemplate.kernel_type = ctor
+        template = self._make_template(CustomTemplate)
+        graph = mock.Mock()
+        graph.set_current_device.return_value = contextlib.nullcontext()
+        graph.sizevars.size_hints.return_value = []
+        module = SimpleNamespace(__file__="unused.py", key="key")
+        out_node = ir.Buffer(name="final_out", layout=layout)
+        with (
+            V.set_graph_handler(graph),
+            mock.patch.object(sa.PyCodeCache, "load", return_value=module),
+            mock.patch.object(sa, "TritonCPUBenchmarkRequest"),
+            mock.patch.object(sa.TensorMeta, "from_irnodes"),
+            mock.patch.object(sa, "TritonTemplateCaller") as caller,
+            mock.patch.object(
+                sa.TritonScheduling, "can_use_32bit_indexing", return_value=True
+            ),
+        ):
+            template.generate([], layout, 1, 4, call_sizes=[32])
+            make_runtime_renderer_factory = template.make_runtime_renderer_factory(
+                input_nodes=[],
+                runtime_args=[],
+                layout=layout,
+                num_stages=1,
+                num_warps=4,
+            )
+            make_kernel_render = caller.call_args.args[3]
+            make_kernel_render(out_node)
+            make_runtime_renderer_factory(out_node)
+
+        # generate, make_kernel_render and create_renderer must each go
+        # through the overridden kernel_type hook.
+        self.assertEqual(ctor.call_count, 3)
+        self.assertIsNot(ctor.call_args_list[0].kwargs["output_node"], out_node)
+        self.assertIs(ctor.call_args_list[1].kwargs["output_node"], out_node)
+        self.assertIs(ctor.call_args_list[2].kwargs["output_node"], out_node)
+
+    def test_jit_lines_merges_triton_meta_and_emits_config_args(self):
+        layout = ir.FixedLayout(torch.device("cpu"), torch.float32, [16])
+        kernel = object.__new__(sa.NPUTritonTemplateKernel)
+        kernel.args = mock.Mock()
+        kernel.args.python_argdefs.return_value = ([], [], [], [])
+        kernel.use_jit = False
+        kernel.output_node = ir.Buffer(name="out", layout=layout)
+        kernel.meta = {"BLOCK_M": 32, "COMPILE_A": 7}
+        kernel.triton_meta = {
+            "custom_key": "keep",
+            "npu_compile_options": {"USER_OPT": 1},
+        }
+        kernel.compile_option_keys = frozenset({"COMPILE_A"})
+        kernel.reset_to_zero_arg_names = None
+        kernel.num_stages = 1
+        kernel.num_warps = 4
+        with (
+            config.patch({"profile_bandwidth": False, "benchmark_kernel": False}),
+            mock.patch.object(
+                sa.NPUTritonTemplateKernel,
+                "index_dtype",
+                new_callable=mock.PropertyMock,
+                return_value="tl.int32",
+            ),
+            mock.patch(
+                "torch._inductor.runtime.hints.DeviceProperties.create",
+                return_value=None,
+            ),
+            mock.patch(
+                "torch._inductor.codegen.triton.TritonKernel.inductor_meta_common",
+                return_value={},
+            ),
+            mock.patch(
+                "torch._inductor.codegen.triton_utils.signature_to_meta",
+                lambda *args, **kwargs: {},
+            ),
+            mock.patch(
+                "torch._inductor.codegen.triton_utils.equal_1_arg_indices",
+                lambda *args, **kwargs: [],
+            ),
+            mock.patch(
+                "torch._inductor.codegen.triton_utils.config_of",
+                return_value={},
+            ),
+        ):
+            code = kernel.jit_lines()
+
+        # A triton_meta seeded before jit_lines (e.g. by a kernel_type hook)
+        # must survive instead of being clobbered by the freshly built dict.
+        self.assertEqual(kernel.triton_meta["custom_key"], "keep")
+        self.assertEqual(
+            kernel.triton_meta["npu_compile_options"],
+            {"USER_OPT": 1, "COMPILE_A": 7},
+        )
+
+        decorator = ast.parse(
+            textwrap.dedent(code) + "\ndef _fn():\n    pass\n"
+        ).body[0].decorator_list[0]
+        kwargs = {
+            keyword.arg: ast.literal_eval(keyword.value)
+            for keyword in decorator.keywords
+        }
+        self.assertEqual(kwargs["triton_meta"]["custom_key"], "keep")
+        self.assertEqual(
+            kwargs["triton_meta"]["npu_compile_options"],
+            {"USER_OPT": 1, "COMPILE_A": 7},
+        )
+        self.assertEqual(kwargs["inductor_meta"]["config_args"], kernel.meta)
 
 
 class TestSelectAlgorithmCompile(TestUtils):
