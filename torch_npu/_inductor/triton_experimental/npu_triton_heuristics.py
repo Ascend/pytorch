@@ -1770,6 +1770,34 @@ def _add_tile_consistent_config(size_hints, configs, fn, heuristic_type, inducto
     return [extra]
 
 
+def _warn_fp64_downcast_for_kernel(triton_meta, inductor_meta, filename=None):
+    """Report an fp64->fp32 demotion when a kernel module is (re)loaded.
+
+    ``codegen/triton.py`` serializes ``downcast_args`` and the in-kernel
+    ``has_demoted_fp64_ops`` marker into ``triton_meta``.  Reporting here
+    covers both cold compiles (the generated module imports right after
+    codegen) and FX graph cache hits, which skip codegen entirely.  The
+    generated module path (``filename``) is the warn-once source identity, so
+    same-named kernels from different generated sources still warn separately.
+    """
+    if not triton_meta:
+        return
+    downcast_args = triton_meta.get("downcast_args") or {}
+    has_demoted = bool(triton_meta.get("has_demoted_fp64_ops"))
+    if not downcast_args and not has_demoted:
+        return
+    # Lazy import: generated kernels import this module at runtime; pull the
+    # codegen helpers only for kernels that actually demoted fp64.
+    from .codegen.triton import _warn_fp64_downcast
+    kernel_name = (inductor_meta or {}).get("kernel_name") or "<unknown>"
+    _warn_fp64_downcast(
+        downcast_args,
+        kernel_name,
+        has_demoted,
+        kernel_hash=filename,
+    )
+
+
 def cached_autotune(
     size_hints: Optional[List[int]],
     configs: List[Config],
@@ -1794,6 +1822,7 @@ def cached_autotune(
     # active with inductor coordinate_descent_tuning=True, off by default)
     # are refused at the _precompile_config choke point they share with every
     # other compile path.
+    _warn_fp64_downcast_for_kernel(triton_meta, inductor_meta, filename)
     load_kernel = pop_compiled_triton_kernel_loader(inductor_meta.get("kernel_name"))
     if load_kernel is not None:
         kernel = load_kernel()

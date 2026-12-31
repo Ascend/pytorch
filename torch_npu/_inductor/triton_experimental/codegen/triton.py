@@ -19,6 +19,7 @@ import contextlib
 import contextvars
 import functools
 import inspect
+import logging
 import math
 import struct
 from typing import (
@@ -189,6 +190,111 @@ def _npu_inductor_backend() -> str:
     import torch_npu._inductor as _npu_inductor
 
     return _npu_inductor._get_backend()
+
+
+_te_log = logging.getLogger(__name__)
+
+# fp64 arguments demoted to fp32 pointers / intermediate f64 computation demoted
+# to fp32, keyed by (kernel name, source hash, demoted argument set, intermediate
+# flag) so each affected kernel warns once per process instead of per compile.
+_warned_fp64_args = set()
+
+
+def _mark_demoted_fp64():
+    """Flag the current kernel as doing fp64 math that codegen demoted to fp32."""
+    try:
+        kernel = getattr(V, "kernel", None)
+    except Exception:
+        return
+    if kernel is not None:
+        kernel._npu_demoted_fp64_ops = True
+
+
+def _fp64_downcast_message(downcast_args, kernel_name, has_demoted_fp64_ops=False):
+    items = downcast_args or {}
+    ptrs = sorted(k for k, v in items.items() if v == "*fp64")
+    scalars = sorted(k for k, v in items.items() if v == "fp64")
+    parts = []
+    if ptrs:
+        parts.append(
+            "fp64 pointer argument(s) %s are emitted with fp32 pointers because "
+            "the NPU has no fp64 load; this kernel computes in fp32 and f64 "
+            "results lose precision" % ", ".join(ptrs)
+        )
+    if scalars:
+        parts.append(
+            "fp64 scalar argument(s) %s are demoted to fp32 because the NPU has "
+            "no fp64 compute; f64 results lose precision" % ", ".join(scalars)
+        )
+    if has_demoted_fp64_ops:
+        # A kernel that already declares fp64/*fp64 arguments must not claim
+        # they are 32-bit; only a purely internal f64 demotion is invisible in
+        # the signature.
+        suffix = "" if (ptrs or scalars) else (
+            " although the declared arguments are 32-bit"
+        )
+        parts.append(
+            "intermediate f64 computation was demoted to fp32%s; that f64 "
+            "intermediate loses precision" % suffix
+        )
+    if not parts:
+        return None
+    return "triton_experimental: kernel %s: %s" % (kernel_name, "; ".join(parts))
+
+
+def _warn_fp64_downcast(downcast_args, kernel_name, has_demoted_fp64_ops=False,
+                        kernel_hash=None):
+    """Emit the fp64->fp32 warning once per (kernel, source, args, kind).
+
+    Kept separate from :func:`_check_fp64_downcast` so the runtime reload
+    path (``npu_triton_heuristics.cached_autotune``) can report the demotion
+    when an FX graph cache hit skips codegen; ``strict_fp64`` stays a
+    compile-time failure.
+    """
+    msg = _fp64_downcast_message(downcast_args, kernel_name, has_demoted_fp64_ops)
+    if msg is None:
+        return
+    key = (
+        kernel_name,
+        kernel_hash,
+        tuple(sorted((k, v) for k, v in (downcast_args or {}).items()
+                     if v in ("fp64", "*fp64"))),
+        bool(has_demoted_fp64_ops),
+    )
+    if key in _warned_fp64_args:
+        return
+    _warned_fp64_args.add(key)
+    _te_log.warning(msg)
+
+
+def _check_fp64_downcast(downcast_args, kernel_name, has_demoted_fp64_ops=False,
+                         warn=True, kernel_hash=None):
+    """Report a kernel-level fp64->fp32 demotion; strict mode makes it fatal.
+
+    ``downcast_args`` lists demoted signature pointers and scalars.  f64 that
+    never reaches the signature (an in-kernel ``to(float64)`` with fp32 inputs
+    and outputs) is carried by ``has_demoted_fp64_ops``, set by the cast/constant
+    overrides via :func:`_mark_demoted_fp64`.
+
+    ``kernel_hash`` participates in the warn-once key: after
+    ``torch._dynamo.reset()`` a different kernel can reuse the same
+    descriptive name (e.g. two ``sum`` kernels of different shapes are both
+    ``triton_unk_fused_sum_0``), and without it the second one would be
+    silently swallowed.  Codegen passes the source hash; runtime reloads pass
+    the generated module path via ``cached_autotune``.
+    """
+    msg = _fp64_downcast_message(downcast_args, kernel_name, has_demoted_fp64_ops)
+    if msg is None:
+        return
+    if ncfg.strict_fp64:
+        raise RuntimeError(
+            msg + "; set config.strict_fp64=False to accept the downgrade"
+        )
+    if not warn:
+        return
+    _warn_fp64_downcast(
+        downcast_args, kernel_name, has_demoted_fp64_ops, kernel_hash=kernel_hash
+    )
 
 
 _original_check_shape = None
@@ -1589,7 +1695,10 @@ def npu_triton_compute_type(dtype):
         triton_type_name = "int1"
     elif triton_type_name == "float64":
         # No fp64 hardware support; compute in fp32, matching the
-        # signature-level downcast in codegen_kernel.
+        # signature-level downcast in codegen_kernel.  Mark the kernel so the
+        # scheduling layer reports f64 intermediates that never reach the
+        # signature.
+        _mark_demoted_fp64()
         triton_type_name = "float32"
     elif (
         triton_type_name in ("float16", "bfloat16")
@@ -2878,6 +2987,7 @@ class NPUTritonKernelOverrides(TritonKernelOverrides):
     @staticmethod
     def to_dtype(x, dtype: torch.dtype, src_dtype=None, use_compute_types=True):
         if dtype == torch.float64:
+            _mark_demoted_fp64()
             dtype = torch.float32
         elif dtype == torch.int64 and not getattr(
             V.kernel, "_npu_int64_exempt", False
@@ -2896,6 +3006,7 @@ class NPUTritonKernelOverrides(TritonKernelOverrides):
             V.kernel._npu_has_wide_i64_const = True
             return _npu_wide_int_constant(value)
         if dtype == torch.float64:
+            _mark_demoted_fp64()
             dtype = torch.float32
         elif dtype == torch.int64 and not getattr(
             V.kernel, "_npu_int64_exempt", False
@@ -8303,6 +8414,20 @@ class NPUTritonKernel(TritonKernel):
                 downcast_args[k] = v
                 triton_meta_signature[k] = "*i32"
 
+        # Record the demotion on the kernel; the scheduling layer reports it
+        # once the descriptive kernel name is resolved (see
+        # _check_fp64_downcast).  Strict mode is fatal here so a direct
+        # codegen_kernel() caller cannot bypass it; _finalize_kernels defers
+        # this raise until after define_kernel() knows the real kernel name.
+        self._npu_fp64_downcast_args = downcast_args
+        if ncfg.strict_fp64 and not getattr(self, "_npu_fp64_strict_deferred", False):
+            _check_fp64_downcast(
+                downcast_args,
+                "codegen",
+                getattr(self, "_npu_demoted_fp64_ops", False),
+                warn=False,
+            )
+
         triton_meta: dict = {
             "signature": triton_meta_signature,
             **({"downcast_args": downcast_args} if downcast_args else {}),
@@ -8474,6 +8599,13 @@ class NPUTritonKernel(TritonKernel):
         # silently drops tiles. The heuristics launches the exact tile count
         # when this flag is False.
         inductor_meta["npu_linearize"] = self._npu_linearize
+
+        # codegen_body() above can demote in-kernel fp64 (to_dtype/constant)
+        # after triton_meta was built; serialize that flag for the runtime
+        # reload path (FX graph cache hits skip codegen and only run the
+        # cached_autotune decorator).
+        if getattr(self, "_npu_demoted_fp64_ops", False):
+            triton_meta["has_demoted_fp64_ops"] = True
 
         for helper in self.helper_functions:
             code.writeline("")
@@ -10450,12 +10582,22 @@ class NPUTritonScheduling(TritonScheduling):
             MultiKernel.merge_workspaces_inplace(ks)
             for k in ks:
                 with V.set_kernel_handler(k):
+                    # Defer strict_fp64's raise in codegen_kernel() so the
+                    # error uses the descriptive name from define_kernel().
+                    k._npu_fp64_strict_deferred = True
                     src_code = k.codegen_kernel()
                 kernel_name = self.define_kernel(src_code, node_schedule, k)
                 log.debug("Generating kernel code with kernel_name: %s", kernel_name)
+                # Strict mode is fatal with the descriptive name; the default
+                # warning is emitted when the kernel module loads through
+                # cached_autotune, which also covers FX graph cache hits.
+                _check_fp64_downcast(
+                    getattr(k, "_npu_fp64_downcast_args", {}),
+                    kernel_name,
+                    getattr(k, "_npu_demoted_fp64_ops", False),
+                    warn=False,
+                )
                 k.kernel_name = kernel_name
-                from torch._inductor.codecache import code_hash
-                k.code_hash = code_hash(src_code)
 
         kernels = _codegen_kernels(allow_rsplit=True)
         # r-axis cross-core split was decided before Pass 2 codegen so masks,

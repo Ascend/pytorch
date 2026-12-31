@@ -206,6 +206,13 @@ fulltile_x0_filter: bool = True
 # Feature gates -- default OFF (experimental / opt-in).
 # =====================================================================
 
+# Emit an error instead of a warning when a kernel demotes fp64 to fp32: the NPU
+# has no fp64 load, so those kernels are emitted with fp32 pointers (or compute
+# f64 intermediates in fp32) and every f64 computation silently loses precision.
+# Opt-in so the default path keeps compiling; set True to make the downgrade a
+# build-time failure.
+strict_fp64: bool = False
+
 # Drop the dead accumulator ``tl.where`` guard in reductions (SSA proof over
 # per-load pad-lane facts, not text matching).
 elide_reduction_where: bool = True
