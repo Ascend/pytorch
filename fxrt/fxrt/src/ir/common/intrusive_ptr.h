@@ -229,7 +229,7 @@ class IntrusivePtr {
    * @brief Checks if the pointer is null.
    * @return true if the pointer is null, false otherwise.
    */
-  bool operator==(const nullptr_t&) const {
+  bool operator==(const std::nullptr_t&) const {
     return ptr_ == nullptr;
   }
 
@@ -237,7 +237,7 @@ class IntrusivePtr {
    * @brief Checks if the pointer is not null.
    * @return true if the pointer is not null, false otherwise.
    */
-  bool operator!=(const nullptr_t&) const {
+  bool operator!=(const std::nullptr_t&) const {
     return ptr_ != nullptr;
   }
 

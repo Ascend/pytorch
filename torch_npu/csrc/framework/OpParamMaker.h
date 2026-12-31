@@ -122,13 +122,13 @@ class AclTensorDescMaker {
   AclTensorDescMaker& SetRange(const c10::SmallVector<int64_t, N>& rangs) {
     int arryDim = rangs.size() == 0 ? 0 : rangs.size() / 2;
 
-    int64_t range[arryDim][2];
+    std::vector<std::array<int64_t, 2>> range(arryDim);
     for (int i = 0, j = 0; i < arryDim; i++, j += 2) {
       range[i][0] = rangs[j];
       range[i][1] = rangs[j + 1];
     }
 
-    aclSetTensorShapeRange(desc, arryDim, range);
+    aclSetTensorShapeRange(desc, arryDim, reinterpret_cast<int64_t(*)[2]>(range.data()));
     return *this;
   }
 

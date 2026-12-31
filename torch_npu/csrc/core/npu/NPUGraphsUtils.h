@@ -25,7 +25,7 @@ struct C10_NPU_API NPUStreamCaptureModeGuard {
   ~NPUStreamCaptureModeGuard() {}
 
  private:
-  aclmdlRICaptureMode strictness_;
+  [[maybe_unused]] aclmdlRICaptureMode strictness_;
 };
 
 // Protects against enum aclmdlRICaptureStatus implementation changes.

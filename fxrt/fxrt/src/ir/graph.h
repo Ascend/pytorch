@@ -14,7 +14,7 @@ namespace fxrt {
 namespace ir {
 class Value;
 using ValuePtr = IntrusivePtr<Value>;
-class Graph;
+struct Graph;
 using GraphPtr = IntrusivePtr<Graph>;
 } // namespace ir
 } // namespace fxrt

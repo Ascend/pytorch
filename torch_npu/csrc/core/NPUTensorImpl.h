@@ -30,8 +30,8 @@ class NPUTensorImpl : public c10::TensorImpl {
  public:
   NPUTensorImpl(const NPUTensorImpl&) = delete;
   NPUTensorImpl& operator=(const NPUTensorImpl&) = delete;
-  NPUTensorImpl(NPUTensorImpl&&) = default;
-  NPUTensorImpl& operator=(NPUTensorImpl&&) = default;
+  NPUTensorImpl(NPUTensorImpl&&) = delete;
+  NPUTensorImpl& operator=(NPUTensorImpl&&) = delete;
   ~NPUTensorImpl();
 };
 

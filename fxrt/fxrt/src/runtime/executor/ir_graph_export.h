@@ -31,7 +31,7 @@
 
 namespace fxrt {
 namespace ir {
-class Graph;
+struct Graph;
 } // namespace ir
 
 namespace runtime {

@@ -67,7 +67,7 @@ class AclnnExecutor {
     }
 
     opExecutor_ = opExecutor;
-    releaseParamsFunc_ = [convertedParams, this]() { ReleaseConvertedParams(convertedParams); };
+    releaseParamsFunc_ = [convertedParams]() { ReleaseConvertedParams(convertedParams); };
   }
 
   template <typename... Args>
