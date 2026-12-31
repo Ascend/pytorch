@@ -2028,6 +2028,7 @@ def _register_npu_inductor_fallbacks():  # noqa: F811
     _register_dtype_aware_triton_routing()
     _wrap_scan_safe_domain_guard()
     _register_convolution_bias_routing()
+    _register_foreach_pow_integer_guard()
     _register_precision_fallbacks()
 
 
@@ -2586,6 +2587,32 @@ def _register_convolution_bias_routing():
         routed._npu_conv_bias_routing = True
         lowerings[key] = routed
 
+
+def _register_foreach_pow_integer_guard():
+    """aten._foreach_pow.List: integer dtypes must not reach the upstream
+    foreach pow lowering.  Upstream ``pow`` lowers integer TensorBox exponents
+    through fallback_pow_tensor_tensor -> FallbackKernel; under
+    BackendFeature.FOREACH the extern output is registered into the foreach
+    operation_list and FusedSchedulerNode.__init__ crashes reading ``.group``
+    off an ExternKernelSchedulerNode.  Route any integer-dtype input to one
+    native fallback at the foreach entry (upstream pow falls back for integer
+    tensors anyway) instead of letting each list element become a fallback
+    pow.  Float dtypes keep the TE Triton kernel (1.78x fp32 / 1.62x bf16 at
+    8x1024x1024, review-measured on 950DT)."""
+    op = torch.ops.aten._foreach_pow.List
+    upstream = lowerings.get(op)
+    if upstream is None or getattr(upstream, "_npu_foreach_pow_int_guard", False):
+        return
+    native = fallback_handler(op, add_to_fallback_set=False)
+
+    def guarded(*args, _upstream=upstream, _native=native, **kwargs):
+        for arg in tree_leaves((args, kwargs)):
+            if hasattr(arg, "get_dtype") and is_integer_dtype(arg.get_dtype()):
+                return _native(*args, **kwargs)
+        return _upstream(*args, **kwargs)
+
+    guarded._npu_foreach_pow_int_guard = True
+    lowerings[op] = guarded
 
 def _register_precision_fallbacks():
     """Guard full-width values after fallback and dtype routing registration.
