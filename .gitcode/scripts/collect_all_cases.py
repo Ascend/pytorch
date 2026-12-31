@@ -933,6 +933,8 @@ def main():
     skip_list_paths = list(args.skip_list) if args.skip_list else []
     if args.disabled_testcases:
         skip_list_paths.append(args.disabled_testcases)
+    if getattr(args, "obs_blacklist", None):
+        skip_list_paths.append(args.obs_blacklist)
     skip_dict = load_skip_list(skip_list_paths if skip_list_paths else None)
     method_skip = load_disabled_methods(args.disabled_methods)
 
@@ -1345,6 +1347,14 @@ def parse_args():
         default=None,
         help="Path to disabled testcases JSON (legacy format). "
              "Internally merged into --skip-list.",
+    )
+    parser.add_argument(
+        "--obs-blacklist",
+        default=None,
+        help="Path to OBS-downloaded failure blacklist JSON ({nodeid: reason}). "
+             "Downloaded once by the collect job (nightly_master_blacklist.json), "
+             "filtered at collect stage only — runtime does NOT re-filter it. "
+             "Missing file is tolerated (skip-list load warns and skips).",
     )
     parser.add_argument(
         "--disabled-methods",

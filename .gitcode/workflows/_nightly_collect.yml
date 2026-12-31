@@ -46,6 +46,17 @@ on:
         required: false
         type: string
         default: "npu=8"
+      # OBS 失败用例黑名单: 收集阶段下载一次并在收集期过滤(运行时不再过滤)
+      FAILURE_BLACKLIST_KEY:
+        description: OBS failure blacklist object key
+        required: false
+        type: string
+        default: "pta/nightly/nightly_master_blacklist.json"
+      OBS_ENDPOINT:
+        description: OBS endpoint
+        required: false
+        type: string
+        default: "obs.cn-north-4.myhuaweicloud.com"
 
 jobs:
   collect:
@@ -86,6 +97,17 @@ jobs:
           bash .gitcode/scripts/setup_npu_test_env.sh \
             --wheel-artifact-dir ./
 
+      - name: Download failure blacklist from OBS
+        run: |
+          set +e
+          # 缺失/404 不阻塞收集: 下载失败打印 WARNING, collect_all_cases.py
+          # 侧 load_skip_list 对缺失文件也有跳过机制(双保险)
+          curl -sSf -o nightly_master_blacklist.json \
+            "https://pytorch-package.${{ inputs.OBS_ENDPOINT }}/${{ inputs.FAILURE_BLACKLIST_KEY }}" \
+            2>/dev/null \
+            || echo "WARNING: OBS failure blacklist not available, collect continues without it"
+          ls -la nightly_master_blacklist.json 2>/dev/null || true
+
       - name: Collect and shard test cases
         run: |
           source /usr/local/Ascend/cann/set_env.sh 2>/dev/null || true
@@ -103,6 +125,7 @@ jobs:
             --error-log-dir collection_errors \
             --parallel "${{ inputs.COLLECT_PARALLEL }}" \
             --disabled-testcases .gitcode/config/disabled_testcases.json \
+            --obs-blacklist nightly_master_blacklist.json \
             --disabled-methods .gitcode/config/disabled_test_methods.json \
             --pt-disabled-tests test/unsupported_test_cases/.pytorch-disabled-tests.json \
             --pt-disabled-report cases-shards/pt_db_report.json
