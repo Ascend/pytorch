@@ -6,12 +6,14 @@ os.environ.setdefault("TORCHINDUCTOR_NPU_BACKEND", "triton_experimental")
 
 import sympy
 import torch
+from torch._inductor import dependencies
 from torch._inductor.codegen.triton import IndexingOptions, TritonKernel
 from torch._inductor.fx_passes.control_dependencies import control_deps
 from torch._inductor.utils import run_and_get_code
 from torch.testing._internal.common_utils import TestCase, run_tests
 from torch.utils._ordered_set import OrderedSet
 from torch.utils._sympy.functions import FloorDiv, ModularIndexing
+from torch.utils._sympy.symbol import SymT, make_symbol
 
 import torch_npu  # noqa: F401
 import torch_npu._inductor  # noqa: F401
@@ -23,9 +25,119 @@ from torch_npu._inductor.triton_experimental import lowering_fallback_list
 from torch_npu._inductor.triton_experimental.codegen import triton as npu_triton_codegen
 
 
+class _NativeI64IRNode:
+    def __init__(self, symbols=()):
+        self._symbols = OrderedSet(symbols)
+
+    def get_free_symbol_uses(self, unbacked_only=False):
+        return self._symbols
+
+
+class _NativeI64SchedulerNode:
+    def __init__(self, *, reads=(), writes=(), symbols=(), read_writes="default"):
+        if read_writes == "default":
+            read_writes = dependencies.ReadWrites(
+                reads=OrderedSet(reads),
+                writes=OrderedSet(writes),
+                index_exprs=OrderedSet(),
+            )
+        self.read_writes = read_writes
+        self.node = _NativeI64IRNode(symbols)
+
+
+class _NativeI64FusedSchedulerNode:
+    def __init__(self, nodes):
+        self.snodes = tuple(nodes)
+        self.node = None
+        self.read_writes = dependencies.ReadWrites.merge_list(
+            [node.read_writes for node in self.snodes]
+        )
+
+
+def _native_i64_memory_dep(name):
+    return dependencies.MemoryDep(
+        name=name,
+        index=sympy.Integer(0),
+        var_names=(),
+        size=(),
+    )
+
+
+def _make_native_i64_sched_node(
+    *, reads=(), writes=(), symbols=(), read_writes="default"
+):
+    return _NativeI64SchedulerNode(
+        reads=reads,
+        writes=writes,
+        symbols=symbols,
+        read_writes=read_writes,
+    )
+
+
+def _make_native_i64_kernel(
+    *,
+    nodes=(),
+    numels=None,
+    inside_reduction=False,
+    features="default",
+):
+    if features == "default":
+        features = SimpleNamespace(scheduler_nodes=lambda: tuple(nodes))
+    kernel = SimpleNamespace(
+        inside_reduction=inside_reduction,
+        numels={"x": 1} if numels is None else numels,
+    )
+    if features is not None:
+        kernel.features = features
+    return kernel
+
+
+class _NativeI64Graph:
+    def __init__(self, buffers, unreadable=(), aliases=()):
+        self.buffers = dict(buffers)
+        self.unreadable = set(unreadable)
+        self.aliases = dict(aliases)
+        self.scheduler = SimpleNamespace(mutation_real_name={})
+
+    def get_dtype(self, name):
+        real_name = self.aliases.get(name, name)
+        if real_name not in self.buffers:
+            raise KeyError(f"could not find {name}")
+        if real_name in self.unreadable:
+            raise RuntimeError(f"unreadable buffer {name}")
+        return self.buffers[real_name]
+
+
+def _run_native_i64_gate(
+    kernel,
+    buffers,
+    *,
+    is_a5=True,
+    config=None,
+    unreadable=(),
+    aliases=(),
+):
+    if config is None:
+        config = SimpleNamespace()
+    graph = _NativeI64Graph(buffers, unreadable, aliases)
+    with (
+        mock.patch.object(npu_triton_codegen, "ncfg", config),
+        mock.patch.object(
+            npu_triton_codegen.device_props, "is_a5", return_value=is_a5
+        ),
+        mock.patch.object(
+            npu_triton_codegen, "V", SimpleNamespace(graph=graph)
+        ),
+    ):
+        return npu_triton_codegen._npu_native_i64_admitted(kernel)
+
+
 class TestCodegenRegressions(TestCase):
     def test_native_i64_admission_before_body_codegen(self):
         # Stop at the body boundary: admission must already be settled there.
+        counter = _native_i64_memory_dep("counter")
+        node = _make_native_i64_sched_node(reads=[counter], writes=[counter])
+        graph = _NativeI64Graph({"counter": torch.int64})
         for flag in (None, False, True):
             for is_a5 in (False, True):
                 for reduction in (False, True):
@@ -39,6 +151,10 @@ class TestCodegenRegressions(TestCase):
                                 config.enable_native_i64 = flag
                             kernel = mock.MagicMock()
                             kernel.inside_reduction = reduction
+                            kernel.numels = {"x": 1}
+                            kernel.features = SimpleNamespace(
+                                scheduler_nodes=lambda: (node,)
+                            )
                             kernel._npu_int64_exempt = prior_exemption
                             kernel._npu_linearize = False
                             kernel.__enter__.side_effect = RuntimeError("body boundary")
@@ -48,6 +164,10 @@ class TestCodegenRegressions(TestCase):
                                     npu_triton_codegen.device_props, "is_a5",
                                     return_value=is_a5,
                                 ),
+                                mock.patch.object(
+                                    npu_triton_codegen, "V",
+                                    SimpleNamespace(graph=graph),
+                                ),
                                 self.assertRaisesRegex(RuntimeError, "body boundary"),
                             ):
                                 npu_triton_codegen.NPUTritonScheduling.codegen_node_schedule_with_kernel(
@@ -56,24 +176,347 @@ class TestCodegenRegressions(TestCase):
                             self.assertEqual(
                                 kernel._npu_int64_exempt,
                                 prior_exemption or (
-                                    flag is True and not reduction
+                                    not reduction and (flag is True or is_a5)
                                 ),
                             )
 
-    def test_native_i64_gate_rejects_reductions_and_absent_flag(self):
-        # Contract of the shared gate, derived from the semantics rather than
-        # from the implementation: admission requires the flag to be explicitly
-        # on, and reductions stay demoted to int32 whatever the flag says.
+    def test_native_i64_gate_respects_explicit_flag_and_reduction(self):
+        # The explicit flag admits any pointwise kernel, while reductions stay
+        # demoted whatever the flag or device says. Without the flag, only the
+        # A5 scalar pure-int64 branch can admit a pointwise kernel.
+        counter = _native_i64_memory_dep("counter")
+        node = _make_native_i64_sched_node(reads=[counter], writes=[counter])
         for flag in (None, False, True):
-            for reduction in (False, True):
-                with self.subTest(flag=flag, reduction=reduction):
-                    config = SimpleNamespace()
-                    if flag is not None:
-                        config.enable_native_i64 = flag
-                    kernel = SimpleNamespace(inside_reduction=reduction)
-                    with mock.patch.object(npu_triton_codegen, "ncfg", config):
-                        admitted = npu_triton_codegen._npu_native_i64_admitted(kernel)
-                    self.assertIs(admitted, flag is True and not reduction)
+            for is_a5 in (False, True):
+                for reduction in (False, True):
+                    with self.subTest(
+                        flag=flag, is_a5=is_a5, reduction=reduction
+                    ):
+                        config = SimpleNamespace()
+                        if flag is not None:
+                            config.enable_native_i64 = flag
+                        kernel = _make_native_i64_kernel(
+                            nodes=(node,), inside_reduction=reduction
+                        )
+                        admitted = _run_native_i64_gate(
+                            kernel,
+                            {"counter": torch.int64},
+                            is_a5=is_a5,
+                            config=config,
+                        )
+                        self.assertIs(
+                            admitted,
+                            not reduction and (flag is True or is_a5),
+                        )
+
+    def test_native_i64_gate_admits_a5_scalar_pure_int64_pointwise(self):
+        counter = _native_i64_memory_dep("counter")
+        other = _native_i64_memory_dep("other")
+        node = _make_native_i64_sched_node(
+            reads=[counter, other], writes=[counter]
+        )
+        kernel = _make_native_i64_kernel(nodes=(node,), numels={"x": 1})
+        for flag in (None, False):
+            config = SimpleNamespace()
+            if flag is False:
+                config.enable_native_i64 = False
+            with self.subTest(flag=flag):
+                self.assertTrue(
+                    _run_native_i64_gate(
+                        kernel,
+                        {"counter": torch.int64, "other": torch.int64},
+                        config=config,
+                    )
+                )
+
+    def test_native_i64_gate_rejects_ineligible_inputs(self):
+        counter = _native_i64_memory_dep("counter")
+        other = _native_i64_memory_dep("other")
+        alias = "reinterpret_tensor(counter, 1)"
+        scalar_node = _make_native_i64_sched_node(
+            reads=[counter], writes=[counter]
+        )
+        valid_kernel = _make_native_i64_kernel(nodes=(scalar_node,))
+        int64_buffers = {"counter": torch.int64}
+        mixed_buffers_node = _make_native_i64_sched_node(
+            reads=[counter, other], writes=[counter]
+        )
+        missing_features = _make_native_i64_kernel(
+            nodes=(scalar_node,), features=None
+        )
+        no_scheduler_nodes = _make_native_i64_kernel(
+            nodes=(scalar_node,), features=SimpleNamespace()
+        )
+        raising_scheduler_nodes = _make_native_i64_kernel(
+            nodes=(scalar_node,),
+            features=SimpleNamespace(
+                scheduler_nodes=mock.Mock(side_effect=RuntimeError("no schedule"))
+            ),
+        )
+        empty_nodes = _make_native_i64_kernel(nodes=())
+        missing_read_writes = _make_native_i64_kernel(
+            nodes=(SimpleNamespace(node=_NativeI64IRNode()),)
+        )
+        reads_none = _make_native_i64_kernel(
+            nodes=(
+                _make_native_i64_sched_node(
+                    read_writes=SimpleNamespace(
+                        reads=None, writes=OrderedSet()
+                    )
+                ),
+            )
+        )
+        writes_none = _make_native_i64_kernel(
+            nodes=(
+                _make_native_i64_sched_node(
+                    read_writes=SimpleNamespace(
+                        reads=OrderedSet(), writes=None
+                    )
+                ),
+            )
+        )
+        missing_symbol_node = _make_native_i64_sched_node(
+            reads=[counter], writes=[counter]
+        )
+        missing_symbol_node.node = SimpleNamespace()
+        missing_symbol_getter = _make_native_i64_kernel(
+            nodes=(missing_symbol_node,)
+        )
+        raising_symbol_node = _make_native_i64_sched_node(
+            reads=[counter], writes=[counter]
+        )
+        raising_symbol_node.node = SimpleNamespace(
+            get_free_symbol_uses=mock.Mock(
+                side_effect=RuntimeError("unreadable symbol use")
+            )
+        )
+        raising_symbol_getter = _make_native_i64_kernel(
+            nodes=(raising_symbol_node,)
+        )
+        cases = [
+            ("non_a5", valid_kernel, int64_buffers, {"is_a5": False}),
+            (
+                "numel_gt_one",
+                _make_native_i64_kernel(nodes=(scalar_node,), numels={"x": 2}),
+                int64_buffers,
+                {},
+            ),
+            (
+                "numels_empty",
+                _make_native_i64_kernel(nodes=(scalar_node,), numels={}),
+                int64_buffers,
+                {},
+            ),
+            (
+                "reduction",
+                _make_native_i64_kernel(
+                    nodes=(scalar_node,), inside_reduction=True
+                ),
+                int64_buffers,
+                {},
+            ),
+            (
+                "non_int64_buffer",
+                valid_kernel,
+                {"counter": torch.float32},
+                {},
+            ),
+            (
+                "mixed_buffers",
+                _make_native_i64_kernel(nodes=(mixed_buffers_node,)),
+                {"counter": torch.int64, "other": torch.float32},
+                {},
+            ),
+            (
+                "float64_buffer",
+                valid_kernel,
+                {"counter": torch.float64},
+                {},
+            ),
+            ("empty_nodes", empty_nodes, int64_buffers, {}),
+            (
+                "empty_buffers",
+                _make_native_i64_kernel(
+                    nodes=(_make_native_i64_sched_node(),)
+                ),
+                {},
+                {},
+            ),
+            ("missing_features", missing_features, int64_buffers, {}),
+            (
+                "missing_scheduler_nodes",
+                no_scheduler_nodes,
+                int64_buffers,
+                {},
+            ),
+            (
+                "raising_scheduler_nodes",
+                raising_scheduler_nodes,
+                int64_buffers,
+                {},
+            ),
+            (
+                "missing_read_writes",
+                missing_read_writes,
+                int64_buffers,
+                {},
+            ),
+            ("reads_none", reads_none, int64_buffers, {}),
+            ("writes_none", writes_none, int64_buffers, {}),
+            (
+                "missing_symbol_getter",
+                missing_symbol_getter,
+                int64_buffers,
+                {},
+            ),
+            (
+                "raising_symbol_getter",
+                raising_symbol_getter,
+                int64_buffers,
+                {},
+            ),
+            ("missing_buffer", valid_kernel, {}, {}),
+            (
+                "unreadable_buffer",
+                valid_kernel,
+                int64_buffers,
+                {"unreadable": ("counter",)},
+            ),
+            (
+                "unreadable_alias",
+                _make_native_i64_kernel(
+                    nodes=(
+                        _make_native_i64_sched_node(
+                            reads=[dependencies.StarDep(alias)],
+                            writes=[counter],
+                        ),
+                    )
+                ),
+                int64_buffers,
+                {
+                    "unreadable": ("counter",),
+                    "aliases": {alias: "counter"},
+                },
+            ),
+        ]
+        for name, kernel, buffers, overrides in cases:
+            with self.subTest(case=name):
+                self.assertIs(
+                    _run_native_i64_gate(kernel, buffers, **overrides),
+                    False,
+                )
+
+    def test_native_i64_gate_filters_weak_and_unknown_deps(self):
+        counter = _native_i64_memory_dep("counter")
+        weak_missing = dependencies.WeakDep(
+            "missing", "counter", is_fake=True
+        )
+        weak_float = dependencies.WeakDep(
+            "stats", "counter", is_fake=False
+        )
+        node = _make_native_i64_sched_node(
+            reads=[counter, weak_missing, weak_float],
+            writes=[counter],
+        )
+        self.assertTrue(
+            _run_native_i64_gate(
+                _make_native_i64_kernel(nodes=(node,)),
+                {"counter": torch.int64, "stats": torch.float32},
+            )
+        )
+
+        star = dependencies.StarDep("counter")
+        star_node = _make_native_i64_sched_node(
+            reads=[star], writes=[counter]
+        )
+        star_kernel = _make_native_i64_kernel(nodes=(star_node,))
+        self.assertTrue(
+            _run_native_i64_gate(star_kernel, {"counter": torch.int64})
+        )
+        self.assertFalse(
+            _run_native_i64_gate(star_kernel, {"counter": torch.float32})
+        )
+
+        alias = "reinterpret_tensor(counter, 1)"
+        alias_node = _make_native_i64_sched_node(
+            reads=[dependencies.StarDep(alias)], writes=[counter]
+        )
+        self.assertTrue(
+            _run_native_i64_gate(
+                _make_native_i64_kernel(nodes=(alias_node,)),
+                {"counter": torch.int64},
+                aliases={alias: "counter"},
+            )
+        )
+
+        weak_only = _make_native_i64_sched_node(
+            reads=[dependencies.WeakDep("counter", "other", is_fake=True)]
+        )
+        self.assertFalse(
+            _run_native_i64_gate(
+                _make_native_i64_kernel(nodes=(weak_only,)),
+                {"counter": torch.int64},
+            )
+        )
+
+        unknown_dep = SimpleNamespace(name="counter")
+        unknown_node = _make_native_i64_sched_node(
+            read_writes=SimpleNamespace(
+                reads=[unknown_dep], writes=[counter]
+            )
+        )
+        self.assertFalse(
+            _run_native_i64_gate(
+                _make_native_i64_kernel(nodes=(unknown_node,)),
+                {"counter": torch.int64},
+            )
+        )
+
+    def test_native_i64_gate_rejects_fp64_scalar_ir_use(self):
+        counter = _native_i64_memory_dep("counter")
+        for symbol in (
+            make_symbol(SymT.UNBACKED_FLOAT, 0),
+            make_symbol(SymT.FLOAT, 0),
+        ):
+            with self.subTest(symbol=symbol):
+                node = _make_native_i64_sched_node(
+                    reads=[counter], writes=[counter], symbols=(symbol,)
+                )
+                self.assertFalse(
+                    _run_native_i64_gate(
+                        _make_native_i64_kernel(nodes=(node,)),
+                        {"counter": torch.int64},
+                    )
+                )
+
+    def test_native_i64_gate_walks_fused_nodes_for_fp64(self):
+        counter = _native_i64_memory_dep("counter")
+        child_a = _make_native_i64_sched_node(
+            reads=[counter], writes=[counter]
+        )
+        child_b = _make_native_i64_sched_node(
+            reads=[counter], writes=[counter]
+        )
+        fused = _NativeI64FusedSchedulerNode((child_a, child_b))
+        self.assertTrue(
+            _run_native_i64_gate(
+                _make_native_i64_kernel(nodes=(fused,)),
+                {"counter": torch.int64},
+            )
+        )
+
+        fp64_child = _make_native_i64_sched_node(
+            reads=[counter],
+            writes=[counter],
+            symbols=(make_symbol(SymT.UNBACKED_FLOAT, 0),),
+        )
+        fused_fp64 = _NativeI64FusedSchedulerNode((child_a, fp64_child))
+        self.assertFalse(
+            _run_native_i64_gate(
+                _make_native_i64_kernel(nodes=(fused_fp64,)),
+                {"counter": torch.int64},
+            )
+        )
 
     def test_native_i64_admission_goes_through_the_shared_gate(self):
         # A second, independently written copy of the predicate is what let the
@@ -605,6 +1048,9 @@ class TestCodegenRegressions(TestCase):
                     )
                     self.assertEqual(shape, (1,) * text_rank)
 
+    @torch._inductor.config.patch(
+        {"test_configs.runtime_triton_dtype_assert": True}
+    )
     def test_codegen_native_scalar_int64_no_downcast_on_a5(self):
         if not torch.npu.is_available():
             self.skipTest("requires an NPU")
@@ -628,6 +1074,7 @@ class TestCodegenRegressions(TestCase):
         out_eager = inc_counter(c_eager)
         joined = "\n".join(codes)
         self.assertNotIn("downcast_args", joined)
+        self.assertRegex(joined, r"tl\.static_assert\(tmp\d+\.dtype == tl\.int64\)")
         self.assertEqual(out_comp.item(), out_eager.item())
         self.assertEqual(c_comp.item(), 2**32 + 6)
 

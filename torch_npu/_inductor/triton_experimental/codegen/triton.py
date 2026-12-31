@@ -301,6 +301,22 @@ _original_check_shape = None
 _original_check_dtype = None
 
 
+def _npu_i64_scalar_inputs_known(node) -> bool:
+    """Reject floating SizeArgs before signature emission can introduce fp64."""
+    children = getattr(node, "snodes", None)
+    if children:
+        return all(_npu_i64_scalar_inputs_known(child) for child in children)
+    try:
+        symbols = node.node.get_free_symbol_uses()
+    except (AttributeError, RuntimeError):
+        return False
+    return symbols is not None and all(
+        isinstance(symbol, sympy.Symbol)
+        and not symbol_is_type(symbol, (SymT.UNBACKED_FLOAT, SymT.FLOAT))
+        for symbol in symbols
+    )
+
+
 def _npu_native_i64_admitted(kernel) -> bool:
     """Single source of truth for native-i64 admission.
 
@@ -311,7 +327,50 @@ def _npu_native_i64_admitted(kernel) -> bool:
     ``getattr`` keeps this usable before the flag exists, so the two sides can
     land in either order.
     """
-    return bool(getattr(ncfg, "enable_native_i64", False)) and not kernel.inside_reduction
+    if getattr(kernel, "inside_reduction", True):
+        return False
+    if getattr(ncfg, "enable_native_i64", False):
+        return True
+    # Ascend950 scalar pointwise kernels with only int64 buffers use native
+    # i64. Establish this before emitting loads and dtype assertions, not after
+    # the body has already been generated with the demoted dtype map.
+    #
+    # Historical results from !51724: on >= Ascend950 (A5), scalar (xnumel == 1) pure-*i64 pointwise kernels
+    # (e.g. BatchNorm num_batches_tracked += 1) execute natively on *i64
+    # without downcasting to *i32. Exempting them eliminates 4 shadow-buffer
+    # alloc/cast/writeback ops per counter update (200+ launches per step
+    # across BatchNorm CNNs), measured at 2.00x (mobilenetv2) and 2.18x
+    # (densenet121) E2E speedup.
+    numels = getattr(kernel, "numels", None)
+    if not numels or not all(v == 1 for v in numels.values()) or not device_props.is_a5():
+        return False
+    features = getattr(kernel, "features", None)
+    scheduler_nodes = getattr(features, "scheduler_nodes", None)
+    if not callable(scheduler_nodes):
+        return False
+    try:
+        nodes = tuple(scheduler_nodes())
+    except (TypeError, RuntimeError, AttributeError):
+        return False
+
+    names = set()
+    for node in nodes:
+        rw = getattr(node, "read_writes", None)
+        reads = getattr(rw, "reads", None)
+        writes = getattr(rw, "writes", None)
+        if reads is None or writes is None or not _npu_i64_scalar_inputs_known(node):
+            return False
+        for dep in (*reads, *writes):
+            if isinstance(dep, dependencies.WeakDep):
+                continue  # Ordering only, no kernel pointer.
+            if not isinstance(dep, (dependencies.MemoryDep, dependencies.StarDep)):
+                return False
+            names.add(dep.name)
+    # GraphLowering.get_dtype resolves mutation aliases and reinterpret views.
+    try:
+        return bool(names) and all(V.graph.get_dtype(name) == torch.int64 for name in names)
+    except (KeyError, RuntimeError, AttributeError, TypeError):
+        return False
 
 
 def _shape_assert_condition(name, shape):
@@ -8370,28 +8429,6 @@ class NPUTritonKernel(TritonKernel):
         # shadow-buffer path is skipped automatically (npu_triton_heuristics
         # bypasses on empty downcast_args).
         npu_int64_exempt = getattr(self, "_npu_int64_exempt", False)
-        # On >= Ascend950 (A5), scalar (xnumel == 1) pure-*i64 pointwise kernels
-        # (e.g. BatchNorm num_batches_tracked += 1) execute natively on *i64
-        # without downcasting to *i32. Exempting them eliminates 4 shadow-buffer
-        # alloc/cast/writeback ops per counter update (200+ launches per step
-        # across BatchNorm CNNs).
-        if (
-            not npu_int64_exempt
-            and device_props.is_a5()
-            and not self.inside_reduction
-            and bool(self.numels)
-            and all(v == 1 for v in self.numels.values())
-            and not any(
-                v in ("fp64", "*fp64") for v in triton_meta_signature.values()
-            )
-        ):
-            _ptr_types = [
-                v
-                for v in triton_meta_signature.values()
-                if isinstance(v, str) and v.startswith("*")
-            ]
-            if _ptr_types and all(v == "*i64" for v in _ptr_types):
-                npu_int64_exempt = True
         downcast_args = {}
         for k, v in triton_meta_signature.items():
             if v == "fp64":
