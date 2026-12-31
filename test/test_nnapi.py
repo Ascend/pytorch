@@ -1,15 +1,21 @@
 #!/usr/bin/env python3
 # Owner(s): ["oncall: mobile"]
+import sys
 import unittest
 from typing import Tuple
-
 import os
 import ctypes
+
 import torch
+import torch_npu  # noqa: F401
+from torch_npu._compat.version import CURRENT_VERSION
+if CURRENT_VERSION >= (2, 16):
+    print("SKIP: test_nnapi was removed for torch>=2.16")
+    sys.exit(0)
+
 from torch.backends._nnapi.prepare import convert_model_to_nnapi
 from torch.testing._internal.common_quantized import supported_qengines
 from torch.testing._internal.common_utils import TestCase, run_tests
-from version_mark import runIfVersion
 
 
 def qpt(t, scale, zero_point, dtype=torch.quint8):
@@ -23,7 +29,6 @@ def nhwc(t):
     return t
 
 
-@runIfVersion(max="2.15")
 @unittest.skipUnless('qnnpack' in supported_qengines,
                      "This Pytorch Build has not been built with or does not support QNNPACK")
 class TestNNAPI(TestCase):
