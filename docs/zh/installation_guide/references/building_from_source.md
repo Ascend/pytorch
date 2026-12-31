@@ -137,7 +137,7 @@
     4. 在运行环境中安装生成的TorchNPU插件包，如果使用非root用户进行安装，需要在命令后加`--user`。
 
         ```bash
-        pip3 install --upgrade dist/torch_npu-2.15.0-cp314-cp314-manylinux_2_28_aarch64.whl
+       pip3 install --upgrade dist/torch_npu-2.15.0*-cp314-cp314-*.whl
         ```
 
         请用户根据实际情况更改命令中的TorchNPU包名。
@@ -249,7 +249,7 @@
     3. 安装pytorch/dist目录下生成的插件TorchNPU包，如果使用非root用户安装，需要在命令后加`--user`。
 
         ```bash
-        pip3 install --upgrade dist/torch_npu-2.15.0-cp314-cp314-manylinux_2_28_aarch64.whl
+        pip3 install --upgrade dist/torch_npu-2.15.0*-cp314-cp314-*.whl
         ```
 
         请用户根据实际情况更改命令中的TorchNPU包名。

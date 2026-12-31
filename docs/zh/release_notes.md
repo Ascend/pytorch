@@ -2,7 +2,7 @@
 
 ## 关键特性
 
-- **关键API能力对齐竞品实现**：新增[`torch.nn.TransformerEncoder/Decoder`](https://gitcode.com/Ascend/pytorch/blob/v2.15.0-26.3.0/docs/zh/api/native_api/pytorch_2-15-0/torch-nn.md#transformer-layers)、`torch._assert_async`、[`torch.nn.functional.rms_norm`](https://gitcode.com/Ascend/pytorch/blob/v2.15.0-26.3.0/docs/zh/api/native_api/pytorch_2-15-0/torch-nn-functional.md#torchnnfunctionalrms_norm)、`torch._grouped_mm`等API，对齐业界同类实现（适配PyTorch 2.10.0及以上版本）。
+- **关键API能力对齐竞品实现**：新增[`torch.nn.TransformerEncoder/Decoder`](https://gitcode.com/Ascend/pytorch/blob/v2.15.0-26.3.0/docs/zh/api/native_api/pytorch_2-15-0/torch-nn.md#transformer-layers)、`torch._assert_async`、[`torch.nn.functional.rms_norm`](https://gitcode.com/Ascend/pytorch/blob/v2.15.0-26.3.0/docs/zh/api/native_api/pytorch_2-15-0/torch-nn-functional.md#torchnnfunctionalrms_norm)、`torch._grouped_mm`等API，对齐业界同类实现（`torch.nn.TransformerEncoder/Decoder`适配PyTorch 2.13.0及以上版本，其余API适配PyTorch 2.10.0及以上版本）。
 - **[自定义API解耦独立（TACO）](https://gitcode.com/Ascend/taco/blob/master/README.md#使用)**：从TorchNPU解耦为独立Whl包，用户安装TorchNPU后`import taco`即可使用原`torch_npu.npu_*`自定义算子，调用方式兼容原有实现（适配PyTorch 2.10.0及以上版本）。
 - **[TaskQueue释放线程按需启动](https://gitcode.com/Ascend/pytorch/blob/v2.15.0-26.3.0/docs/zh/developer_notes/operator_dispatch/taskqueue/taskqueue_parallel_delivery.md)**：纯opapi场景避免释放线程空转轮询带来的无效CPU消耗，改为首个aclop任务按需创建释放线程，支撑推荐场景性能优化（适配PyTorch 2.10.0及以上版本）。
 - **NpuExtension支持自动启用毕昇编译`.asc`代码**：[`torch_npu.utils.cpp_extension.NpuExtension`](https://gitcode.com/Ascend/op-plugin/blob/26.3.0/examples/cpp_extension_asc/README.md#算子适配开发)支持自动使用毕昇并发编译`.asc`代码，降低自定义算子开发门槛（适配PyTorch 2.10.0及以上版本）。
@@ -41,7 +41,7 @@
 </tr>
 <tr id="row954744243418"><th class="firstcol" valign="top" width="26.25%" id="mcps1.1.3.5.1"><p id="p15471742193419">维护周期</p>
 </th>
-<td class="cellrowborder" valign="top" width="73.75%" headers="mcps1.1.3.5.1 "><p id="p1154734212344">参考<a href="https://gitcode.com/Ascend/pytorch/blob/master/SUPPORT.md">分支维护策略</a></p>
+<td class="cellrowborder" valign="top" width="73.75%" headers="mcps1.1.3.5.1 "><p id="p1154734212344">参考<a href="https://gitcode.com/Ascend/pytorch/blob/master/SUPPORT.zh-CN.md">分支维护策略</a></p>
 </td>
 </tr>
 </tbody>
@@ -159,14 +159,14 @@ TorchNPU代码分支名称采用 **\{PyTorch版本\}-\{TorchNPU版本\}** 的命
 #### APIs
 
 - **自定义API解耦独立（TACO）**：TACO（Torch Ascend Custom Operators）从TorchNPU解耦为独立Whl包发布，用户安装TorchNPU后`import taco`即可使用原`torch_npu.npu_*`自定义算子，代码无需修改，实现official与custom算子各自独立迭代（适配PyTorch 2.10.0及以上版本，[PR #6088](https://gitcode.com/Ascend/op-plugin/pull/6088)）。
-- **autocast复用社区注册逻辑**：对齐社区autocast注册逻辑，使NPU侧不再感知上游社区autocast注册列表的变更，降低维护成本（适配PyTorch 2.7.1及以上版本，[PR #48173](https://gitcode.com/Ascend/pytorch/pull/48173)）。
+- **autocast复用社区注册逻辑**：对齐社区autocast注册逻辑，使NPU侧不再感知上游社区autocast注册列表的变更，降低维护成本（适配PyTorch 2.10.0及以上版本，[PR #48173](https://gitcode.com/Ascend/pytorch/pull/48173)）。
 - **NpuExtension支持自动用毕昇编译`.asc`代码**：`torch_npu.utils.cpp_extension.NpuExtension`支持自动使用毕昇并发编译`.asc`代码，降低自定义算子开发门槛（适配PyTorch 2.10.0及以上版本，[PR #6180](https://gitcode.com/Ascend/op-plugin/pull/6180)）。
 - **新增`bernoulli_scalar`随机数序列对标H20**：在<term>Ascend 950PR&950DT系列产品</term>上`bernoulli_.scalar`随机数能力对齐社区实现（[PR #6063](https://gitcode.com/Ascend/op-plugin/pull/6063)）。
 - **新增`torch.nn.functional.rms_norm`融合算子能力支持**：在<term>Ascend 950PR&950DT系列产品</term>上注册实现`aten::_fused_rms_norm/aten::_fused_rms_norm_backward`，将RMSNorm前向的6个基础算子（pow→mean→add→rsqrt→mul→mul）与反向的多个小算子链各自融合为单个Kernel下发，提升性能（[PR #6132](https://gitcode.com/Ascend/op-plugin/pull/6132)）。
 - **新增`nn.TransformerEncoder/Decoder`系列接口**：新增`_transformer_encoder_layer_fwd`、`_nested_tensor_from_mask_left_aligned`和`_nested_tensor_from_mask`三个aten算子的NPU接入；`_native_multi_head_attention`满足条件时优先调用`npu_fusion_attention`融合算子，不满足条件时回退到小算子拼接实现，避免CPU回退带来的开销（适配PyTorch 2.13.0及以上版本、CANN 9.1.0及以上版本，[PR #6092](https://gitcode.com/Ascend/op-plugin/pull/6092)、[PR #6256](https://gitcode.com/Ascend/op-plugin/pull/6256)）。
-- **新增`torch._assert_async`能力支持**：`torch._assert_async`在NPU上支持设备侧断言，满足条件时在设备侧调用aclnnAssertAsync，无需每次将数据回传主机同步检查。（适配CANN 9.3.0及以上版本，且仅适配<term>Atlas训练系列产品</term>或<term>Ascend 950PR&950DT系列产品</term>，[PR #6173](https://gitcode.com/Ascend/op-plugin/merge_requests/6173)、[PR #6442](https://gitcode.com/Ascend/op-plugin/merge_requests/6442)）。
-- **新增`pdist`/`cdist`二阶梯度支持**：补充`pdist`/`cdist`的二阶求导能力，新增`_pdist_backward`的NPU实现，使`pdist`反向传播支持再次求导；`cdist`反向同步加固。`pdist`等价于x1=x2时`cdist`的上三角部分，将梯度展开为对称矩阵后复用`cdist`反向（适配PyTorch 2.14.0及以上版本，[PR #6086](https://gitcode.com/Ascend/op-plugin/merge_requests/6086)）。
-- **新增`torch.linalg.matrix_sqrth`并适配NPU**：求解对称矩阵的主平方根，含反向传播与前向模式求导（JVP），对齐PyTorch 2.14社区新增算子。采用SVD等价实现，仅支持float32（适配PyTorch 2.14.0及以上版本，[PR #6146](https://gitcode.com/Ascend/op-plugin/merge_requests/6146)）。
+- **新增`torch._assert_async`能力支持**：`torch._assert_async`在NPU上支持设备侧断言，满足条件时在设备侧调用aclnnAssertAsync，无需每次将数据回传主机同步检查（适配CANN 9.3.0及以上版本，且仅适配<term>Atlas训练系列产品</term>或<term>Ascend 950PR&950DT系列产品</term>，[PR #6173](https://gitcode.com/Ascend/op-plugin/pull/6173)、[PR #6442](https://gitcode.com/Ascend/op-plugin/pull/6442)）。
+- **新增`pdist`/`cdist`二阶梯度支持**：补充`pdist`/`cdist`的二阶求导能力，新增`_pdist_backward`的NPU实现，使`pdist`反向传播支持再次求导；`cdist`反向同步加固。`pdist`等价于x1=x2时`cdist`的上三角部分，将梯度展开为对称矩阵后复用`cdist`反向（适配PyTorch 2.14.0及以上版本，[PR #6086](https://gitcode.com/Ascend/op-plugin/pull/6086)）。
+- **新增`torch.linalg.matrix_sqrth`并适配NPU**：求解对称矩阵的主平方根，含反向传播与前向模式求导（JVP），对齐PyTorch 2.14社区新增算子。采用SVD等价实现，仅支持float32（适配PyTorch 2.14.0及以上版本，[PR #6146](https://gitcode.com/Ascend/op-plugin/pull/6146)）。
 
 #### 基础框架
 
@@ -199,11 +199,11 @@ TorchNPU代码分支名称采用 **\{PyTorch版本\}-\{TorchNPU版本\}** 的命
 
 #### APIs
 
-- **rms_norm融合算子性能提升**：前向将6个基础算子融合为1个Kernel，在LLM典型形状（bf16/fp32）下，端到端前向性能提升1.76倍，前向与反向整体提升3.00倍（适配PyTorch 2.9.0及以上版本，新增适配<term>Ascend 950PR&950DT系列产品</term>，[PR #6132](https://gitcode.com/Ascend/op-plugin/pull/6132)）。
+- **rms_norm融合算子性能提升**：前向将6个基础算子融合为1个Kernel，在LLM典型形状（bf16/fp32）下，端到端前向性能提升1.76倍，前向与反向整体提升3.00倍（适配PyTorch 2.13.0及以上版本，新增适配<term>Ascend 950PR&950DT系列产品</term>，[PR #6132](https://gitcode.com/Ascend/op-plugin/pull/6132)）。
 - **`nn.TransformerEncoder/Decoder`快速路径支持**：优先调用融合算子实现，兼容回退小算子拼接实现，避免CPU回退带来的额外开销（适配PyTorch 2.13.0及以上版本，[PR #6092](https://gitcode.com/Ascend/op-plugin/pull/6092)、[PR #6256](https://gitcode.com/Ascend/op-plugin/pull/6256)）。
 - **原生`torch._grouped_mm`算子NPU适配**：不再回退到CPU执行逐组mm循环拼接，改由融合Kernel完成分组矩阵乘，支持M轴分组、K轴分组及多种输入组合，覆盖MoE场景常见形态；相比逐组mm实现，前向性能提升1.5倍、反向提升1.1倍（适配PyTorch 2.10.0及以上版本，[PR #6088](https://gitcode.com/Ascend/op-plugin/pull/6088)）。
-- **TaskQueue释放线程按需启动**：开启TaskQueue后，Repository初始化不再无条件创建异步释放线程，纯opapi场景避免释放线程空转轮询带来的无效CPU消耗，首个aclop任务按需创建释放线程并恢复原有异步释放路径（适配PyTorch 2.7.1及以上版本，[PR #46370](https://gitcode.com/Ascend/pytorch/pull/46370)）。
-- **修复clamp/hardtanh整型标量边界越界问题**：修复NPU上整型张量调用`clamp`/`hardtanh`时传入越界标量边界导致静默溢出、结果与CPU不一致的问题。修复行为按PyTorch版本对齐上游语义：PyTorch 2.15.0起，无害越界按饱和处理、有害越界直接报错；更早版本则与该版本的CPU/CUDA行为保持一致（适配PyTorch 2.7.1及以上版本，[PR #6397](https://gitcode.com/Ascend/op-plugin/pull/6397)、[PR #6443](https://gitcode.com/Ascend/op-plugin/pull/6443)）。
+- **TaskQueue释放线程按需启动**：开启TaskQueue后，Repository初始化不再无条件创建异步释放线程，纯opapi场景避免释放线程空转轮询带来的无效CPU消耗，首个aclop任务按需创建释放线程并恢复原有异步释放路径（适配PyTorch 2.10.0及以上版本，[PR #46370](https://gitcode.com/Ascend/pytorch/pull/46370)）。
+- **修复clamp/hardtanh整型标量边界越界问题**：修复NPU上整型张量调用`clamp`/`hardtanh`时传入越界标量边界导致静默溢出、结果与CPU不一致的问题。修复行为按PyTorch版本对齐上游语义：PyTorch 2.15.0起，无害越界按饱和处理、有害越界直接报错；更早版本则与该版本的CPU/CUDA行为保持一致（适配PyTorch 2.10.0及以上版本，[PR #6397](https://gitcode.com/Ascend/op-plugin/pull/6397)、[PR #6443](https://gitcode.com/Ascend/op-plugin/pull/6443)）。
 
 #### 基础框架
 
@@ -249,7 +249,7 @@ TorchNPU原生API变更汇总：
 |---|---|---|---|
 | PyTorch 2.10.0 | aten::_fused_rms_norm | 新增 | 依赖CANN 9.1.0及以上版本 |
 | PyTorch 2.10.0 | aten::_fused_rms_norm_backward | 新增 | 依赖CANN 9.1.0及以上版本 |
-| PyTorch 2.10.0 | aten::_transformer_encoder_layer_fwd | 新增 | 依赖CANN 9.1.0及以上版本 |
+| PyTorch 2.13.0 | aten::_transformer_encoder_layer_fwd | 新增 | 依赖CANN 9.1.0及以上版本 |
 | PyTorch 2.10.0 | aten::_nested_tensor_from_mask_left_aligned | 新增 | 不依赖特定的CANN版本 |
 | PyTorch 2.10.0 | aten::_nested_tensor_from_mask | 新增 | 不依赖特定的CANN版本 |
 | PyTorch 2.10.0 | torch._assert_async | 新增 | 依赖CANN 9.3.0及以上版本 |
@@ -285,7 +285,7 @@ TorchNPU自定义API变更汇总：
 
 #### 分布式
 
-修复了`batch_isend_irecv`部分场景中下发时间长的问题：`batch_isend_irecv`与`sync`同时调用时存在锁抢占，导致下发时间异常增加（[PR #51107](https://gitcode.com/Ascend/pytorch/merge_requests/51107)）。
+修复了`batch_isend_irecv`部分场景中下发时间长的问题：`batch_isend_irecv`与`sync`同时调用时存在锁抢占，导致下发时间异常增加（[PR #51107](https://gitcode.com/Ascend/pytorch/pull/51107)）。
 
 #### APIs
 
@@ -360,7 +360,7 @@ TorchNPU自定义API变更汇总：
 |---|---|---|
 |《[安装指南](https://www.hiascend.com/developer/software/ai-frameworks/pytorch/download)》|提供在昇腾设备安装PyTorch框架训练环境，以及升级、卸载等操作。|&#8226; 新增适配PyTorch 2.15.0。<br>&#8226; 下线PyTorch 2.7.1和2.9.0版本的安装指导。<br>&#8226; 新增“编译TorchNPU安装包共享库”章节。|
 |《[TorchNPU概述](./user_guide/product_overview.md)》|TorchNPU插件是基于昇腾的深度学习适配框架，使昇腾NPU可以支持PyTorch框架，为PyTorch框架的使用者提供昇腾AI处理器的超强算力。|无更新。|
-|《[快速入门](../zh/user_guide/quick_start.md)》|提供了一个简单的模型迁移样例，采用了最简单的自动迁移方法，帮助用户快速体验GPU模型脚本迁移到昇腾NPU上的流程。|无更新。|
+|《[快速入门](./user_guide/quick_start.md)》|提供了一个简单的模型迁移样例，采用了最简单的自动迁移方法，帮助用户快速体验GPU模型脚本迁移到昇腾NPU上的流程。|无更新。|
 |《[Torch.compile](./user_guide/torch_compile/overview.md)》|通过“动态图捕获+静态图优化+高效代码生成”的方式显著加速模型训练和推理任务。|&#8226; 新增动态shape章节。<br>&#8226;“编译后端”章节新增“FXRT”子章节。|
 |《[Torch.export](./user_guide/torch_export/overview.md)》|是PyTorch提供的AOT（Ahead-of-Time，提前编译）模型导出接口，接收nn.Module和示例输入，将模型转换为可序列化的静态计算图（ExportedProgram）。|新增《torch.export》文档。|
 |《[配套软件库](./user_guide/libraries.md)》|为TorchNPU提供扩展能力的配套软件库。|新增TACO、TorchAO Ascend、TorchTitan Ascend三个自研插件。|
@@ -370,7 +370,7 @@ TorchNPU自定义API变更汇总：
 |《[环境变量](./api/environment_variable/env_variable_list.md)》|在TorchNPU训练和在线推理过程中可使用的环境变量。|&#8226;“设备初始化与管理”章节新增“TORCH_DEVICE_BACKEND_AUTOLOAD”和“（beta）ACL_STREAM_TIMEOUT”。<br>&#8226;“分布式通信与诊断”章节新增“TORCH_HCCL_ENABLE_MONITORING”、“TORCH_HCCL_DUMP_ON_TIMEOUT”、“TORCH_FR_BUFFER_SIZE”等18个超时监控与故障记录（含Flight Recorder）相关环境变量。<br>&#8226;“图编译（torch.compile / Inductor）”章节新增“TORCH_NPU_FXRT_EXECUTOR”。|
 |《[内存管理](./developer_notes/memory_management/memory_resource_overview.md)》|TorchNPU在内存管理方面构建了一套完整的体系，既深度集成了PyTorch原生的内存管理机制，又针对昇腾NPU硬件特性提供了多项独有的优化能力。|&#8226;“概述”章节重构为“PyTorch原生层”、“NPU设备内存分配层”和“NPU特性优化层”三层架构，并新增TorchNPU内存管理功能表和原生PyTorch内存功能复用表。<br>&#8226;“内存快照”章节新增事件时间戳说明，“自定义内存分配器”章节新增CANN运行时分配器完整样例。|
 |《[分布式](./developer_notes/distributed/distributed_overview.md)》|支持的核心特性，涵盖并行策略、分片原语、通信策略、分布式启动与容错等关键能力，并说明各项特性在NPU上的使用方式以及和原生PyTorch的异同。|&#8226;“并行策略”章节新增“TP并行策略”和“PP并行策略”子章节。<br>&#8226;“通信策略”章节新增“HCCL对称内存池”和“NPUSHMEM对称内存”子章节。|
-|《[算子下发](../zh/developer_notes/operator_dispatch/automatic_core_binding.md)》|通过自动绑核、Stream级TaskQueue并行下发和编译优化，全面提升TorchNPU下发及程序运行性能。|&#8226;“自动绑核”章节补充NPU业务绑核区间说明和自定义线程CPU亲和性管理指导。<br>&#8226;“TaskQueue并行下发”章节补充Stream级并行下发的性能影响与绑核限制说明。 |
+|《[算子下发](./developer_notes/operator_dispatch/automatic_core_binding.md)》|通过自动绑核、Stream级TaskQueue并行下发和编译优化，全面提升TorchNPU下发及程序运行性能。|&#8226;“自动绑核”章节补充NPU业务绑核区间说明和自定义线程CPU亲和性管理指导。<br>&#8226;“TaskQueue并行下发”章节补充Stream级并行下发的性能影响与绑核限制说明。 |
 |《[NPUGraph](./developer_notes/npugraph.md)》|NPUGraph是一种在Eager Mode（单算子执行模式）下使用的静态图捕获技术，将一系列NPU内核定义并封装为一个单元（即操作图），通过单一CPU操作启动多个NPU操作，从而减少启动开销。|新增<term>Ascend 950PR&950DT系列产品</term>场景下tiling下沉说明与示例。|
 |《[故障诊断](./developer_notes/fault_diagnosis/feature_value_detection.md)》|在不影响大模型训练性能和精度的前提下，通过基于通信流的静默数据错误特征值检测技术，实现精度问题的快速稳定识别。|&#8226; 新增“飞行记录器”章节，包含记录配置、触发转储、离线分析及原始数据字段说明。<br>&#8226;“WatchDog”章节重构，明确WatchDog、心跳监控线程和飞行记录器的职责划分，异步错误处理策略由2种扩展为4种，并新增超时分类和常见日志排查说明。 |
 |《[自定义算子适配开发](./developer_notes/custom_operator_adaptation/opplugin_operator_adaptation/adaptation_overview_opplugin.md)》|基于OpPlugin插件或C++ extensions的方式编写并调用自定义算子。|无更新。|
@@ -389,6 +389,8 @@ TorchNPU自定义API变更汇总：
 
 无
 
+## 修订记录
+
 |文档版本|发布日期|修改说明|
 |--|--|--|
-|01|2026-12-15|第一次正式发布TorchNPU 26.3.0版本。|
+|01|2026-12-19|第一次正式发布TorchNPU 26.3.0版本。|

@@ -137,7 +137,7 @@ The following steps use the installation of PyTorch 2.15.0 and Python 3.14.0 as 
     4. Install the generated TorchNPU plugin package in the runtime environment. If you install as a non-root user, append `--user` to the command.
 
         ```bash
-        pip3 install --upgrade dist/torch_npu-2.15.0-cp314-cp314-manylinux_2_28_aarch64.whl
+        pip3 install --upgrade dist/torch_npu-2.15.0*-cp314-cp314-*.whl
         ```
 
         Change the TorchNPU package name in the command based on the actual situation.
@@ -249,7 +249,7 @@ The following steps use the installation of PyTorch 2.15.0 and Python 3.14.0 as 
     3. Install the generated TorchNPU plugin package in the pytorch/dist directory. If you install as a non-root user, append `--user` to the command.
 
         ```bash
-        pip3 install --upgrade dist/torch_npu-2.15.0-cp314-cp314-manylinux_2_28_aarch64.whl
+        pip3 install --upgrade dist/torch_npu-2.15.0*-cp314-cp314-*.whl
         ```
 
         Change the TorchNPU package name in the command based on the actual situation.
