@@ -3,6 +3,10 @@ name: nightly_test_job
 on:
   workflow_call:
     inputs:
+      DOCKER_IMAGE:
+        description: "执行/运行容器镜像(入口统一传入)"
+        required: true
+        type: string
       # 分片文件名 (位于 cases-shards/ 下), 如 regular_npu_cases_shard_1.json
       SHARD_FILE:
         required: true
@@ -54,7 +58,7 @@ jobs:
     runs-on: [ self-hosted, nightly, "${{ inputs.NPU_LABEL }}" ]
     timeout-minutes: 360
     container:
-      image: swr.cn-north-4.myhuaweicloud.com/frameworkptadapter/pytorch_2.15.0_aarch64_test:cann-9.2.0-20261112
+      image: ${{ inputs.DOCKER_IMAGE }}
       options: ${{ inputs.CONTAINER_OPTIONS }}
     steps:
       - name: checkout

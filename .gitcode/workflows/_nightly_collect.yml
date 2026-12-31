@@ -3,6 +3,10 @@ name: nightly_collect
 on:
   workflow_call:
     inputs:
+      DOCKER_IMAGE:
+        description: "执行/运行容器镜像(入口统一传入)"
+        required: true
+        type: string
       PYTORCH_BRANCH:
         description: PyTorch source branch
         required: false
@@ -49,7 +53,7 @@ jobs:
     select: selected_by_default
     runs-on: [ self-hosted, nightly, "${{ inputs.RUNNER_LABEL }}" ]
     container:
-      image: swr.cn-north-4.myhuaweicloud.com/frameworkptadapter/pytorch_2.15.0_aarch64_test:cann-9.2.0-20261112
+      image: ${{ inputs.DOCKER_IMAGE }}
       options: ${{ inputs.CONTAINER_OPTIONS }}
 
     steps:
