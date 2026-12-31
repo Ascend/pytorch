@@ -81,7 +81,7 @@
         ```bash
         cd pytorch/docker/devel
         export DOCKER_BUILDKIT=1
-        docker build --build-arg PY_VERSION=3.14 --build-arg TORCH_VERSION=2.16.0 --build-arg CANN_VERSION=9.2.5 --build-arg CANN_RELEASE_TRAIN=CANN%209.2.5 -t manylinux-builder:v1 .
+        docker build --build-arg PY_VERSION=3.14 --build-arg TORCH_VERSION=2.16.0 --build-arg CANN_VERSION=9.3.0 --build-arg CANN_RELEASE_TRAIN=CANN%209.3.0 -t manylinux-builder:v1 .
         ```
 
         或直接使用一键式创建容器脚本builder.sh。
@@ -89,7 +89,7 @@
         ```bash
         cd pytorch/docker/devel
         export DOCKER_BUILDKIT=1
-        bash builder.sh --python 3.14 --torch-version 2.16.0 --cann --cann-version 9.2.5 --cann-release-train CANN%209.2.5
+        bash builder.sh --python 3.14 --torch-version 2.16.0 --cann --cann-version 9.3.0 --cann-release-train CANN%209.3.0
         docker exec -it torch-npu-builder bash
         ```
 
@@ -253,7 +253,7 @@
 默认源码编译不会构建NPUSHMEM对称内存的设备侧信号内核（`libtorch_npu_symm_mem.so`）。如需使用`torch.distributed._symmetric_memory`（`symm_mem.rendezvous`返回的`SymmetricMemory`句柄）中的`put_signal`、`wait_signal`和`barrier`三个信号同步接口（接口用法详见[NPUSHMEM对称内存](../developer_notes/distributed/communication_strategy/npushmem_ops.md)），需在执行编译命令（`bash ci/build.sh`）前配置编译环境变量；若安装包未包含该信号内核，运行时调用上述三个接口会报错并提示重新编译。
 
 - **支持范围**：目前仅支持<term>Ascend 950PR&950DT系列产品</term>（对应编译目标架构`dav-3510`），且仅适用于Python Whl安装包构建（不支持`BUILD_LIBTORCH`模式）。
-- **工具链要求**：构建环境需安装CANN 9.2.5及以上版本Toolkit（包含配套`bisheng`编译器、设备链接器`ld.lld`以及ACL运行时头文件与库），并在编译前加载CANN环境变量。
+- **工具链要求**：构建环境需安装CANN 9.3.0及以上版本Toolkit（包含配套`bisheng`编译器、设备链接器`ld.lld`以及ACL运行时头文件与库），并在编译前加载CANN环境变量。
 
 相关编译环境变量说明如下：
 
@@ -266,7 +266,7 @@
 在容器或物理机/虚拟机环境中执行`bash ci/build.sh`前，按如下方式配置环境变量并编译（以Python 3.14为例）：
 
 ```bash
-# 1. 加载CANN环境变量（请根据set_env.sh实际路径替换，需CANN 9.2.5及以上版本）
+# 1. 加载CANN环境变量（请根据set_env.sh实际路径替换，需CANN 9.3.0及以上版本）
 source /usr/local/Ascend/cann/set_env.sh
 
 # 2. 开启对称内存信号内核编译并指定目标架构（目前仅支持dav-3510）
@@ -281,7 +281,7 @@ bash ci/build.sh --python=3.14
 
 > [!NOTE]
 >
-> - 构建环境无需配备物理NPU卡，可在已安装CANN 9.2.5及以上版本Toolkit与`bisheng`的编译容器或编译机中构建Whl包，再安装至<term>Ascend 950PR&950DT系列产品</term>运行环境。
+> - 构建环境无需配备物理NPU卡，可在已安装CANN 9.3.0及以上版本Toolkit与`bisheng`的编译容器或编译机中构建Whl包，再安装至<term>Ascend 950PR&950DT系列产品</term>运行环境。
 > - 若已设置`NPU_SYMM_MEM_ARCH`（如`dav-3510`），但未显式指定`BISHENG`且环境中缺少可用的`bisheng`、`ld.lld`或配套ACL接口，CMake会输出提示并跳过信号内核编译，继续生成普通Whl包；编译完成后可检查构建日志或确认产物中是否包含`torch_npu/lib/libtorch_npu_symm_mem.so`。
 <!-- end id11 -->
 

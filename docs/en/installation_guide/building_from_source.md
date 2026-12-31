@@ -81,7 +81,7 @@ The following steps use the installation of PyTorch 2.16.0 and Python 3.14.0 as 
         ```bash
         cd pytorch/docker/devel
         export DOCKER_BUILDKIT=1
-        docker build --build-arg PY_VERSION=3.14 --build-arg TORCH_VERSION=2.16.0 --build-arg CANN_VERSION=9.2.5 --build-arg CANN_RELEASE_TRAIN=CANN%209.2.5 -t manylinux-builder:v1 .
+        docker build --build-arg PY_VERSION=3.14 --build-arg TORCH_VERSION=2.16.0 --build-arg CANN_VERSION=9.3.0 --build-arg CANN_RELEASE_TRAIN=CANN%209.3.0 -t manylinux-builder:v1 .
         ```
 
         Or directly use the one-click container creation script builder.sh.
@@ -89,7 +89,7 @@ The following steps use the installation of PyTorch 2.16.0 and Python 3.14.0 as 
         ```bash
         cd pytorch/docker/devel
         export DOCKER_BUILDKIT=1
-        bash builder.sh --python 3.14 --torch-version 2.16.0 --cann --cann-version 9.2.5 --cann-release-train CANN%209.2.5
+        bash builder.sh --python 3.14 --torch-version 2.16.0 --cann --cann-version 9.3.0 --cann-release-train CANN%209.3.0
         docker exec -it torch-npu-builder bash
         ```
 
@@ -253,7 +253,7 @@ The following steps use the installation of PyTorch 2.16.0 and Python 3.14.0 as 
 The default source compilation does not build the device-side signal kernel of NPUSHMEM symmetric memory (`libtorch_npu_symm_mem.so`). To use the `put_signal`, `wait_signal`, and `barrier` signal synchronization interfaces in `torch.distributed._symmetric_memory` (the `SymmetricMemory` handle returned by `symm_mem.rendezvous`) (for interface usage details, see [NPUSHMEM Symmetric Memory](../developer_notes/distributed/communication_strategy/npushmem_ops.md)), configure the compilation environment variables before running the compilation command (`bash ci/build.sh`). If the installation package does not contain the signal kernel, calling the preceding three interfaces at runtime will report an error and prompt you to recompile.
 
 - **Supported scope**: Currently, only <term>Ascend 950PR&950DT products</term> are supported (corresponding to the compilation target architecture `dav-3510`), and it applies only to Python Whl installation package builds (the `BUILD_LIBTORCH` mode is not supported).
-- **Toolchain requirements**: The build environment must have CANN 9.2.5 or later Toolkit installed (including the matching `bisheng` compiler, the device linker `ld.lld`, and the ACL runtime header files and libraries), and the CANN environment variables must be loaded before compilation.
+- **Toolchain requirements**: The build environment must have CANN 9.3.0 or later Toolkit installed (including the matching `bisheng` compiler, the device linker `ld.lld`, and the ACL runtime header files and libraries), and the CANN environment variables must be loaded before compilation.
 
 The related compilation environment variables are described as follows:
 
@@ -266,7 +266,7 @@ The related compilation environment variables are described as follows:
 Before running `bash ci/build.sh` in a container or on a physical machine/virtual machine, configure the environment variables and compile as follows (using Python 3.14 as an example):
 
 ```bash
-# 1. Load the CANN environment variables (replace the path with the actual path of set_env.sh, and CANN 9.2.5 or later is required)
+# 1. Load the CANN environment variables (replace the path with the actual path of set_env.sh, and CANN 9.3.0 or later is required)
 source /usr/local/Ascend/cann/set_env.sh
 
 # 2. Enable the symmetric memory signal kernel compilation and specify the target architecture (currently, only dav-3510 is supported)
@@ -281,7 +281,7 @@ bash ci/build.sh --python=3.14
 
 > [!NOTE]
 >
-> - The build environment does not need to be equipped with a physical NPU card. You can build the Whl package in a compilation container or on a compilation machine where CANN 9.2.5 or later Toolkit and `bisheng` are installed, and then install it to the <term>Ascend 950PR&950DT products</term> runtime environment.
+> - The build environment does not need to be equipped with a physical NPU card. You can build the Whl package in a compilation container or on a compilation machine where CANN 9.3.0 or later Toolkit and `bisheng` are installed, and then install it to the <term>Ascend 950PR&950DT products</term> runtime environment.
 > - If `NPU_SYMM_MEM_ARCH` is set (for example, `dav-3510`) but `BISHENG` is not explicitly specified and the environment lacks a usable `bisheng`, `ld.lld`, or matching ACL interfaces, CMake outputs a prompt and skips the signal kernel compilation, and continues to generate a normal Whl package. After compilation, you can check the build log or confirm whether `torch_npu/lib/libtorch_npu_symm_mem.so` is included in the output.
 <!-- end id11 -->
 
